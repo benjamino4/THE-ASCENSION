@@ -1,0 +1,821 @@
+import crypto from 'node:crypto';
+import type {
+  DynamicEffectDef,
+  EffectParams,
+  EffectTarget,
+  EffectTriggerPhase,
+  ScenarioRuleModifier,
+} from '../src/arenaEngine.ts';
+import {
+  DEFAULT_PACK_CONFIG,
+  PACK_CARD_POOL,
+  type CardRarity,
+  type CardSpecial,
+  type DynamicCardClass,
+  type DynamicPackConfig,
+  type ShadowCard,
+} from '../src/gameState.ts';
+
+export interface GlobalCardRecord extends Omit<ShadowCard, 'equipped'> {
+  classType: DynamicCardClass;
+  starTier: 1 | 2 | 3 | 4 | 5;
+  artMotifKey: string;
+  visualColor: string;
+  packWeight: number;
+  maxUpgradeCap: number;
+  burnValue: number;
+  shadowExtractable: boolean;
+  active: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScenarioRecord {
+  scenario_id: string;
+  title: string;
+  day_start: number;
+  day_end: number;
+  hidden_rule_text: string;
+  rule_modifier: {
+    warriorAtkDelta?: number;
+    sentinelDefDelta?: number;
+    mageBoostMultiplier?: number;
+    shadowEscalationDelta?: number;
+    extractionChanceBonus?: number;
+  };
+  rewards: {
+    cores: number;
+    rp: number;
+    packBonus: boolean;
+    shadowExtractionChanceBonus: number;
+  };
+  season_id: number;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EffectTemplateDef {
+  key: string;
+  name: string;
+  description_template: string;
+  trigger_phase: EffectTriggerPhase;
+  target: EffectTarget;
+  params: EffectParams;
+}
+
+export const EFFECT_TEMPLATES: EffectTemplateDef[] = [
+  {
+    key: 'empower_atk',
+    name: 'Empower ATK',
+    description_template: 'Grants +2 Warrior ATK in Phase 1.',
+    trigger_phase: 'PHASE_1_AUTO_CLASH',
+    target: 'SELF_WARRIOR',
+    params: { atkBoost: 2 },
+  },
+  {
+    key: 'shield_def',
+    name: 'Shield DEF',
+    description_template: 'Grants +2 Sentinel DEF and +2 Ward.',
+    trigger_phase: 'PHASE_1_AUTO_CLASH',
+    target: 'SELF_SENTINEL',
+    params: { defBoost: 2, shield: 2 },
+  },
+  {
+    key: 'heal_core',
+    name: 'Heal Core',
+    description_template: 'Restores +2 Core HP post-clash.',
+    trigger_phase: 'POST_CLASH',
+    target: 'SELF_MAGE',
+    params: { coreHeal: 2 },
+  },
+  {
+    key: 'heal_card',
+    name: 'Heal Card',
+    description_template: 'Restores +2 Card HP post-clash.',
+    trigger_phase: 'POST_CLASH',
+    target: 'SELF_MAGE',
+    params: { cardHeal: 2 },
+  },
+  {
+    key: 'drain_atk',
+    name: 'Drain ATK',
+    description_template: 'Siphons +1 ATK from enemy Warrior.',
+    trigger_phase: 'PHASE_1_AUTO_CLASH',
+    target: 'ENEMY',
+    params: { hpDrain: 1 },
+  },
+  {
+    key: 'steal_def',
+    name: 'Steal DEF',
+    description_template: 'Steals 2 DEF from enemy Sentinel.',
+    trigger_phase: 'PHASE_1_AUTO_CLASH',
+    target: 'ENEMY',
+    params: { stealDef: 2 },
+  },
+  {
+    key: 'pierce_pct',
+    name: 'Pierce %',
+    description_template: 'Ignores 60% of enemy Guard DEF.',
+    trigger_phase: 'PHASE_1_AUTO_CLASH',
+    target: 'SELF_WARRIOR',
+    params: { piercePct: 60 },
+  },
+  {
+    key: 'recoil',
+    name: 'Recoil',
+    description_template: 'Deals +2 ATK surge at the cost of 1 Core recoil.',
+    trigger_phase: 'POST_CLASH',
+    target: 'SELF_WARRIOR',
+    params: { atkBoost: 2, recoil: 1 },
+  },
+  {
+    key: 'expose',
+    name: 'Expose',
+    description_template: 'Reduces enemy Sentinel DEF by 2.',
+    trigger_phase: 'PHASE_1_AUTO_CLASH',
+    target: 'ENEMY',
+    params: { exposeDef: 2 },
+  },
+  {
+    key: 'chain_bonus',
+    name: 'Chain Bonus',
+    description_template: 'Grants +2 ATK in Flex / Twin Vessel chain.',
+    trigger_phase: 'PHASE_2_FLEX',
+    target: 'BOTH',
+    params: { chainBonus: 2 },
+  },
+  {
+    key: 'extraction_boost',
+    name: 'Extraction Boost',
+    description_template: 'Increases Shadow Extraction rate by +15%.',
+    trigger_phase: 'ON_EXTRACT',
+    target: 'SELF_MAGE',
+    params: { extractionBoost: 15 },
+  },
+  {
+    key: 'on_death_shard',
+    name: 'On-Death Shard',
+    description_template: 'On Sentinel shatter, deals +1 ATK shard strike.',
+    trigger_phase: 'ON_DEATH',
+    target: 'SELF_SENTINEL',
+    params: { onDeathAtkShard: 1 },
+  },
+];
+
+export const EFFECT_BOUNDS = {
+  atkBoost: { min: 0, max: 4 },
+  defBoost: { min: 0, max: 4 },
+  hpDrain: { min: 0, max: 2 },
+  coreHeal: { min: 0, max: 3 },
+  cardHeal: { min: 0, max: 3 },
+  shield: { min: 0, max: 3 },
+  piercePct: { min: 0, max: 75 },
+  stealDef: { min: 0, max: 3 },
+  recoil: { min: 0, max: 3 },
+  exposeDef: { min: 0, max: 3 },
+  chainBonus: { min: 0, max: 3 },
+  extractionBoost: { min: 0, max: 25 },
+  onDeathAtkShard: { min: 0, max: 2 },
+} as const;
+
+export const CARD_STAT_BUDGETS: Record<CardRarity, Record<1 | 2 | 3 | 4 | 5, { minTotal: number; maxTotal: number; maxAtk: number; maxDef: number; maxHp: number }>> = {
+  COMMON: {
+    1: { minTotal: 10, maxTotal: 18, maxAtk: 5, maxDef: 5, maxHp: 12 },
+    2: { minTotal: 12, maxTotal: 20, maxAtk: 6, maxDef: 5, maxHp: 13 },
+    3: { minTotal: 12, maxTotal: 21, maxAtk: 6, maxDef: 6, maxHp: 13 },
+    4: { minTotal: 13, maxTotal: 22, maxAtk: 6, maxDef: 6, maxHp: 14 },
+    5: { minTotal: 14, maxTotal: 23, maxAtk: 7, maxDef: 6, maxHp: 14 },
+  },
+  RARE: {
+    1: { minTotal: 13, maxTotal: 21, maxAtk: 6, maxDef: 6, maxHp: 13 },
+    2: { minTotal: 14, maxTotal: 23, maxAtk: 6, maxDef: 6, maxHp: 14 },
+    3: { minTotal: 15, maxTotal: 24, maxAtk: 7, maxDef: 6, maxHp: 14 },
+    4: { minTotal: 16, maxTotal: 25, maxAtk: 7, maxDef: 7, maxHp: 15 },
+    5: { minTotal: 16, maxTotal: 26, maxAtk: 7, maxDef: 7, maxHp: 15 },
+  },
+  MYTHIC: {
+    1: { minTotal: 16, maxTotal: 25, maxAtk: 7, maxDef: 6, maxHp: 15 },
+    2: { minTotal: 17, maxTotal: 26, maxAtk: 7, maxDef: 6, maxHp: 15 },
+    3: { minTotal: 18, maxTotal: 28, maxAtk: 8, maxDef: 7, maxHp: 16 },
+    4: { minTotal: 19, maxTotal: 29, maxAtk: 8, maxDef: 7, maxHp: 16 },
+    5: { minTotal: 20, maxTotal: 30, maxAtk: 8, maxDef: 7, maxHp: 17 },
+  },
+  EPIC: {
+    1: { minTotal: 16, maxTotal: 25, maxAtk: 7, maxDef: 6, maxHp: 15 },
+    2: { minTotal: 17, maxTotal: 26, maxAtk: 7, maxDef: 6, maxHp: 15 },
+    3: { minTotal: 18, maxTotal: 28, maxAtk: 8, maxDef: 7, maxHp: 16 },
+    4: { minTotal: 19, maxTotal: 29, maxAtk: 8, maxDef: 7, maxHp: 16 },
+    5: { minTotal: 20, maxTotal: 30, maxAtk: 8, maxDef: 7, maxHp: 17 },
+  },
+  LEGENDARY: {
+    1: { minTotal: 18, maxTotal: 28, maxAtk: 8, maxDef: 7, maxHp: 16 },
+    2: { minTotal: 19, maxTotal: 29, maxAtk: 8, maxDef: 7, maxHp: 16 },
+    3: { minTotal: 20, maxTotal: 31, maxAtk: 9, maxDef: 7, maxHp: 17 },
+    4: { minTotal: 21, maxTotal: 32, maxAtk: 9, maxDef: 8, maxHp: 17 },
+    5: { minTotal: 22, maxTotal: 34, maxAtk: 10, maxDef: 8, maxHp: 18 },
+  },
+  SHADOW: {
+    1: { minTotal: 16, maxTotal: 26, maxAtk: 7, maxDef: 6, maxHp: 16 },
+    2: { minTotal: 17, maxTotal: 28, maxAtk: 7, maxDef: 7, maxHp: 16 },
+    3: { minTotal: 18, maxTotal: 29, maxAtk: 8, maxDef: 7, maxHp: 17 },
+    4: { minTotal: 19, maxTotal: 31, maxAtk: 8, maxDef: 7, maxHp: 17 },
+    5: { minTotal: 20, maxTotal: 32, maxAtk: 9, maxDef: 8, maxHp: 18 },
+  },
+};
+
+export function createDefaultEffectRegistry(): Record<string, DynamicEffectDef> {
+  const now = new Date().toISOString();
+  const out: Record<string, DynamicEffectDef> = {};
+  for (const tpl of EFFECT_TEMPLATES) {
+    const id = `eff-${tpl.key}`;
+    out[id] = {
+      effect_id: id,
+      name: tpl.name,
+      description_template: tpl.description_template,
+      trigger_phase: tpl.trigger_phase,
+      target: tpl.target,
+      params: { ...tpl.params },
+      enabled: true,
+      is_builtin: true,
+      template_key: tpl.key,
+      created_at: now,
+    };
+  }
+  return out;
+}
+
+export function classToDefaultSpecial(classType: DynamicCardClass): CardSpecial {
+  switch (classType) {
+    case 'WARRIOR':
+      return 'Pierce';
+    case 'SENTINEL':
+      return 'Shield';
+    case 'MAGE':
+      return 'Heal';
+    case 'SHADOW':
+      return 'Double Attack';
+  }
+}
+
+export function inferCardClassFromSpecial(special: CardSpecial, rarity: CardRarity): DynamicCardClass {
+  if (rarity === 'SHADOW') return 'SHADOW';
+  if (special === 'Pierce' || special === 'Double Attack') return 'WARRIOR';
+  if (special === 'Shield') return 'SENTINEL';
+  return 'MAGE';
+}
+
+export function createDefaultGlobalCards(): Record<string, GlobalCardRecord> {
+  const now = new Date().toISOString();
+  const out: Record<string, GlobalCardRecord> = {};
+  for (const card of PACK_CARD_POOL) {
+    const classType = inferCardClassFromSpecial(card.special, card.rarity);
+    const starTier: 1 | 2 | 3 | 4 | 5 =
+      card.rarity === 'LEGENDARY' ? 5 : card.rarity === 'SHADOW' || card.rarity === 'MYTHIC' ? 4 : card.rarity === 'RARE' ? 2 : 1;
+    out[card.id] = {
+      ...card,
+      classType,
+      starTier,
+      artMotifKey: card.artMotifKey ?? card.id,
+      visualColor: card.visualColor ?? (classType === 'WARRIOR' ? '#DC2626' : classType === 'SENTINEL' ? '#0284C7' : classType === 'SHADOW' ? '#71717A' : '#7C3AED'),
+      packWeight: card.packWeight ?? 10,
+      maxUpgradeCap: card.maxUpgradeCap ?? (card.rarity === 'SHADOW' ? 0 : 5),
+      burnValue: card.burnValue ?? (card.rarity === 'LEGENDARY' ? 30 : card.rarity === 'MYTHIC' ? 25 : card.rarity === 'RARE' ? 20 : 15),
+      shadowExtractable: card.shadowExtractable ?? card.rarity !== 'SHADOW',
+      active: true,
+      created_by: 'SYSTEM',
+      created_at: now,
+      updated_at: now,
+    };
+  }
+  return out;
+}
+
+export function createDefaultScenarios(): Record<string, ScenarioRecord> {
+  const now = new Date().toISOString();
+  return {
+    'scen-crimson-gate': {
+      scenario_id: 'scen-crimson-gate',
+      title: 'THE CRIMSON GATE',
+      day_start: 1,
+      day_end: 7,
+      hidden_rule_text: 'Shadow & Turn 3 strikes deal +2 escalation damage.',
+      rule_modifier: {
+        shadowEscalationDelta: 2,
+      },
+      rewards: {
+        cores: 25,
+        rp: 20,
+        packBonus: false,
+        shadowExtractionChanceBonus: 5,
+      },
+      season_id: 1,
+      active: true,
+      created_at: now,
+      updated_at: now,
+    },
+  };
+}
+
+export function computeScenarioRuleModifier(scenario: ScenarioRecord | null | undefined): ScenarioRuleModifier | null {
+  if (!scenario || !scenario.active) return null;
+  return {
+    scenario_id: scenario.scenario_id,
+    title: scenario.title,
+    hidden_rule_text: scenario.hidden_rule_text,
+    ...scenario.rule_modifier,
+  };
+}
+
+export function validateAndBuildEffect(
+  raw: Record<string, unknown>,
+  existingRegistry: Record<string, DynamicEffectDef>,
+): { ok: true; effect: DynamicEffectDef } | { ok: false; error: string } {
+  let baseTemplate: EffectTemplateDef | undefined;
+  const tplKey = typeof raw.templateKey === 'string' ? raw.templateKey.trim() : '';
+  if (tplKey) {
+    baseTemplate = EFFECT_TEMPLATES.find((t) => t.key === tplKey);
+    if (!baseTemplate) {
+      return { ok: false, error: `Unknown effect template '${tplKey}'.` };
+    }
+  }
+
+  const name =
+    typeof raw.name === 'string' && raw.name.trim().length >= 2 && raw.name.trim().length <= 48
+      ? raw.name.trim()
+      : baseTemplate?.name;
+  if (!name) {
+    return { ok: false, error: 'Effect name must be 2–48 characters.' };
+  }
+
+  const description_template =
+    typeof raw.description_template === 'string' && raw.description_template.trim().length >= 4
+      ? raw.description_template.trim().slice(0, 160)
+      : baseTemplate?.description_template;
+  if (!description_template) {
+    return { ok: false, error: 'Effect description_template is required.' };
+  }
+
+  const validPhases: EffectTriggerPhase[] = [
+    'PHASE_1_AUTO_CLASH',
+    'PHASE_2_FLEX',
+    'POST_CLASH',
+    'ON_DEATH',
+    'ON_EXTRACT',
+  ];
+  const trigger_phase = (typeof raw.trigger_phase === 'string'
+    ? raw.trigger_phase
+    : baseTemplate?.trigger_phase) as EffectTriggerPhase;
+  if (!validPhases.includes(trigger_phase)) {
+    return { ok: false, error: `Invalid trigger_phase. Must be one of: ${validPhases.join(', ')}.` };
+  }
+
+  const validTargets: EffectTarget[] = [
+    'SELF_WARRIOR',
+    'SELF_SENTINEL',
+    'SELF_MAGE',
+    'ENEMY',
+    'BOTH',
+  ];
+  const target = (typeof raw.target === 'string' ? raw.target : baseTemplate?.target) as EffectTarget;
+  if (!validTargets.includes(target)) {
+    return { ok: false, error: `Invalid target. Must be one of: ${validTargets.join(', ')}.` };
+  }
+
+  const rawParams =
+    raw.params && typeof raw.params === 'object'
+      ? (raw.params as Record<string, unknown>)
+      : (baseTemplate?.params ?? {});
+
+  const validatedParams: EffectParams = {};
+  for (const [k, bound] of Object.entries(EFFECT_BOUNDS)) {
+    const val = (rawParams as Record<string, unknown>)[k];
+    if (val === undefined || val === null) continue;
+    if (typeof val !== 'number' || !Number.isFinite(val) || !Number.isInteger(val)) {
+      return { ok: false, error: `Effect parameter '${k}' must be an integer.` };
+    }
+    if (val < bound.min || val > bound.max) {
+      return {
+        ok: false,
+        error: `Effect parameter '${k}'=${val} violates fairness bounds [${bound.min}..${bound.max}] (prevents infinite scaling / Turn-1 KO / uncapped DEF).`,
+      };
+    }
+    if (val > 0) {
+      (validatedParams as Record<string, number>)[k] = val;
+    }
+  }
+
+  // Prevent uncapped DEF wall: defBoost + shield <= 6
+  const totalDefWall = (validatedParams.defBoost ?? 0) + (validatedParams.shield ?? 0);
+  if (totalDefWall > 6) {
+    return {
+      ok: false,
+      error: `Combined defBoost + shield (${totalDefWall}) exceeds fairness cap of 6 (prevents uncapped DEF wall).`,
+    };
+  }
+
+  // Prevent Turn-1 instant KO burst: atkBoost + hpDrain + chainBonus + onDeathAtkShard <= 6
+  const totalBurst =
+    (validatedParams.atkBoost ?? 0) +
+    (validatedParams.hpDrain ?? 0) +
+    (validatedParams.chainBonus ?? 0) +
+    (validatedParams.onDeathAtkShard ?? 0);
+  if (totalBurst > 6) {
+    return {
+      ok: false,
+      error: `Combined offensive burst (${totalBurst}) exceeds fairness cap of 6 (prevents Turn-1 instant KO).`,
+    };
+  }
+
+  if (Object.keys(validatedParams).length === 0) {
+    return { ok: false, error: 'Effect must include at least one positive numeric parameter.' };
+  }
+
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 28);
+  let effect_id =
+    typeof raw.effect_id === 'string' && /^[a-z0-9_-]{3,48}$/.test(raw.effect_id)
+      ? raw.effect_id
+      : `eff-${slug || 'custom'}-${crypto.randomBytes(2).toString('hex')}`;
+  if (existingRegistry[effect_id]) {
+    effect_id = `${effect_id}-${crypto.randomBytes(2).toString('hex')}`;
+  }
+
+  let mythic_penalty_params: DynamicEffectDef['mythic_penalty_params'];
+  if (raw.mythic_penalty_params && typeof raw.mythic_penalty_params === 'object') {
+    const mp = raw.mythic_penalty_params as Record<string, unknown>;
+    const recoilCore = typeof mp.recoilCore === 'number' ? Math.max(0, Math.min(3, Math.round(mp.recoilCore))) : undefined;
+    const exposeDef = typeof mp.exposeDef === 'number' ? Math.max(0, Math.min(3, Math.round(mp.exposeDef))) : undefined;
+    mythic_penalty_params = { recoilCore, exposeDef };
+  }
+
+  return {
+    ok: true,
+    effect: {
+      effect_id,
+      name,
+      description_template,
+      trigger_phase,
+      target,
+      params: validatedParams,
+      ...(mythic_penalty_params ? { mythic_penalty_params } : {}),
+      enabled: raw.enabled !== false,
+      is_builtin: false,
+      template_key: baseTemplate?.key,
+      created_at: new Date().toISOString(),
+    },
+  };
+}
+
+export function validateAndBuildCard(
+  raw: Record<string, unknown>,
+  effectRegistry: Record<string, DynamicEffectDef>,
+  adminId: string,
+): { ok: true; card: GlobalCardRecord } | { ok: false; error: string } {
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  if (name.length < 2 || name.length > 48) {
+    return { ok: false, error: 'Card name must be 2–48 characters.' };
+  }
+
+  const validClasses: DynamicCardClass[] = ['WARRIOR', 'SENTINEL', 'MAGE', 'SHADOW'];
+  const classType = String(raw.classType ?? raw.class ?? '').toUpperCase() as DynamicCardClass;
+  if (!validClasses.includes(classType)) {
+    return { ok: false, error: 'Invalid class. Must be WARRIOR, SENTINEL, MAGE, or SHADOW.' };
+  }
+
+  const validRarities: CardRarity[] = ['COMMON', 'RARE', 'MYTHIC', 'LEGENDARY', 'SHADOW'];
+  const rarity = String(raw.rarity ?? '').toUpperCase() as CardRarity;
+  if (!validRarities.includes(rarity)) {
+    return { ok: false, error: 'Invalid rarity. Must be COMMON, RARE, MYTHIC, LEGENDARY, or SHADOW.' };
+  }
+
+  const starTierRaw = Number(raw.starTier ?? raw.stars ?? (rarity === 'LEGENDARY' ? 5 : rarity === 'MYTHIC' ? 4 : rarity === 'RARE' ? 2 : 1));
+  if (!Number.isInteger(starTierRaw) || starTierRaw < 1 || starTierRaw > 5) {
+    return { ok: false, error: 'Star tier must be an integer between 1 and 5.' };
+  }
+  const starTier = starTierRaw as 1 | 2 | 3 | 4 | 5;
+
+  const atk = Number(raw.atk);
+  const def = Number(raw.def);
+  const hp = Number(raw.hp ?? raw.cardHp);
+  if (!Number.isInteger(atk) || !Number.isInteger(def) || !Number.isInteger(hp) || atk < 1 || def < 1 || hp < 6) {
+    return { ok: false, error: 'ATK (>=1), DEF (>=1), and Card HP (>=6) must be valid integers.' };
+  }
+
+  const budget = CARD_STAT_BUDGETS[rarity][starTier];
+  const totalStats = atk + def + hp;
+  if (atk > budget.maxAtk || def > budget.maxDef || hp > budget.maxHp) {
+    return {
+      ok: false,
+      error: `Stats exceed ${rarity} ${starTier}★ caps (max ATK ${budget.maxAtk}, DEF ${budget.maxDef}, HP ${budget.maxHp}).`,
+    };
+  }
+  if (totalStats < budget.minTotal || totalStats > budget.maxTotal) {
+    return {
+      ok: false,
+      error: `Total stat budget (${totalStats}) outside ${rarity} ${starTier}★ allowed range [${budget.minTotal}..${budget.maxTotal}].`,
+    };
+  }
+
+  let effectId: string | undefined;
+  if (typeof raw.effectId === 'string' && raw.effectId.trim().length > 0 && raw.effectId.trim().toLowerCase() !== 'none') {
+    const candidateId = raw.effectId.trim();
+    const eff = effectRegistry[candidateId];
+    if (!eff) {
+      return { ok: false, error: `Undefined effect '${candidateId}'. Register the effect in Effect Registry first.` };
+    }
+    if (!eff.enabled) {
+      return { ok: false, error: `Effect '${candidateId}' is currently disabled.` };
+    }
+    effectId = candidateId;
+  }
+
+  const mythicPenalty =
+    typeof raw.mythicPenalty === 'string' && raw.mythicPenalty.trim().length > 0
+      ? raw.mythicPenalty.trim().slice(0, 64)
+      : undefined;
+  if (rarity === 'MYTHIC' && effectId && !mythicPenalty) {
+    return {
+      ok: false,
+      error: 'MYTHIC cards with an attached effect require a mythicPenalty (e.g. "Recoil -1 Core" or "Expose -1 DEF").',
+    };
+  }
+
+  const validSpecials: CardSpecial[] = ['Heal', 'Shield', 'Double Attack', 'Steal', 'Pierce', 'Drain'];
+  const special: CardSpecial =
+    typeof raw.special === 'string' && validSpecials.includes(raw.special as CardSpecial)
+      ? (raw.special as CardSpecial)
+      : classToDefaultSpecial(classType);
+
+  const packWeight = raw.packWeight !== undefined ? Number(raw.packWeight) : 10;
+  if (!Number.isFinite(packWeight) || packWeight < 1 || packWeight > 100) {
+    return { ok: false, error: 'packWeight must be between 1 and 100.' };
+  }
+
+  const maxUpgradeCap =
+    raw.maxUpgradeCap !== undefined ? Number(raw.maxUpgradeCap) : rarity === 'SHADOW' ? 0 : 5;
+  if (!Number.isInteger(maxUpgradeCap) || maxUpgradeCap < 0 || maxUpgradeCap > 5) {
+    return { ok: false, error: 'maxUpgradeCap must be an integer between 0 and 5.' };
+  }
+
+  const burnValue =
+    raw.burnValue !== undefined
+      ? Number(raw.burnValue)
+      : rarity === 'LEGENDARY'
+        ? 30
+        : rarity === 'MYTHIC'
+          ? 25
+          : rarity === 'RARE'
+            ? 20
+            : 15;
+  if (!Number.isInteger(burnValue) || burnValue < 5 || burnValue > 100) {
+    return { ok: false, error: 'burnValue must be an integer between 5 and 100.' };
+  }
+
+  const shadowExtractable =
+    raw.shadowExtractable !== undefined ? Boolean(raw.shadowExtractable) : rarity !== 'SHADOW';
+
+  const artMotifKey =
+    typeof raw.artMotifKey === 'string' && raw.artMotifKey.trim()
+      ? raw.artMotifKey.trim().slice(0, 48)
+      : name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const visualColor =
+    typeof raw.visualColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.visualColor.trim())
+      ? raw.visualColor.trim()
+      : classType === 'WARRIOR'
+        ? '#DC2626'
+        : classType === 'SENTINEL'
+          ? '#0284C7'
+          : classType === 'SHADOW'
+            ? '#71717A'
+            : '#7C3AED';
+
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 24);
+  const id =
+    typeof raw.id === 'string' && /^[a-zA-Z0-9_-]{3,48}$/.test(raw.id)
+      ? raw.id
+      : `card-${slug || 'vessel'}-${crypto.randomBytes(3).toString('hex')}`;
+  const now = new Date().toISOString();
+
+  const cost = rarity === 'LEGENDARY' || rarity === 'SHADOW' ? 4 : rarity === 'MYTHIC' ? 3 : rarity === 'RARE' ? 2 : 1;
+
+  return {
+    ok: true,
+    card: {
+      id,
+      name,
+      rarity,
+      cost,
+      power: `${classType === 'SENTINEL' ? 'DEF' : 'ATK'} ${classType === 'SENTINEL' ? def : atk}`,
+      atk,
+      def,
+      hp,
+      baseAtk: atk,
+      baseDef: def,
+      baseHp: hp,
+      special,
+      ...(mythicPenalty ? { mythicPenalty } : {}),
+      ...(rarity === 'SHADOW' ? { penaltyTag: 'FROZEN -20%' } : {}),
+      upgradeLevel: 0,
+      classType,
+      starTier,
+      effectId,
+      artMotifKey,
+      visualColor,
+      packWeight,
+      maxUpgradeCap,
+      burnValue,
+      shadowExtractable,
+      active: true,
+      created_by: adminId,
+      created_at: now,
+      updated_at: now,
+    },
+  };
+}
+
+export function validatePackConfig(
+  raw: Record<string, unknown>,
+  current: DynamicPackConfig = DEFAULT_PACK_CONFIG,
+): { ok: true; config: DynamicPackConfig } | { ok: false; error: string } {
+  const packPrice = raw.packPrice !== undefined ? Number(raw.packPrice) : current.packPrice;
+  if (!Number.isInteger(packPrice) || packPrice < 10 || packPrice > 500) {
+    return { ok: false, error: 'packPrice must be an integer between 10 and 500 Cores.' };
+  }
+
+  const cardsPerPack = raw.cardsPerPack !== undefined ? Number(raw.cardsPerPack) : current.cardsPerPack;
+  if (cardsPerPack !== 2) {
+    return { ok: false, error: 'cardsPerPack must remain 2 per Obsidian Pack spec.' };
+  }
+
+  const rwRaw = (raw.rarityWeights ?? current.rarityWeights) as Record<string, unknown>;
+  const rarityWeights = {
+    COMMON: Number(rwRaw.COMMON),
+    RARE: Number(rwRaw.RARE),
+    MYTHIC: Number(rwRaw.MYTHIC),
+    SHADOW: Number(rwRaw.SHADOW),
+    LEGENDARY: Number(rwRaw.LEGENDARY),
+  };
+
+  for (const [k, v] of Object.entries(rarityWeights)) {
+    if (!Number.isFinite(v) || v < 0) {
+      return { ok: false, error: `Invalid rarity weight for ${k}.` };
+    }
+  }
+
+  const sum =
+    rarityWeights.COMMON +
+    rarityWeights.RARE +
+    rarityWeights.MYTHIC +
+    rarityWeights.SHADOW +
+    rarityWeights.LEGENDARY;
+  if (Math.abs(sum - 100) > 0.001) {
+    return { ok: false, error: `Rarity probabilities must sum to 100% (got ${sum}%).` };
+  }
+
+  // Prevent zero-odds lockouts & guaranteed-Legendary exploits
+  if (rarityWeights.COMMON < 5 || rarityWeights.RARE < 5) {
+    return { ok: false, error: 'COMMON and RARE weights must each be >= 5% to prevent zero-odds lockouts.' };
+  }
+  if (rarityWeights.MYTHIC < 1 || rarityWeights.SHADOW < 1 || rarityWeights.LEGENDARY < 1) {
+    return { ok: false, error: 'MYTHIC, SHADOW, and LEGENDARY weights must each be >= 1%.' };
+  }
+  if (rarityWeights.LEGENDARY > 25 || rarityWeights.SHADOW > 25) {
+    return { ok: false, error: 'LEGENDARY and SHADOW odds cannot exceed 25% (anti-exploit cap).' };
+  }
+
+  const holoUnlockOddsPct =
+    raw.holoUnlockOddsPct !== undefined ? Number(raw.holoUnlockOddsPct) : current.holoUnlockOddsPct;
+  if (!Number.isFinite(holoUnlockOddsPct) || holoUnlockOddsPct < 0 || holoUnlockOddsPct > 50) {
+    return { ok: false, error: 'holoUnlockOddsPct must be between 0 and 50.' };
+  }
+
+  const cardWeightOverrides: Record<string, number> = { ...current.cardWeightOverrides };
+  if (raw.cardWeightOverrides && typeof raw.cardWeightOverrides === 'object') {
+    for (const [cid, w] of Object.entries(raw.cardWeightOverrides as Record<string, unknown>)) {
+      const num = Number(w);
+      if (!Number.isFinite(num) || num < 1 || num > 100) {
+        return { ok: false, error: `Invalid draw weight override for card '${cid}' (must be 1..100).` };
+      }
+      cardWeightOverrides[cid] = Math.round(num);
+    }
+  }
+
+  const duplicateCoreValues = { ...current.duplicateCoreValues };
+  if (raw.duplicateCoreValues && typeof raw.duplicateCoreValues === 'object') {
+    for (const r of ['COMMON', 'RARE', 'MYTHIC', 'EPIC', 'SHADOW', 'LEGENDARY'] as CardRarity[]) {
+      const v = (raw.duplicateCoreValues as Record<string, unknown>)[r];
+      if (v !== undefined) {
+        const num = Number(v);
+        if (!Number.isInteger(num) || num < 5 || num > 100) {
+          return { ok: false, error: `Invalid duplicateCoreValues[${r}] (must be 5..100).` };
+        }
+        duplicateCoreValues[r] = num;
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    config: {
+      packPrice,
+      cardsPerPack,
+      rarityWeights,
+      cardWeightOverrides,
+      duplicateCoreValues,
+      holoUnlockOddsPct,
+      updatedAt: new Date().toISOString(),
+    },
+  };
+}
+
+export function validateScenarioInput(
+  raw: Record<string, unknown>,
+  seasonId: number,
+): { ok: true; scenario: ScenarioRecord } | { ok: false; error: string } {
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  if (title.length < 3 || title.length > 64) {
+    return { ok: false, error: 'Scenario title must be 3–64 characters.' };
+  }
+  const day_start = Number(raw.day_start ?? 1);
+  const day_end = Number(raw.day_end ?? 7);
+  if (!Number.isInteger(day_start) || !Number.isInteger(day_end) || day_start < 1 || day_end < day_start || day_end > 90) {
+    return { ok: false, error: 'Scenario day range invalid (1 <= day_start <= day_end <= 90).' };
+  }
+  const hidden_rule_text =
+    typeof raw.hidden_rule_text === 'string' ? raw.hidden_rule_text.trim().slice(0, 160) : '';
+  if (hidden_rule_text.length < 4) {
+    return { ok: false, error: 'hidden_rule_text is required.' };
+  }
+
+  const rmRaw = (raw.rule_modifier && typeof raw.rule_modifier === 'object' ? raw.rule_modifier : {}) as Record<string, unknown>;
+  const rule_modifier: ScenarioRecord['rule_modifier'] = {};
+  if (rmRaw.warriorAtkDelta !== undefined) {
+    const v = Number(rmRaw.warriorAtkDelta);
+    if (!Number.isInteger(v) || v < -3 || v > 4) return { ok: false, error: 'warriorAtkDelta must be -3..4.' };
+    rule_modifier.warriorAtkDelta = v;
+  }
+  if (rmRaw.sentinelDefDelta !== undefined) {
+    const v = Number(rmRaw.sentinelDefDelta);
+    if (!Number.isInteger(v) || v < -3 || v > 4) return { ok: false, error: 'sentinelDefDelta must be -3..4.' };
+    rule_modifier.sentinelDefDelta = v;
+  }
+  if (rmRaw.mageBoostMultiplier !== undefined) {
+    const v = Number(rmRaw.mageBoostMultiplier);
+    if (!Number.isFinite(v) || v < 1 || v > 2) return { ok: false, error: 'mageBoostMultiplier must be 1..2.' };
+    rule_modifier.mageBoostMultiplier = v;
+  }
+  if (rmRaw.shadowEscalationDelta !== undefined) {
+    const v = Number(rmRaw.shadowEscalationDelta);
+    if (!Number.isInteger(v) || v < 0 || v > 4) return { ok: false, error: 'shadowEscalationDelta must be 0..4.' };
+    rule_modifier.shadowEscalationDelta = v;
+  }
+  if (rmRaw.extractionChanceBonus !== undefined) {
+    const v = Number(rmRaw.extractionChanceBonus);
+    if (!Number.isInteger(v) || v < 0 || v > 25) return { ok: false, error: 'extractionChanceBonus must be 0..25.' };
+    rule_modifier.extractionChanceBonus = v;
+  }
+
+  const rwRaw = (raw.rewards && typeof raw.rewards === 'object' ? raw.rewards : {}) as Record<string, unknown>;
+  const rewards = {
+    cores: Math.max(0, Math.min(200, Number.isInteger(Number(rwRaw.cores)) ? Number(rwRaw.cores) : 20)),
+    rp: Math.max(0, Math.min(100, Number.isInteger(Number(rwRaw.rp)) ? Number(rwRaw.rp) : 15)),
+    packBonus: Boolean(rwRaw.packBonus),
+    shadowExtractionChanceBonus: Math.max(
+      0,
+      Math.min(25, Number.isInteger(Number(rwRaw.shadowExtractionChanceBonus)) ? Number(rwRaw.shadowExtractionChanceBonus) : 0),
+    ),
+  };
+
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
+  const scenario_id =
+    typeof raw.scenario_id === 'string' && /^[a-z0-9_-]{3,48}$/.test(raw.scenario_id)
+      ? raw.scenario_id
+      : `scen-${slug || 'gate'}-${crypto.randomBytes(2).toString('hex')}`;
+  const now = new Date().toISOString();
+
+  return {
+    ok: true,
+    scenario: {
+      scenario_id,
+      title,
+      day_start,
+      day_end,
+      hidden_rule_text,
+      rule_modifier,
+      rewards,
+      season_id: Number.isInteger(Number(raw.season_id)) ? Number(raw.season_id) : seasonId,
+      active: raw.active !== false,
+      created_at: now,
+      updated_at: now,
+    },
+  };
+}
