@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Cloud-synced hunter progression profile for a verified player without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this profile.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Public hunter handle.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "rank": {
+          "type": "string",
+          "description": "Current hunter rank tier.",
+          "enum": ["E", "D", "C", "B", "A", "S", "ASCENDED"]
+        },
+        "rp": {
+          "type": "number",
+          "description": "Current Rank Points."
+        },
+        "peakRank": {
+          "type": "string",
+          "description": "Highest achieved hunter rank tier.",
+          "enum": ["E", "D", "C", "B", "A", "S", "ASCENDED"]
+        },
+        "peakRp": {
+          "type": "number",
+          "description": "Highest achieved Rank Points."
+        },
+        "wins": {
+          "type": "number",
+          "description": "Total recorded duel wins."
+        },
+        "losses": {
+          "type": "number",
+          "description": "Total recorded duel losses."
+        },
+        "streak": {
+          "type": "number",
+          "description": "Current consecutive win streak."
+        },
+        "cores": {
+          "type": "number",
+          "description": "Current Core currency balance."
+        },
+        "insight": {
+          "type": "number",
+          "description": "Current Insight energy count."
+        },
+        "maxInsight": {
+          "type": "number",
+          "description": "Maximum Insight energy capacity."
+        },
+        "seasonNumber": {
+          "type": "number",
+          "description": "Active competitive season number."
+        },
+        "seasonDay": {
+          "type": "number",
+          "description": "Current day within the active season."
+        },
+        "equippedFoil": {
+          "type": "string",
+          "description": "Equipped card foil identifier.",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scanlinesEnabled": {
+          "type": "boolean",
+          "description": "CRT scanline overlay preference."
+        },
+        "particlesEnabled": {
+          "type": "boolean",
+          "description": "Ambient ember particle preference."
+        },
+        "role": {
+          "type": "string",
+          "description": "Fixed player role assigned on profile creation.",
+          "enum": ["player"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "rank",
+        "rp",
+        "peakRank",
+        "peakRp",
+        "wins",
+        "losses",
+        "streak",
+        "cores",
+        "insight",
+        "maxInsight",
+        "seasonNumber",
+        "seasonDay",
+        "equippedFoil",
+        "scanlinesEnabled",
+        "particlesEnabled",
+        "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document storing verified email and account display metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this private record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Google account display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when private info was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public seasonal ladder snapshot for a verified hunter without PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "description": "Public hunter handle.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "rank": {
+          "type": "string",
+          "description": "Current hunter rank tier.",
+          "enum": ["E", "D", "C", "B", "A", "S", "ASCENDED"]
+        },
+        "rp": {
+          "type": "number",
+          "description": "Current Rank Points."
+        },
+        "wins": {
+          "type": "number",
+          "description": "Total recorded duel wins."
+        },
+        "losses": {
+          "type": "number",
+          "description": "Total recorded duel losses."
+        },
+        "streak": {
+          "type": "number",
+          "description": "Current win streak."
+        },
+        "seasonNumber": {
+          "type": "number",
+          "description": "Competitive season number."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest leaderboard sync."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "rank",
+        "rp",
+        "wins",
+        "losses",
+        "streak",
+        "seasonNumber",
+        "updatedAt"
+      ]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Firestore RBAC admin role assignment record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID granted admin access.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified administrator email.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "description": "Fixed admin role literal.",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the admin grant was created."
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-private cloud progression profile keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserPrivateInfo"
+      },
+      "description": "Strictly isolated PII subcollection readable and writable only by the profile owner or admin."
+    },
+    "/leaderboard/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Public seasonal hunter ranking showcase without PII."
+    },
+    "/admins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/AdminGrant"
+      },
+      "description": "Administrator RBAC marker collection."
+    }
+  }
+}

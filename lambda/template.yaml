@@ -1,0 +1,136 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: The Ascended — Serverless AWS Lambda ESM Backend + DynamoDB
+
+Parameters:
+  TelegramBotToken:
+    Type: String
+    NoEcho: true
+  AdminTelegramIds:
+    Type: String
+    NoEcho: true
+  AdminGroupChatId:
+    Type: String
+    Default: ''
+  TelegramWebhookSecret:
+    Type: String
+    NoEcho: true
+  SessionSecret:
+    Type: String
+    NoEcho: true
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 25
+    MemorySize: 512
+    CodeUri: .
+    Environment:
+      Variables:
+        DYNAMODB_TABLE_NAME: !Ref AscendedTable
+        TELEGRAM_BOT_TOKEN: !Ref TelegramBotToken
+        ADMIN_TELEGRAM_IDS: !Ref AdminTelegramIds
+        ADMIN_GROUP_CHAT_ID: !Ref AdminGroupChatId
+        TELEGRAM_WEBHOOK_SECRET: !Ref TelegramWebhookSecret
+        SESSION_SECRET: !Ref SessionSecret
+
+Resources:
+  AscendedTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: TheAscendedGameTable
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+
+  BattleEngineFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: battle-engine/index.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AscendedTable
+      Events:
+        BattleApi:
+          Type: HttpApi
+          Properties:
+            Path: /battle-engine
+            Method: POST
+
+  AiMoveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: ai-move/index.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AscendedTable
+      Events:
+        AiMoveApi:
+          Type: HttpApi
+          Properties:
+            Path: /ai-move
+            Method: POST
+
+  PackOpenFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: pack-open/index.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AscendedTable
+      Events:
+        PackOpenApi:
+          Type: HttpApi
+          Properties:
+            Path: /pack-open
+            Method: POST
+
+  AdminBotFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: admin-bot/index.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AscendedTable
+      Events:
+        TelegramWebhook:
+          Type: HttpApi
+          Properties:
+            Path: /telegram/webhook
+            Method: POST
+        AdminApi:
+          Type: HttpApi
+          Properties:
+            Path: /admin
+            Method: POST
+
+  NightlyLearningFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: nightly-learning/index.handler
+      Timeout: 120
+      MemorySize: 1024
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AscendedTable
+      Events:
+        NightlySchedule:
+          Type: Schedule
+          Properties:
+            Schedule: cron(0 2 * * ? *)
+            Enabled: true
+
+Outputs:
+  HttpApiUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub 'https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+  DynamoTableName:
+    Value: !Ref AscendedTable

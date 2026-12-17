@@ -1,0 +1,234 @@
+import crypto from 'node:crypto';
+import {
+  EFFECT_TEMPLATES,
+  adminAscendPlayer,
+  adminBanPlayer,
+  adminCreateCard,
+  adminCreateEffect,
+  adminEditCard,
+  adminGiftPlayer,
+  adminResetDatabase,
+  adminResetLeaderboard,
+  adminResetSeason,
+  adminToggleScenario,
+  adminUnbanPlayer,
+  adminUpdatePackConfig,
+  adminUpdateSeason,
+  adminUpsertScenario,
+  appendAdminAuditLog,
+  buildEconomyReport,
+  buildPlayerReport,
+  buildSeasonReport,
+  createAntiCheatLog,
+  getAdminSummary,
+  getTelegramBotToken,
+  getTelegramWebhookSecret,
+  handleTelegramWebhookUpdate,
+  isAdminTelegramId,
+  validateTelegramInitData,
+} from '../shared/coreBundle.mjs';
+import { createLambdaStore } from '../shared/dynamoStore.mjs';
+import { getClientIp, getHeader, jsonResponse, parseEventBody } from '../shared/http.mjs';
+
+function isWebhookPayload(body) {
+  return Boolean(body && (body.message || body.callback_query || typeof body.update_id === 'number'));
+}
+
+export function createAdminBotHandler(store = createLambdaStore()) {
+  return async (event) => {
+    const parsed = parseEventBody(event);
+    if (!parsed.ok) {
+      return jsonResponse(400, { error: parsed.error });
+    }
+    const body = parsed.data;
+    const ip = getClientIp(event);
+
+    // 1. Telegram Bot Webhook flow (uses TELEGRAM_WEBHOOK_SECRET + ADMIN_TELEGRAM_IDS inside handleTelegramWebhookUpdate)
+    if (isWebhookPayload(body) || getHeader(event, 'x-telegram-bot-api-secret-token')) {
+      const expectedSecret = getTelegramWebhookSecret();
+      if (expectedSecret) {
+        const provided = getHeader(event, 'x-telegram-bot-api-secret-token') ?? '';
+        const a = Buffer.from(provided, 'utf8');
+        const b = Buffer.from(expectedSecret, 'utf8');
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+          await store.runTransaction((db) => {
+            db.anticheat_logs.push(
+              createAntiCheatLog({
+                player_id: 'webhook-unauthenticated',
+                telegram_id: 'webhook',
+                ip,
+                device_fingerprint: 'lambda-telegram-webhook',
+                event_type: 'INVALID_WEBHOOK_SECRET',
+                severity: 'HIGH',
+                details: 'Rejected Lambda webhook call with invalid or missing X-Telegram-Bot-Api-Secret-Token',
+              }),
+            );
+          });
+          return jsonResponse(403, { error: 'Forbidden: Invalid webhook secret.' });
+        }
+      }
+
+      const sendLive =
+        process.env.NODE_ENV !== 'test' &&
+        body.__dryRun !== true &&
+        Boolean(getTelegramBotToken());
+
+      const result = await handleTelegramWebhookUpdate({
+        store,
+        update: body,
+        ip,
+        sendToTelegramApi: sendLive,
+      });
+      return jsonResponse(200, result);
+    }
+
+    // 2. Direct Secured Admin API Invocation (HMAC-SHA256 initData + ADMIN_TELEGRAM_IDS check)
+    const botToken = getTelegramBotToken();
+    const authHeader = getHeader(event, 'authorization');
+    const rawInitData =
+      getHeader(event, 'x-telegram-init-data') ||
+      (authHeader && authHeader.startsWith('tma ') ? authHeader.slice(4).trim() : null) ||
+      (typeof body.initData === 'string' ? body.initData.trim() : null);
+
+    if (!botToken || !rawInitData) {
+      await store.runTransaction((db) => {
+        db.anticheat_logs.push(
+          createAntiCheatLog({
+            player_id: 'unauth-unknown',
+            telegram_id: 'unknown',
+            ip,
+            device_fingerprint: 'lambda-admin-api',
+            event_type: 'UNAUTHORIZED_ADMIN_API_ACCESS',
+            severity: 'HIGH',
+            details: !botToken ? 'TELEGRAM_BOT_TOKEN unset' : 'Missing Telegram initData',
+          }),
+        );
+      });
+      return jsonResponse(403, { error: 'Forbidden: Admin verification required.' });
+    }
+
+    const verified = validateTelegramInitData(rawInitData, botToken);
+    if (!verified.ok || !isAdminTelegramId(verified.data.telegramId)) {
+      const tgId = verified.ok ? verified.data.telegramId : 'invalid-hmac';
+      await store.runTransaction((db) => {
+        db.anticheat_logs.push(
+          createAntiCheatLog({
+            player_id: db.telegramIndex[tgId] ?? `unauth-${tgId}`,
+            telegram_id: tgId,
+            ip,
+            device_fingerprint: 'lambda-admin-api',
+            event_type: 'UNAUTHORIZED_ADMIN_API_ACCESS',
+            severity: 'HIGH',
+            details: verified.ok ? 'telegram_id not in ADMIN_TELEGRAM_IDS' : verified.reason,
+          }),
+        );
+      });
+      return jsonResponse(403, { error: 'Forbidden: Admin verification required.' });
+    }
+
+    const actor = { adminId: verified.data.telegramId, ip, source: 'api' };
+    const action = String(body.action || 'summary');
+
+    if (action === 'summary') {
+      const data = await store.readOnly((db) => getAdminSummary(db));
+      return jsonResponse(200, data);
+    }
+    if (action === 'effect-templates') {
+      return jsonResponse(200, { templates: EFFECT_TEMPLATES });
+    }
+    if (action === 'create-effect') {
+      const out = await store.runTransaction((db) => adminCreateEffect(db, actor, body.payload ?? body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'create-card') {
+      const out = await store.runTransaction((db) => adminCreateCard(db, actor, body.payload ?? body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'edit-card') {
+      const out = await store.runTransaction((db) =>
+        adminEditCard(db, actor, String(body.cardId ?? ''), body.updates ?? body),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'pack-config') {
+      const out = await store.runTransaction((db) => adminUpdatePackConfig(db, actor, body.payload ?? body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'upsert-scenario') {
+      const out = await store.runTransaction((db) => adminUpsertScenario(db, actor, body.payload ?? body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'toggle-scenario') {
+      const out = await store.runTransaction((db) =>
+        adminToggleScenario(db, actor, String(body.scenarioId ?? ''), body.active !== false),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'gift') {
+      const out = await store.runTransaction((db) => adminGiftPlayer(db, actor, body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'ban') {
+      const out = await store.runTransaction((db) =>
+        adminBanPlayer(db, actor, String(body.telegramId ?? ''), String(body.reason ?? ''), String(body.confirmationPhrase ?? '')),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'unban') {
+      const out = await store.runTransaction((db) => adminUnbanPlayer(db, actor, String(body.telegramId ?? '')));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'ascend') {
+      const out = await store.runTransaction((db) =>
+        adminAscendPlayer(db, actor, String(body.telegramId ?? ''), body.divineRank, String(body.confirmationPhrase ?? '')),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'update-season') {
+      const out = await store.runTransaction((db) => adminUpdateSeason(db, actor, body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'reset-season') {
+      const out = await store.runTransaction((db) => adminResetSeason(db, actor, String(body.confirmationPhrase ?? '')));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'reset-leaderboard') {
+      const out = await store.runTransaction((db) => adminResetLeaderboard(db, actor, String(body.confirmationPhrase ?? '')));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'reset-db') {
+      const out = await store.runTransaction((db) =>
+        adminResetDatabase(db, store.getFilePath(), actor, String(body.confirmationPhrase ?? ''), String(body.secondConfirmationPhrase ?? '')),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'report-player') {
+      const r = await store.readOnly((db) => buildPlayerReport(db, String(body.telegramId ?? '')));
+      return r ? jsonResponse(200, r) : jsonResponse(404, { error: 'Player not found.' });
+    }
+    if (action === 'report-season') {
+      return jsonResponse(200, await store.readOnly((db) => buildSeasonReport(db)));
+    }
+    if (action === 'report-economy') {
+      return jsonResponse(200, await store.readOnly((db) => buildEconomyReport(db)));
+    }
+    if (action === 'delete-audit-logs') {
+      await store.runTransaction((db) => {
+        appendAdminAuditLog(db, {
+          admin_id: actor.adminId,
+          action: 'ATTEMPT_DELETE_AUDIT_LOGS',
+          target: 'admin_audit_logs',
+          payload: {},
+          ip: actor.ip,
+          result: 'REJECTED',
+          details: 'admin_audit_logs is strictly append-only',
+        });
+      });
+      return jsonResponse(403, { error: 'admin_audit_logs is strictly append-only.' });
+    }
+
+    return jsonResponse(400, { error: `Unknown admin action '${action}'.` });
+  };
+}
+
+export const handler = createAdminBotHandler();

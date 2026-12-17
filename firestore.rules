@@ -1,0 +1,315 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny global catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Security Primitives
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isEmailVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'chemarnzlsjfmv@gmail.com'
+      );
+    }
+
+    function isValidRank(rank) {
+      return rank in ['E', 'D', 'C', 'B', 'A', 'S', 'ASCENDED'];
+    }
+
+    function isNonNegNumber(val, maxVal) {
+      return val is number && val >= 0 && val <= maxVal;
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // ------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid',
+        'username',
+        'rank',
+        'rp',
+        'peakRank',
+        'peakRp',
+        'wins',
+        'losses',
+        'streak',
+        'cores',
+        'insight',
+        'maxInsight',
+        'seasonNumber',
+        'seasonDay',
+        'equippedFoil',
+        'scanlinesEnabled',
+        'particlesEnabled',
+        'role',
+        'createdAt',
+        'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid',
+        'username',
+        'rank',
+        'rp',
+        'peakRank',
+        'peakRp',
+        'wins',
+        'losses',
+        'streak',
+        'cores',
+        'insight',
+        'maxInsight',
+        'seasonNumber',
+        'seasonDay',
+        'equippedFoil',
+        'scanlinesEnabled',
+        'particlesEnabled',
+        'role',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.uid == userId &&
+      data.username is string && data.username.size() >= 1 && data.username.size() <= 64 &&
+      data.rank is string && isValidRank(data.rank) &&
+      isNonNegNumber(data.rp, 1000000) &&
+      data.peakRank is string && isValidRank(data.peakRank) &&
+      isNonNegNumber(data.peakRp, 1000000) &&
+      isNonNegNumber(data.wins, 1000000) &&
+      isNonNegNumber(data.losses, 1000000) &&
+      isNonNegNumber(data.streak, 100000) &&
+      isNonNegNumber(data.cores, 100000000) &&
+      isNonNegNumber(data.insight, 100) &&
+      isNonNegNumber(data.maxInsight, 100) &&
+      isNonNegNumber(data.seasonNumber, 10000) &&
+      isNonNegNumber(data.seasonDay, 3650) &&
+      data.equippedFoil is string && data.equippedFoil.size() >= 1 && data.equippedFoil.size() <= 32 && data.equippedFoil.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.scanlinesEnabled is bool &&
+      data.particlesEnabled is bool &&
+      data.role is string && data.role == 'player' &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, entryId) {
+      return data.keys().hasAll([
+        'uid',
+        'username',
+        'rank',
+        'rp',
+        'wins',
+        'losses',
+        'streak',
+        'seasonNumber',
+        'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid',
+        'username',
+        'rank',
+        'rp',
+        'wins',
+        'losses',
+        'streak',
+        'seasonNumber',
+        'updatedAt'
+      ]) &&
+      isValidId(data.uid) &&
+      data.uid == entryId &&
+      data.username is string && data.username.size() >= 1 && data.username.size() <= 64 &&
+      data.rank is string && isValidRank(data.rank) &&
+      isNonNegNumber(data.rp, 1000000) &&
+      isNonNegNumber(data.wins, 1000000) &&
+      isNonNegNumber(data.losses, 1000000) &&
+      isNonNegNumber(data.streak, 100000) &&
+      isNonNegNumber(data.seasonNumber, 10000) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == adminUid &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.role is string && data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // /users/{userId} — Owner-private cloud progression profile
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isEmailVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isEmailVerified() && (
+        existing().uid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isEmailVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isOwner(userId) || isAdmin());
+
+      allow update: if isEmailVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'username',
+            'rank',
+            'rp',
+            'peakRank',
+            'peakRp',
+            'wins',
+            'losses',
+            'streak',
+            'cores',
+            'insight',
+            'maxInsight',
+            'seasonNumber',
+            'seasonDay',
+            'equippedFoil',
+            'scanlinesEnabled',
+            'particlesEnabled',
+            'updatedAt'
+          ])) ||
+          isAdmin()
+        );
+
+      allow delete: if isEmailVerified() && isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // /users/{userId}/private/{docId} — Strictly isolated PII
+      match /private/{docId} {
+        allow get: if isEmailVerified() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isEmailVerified() && (
+          existing().uid == request.auth.uid ||
+          isAdmin()
+        );
+
+        allow create: if isEmailVerified() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'info' &&
+          isValidUserPrivateInfo(incoming(), userId) &&
+          incoming().updatedAt == request.time &&
+          (isOwner(userId) || isAdmin()) &&
+          exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isEmailVerified() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'info' &&
+          isValidUserPrivateInfo(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time && (
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'email',
+              'displayName',
+              'updatedAt'
+            ])) ||
+            isAdmin()
+          );
+
+        allow delete: if isEmailVerified() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // /leaderboard/{entryId} — Public seasonal ladder (no PII)
+    // ------------------------------------------------------------------
+    match /leaderboard/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId);
+      allow list: if isSignedIn() && existing().uid is string && existing().rp is number;
+
+      allow create: if isEmailVerified() &&
+        isValidId(entryId) &&
+        isValidLeaderboardEntry(incoming(), entryId) &&
+        incoming().updatedAt == request.time &&
+        (isOwner(entryId) || isAdmin());
+
+      allow update: if isEmailVerified() &&
+        isValidId(entryId) &&
+        isValidLeaderboardEntry(incoming(), entryId) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time && (
+          (isOwner(entryId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'username',
+            'rank',
+            'rp',
+            'wins',
+            'losses',
+            'streak',
+            'seasonNumber',
+            'updatedAt'
+          ])) ||
+          isAdmin()
+        );
+
+      allow delete: if isEmailVerified() && isValidId(entryId) && (isOwner(entryId) || isAdmin());
+    }
+
+    // ------------------------------------------------------------------
+    // /admins/{adminUid} — RBAC marker collection (admin-only)
+    // ------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isEmailVerified() && isValidId(adminUid) && isAdmin();
+      allow list: if isEmailVerified() && isAdmin();
+      allow create: if isEmailVerified() &&
+        isValidId(adminUid) &&
+        isValidAdminGrant(incoming(), adminUid) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if isEmailVerified() &&
+        isValidId(adminUid) &&
+        isValidAdminGrant(incoming(), adminUid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role']) &&
+        isAdmin();
+      allow delete: if isEmailVerified() && isValidId(adminUid) && isAdmin();
+    }
+  }
+}

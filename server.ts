@@ -39,6 +39,35 @@ async function startServer() {
   const app = createServerApp(store);
 
   if (!isProd) {
+    app.get('/ascended-lambdas.zip', (req, res, next) => {
+      const host = String(req.hostname || '');
+      if (host.startsWith('ais-pre-')) {
+        return next();
+      }
+      const zipPath = path.resolve(process.cwd(), 'ascended-lambdas.zip');
+      if (!fs.existsSync(zipPath)) {
+        res.status(404).send('ascended-lambdas.zip not found.');
+        return;
+      }
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', 'attachment; filename="ascended-lambdas.zip"');
+      res.sendFile(zipPath);
+    });
+
+    app.get('/ascended-lambdas.txt', (req, res, next) => {
+      const host = String(req.hostname || '');
+      if (host.startsWith('ais-pre-')) {
+        return next();
+      }
+      const txtPath = path.resolve(process.cwd(), 'ascended-lambdas.txt');
+      if (!fs.existsSync(txtPath)) {
+        res.status(404).send('ascended-lambdas.txt not found.');
+        return;
+      }
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.sendFile(txtPath);
+    });
+
     const vitePromise = import('vite').then(({ createServer: createViteServer }) =>
       createViteServer({
         server: {

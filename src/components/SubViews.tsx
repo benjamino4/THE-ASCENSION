@@ -58,6 +58,8 @@ import { PassiveSkillsView } from './PassiveSkillsView';
 import { RARITY_THEME, ROLE_BODY_THEME, RpgCard } from './RpgCard';
 import { SystemWindow } from './SystemWindow';
 import { TornPaperRip } from './TornPaperRip';
+import { useFirebase } from './FirebaseProvider';
+import { syncPlayerProfileToFirestore } from '../services/firebaseSync';
 
 /* ------------------------------------------------------------------ */
 /* SCREEN 3: FULL-VIEWPORT DECK / SHADOW ARSENAL                      */
@@ -1946,6 +1948,25 @@ export const ActiveSystemWindowHost: React.FC<{
   }
 
   return (
+    <SystemDisplaySettingsWindow
+      player={player}
+      setPlayer={setPlayer}
+      onClose={onClose}
+      onNotice={onNotice}
+    />
+  );
+};
+
+const SystemDisplaySettingsWindow: React.FC<{
+  player: PlayerState;
+  setPlayer: React.Dispatch<React.SetStateAction<PlayerState>>;
+  onClose: () => void;
+  onNotice: (msg: string) => void;
+}> = ({ player, setPlayer, onClose, onNotice }) => {
+  const { user, authReady, isSigningIn, authError, signInWithGoogle, signOutUser } = useFirebase();
+  const [syncingNow, setSyncingNow] = useState(false);
+
+  return (
     <SystemWindow title="SYSTEM DISPLAY" theme="system" onClose={onClose}>
       <div className="flex items-center justify-between py-1">
         <span className="text-sm font-semibold text-[#F8FAFC]">CRT Scanline Overlay</span>
@@ -1984,6 +2005,71 @@ export const ActiveSystemWindowHost: React.FC<{
         >
           {player.particlesEnabled ? 'ON' : 'OFF'}
         </button>
+      </div>
+
+      <div className="rpg-energy-divider my-1" aria-hidden="true" />
+
+      <div className="flex flex-col gap-2 py-1">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-black tracking-[0.12em] text-[#FDE68A] uppercase">
+              Cloud Save (Firebase)
+            </p>
+            <p className="text-[11px] text-[#94A3B8] truncate">
+              {!authReady
+                ? 'Checking cloud link...'
+                : user
+                  ? user.email || user.displayName || 'Connected'
+                  : 'Link Google account to back up profile'}
+            </p>
+          </div>
+          {user ? (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={syncingNow}
+                onClick={async () => {
+                  setSyncingNow(true);
+                  try {
+                    await syncPlayerProfileToFirestore(user, player);
+                    onNotice('Cloud profile synced to Firestore.');
+                  } catch {
+                    onNotice('Cloud sync failed. Check permissions.');
+                  } finally {
+                    setSyncingNow(false);
+                  }
+                }}
+                className="rounded-xl rpg-reliquary-tablet px-2.5 py-1.5 text-[11px] font-black text-[#67E8F9] cursor-pointer disabled:opacity-50"
+              >
+                {syncingNow ? 'SYNCING' : 'SYNC'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void signOutUser()}
+                className="rounded-xl rpg-reliquary-tablet px-2.5 py-1.5 text-[11px] font-black text-[#FCA5A5] cursor-pointer"
+              >
+                OUT
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={!authReady || isSigningIn}
+              onClick={async () => {
+                const signedUser = await signInWithGoogle();
+                if (signedUser) {
+                  onNotice(`Linked Google account ${signedUser.email ?? ''}`.trim());
+                }
+              }}
+              className="rounded-xl bg-gradient-to-r from-[#6D28D9] to-[#8B5CF6] px-3 py-1.5 text-[11px] font-black text-white uppercase tracking-wider cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              {isSigningIn ? 'LINKING...' : 'SIGN IN'}
+            </button>
+          )}
+        </div>
+        {authError && (
+          <p className="text-[10px] font-semibold text-[#FCA5A5] break-words">{authError}</p>
+        )}
       </div>
     </SystemWindow>
   );

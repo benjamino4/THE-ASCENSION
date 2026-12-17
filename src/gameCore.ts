@@ -101,6 +101,8 @@ export function createBattleStateFromPlayer(opts: {
   fromScenario?: boolean;
   customOpponentPool?: (Omit<ArenaCard, 'maxHp' | 'currentHp'> & { hp?: number })[];
   activeScenario?: ScenarioRuleModifier | null;
+  maxTurns?: number;
+  unlimitedTurns?: boolean;
 }): ColiseumDuelState {
   return createInitialColiseumState(opts.deck, {
     shadowMonarchLevel: opts.shadowMonarchLevel,
@@ -112,6 +114,8 @@ export function createBattleStateFromPlayer(opts: {
     fromScenario: opts.fromScenario,
     customOpponentPool: opts.customOpponentPool,
     activeScenario: opts.activeScenario,
+    maxTurns: opts.maxTurns,
+    unlimitedTurns: opts.unlimitedTurns,
   });
 }
 
@@ -219,6 +223,107 @@ export function chooseSeededOpponentFormation(
     WARRIOR: pickForRole('WARRIOR'),
     SENTINEL: pickForRole('SENTINEL'),
     MAGE: pickForRole('MAGE'),
+  };
+}
+
+export interface AiRankProfileWeights {
+  rank: PlayerRank;
+  aggression: number;
+  guardPriority: number;
+  magePriority: number;
+  counterWeight: number;
+  metaWeightScale: number;
+  randomness: number;
+}
+
+export function selectAiFormationWithProfile(opts: {
+  state: ColiseumDuelState;
+  profile: AiRankProfileWeights;
+  metaCardWeights?: Record<string, number>;
+  seed: string;
+  nonce: string;
+}): {
+  formation: Record<RoleSlot, ArenaCard>;
+  scoreBreakdown: Record<RoleSlot, { cardId: string; cardName: string; score: number }>;
+  rationale: string;
+} {
+  const { state, profile, metaCardWeights = {}, seed, nonce } = opts;
+  const rng = createSeededRng(seed, nonce, state.turn * 100 + 53);
+  const alivePool = state.opponentPool.filter((c) => !c.defeated && c.currentHp > 0);
+  const sourcePool = alivePool.length >= 3 ? alivePool : [...alivePool, ...state.opponentPool];
+  const used = new Set<string>();
+  const locked = state.opponentSlots;
+
+  for (const role of ROLE_SLOTS) {
+    if (state.opponentSlotsLocked[role] && locked[role]) {
+      used.add(locked[role]!.id);
+    }
+  }
+
+  const playerWarAtk = state.playerSlots.WARRIOR?.atk ?? 5;
+  const playerSenDef = state.playerSlots.SENTINEL?.def ?? 4;
+
+  const scoreCardForRole = (card: ArenaCard, role: RoleSlot): number => {
+    const roleMatchBonus = doesCardMatchRole(card, role) ? 4 : -1.5;
+    const metaDelta = (metaCardWeights[card.id] ?? 0) * profile.metaWeightScale;
+    const noise = (rng.next() - 0.5) * 2 * profile.randomness;
+
+    if (role === 'WARRIOR') {
+      const pierceBonus = card.special === 'Pierce' ? 2.5 * profile.counterWeight : 0;
+      const doubleBonus = card.special === 'Double Attack' ? 2.2 * profile.aggression : 0;
+      const counterGap = Math.max(0, card.atk - playerSenDef) * 0.8 * profile.counterWeight;
+      return card.atk * profile.aggression + roleMatchBonus + pierceBonus + doubleBonus + counterGap + metaDelta + noise;
+    }
+    if (role === 'SENTINEL') {
+      const shieldBonus = card.special === 'Shield' ? 2.4 * profile.guardPriority : 0;
+      const survivalScore = Math.max(0, card.def + card.currentHp * 0.35 - playerWarAtk * 0.4) * profile.guardPriority;
+      return survivalScore + roleMatchBonus + shieldBonus + metaDelta + noise;
+    }
+    // MAGE
+    const supportBonus =
+      (card.special === 'Heal' ? 1.8 : card.special === 'Steal' ? 2.2 : 1.9) * profile.magePriority;
+    const effectBonus = card.effectId ? 1.5 * profile.counterWeight : 0;
+    return (card.atk + card.def) * 0.5 * profile.magePriority + roleMatchBonus + supportBonus + effectBonus + metaDelta + noise;
+  };
+
+  const chosen: Partial<Record<RoleSlot, ArenaCard>> = {};
+  const breakdown = {} as Record<RoleSlot, { cardId: string; cardName: string; score: number }>;
+
+  for (const role of ROLE_SLOTS) {
+    if (state.opponentSlotsLocked[role] && locked[role]) {
+      const card = locked[role]!;
+      chosen[role] = card;
+      breakdown[role] = { cardId: card.id, cardName: card.name, score: 999 };
+      continue;
+    }
+    const candidates = sourcePool.filter((c) => !used.has(c.id));
+    const poolToScore = candidates.length > 0 ? candidates : sourcePool;
+    let bestCard = poolToScore[0]!;
+    let bestScore = -Infinity;
+    for (const c of poolToScore) {
+      const s = scoreCardForRole(c, role);
+      if (s > bestScore) {
+        bestScore = s;
+        bestCard = c;
+      }
+    }
+    used.add(bestCard.id);
+    chosen[role] = bestCard;
+    breakdown[role] = {
+      cardId: bestCard.id,
+      cardName: bestCard.name,
+      score: Number(bestScore.toFixed(2)),
+    };
+  }
+
+  return {
+    formation: {
+      WARRIOR: chosen.WARRIOR!,
+      SENTINEL: chosen.SENTINEL!,
+      MAGE: chosen.MAGE!,
+    },
+    scoreBreakdown: breakdown,
+    rationale: `${profile.rank}-Rank AI selected ${chosen.WARRIOR!.name} / ${chosen.SENTINEL!.name} / ${chosen.MAGE!.name} (Turn ${state.turn})`,
   };
 }
 

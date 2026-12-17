@@ -253,6 +253,7 @@ export interface ColiseumDuelState {
   mode: ArenaMode;
   turn: number;
   maxTurns: number;
+  unlimitedTurns?: boolean;
   phase: DuelPhase;
   playerName: string;
   playerRank: PlayerRank;
@@ -796,6 +797,8 @@ export function createInitialColiseumState(
     fromScenario?: boolean;
     customOpponentPool?: (Omit<ArenaCard, 'maxHp' | 'currentHp'> & { hp?: number })[];
     activeScenario?: ScenarioRuleModifier | null;
+    maxTurns?: number;
+    unlimitedTurns?: boolean;
   },
 ): ColiseumDuelState {
   const mode: ArenaMode = opts?.mode ?? '1v1';
@@ -839,7 +842,8 @@ export function createInitialColiseumState(
   return {
     mode,
     turn: 1,
-    maxTurns: 4,
+    maxTurns: opts?.unlimitedTurns ? (opts.maxTurns ?? 999) : (opts?.maxTurns ?? 4),
+    unlimitedTurns: Boolean(opts?.unlimitedTurns),
     phase: is2v2 ? 'PRE_MATCH' : 'PLANNING',
     playerName,
     playerRank,
@@ -2398,13 +2402,13 @@ export function advanceAfterClash(
   if (state.phase !== 'CLASH_RESOLVE') return state;
 
   const koReached = state.playerHp <= 0 || state.opponentHp <= 0;
-  const maxTurnsReached = state.turn >= state.maxTurns;
+  const maxTurnsReached = !state.unlimitedTurns && state.turn >= state.maxTurns;
   const emptySlotsNeeded = ROLE_SLOTS.filter((r) => state.playerSlots[r] === null).length;
   const totalAvailableToTeam =
     state.playerHand.length +
     state.playerReserve.length +
     (state.mode === '2v2' ? state.partnerHand.length + state.partnerReserve.length : 0);
-  const insufficientCards = totalAvailableToTeam < emptySlotsNeeded;
+  const insufficientCards = !state.unlimitedTurns && totalAvailableToTeam < emptySlotsNeeded;
 
   if (koReached || maxTurnsReached || insufficientCards) {
     const isDraw =
@@ -2534,9 +2538,30 @@ export function advanceAfterClash(
   }
 
   // Surviving cards stay on board! Auto-draw next cards from reserve so Active Hand stays <= 3 cards max.
+  // In unlimitedTurns mode, recycle defeated graveyard vessels cleanly if reserves deplete before Core KO.
+  let sourcePlayerReserve = [...state.playerReserve];
+  if (state.unlimitedTurns && state.playerHand.length + sourcePlayerReserve.length < 3 && state.playerGraveyard.length > 0) {
+    const recycled = state.playerGraveyard.map((g) => ({
+      ...g.card,
+      currentHp: g.card.maxHp,
+      defeated: false,
+    }));
+    sourcePlayerReserve = [...sourcePlayerReserve, ...recycled];
+  }
+
+  let sourceOpponentPool = [...state.opponentPool];
+  if (state.unlimitedTurns && sourceOpponentPool.length < 3 && state.opponentGraveyard.length > 0) {
+    const recycledOpp = state.opponentGraveyard.map((g) => ({
+      ...g.card,
+      currentHp: g.card.maxHp,
+      defeated: false,
+    }));
+    sourceOpponentPool = [...sourceOpponentPool, ...recycledOpp];
+  }
+
   const playerNeed = Math.max(0, ACTIVE_HAND_LIMIT - state.playerHand.length);
-  const playerDrawn = state.playerReserve.slice(0, playerNeed);
-  const nextPlayerReserve = state.playerReserve.slice(playerNeed);
+  const playerDrawn = sourcePlayerReserve.slice(0, playerNeed);
+  const nextPlayerReserve = sourcePlayerReserve.slice(playerNeed);
   const nextHand = [...state.playerHand, ...playerDrawn].slice(0, ACTIVE_HAND_LIMIT);
 
   const partnerNeed = state.mode === '2v2' ? Math.max(0, ACTIVE_HAND_LIMIT - state.partnerHand.length) : 0;
@@ -2570,6 +2595,7 @@ export function advanceAfterClash(
     playerReserve: nextPlayerReserve,
     partnerHand: nextPartnerHand,
     partnerReserve: nextPartnerReserve,
+    opponentPool: sourceOpponentPool,
     partnerOffer: null,
     activePings: [],
     resonanceSlotsThisTurn: {},

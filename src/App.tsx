@@ -29,6 +29,8 @@ import {
 } from './icons';
 import { ActiveSystemWindowHost, RankUpEvolutionOverlay } from './components/SubViews';
 import { BlackHoleHero } from './components/BlackHoleHero';
+import { useFirebase } from './components/FirebaseProvider';
+import { syncPlayerProfileToFirestore } from './services/firebaseSync';
 
 declare global {
   interface Window {
@@ -43,6 +45,8 @@ export default function App() {
   const [activeWindow, setActiveWindow] = useState<ActiveWindow>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const lastCloudSyncDigestRef = useRef<string | null>(null);
+  const { user: firebaseUser, authReady } = useFirebase();
 
   useEffect(() => {
     let cancelled = false;
@@ -73,6 +77,46 @@ export default function App() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !firebaseUser.emailVerified) {
+      return;
+    }
+    const syncDigest = JSON.stringify({
+      uid: firebaseUser.uid,
+      username: player.username,
+      rank: player.rank,
+      rp: player.rp,
+      peakRank: player.peakRank,
+      peakRp: player.peakRp,
+      wins: player.wins,
+      losses: player.losses,
+      streak: player.streak,
+      cores: player.cores,
+      insight: player.insight,
+      maxInsight: player.maxInsight,
+      seasonNumber: player.seasonNumber,
+      seasonDay: player.seasonDay,
+      equippedFoil: player.equippedFoil,
+      scanlinesEnabled: player.scanlinesEnabled,
+      particlesEnabled: player.particlesEnabled,
+    });
+    if (lastCloudSyncDigestRef.current === syncDigest) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void syncPlayerProfileToFirestore(firebaseUser, player)
+        .then(() => {
+          lastCloudSyncDigestRef.current = syncDigest;
+        })
+        .catch(() => {
+          // Structured error logged inside handleFirestoreError
+        });
+    }, 2000);
+
+    return () => window.clearTimeout(timer);
+  }, [authReady, firebaseUser, player]);
 
   const flashNotice = (msg: string) => {
     setStatusNotice(msg);

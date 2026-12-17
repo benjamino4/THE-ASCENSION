@@ -16,10 +16,11 @@ import {
   type DivinePantheonRank,
   type DynamicPackConfig,
   type LeaderboardEntry,
+  type PlayerRank,
   type PlayerState,
   type ShadowCard,
 } from '../src/gameState.ts';
-import type { ColiseumDuelState, DynamicEffectDef } from '../src/arenaEngine.ts';
+import type { ArenaCard, ColiseumDuelState, DynamicEffectDef } from '../src/arenaEngine.ts';
 import type {
   AntiCheatLogRecord,
   CardInventoryRecord,
@@ -207,6 +208,42 @@ export interface BotWizardSession {
   updated_at: string;
 }
 
+export interface AiRankProfile {
+  rank: PlayerRank;
+  title: string;
+  aggression: number;
+  guardPriority: number;
+  magePriority: number;
+  counterWeight: number;
+  metaWeightScale: number;
+  randomness: number;
+  statScale: number;
+}
+
+export const AI_RANK_PROFILES: Record<PlayerRank, AiRankProfile> = {
+  E: { rank: 'E', title: 'Novice Striker', aggression: 1.0, guardPriority: 0.9, magePriority: 0.85, counterWeight: 0.25, metaWeightScale: 0.2, randomness: 2.2, statScale: 0.85 },
+  D: { rank: 'D', title: 'Awakened Tactician', aggression: 1.1, guardPriority: 1.0, magePriority: 0.95, counterWeight: 0.45, metaWeightScale: 0.4, randomness: 1.6, statScale: 0.92 },
+  C: { rank: 'C', title: 'Rift Warden', aggression: 1.15, guardPriority: 1.15, magePriority: 1.05, counterWeight: 0.65, metaWeightScale: 0.6, randomness: 1.1, statScale: 1.0 },
+  B: { rank: 'B', title: 'Coliseum Duelist', aggression: 1.25, guardPriority: 1.2, magePriority: 1.15, counterWeight: 0.85, metaWeightScale: 0.8, randomness: 0.7, statScale: 1.05 },
+  A: { rank: 'A', title: 'Vanguard Commander', aggression: 1.35, guardPriority: 1.3, magePriority: 1.25, counterWeight: 1.1, metaWeightScale: 1.0, randomness: 0.4, statScale: 1.12 },
+  S: { rank: 'S', title: 'Monarch Contender', aggression: 1.45, guardPriority: 1.35, magePriority: 1.35, counterWeight: 1.35, metaWeightScale: 1.25, randomness: 0.15, statScale: 1.2 },
+  ASCENDED: { rank: 'ASCENDED', title: 'Astral Sovereign', aggression: 1.55, guardPriority: 1.45, magePriority: 1.45, counterWeight: 1.6, metaWeightScale: 1.5, randomness: 0.05, statScale: 1.28 },
+};
+
+export function getAiRankProfile(rank: string | undefined): AiRankProfile {
+  const normalized = String(rank ?? 'B').toUpperCase() as PlayerRank;
+  return AI_RANK_PROFILES[normalized] ?? AI_RANK_PROFILES.B;
+}
+
+export interface AiMetaSnapshotRecord {
+  updated_at: string;
+  battles_simulated: number;
+  card_win_rates: Record<string, { name: string; rarity: string; wins: number; games: number; winRate: number; deltaWeight: number }>;
+  role_win_rates: Record<string, { wins: number; games: number; winRate: number }>;
+  rank_profile_stats: Record<string, { wins: number; games: number; avgTurns: number }>;
+  top_meta_cards: { cardId: string; name: string; winRate: number; games: number }[];
+}
+
 export interface DatabaseState {
   players: Record<string, PlayerRecord>; // keyed by player_id
   telegramIndex: Record<string, string>; // telegram_id -> player_id (unique 1:1 constraint)
@@ -229,6 +266,40 @@ export interface DatabaseState {
   admin_audit_logs: AdminAuditLogRecord[]; // append-only
   db_backups: DbBackupRecord[];
   bot_sessions: Record<string, BotWizardSession>;
+  ai_meta_snapshot?: AiMetaSnapshotRecord;
+}
+
+export function buildAiOpponentPoolForRank(
+  db: DatabaseState,
+  rank: PlayerRank,
+): (Omit<ArenaCard, 'maxHp' | 'currentHp'> & { hp?: number })[] {
+  const profile = getAiRankProfile(rank);
+  const active = Object.values(db.global_cards).filter((c) => c.active);
+  const metaRates = db.ai_meta_snapshot?.card_win_rates ?? {};
+  const sorted = [...active].sort((a, b) => {
+    const aScore = (metaRates[a.id]?.deltaWeight ?? 0) + a.atk + a.def;
+    const bScore = (metaRates[b.id]?.deltaWeight ?? 0) + b.atk + b.def;
+    return profile.counterWeight >= 1.0 ? bScore - aScore : aScore - bScore;
+  });
+  return sorted.slice(0, 6).map((c) => ({
+    id: c.id,
+    name: c.name,
+    rarity: c.rarity,
+    atk: Math.max(1, Math.round(c.atk * profile.statScale)),
+    def: Math.max(1, Math.round(c.def * profile.statScale)),
+    hp: c.hp,
+    special: c.special,
+    penaltyTag: c.penaltyTag,
+    mythicPenalty: c.mythicPenalty,
+    upgradeLevel: c.upgradeLevel,
+    sourceCardId: c.sourceCardId,
+    artSourceName: c.artSourceName,
+    effectId: c.effectId,
+    starTier: c.starTier,
+    artMotifKey: c.artMotifKey,
+    visualColor: c.visualColor,
+    shadowExtractable: c.shadowExtractable,
+  }));
 }
 
 export function createEmptyDb(preserveAuditLogs: AdminAuditLogRecord[] = [], preserveBackups: DbBackupRecord[] = []): DatabaseState {

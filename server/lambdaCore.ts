@@ -1,0 +1,95 @@
+export {
+  ACTIVE_HAND_LIMIT,
+  ROLE_SLOTS,
+  advanceAfterClash,
+  createInitialColiseumState,
+  doesCardMatchRole,
+  getNativeRoleSlot,
+  getPlayerSkillMonarchLevel,
+  hasSovereignsEchoEquipped,
+  resolveFormationClash,
+} from '../src/arenaEngine.ts';
+export {
+  applyRequestedFormationSlots,
+  autoAssignTimeoutFormation,
+  chooseSeededOpponentFormation,
+  computeOutcomeHash,
+  computePlanChecksum,
+  createBattleStateFromPlayer,
+  createSeededRng,
+  resolveSeededPreMatchLeader,
+  sanitizeDuelForClient,
+  selectAiFormationWithProfile,
+  simulateDeterministicTurn,
+} from '../src/gameCore.ts';
+export {
+  DEFAULT_PACK_CONFIG,
+  INITIAL_DECK,
+  INITIAL_PLAYER_STATE,
+  PACK_CARD_POOL,
+  RANK_TIERS,
+  applyColiseumOutcome,
+  completeFinalTrial,
+  extractAndEquipShadow,
+  getCardDisplayHp,
+  getRankForRp,
+  unsealObsidianPack,
+} from '../src/gameState.ts';
+export {
+  adminAscendPlayer,
+  adminBanPlayer,
+  adminCreateCard,
+  adminCreateEffect,
+  adminEditCard,
+  adminGiftPlayer,
+  adminResetDatabase,
+  adminResetLeaderboard,
+  adminResetSeason,
+  adminToggleScenario,
+  adminUnbanPlayer,
+  adminUpdatePackConfig,
+  adminUpdateSeason,
+  adminUpsertScenario,
+  buildEconomyReport,
+  buildPlayerReport,
+  buildSeasonReport,
+  getAdminGroupChatId,
+  getAdminSummary,
+  getTelegramWebhookSecret,
+  isAdminTelegramId,
+} from './adminService.ts';
+export {
+  checkLedgerDrift,
+  createAntiCheatLog,
+  runAnomalyScan,
+} from './anticheat.ts';
+export {
+  buildSignedTelegramInitDataForTest,
+  getTelegramBotToken,
+  issueSessionToken,
+  validateTelegramInitData,
+  verifySessionToken,
+} from './auth.ts';
+export {
+  EFFECT_TEMPLATES,
+  computeScenarioRuleModifier,
+} from './registry.ts';
+export {
+  AI_RANK_PROFILES,
+  ServerStore,
+  appendAdminAuditLog,
+  appendLedgerEntry,
+  buildAiOpponentPoolForRank,
+  buildServerSRankLeaderboard,
+  createEmptyDb,
+  createInitialPlayerInDb,
+  getActiveScenarioForPlayer,
+  getAiRankProfile,
+  getPlayerCombinedDeck,
+  syncPlayerFromClientDeckMutation,
+  toClientPlayerState,
+  upsertPlayerLeaderboardEntry,
+} from './store.ts';
+export {
+  handleTelegramWebhookUpdate,
+} from './telegramBot.ts';

@@ -1,0 +1,1485 @@
+================================================================================
+FILE: lambda/package.json
+================================================================================
+{
+  "name": "the-ascended-lambdas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AWS Lambda Node.js ESM handlers for The Ascended backend (DynamoDB-ready, zero Express).",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.900.0",
+    "@aws-sdk/lib-dynamodb": "^3.900.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}
+
+================================================================================
+FILE: lambda/template.yaml
+================================================================================
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: The Ascended — Serverless AWS Lambda ESM Backend + DynamoDB
+
+Parameters:
+  TelegramBotToken:
+    Type: String
+    NoEcho: true
+  AdminTelegramIds:
+    Type: String
+    NoEcho: true
+  AdminGroupChatId:
+    Type: String
+    Default: ''
+  TelegramWebhookSecret:
+    Type: String
+    NoEcho: true
+  SessionSecret:
+    Type: String
+    NoEcho: true
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 25
+    MemorySize: 512
+    CodeUri: .
+    Environment:
+      Variables:
+        DYNAMODB_TABLE_NAME: !Ref AscendedTable
+        TELEGRAM_BOT_TOKEN: !Ref TelegramBotToken
+        ADMIN_TELEGRAM_IDS: !Ref AdminTelegramIds
+        ADMIN_GROUP_CHAT_ID: !Ref AdminGroupChatId
+        TELEGRAM_WEBHOOK_SECRET: !Ref TelegramWebhookSecret
+        SESSION_SECRET: !Ref SessionSecret
+
+Resources:
+  AscendedTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: TheAscendedGameTable
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+
+  BattleEngineFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: battle-engine/index.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AscendedTable
+      Events:
+        BattleApi:
+          Type: HttpApi
+          Properties:
+            Path: /battle-engine
+            Method: POST
+
+  AiMoveFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: ai-move/index.handler
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref AscendedTable
+      Events:
+        AiMoveApi:
+          Type: HttpApi
+          Properties:
+            Path: /ai-move
+            Method: POST
+
+  PackOpenFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: pack-open/index.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AscendedTable
+      Events:
+        PackOpenApi:
+          Type: HttpApi
+          Properties:
+            Path: /pack-open
+            Method: POST
+
+  AdminBotFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: admin-bot/index.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AscendedTable
+      Events:
+        TelegramWebhook:
+          Type: HttpApi
+          Properties:
+            Path: /telegram/webhook
+            Method: POST
+        AdminApi:
+          Type: HttpApi
+          Properties:
+            Path: /admin
+            Method: POST
+
+  NightlyLearningFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: nightly-learning/index.handler
+      Timeout: 120
+      MemorySize: 1024
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AscendedTable
+      Events:
+        NightlySchedule:
+          Type: Schedule
+          Properties:
+            Schedule: cron(0 2 * * ? *)
+            Enabled: true
+
+Outputs:
+  HttpApiUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub 'https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+  DynamoTableName:
+    Value: !Ref AscendedTable
+
+================================================================================
+FILE: lambda/shared/http.mjs
+================================================================================
+/**
+ * Shared HTTP / API Gateway v1 & v2 event utilities for AWS Lambda handlers.
+ * Pure Node.js ESM — zero Express or app.listen() dependencies.
+ */
+
+export function getHeader(event, targetName) {
+  const headers = event?.headers;
+  if (!headers || typeof headers !== 'object') return undefined;
+  const lower = targetName.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lower && typeof v === 'string') {
+      return v;
+    }
+  }
+  return undefined;
+}
+
+export function getClientIp(event) {
+  const xff = getHeader(event, 'x-forwarded-for');
+  if (xff) {
+    const first = xff.split(',')[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  return (
+    event?.requestContext?.http?.sourceIp ||
+    event?.requestContext?.identity?.sourceIp ||
+    '127.0.0.1'
+  ).slice(0, 64);
+}
+
+export function parseEventBody(event) {
+  if (!event || event.body === undefined || event.body === null) {
+    if (event && typeof event === 'object' && !('httpMethod' in event) && !('requestContext' in event)) {
+      // Direct Lambda / EventBridge invocation passing payload directly as event
+      return { ok: true, data: event };
+    }
+    return { ok: true, data: {} };
+  }
+
+  if (typeof event.body === 'object') {
+    return { ok: true, data: event.body };
+  }
+
+  if (typeof event.body !== 'string') {
+    return { ok: false, error: 'Unsupported event.body type.' };
+  }
+
+  const rawText = event.isBase64Encoded
+    ? Buffer.from(event.body, 'base64').toString('utf8')
+    : event.body;
+
+  if (rawText.trim().length === 0) {
+    return { ok: true, data: {} };
+  }
+
+  try {
+    const parsed = JSON.parse(rawText);
+    if (parsed === null || typeof parsed !== 'object') {
+      return { ok: false, error: 'JSON body must be an object or array.' };
+    }
+    return { ok: true, data: parsed };
+  } catch {
+    return { ok: false, error: 'Invalid JSON in event.body.' };
+  }
+}
+
+export function jsonResponse(statusCode, payload, extraHeaders = {}) {
+  return {
+    statusCode,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      ...extraHeaders,
+    },
+    body: JSON.stringify(payload),
+  };
+}
+
+================================================================================
+FILE: lambda/shared/dynamoStore.mjs
+================================================================================
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import {
+  DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+} from '@aws-sdk/lib-dynamodb';
+import { ServerStore, createEmptyDb } from './coreBundle.mjs';
+
+const STATE_PK = 'STATE#GLOBAL';
+const STATE_SK = 'DATABASE#V1';
+
+/**
+ * Transactional DynamoDB-backed store adapter matching ServerStore's
+ * runTransaction(fn) & readOnly(fn) interface.
+ *
+ * - Uses @aws-sdk/client-dynamodb + @aws-sdk/lib-dynamodb when
+ *   process.env.DYNAMODB_TABLE_NAME is configured (or dynamoDocClient injected).
+ * - Optimistic concurrency control via `version` ConditionExpression retries
+ *   cleanly on concurrent Lambda invocations.
+ * - Falls back to ServerStore (local JSON file or in-memory) when DYNAMODB_TABLE_NAME
+ *   is unset for local Lambda unit testing / SAM local execution.
+ */
+export class DynamoLambdaStore {
+  constructor({
+    tableName = process.env.DYNAMODB_TABLE_NAME?.trim() || null,
+    region = process.env.AWS_REGION || 'us-east-1',
+    docClient = null,
+    localFilePath = process.env.ASCENDED_STORE_FILE?.trim() || null,
+  } = {}) {
+    this.tableName = tableName;
+    this.fallbackStore = new ServerStore(localFilePath);
+
+    if (docClient) {
+      this.docClient = docClient;
+    } else if (tableName) {
+      const client = new DynamoDBClient({ region });
+      this.docClient = DynamoDBDocumentClient.from(client, {
+        marshallOptions: { removeUndefinedValues: true },
+      });
+    } else {
+      this.docClient = null;
+    }
+  }
+
+  getFilePath() {
+    return this.tableName ? null : this.fallbackStore.getFilePath();
+  }
+
+  async _loadFromDynamo() {
+    const res = await this.docClient.send(
+      new GetCommand({
+        TableName: this.tableName,
+        Key: { pk: STATE_PK, sk: STATE_SK },
+      }),
+    );
+
+    if (!res.Item || !res.Item.stateJson) {
+      return { db: createEmptyDb(), version: 0 };
+    }
+
+    const parsed = JSON.parse(res.Item.stateJson);
+    const defaults = createEmptyDb();
+    return {
+      db: {
+        ...defaults,
+        ...parsed,
+        global_cards:
+          parsed.global_cards && Object.keys(parsed.global_cards).length > 0
+            ? parsed.global_cards
+            : defaults.global_cards,
+        effect_registry:
+          parsed.effect_registry && Object.keys(parsed.effect_registry).length > 0
+            ? parsed.effect_registry
+            : defaults.effect_registry,
+        pack_config: parsed.pack_config ?? defaults.pack_config,
+        scenarios:
+          parsed.scenarios && Object.keys(parsed.scenarios).length > 0
+            ? parsed.scenarios
+            : defaults.scenarios,
+        season_config: parsed.season_config ?? defaults.season_config,
+      },
+      version: Number(res.Item.version ?? 0),
+    };
+  }
+
+  async _saveToDynamo(db, expectedVersion) {
+    const nextVersion = expectedVersion + 1;
+    await this.docClient.send(
+      new PutCommand({
+        TableName: this.tableName,
+        Item: {
+          pk: STATE_PK,
+          sk: STATE_SK,
+          version: nextVersion,
+          updated_at: new Date().toISOString(),
+          stateJson: JSON.stringify(db),
+        },
+        ConditionExpression:
+          expectedVersion === 0
+            ? 'attribute_not_exists(pk)'
+            : 'version = :expectedVersion',
+        ...(expectedVersion === 0
+          ? {}
+          : { ExpressionAttributeValues: { ':expectedVersion': expectedVersion } }),
+      }),
+    );
+  }
+
+  async runTransaction(fn, maxRetries = 4) {
+    if (!this.docClient || !this.tableName) {
+      return this.fallbackStore.runTransaction(fn);
+    }
+
+    let lastErr;
+    for (let attempt = 0; attempt < maxRetries; attempt += 1) {
+      const { db, version } = await this._loadFromDynamo();
+      const result = await fn(db);
+      try {
+        await this._saveToDynamo(db, version);
+        return result;
+      } catch (err) {
+        if (err && err.name === 'ConditionalCheckFailedException') {
+          lastErr = err;
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastErr ?? new Error('DynamoDB optimistic lock retry budget exhausted.');
+  }
+
+  async readOnly(fn) {
+    if (!this.docClient || !this.tableName) {
+      return this.fallbackStore.readOnly(fn);
+    }
+    const { db } = await this._loadFromDynamo();
+    return fn(db);
+  }
+}
+
+export function createLambdaStore(options) {
+  return new DynamoLambdaStore(options);
+}
+
+================================================================================
+FILE: lambda/battle-engine/index.mjs
+================================================================================
+import crypto from 'node:crypto';
+import {
+  INITIAL_DECK,
+  ROLE_SLOTS,
+  applyColiseumOutcome,
+  applyRequestedFormationSlots,
+  appendLedgerEntry,
+  completeFinalTrial,
+  computePlanChecksum,
+  computeScenarioRuleModifier,
+  createAntiCheatLog,
+  createBattleStateFromPlayer,
+  createInitialPlayerInDb,
+  extractAndEquipShadow,
+  getActiveScenarioForPlayer,
+  getNativeRoleSlot,
+  getPlayerCombinedDeck,
+  getPlayerSkillMonarchLevel,
+  getTelegramBotToken,
+  hasSovereignsEchoEquipped,
+  runAnomalyScan,
+  sanitizeDuelForClient,
+  simulateDeterministicTurn,
+  syncPlayerFromClientDeckMutation,
+  toClientPlayerState,
+  upsertPlayerLeaderboardEntry,
+  validateTelegramInitData,
+  verifySessionToken,
+} from '../shared/coreBundle.mjs';
+import { createLambdaStore } from '../shared/dynamoStore.mjs';
+import { getClientIp, getHeader, jsonResponse, parseEventBody } from '../shared/http.mjs';
+
+function buildDynamicOpponentPool(db) {
+  const active = Object.values(db.global_cards).filter((c) => c.active);
+  const hasCustom = active.some((c) => c.created_by !== 'SYSTEM' || c.updated_at !== c.created_at);
+  if (!hasCustom || active.length < 6) return undefined;
+  const sorted = [...active].sort((a, b) => {
+    const aC = a.created_by !== 'SYSTEM' ? 1 : 0;
+    const bC = b.created_by !== 'SYSTEM' ? 1 : 0;
+    return aC !== bC ? bC - aC : b.updated_at.localeCompare(a.updated_at);
+  });
+  const picked = [];
+  const used = new Set();
+  for (const [role, limit] of [['WARRIOR', 2], ['SENTINEL', 2], ['MAGE', 2]]) {
+    let count = 0;
+    for (const c of sorted) {
+      if (count >= limit) break;
+      if (!used.has(c.id) && getNativeRoleSlot(c) === role) {
+        used.add(c.id);
+        picked.push(c);
+        count += 1;
+      }
+    }
+  }
+  for (const c of sorted) {
+    if (picked.length >= 6) break;
+    if (!used.has(c.id)) {
+      used.add(c.id);
+      picked.push(c);
+    }
+  }
+  return picked.length >= 6 ? picked : undefined;
+}
+
+function resolveCallerIdentity(event, store) {
+  const botToken = getTelegramBotToken();
+  const rawInitData = getHeader(event, 'x-telegram-init-data') || (() => {
+    const auth = getHeader(event, 'authorization');
+    return auth && auth.startsWith('tma ') ? auth.slice(4).trim() : null;
+  })();
+  const authHeader = getHeader(event, 'authorization');
+  const bearer = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+
+  return store.readOnly((db) => {
+    if (rawInitData) {
+      if (!botToken) return { ok: false, status: 503, error: 'TELEGRAM_BOT_TOKEN not configured.' };
+      const verified = validateTelegramInitData(rawInitData, botToken);
+      if (!verified.ok) return { ok: false, status: 401, error: verified.reason };
+      const pid = db.telegramIndex[verified.data.telegramId];
+      const player = pid ? db.players[pid] : null;
+      if (!player) return { ok: false, status: 401, error: 'Player not initialized.' };
+      if (player.banned) return { ok: false, status: 403, error: `Account banned: ${player.ban_reason ?? 'Admin enforcement'}` };
+      return { ok: true, playerId: player.player_id, telegramId: player.telegram_id };
+    }
+    if (bearer) {
+      const session = verifySessionToken(bearer);
+      if (!session.ok) return { ok: false, status: 401, error: session.reason };
+      if (botToken && session.payload.isPreview) {
+        return { ok: false, status: 401, error: 'Telegram WebApp initData session required.' };
+      }
+      const player = db.players[session.payload.sub];
+      if (!player) return { ok: false, status: 401, error: 'Account not found.' };
+      if (player.banned) return { ok: false, status: 403, error: `Account banned: ${player.ban_reason ?? 'Admin enforcement'}` };
+      return { ok: true, playerId: player.player_id, telegramId: player.telegram_id };
+    }
+    return { ok: false, status: 401, error: 'Missing Telegram initData or Bearer session.' };
+  });
+}
+
+function applyLedgerSyncedPlayer(db, player, nextState, reason, battleId) {
+  const coreDelta = nextState.cores - player.cores;
+  const rpDelta = nextState.rp - player.rp;
+  const insightDelta = nextState.insight - player.insight;
+
+  player.rank = nextState.rank;
+  player.rp = nextState.rp;
+  player.peak_rank = nextState.peakRank;
+  player.peak_rp = nextState.peakRp;
+  player.wins = nextState.wins;
+  player.losses = nextState.losses;
+  player.streak = nextState.streak;
+  player.cores = nextState.cores;
+  player.insight = nextState.insight;
+  player.max_insight = nextState.maxInsight;
+  player.ascension_status = nextState.ascensionStatus;
+  player.divine_rank = nextState.godTier;
+  player.last_duel_result = nextState.lastDuelResult;
+  player.deck_slots = [...nextState.deckSlots];
+  player.updated_at = new Date().toISOString();
+
+  syncPlayerFromClientDeckMutation(db, player.player_id, nextState);
+  if (coreDelta !== 0) {
+    appendLedgerEntry(db, { player_id: player.player_id, delta_type: 'CORES', delta_amount: coreDelta, balance_after: player.cores, reason, battle_id: battleId });
+  }
+  if (rpDelta !== 0) {
+    appendLedgerEntry(db, { player_id: player.player_id, delta_type: 'RP', delta_amount: rpDelta, balance_after: player.rp, reason, battle_id: battleId });
+  }
+  if (insightDelta !== 0) {
+    appendLedgerEntry(db, { player_id: player.player_id, delta_type: 'INSIGHT', delta_amount: insightDelta, balance_after: player.insight, reason, battle_id: battleId });
+  }
+  upsertPlayerLeaderboardEntry(db, player);
+}
+
+export function createBattleEngineHandler(store = createLambdaStore()) {
+  return async (event) => {
+    const parsed = parseEventBody(event);
+    if (!parsed.ok) {
+      return jsonResponse(400, { error: parsed.error });
+    }
+    const body = parsed.data;
+    const action = String(body.action || (body.battleId && body.slots ? 'end-phase' : 'simulate-unlimited'));
+
+    // 1. Stateless or DB-enriched Combined Vessel Unlimited-Turn Battle Simulation
+    if (action === 'simulate-unlimited') {
+      const seed = typeof body.seed === 'string' && body.seed.length >= 4 ? body.seed : crypto.randomBytes(12).toString('hex');
+      const nonce = typeof body.nonce === 'string' && body.nonce.length >= 4 ? body.nonce : crypto.randomBytes(6).toString('hex');
+      const mode = body.mode === '2v2' ? '2v2' : '1v1';
+      const maxSafetyTurns = Math.max(1, Math.min(200, Number.isInteger(Number(body.maxSafetyTurns)) ? Number(body.maxSafetyTurns) : 60));
+
+      const simResult = await store.readOnly((db) => {
+        const deck = Array.isArray(body.deck) && body.deck.length >= 3 ? body.deck : INITIAL_DECK;
+        const activeScenario = body.fromScenario
+          ? computeScenarioRuleModifier(getActiveScenarioForPlayer(db, { season_id: db.season_config.season_id, scenario_day: Number(body.scenarioDay ?? 1) }))
+          : null;
+
+        let duel = body.initialDuel ?? createBattleStateFromPlayer({
+          deck,
+          shadowMonarchLevel: Number(body.shadowMonarchLevel ?? 1),
+          mode,
+          playerName: typeof body.playerName === 'string' ? body.playerName : '@Vessel',
+          playerRank: typeof body.playerRank === 'string' ? body.playerRank : 'E',
+          playerWinStreak: Number(body.playerWinStreak ?? 0),
+          isFinalTrial: Boolean(body.isFinalTrial),
+          fromScenario: Boolean(body.fromScenario),
+          customOpponentPool: buildDynamicOpponentPool(db),
+          activeScenario,
+          unlimitedTurns: true,
+          maxTurns: 999,
+        });
+
+        duel = { ...duel, unlimitedTurns: true, maxTurns: 999 };
+        if (duel.phase === 'PRE_MATCH') {
+          duel = { ...duel, phase: 'PLANNING', leaderSide: 'PLAYER' };
+        }
+
+        const turnHistory = [];
+        let turnsExecuted = 0;
+        while (duel.phase === 'PLANNING' && turnsExecuted < maxSafetyTurns) {
+          const turnOut = simulateDeterministicTurn(duel, {
+            seed,
+            nonce,
+            slots: turnsExecuted === 0 ? body.slots : undefined,
+            allowAutoFill: true,
+            shadowMonarchLevel: Number(body.shadowMonarchLevel ?? 1),
+            sovereignsEchoEquipped: Boolean(body.sovereignsEchoEquipped ?? true),
+            effectRegistry: db.effect_registry,
+            activeScenario,
+          });
+          if (turnOut.error) {
+            return { error: turnOut.error };
+          }
+          turnsExecuted += 1;
+          turnHistory.push({
+            turn: turnsExecuted,
+            outcomeHash: turnOut.outcomeHash,
+            playerHp: turnOut.finalState.playerHp,
+            opponentHp: turnOut.finalState.opponentHp,
+            clashWinner: turnOut.clashedState.lastClash?.clashWinner ?? null,
+            triggeredEffects: turnOut.clashedState.lastClash?.triggeredEffects ?? [],
+          });
+          duel = turnOut.finalState;
+        }
+
+        return {
+          unlimitedTurns: true,
+          turnsExecuted,
+          koReached: duel.playerHp <= 0 || duel.opponentHp <= 0,
+          winner: duel.winner,
+          playerHp: duel.playerHp,
+          opponentHp: duel.opponentHp,
+          coresReward: duel.coresReward,
+          rpReward: duel.rpReward,
+          seed,
+          nonce,
+          turnHistory,
+          finalDuel: sanitizeDuelForClient(duel),
+        };
+      });
+
+      if (simResult.error) {
+        return jsonResponse(400, { error: simResult.error });
+      }
+      return jsonResponse(200, simResult);
+    }
+
+    // Authenticated stateful battle operations ('start', 'assign', 'end-phase')
+    const auth = await resolveCallerIdentity(event, store);
+    if (!auth.ok) {
+      return jsonResponse(auth.status, { error: auth.error });
+    }
+    const { playerId, telegramId } = auth;
+    const ip = getClientIp(event);
+
+    if (action === 'start') {
+      const mode = body.mode === '2v2' ? '2v2' : '1v1';
+      const fromScenario = Boolean(body.fromScenario);
+      const isFinalTrial = Boolean(body.isFinalTrial);
+      const unlimitedTurns = body.unlimitedTurns !== false;
+
+      const created = await store.runTransaction((db) => {
+        const player = db.players[playerId];
+        if (!player) return { status: 404, error: 'Player not found.' };
+
+        const clientPlayer = toClientPlayerState(db, playerId);
+        const activeScenarioRecord = fromScenario ? getActiveScenarioForPlayer(db, player) : null;
+        const activeScenario = computeScenarioRuleModifier(activeScenarioRecord);
+        const duel = createBattleStateFromPlayer({
+          deck: getPlayerCombinedDeck(db, playerId),
+          shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
+          mode,
+          playerName: clientPlayer.username,
+          playerRank: clientPlayer.rank,
+          playerWinStreak: clientPlayer.streak,
+          isFinalTrial,
+          fromScenario,
+          customOpponentPool: buildDynamicOpponentPool(db),
+          activeScenario,
+          unlimitedTurns,
+          maxTurns: unlimitedTurns ? 999 : 4,
+        });
+
+        const battleId = `btl-${crypto.randomBytes(8).toString('hex')}`;
+        const seed = crypto.randomBytes(16).toString('hex');
+        const nonce = crypto.randomBytes(8).toString('hex');
+        const nowIso = new Date().toISOString();
+
+        db.battles[battleId] = {
+          battle_id: battleId,
+          mode,
+          seed,
+          nonce,
+          player_ids: [playerId],
+          from_scenario: fromScenario,
+          is_final_trial: isFinalTrial,
+          deploy_state: null,
+          resolved_state: null,
+          duel_state: duel,
+          outcome_hash: null,
+          used_outcome_hashes: [],
+          status: duel.phase === 'PRE_MATCH' ? 'PRE_MATCH' : 'PLANNING',
+          created_at: nowIso,
+          updated_at: nowIso,
+        };
+
+        return { status: 200, battleId, seed, nonce, duel: sanitizeDuelForClient(duel) };
+      });
+
+      return jsonResponse(created.status, created.error ? { error: created.error } : created);
+    }
+
+    if (action === 'assign') {
+      const { battleId, slots } = body;
+      if (typeof battleId !== 'string' || !slots || typeof slots !== 'object') {
+        return jsonResponse(400, { error: 'battleId and slots object are required.' });
+      }
+      const res = await store.runTransaction((db) => {
+        const battle = db.battles[battleId];
+        if (!battle || !battle.player_ids.includes(playerId)) return { status: 404, error: 'Battle not found.' };
+        const applied = applyRequestedFormationSlots(battle.duel_state, slots);
+        if (applied.error) return { status: 400, error: applied.error };
+        battle.deploy_state = slots;
+        battle.duel_state = applied.nextState;
+        battle.updated_at = new Date().toISOString();
+        return { status: 200, battleId, duel: sanitizeDuelForClient(applied.nextState) };
+      });
+      return jsonResponse(res.status, res.error ? { error: res.error } : res);
+    }
+
+    if (action === 'end-phase') {
+      const { battleId, slots, timeoutAutoAssign, clientChecksum } = body;
+      if (typeof battleId !== 'string') {
+        return jsonResponse(400, { error: 'battleId is required.' });
+      }
+      const res = await store.runTransaction((db) => {
+        const player = db.players[playerId];
+        const battle = db.battles[battleId];
+        if (!player || !battle || !battle.player_ids.includes(playerId)) {
+          return { status: 404, error: 'Battle not found.' };
+        }
+        if (battle.status === 'FINISHED' || battle.duel_state.phase !== 'PLANNING') {
+          return { status: 409, error: 'Battle phase is already locked or finished.' };
+        }
+        if (typeof clientChecksum === 'string' && clientChecksum.length > 0 && !timeoutAutoAssign) {
+          const slotsForCheck = slots ?? {
+            WARRIOR: battle.duel_state.playerSlots.WARRIOR?.id ?? null,
+            SENTINEL: battle.duel_state.playerSlots.SENTINEL?.id ?? null,
+            MAGE: battle.duel_state.playerSlots.MAGE?.id ?? null,
+          };
+          const expected = computePlanChecksum({
+            battleId,
+            turn: battle.duel_state.turn,
+            slots: slotsForCheck,
+            playerHp: battle.duel_state.playerHp,
+            opponentHp: battle.duel_state.opponentHp,
+            seed: battle.seed,
+            nonce: battle.nonce,
+          });
+          if (clientChecksum !== expected) {
+            db.anticheat_logs.push(
+              createAntiCheatLog({
+                player_id: playerId,
+                telegram_id: telegramId,
+                ip,
+                device_fingerprint: 'lambda-battle-engine',
+                event_type: 'ANTI_CHEAT_CHECKSUM_MISMATCH',
+                severity: 'HIGH',
+                details: `Checksum mismatch on battle ${battleId}`,
+              }),
+            );
+            return { status: 409, error: 'Client state checksum mismatch rejected.' };
+          }
+        }
+
+        const clientPlayer = toClientPlayerState(db, playerId);
+        const existingShadows = (db.shadow_cards[playerId] ?? []).map((s) => s.original_card_id);
+        const activeScenarioRecord = battle.from_scenario ? getActiveScenarioForPlayer(db, player) : null;
+        const activeScenario = computeScenarioRuleModifier(activeScenarioRecord);
+
+        const sim = simulateDeterministicTurn(battle.duel_state, {
+          seed: battle.seed,
+          nonce: battle.nonce,
+          slots,
+          allowAutoFill: Boolean(timeoutAutoAssign),
+          shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
+          sovereignsEchoEquipped: hasSovereignsEchoEquipped(clientPlayer),
+          existingShadowSourceIds: existingShadows,
+          effectRegistry: db.effect_registry,
+          activeScenario,
+        });
+        if (sim.error) return { status: 400, error: sim.error };
+
+        battle.used_outcome_hashes.push(sim.outcomeHash);
+        battle.resolved_state = sim.clashedState;
+        battle.duel_state = sim.finalState;
+        battle.outcome_hash = sim.outcomeHash;
+        battle.updated_at = new Date().toISOString();
+
+        if (sim.finalState.phase === 'DUEL_END') {
+          battle.status = 'FINISHED';
+          const won = sim.finalState.winner === 'PLAYER';
+          const isDraw = sim.finalState.winner === 'DRAW';
+          let nextPlayerState = battle.is_final_trial
+            ? completeFinalTrial(clientPlayer, won)
+            : applyColiseumOutcome(clientPlayer, {
+                won,
+                isDraw,
+                coresDelta: sim.finalState.coresReward + sim.finalState.mvpBonusCores,
+                rpDelta: sim.finalState.rpReward,
+                opponentRank: sim.finalState.opponentRank,
+                mode: sim.finalState.mode,
+                fromScenario: battle.from_scenario,
+              });
+          if (won && sim.finalState.extractedShadow) {
+            nextPlayerState = extractAndEquipShadow(nextPlayerState, sim.finalState.extractedShadow);
+          }
+          applyLedgerSyncedPlayer(db, player, nextPlayerState, `LAMBDA_BATTLE_${battle.mode}_END`, battleId);
+          const anomalies = runAnomalyScan({ player, cards: db.cards_inventory[playerId] ?? [], ledger: db.ledger, ip });
+          if (anomalies.length > 0) db.anticheat_logs.push(...anomalies);
+        }
+
+        return {
+          status: 200,
+          battleId,
+          outcomeHash: sim.outcomeHash,
+          clashedDuel: sanitizeDuelForClient(sim.clashedState),
+          nextDuel: sanitizeDuelForClient(sim.finalState),
+          player: toClientPlayerState(db, playerId),
+        };
+      });
+      return jsonResponse(res.status, res.error ? { error: res.error } : res);
+    }
+
+    return jsonResponse(400, { error: `Unknown battle-engine action '${action}'.` });
+  };
+}
+
+export const handler = createBattleEngineHandler();
+
+================================================================================
+FILE: lambda/ai-move/index.mjs
+================================================================================
+import crypto from 'node:crypto';
+import {
+  INITIAL_DECK,
+  buildAiOpponentPoolForRank,
+  createInitialColiseumState,
+  getAiRankProfile,
+  selectAiFormationWithProfile,
+} from '../shared/coreBundle.mjs';
+import { createLambdaStore } from '../shared/dynamoStore.mjs';
+import { jsonResponse, parseEventBody } from '../shared/http.mjs';
+
+export function createAiMoveHandler(store = createLambdaStore()) {
+  return async (event) => {
+    const parsed = parseEventBody(event);
+    if (!parsed.ok) {
+      return jsonResponse(400, { error: parsed.error });
+    }
+    const body = parsed.data;
+    const rank = typeof body.rank === 'string' ? body.rank.toUpperCase() : 'B';
+    const seed = typeof body.seed === 'string' && body.seed.length >= 4 ? body.seed : crypto.randomBytes(8).toString('hex');
+    const nonce = typeof body.nonce === 'string' && body.nonce.length >= 4 ? body.nonce : crypto.randomBytes(4).toString('hex');
+
+    const result = await store.readOnly((db) => {
+      const profile = getAiRankProfile(rank);
+      let duelState = body.duelState;
+
+      if (!duelState) {
+        const pool = Array.isArray(body.opponentPool) && body.opponentPool.length >= 3
+          ? body.opponentPool
+          : buildAiOpponentPoolForRank(db, profile.rank);
+
+        duelState = createInitialColiseumState(INITIAL_DECK, {
+          mode: body.mode === '2v2' ? '2v2' : '1v1',
+          playerName: '@Player',
+          playerRank: profile.rank,
+          customOpponentPool: pool,
+        });
+      }
+
+      const metaCardWeights = {};
+      if (db.ai_meta_snapshot?.card_win_rates) {
+        for (const [cardId, info] of Object.entries(db.ai_meta_snapshot.card_win_rates)) {
+          metaCardWeights[cardId] = info.deltaWeight ?? 0;
+        }
+      }
+
+      const decision = selectAiFormationWithProfile({
+        state: duelState,
+        profile,
+        metaCardWeights,
+        seed,
+        nonce,
+      });
+
+      return {
+        rank: profile.rank,
+        profile,
+        formation: decision.formation,
+        scoreBreakdown: decision.scoreBreakdown,
+        rationale: decision.rationale,
+        metaApplied: Object.keys(metaCardWeights).length > 0,
+        seed,
+        nonce,
+      };
+    });
+
+    return jsonResponse(200, result);
+  };
+}
+
+export const handler = createAiMoveHandler();
+
+================================================================================
+FILE: lambda/pack-open/index.mjs
+================================================================================
+import crypto from 'node:crypto';
+import {
+  appendLedgerEntry,
+  createInitialPlayerInDb,
+  getTelegramBotToken,
+  runAnomalyScan,
+  syncPlayerFromClientDeckMutation,
+  toClientPlayerState,
+  unsealObsidianPack,
+  upsertPlayerLeaderboardEntry,
+  validateTelegramInitData,
+  verifySessionToken,
+} from '../shared/coreBundle.mjs';
+import { createLambdaStore } from '../shared/dynamoStore.mjs';
+import { getClientIp, getHeader, jsonResponse, parseEventBody } from '../shared/http.mjs';
+
+export function createPackOpenHandler(store = createLambdaStore()) {
+  return async (event) => {
+    const parsed = parseEventBody(event);
+    if (!parsed.ok) {
+      return jsonResponse(400, { error: parsed.error });
+    }
+    const body = parsed.data;
+    const packId = typeof body.packId === 'string' && /^[a-zA-Z0-9_-]{2,64}$/.test(body.packId)
+      ? body.packId
+      : 'obsidian-rune-pack';
+
+    const botToken = getTelegramBotToken();
+    const rawInitData =
+      getHeader(event, 'x-telegram-init-data') ||
+      (typeof body.initData === 'string' ? body.initData.trim() : null);
+    const authHeader = getHeader(event, 'authorization');
+    const bearer = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+    const ip = getClientIp(event);
+
+    let telegramId = null;
+    let username = '@Hunter';
+    let accountAgeDaysEstimate = 180;
+
+    if (rawInitData) {
+      if (!botToken) {
+        return jsonResponse(503, { error: 'Server TELEGRAM_BOT_TOKEN is not configured.' });
+      }
+      const verified = validateTelegramInitData(rawInitData, botToken);
+      if (!verified.ok) {
+        return jsonResponse(401, { error: verified.reason });
+      }
+      telegramId = verified.data.telegramId;
+      username = verified.data.username;
+      accountAgeDaysEstimate = verified.data.accountAgeDaysEstimate;
+    } else if (bearer) {
+      const session = verifySessionToken(bearer);
+      if (!session.ok) {
+        return jsonResponse(401, { error: session.reason });
+      }
+      if (botToken && session.payload.isPreview) {
+        return jsonResponse(401, { error: 'Telegram WebApp initData session required.' });
+      }
+      telegramId = session.payload.tgId;
+    } else {
+      return jsonResponse(401, { error: 'Authentication required (Telegram initData or Bearer session).' });
+    }
+
+    const outcome = await store.runTransaction((db) => {
+      const existingPid = db.telegramIndex[telegramId];
+      const player = existingPid
+        ? db.players[existingPid]
+        : createInitialPlayerInDb(db, {
+            telegramId,
+            username,
+            ip,
+            deviceFingerprint: 'lambda-pack-open',
+            accountAgeDaysEstimate,
+          });
+
+      if (!player) {
+        return { status: 404, error: 'Player not found.' };
+      }
+      if (player.banned) {
+        return { status: 403, error: `Account banned: ${player.ban_reason ?? 'Admin enforcement'}` };
+      }
+
+      const clientPlayer = toClientPlayerState(db, player.player_id);
+      const serverSeed = crypto.randomInt(10_000, 9_999_999);
+      const activeCardPool = Object.values(db.global_cards).filter((c) => c.active);
+      const hasCustomPackOrCards =
+        db.pack_config.packPrice !== 40 ||
+        Object.keys(db.pack_config.cardWeightOverrides).length > 0 ||
+        Boolean(db.pack_config.updatedAt) ||
+        activeCardPool.some((c) => c.created_by !== 'SYSTEM');
+
+      const packRes = unsealObsidianPack(clientPlayer, {
+        cost: db.pack_config.packPrice,
+        seed: !hasCustomPackOrCards && clientPlayer.packOpenCount < 2 ? undefined : serverSeed,
+        packConfig: db.pack_config,
+        cardPool: activeCardPool,
+      });
+
+      if (!packRes.opened) {
+        return { status: 400, error: packRes.error ?? 'Insufficient Cores to open pack.' };
+      }
+
+      const coreDelta = packRes.nextState.cores - player.cores;
+      player.cores = packRes.nextState.cores;
+      player.pack_open_count = packRes.nextState.packOpenCount;
+      player.unlocked_foils = [...packRes.nextState.unlockedFoils];
+      player.equipped_foil = packRes.nextState.equippedFoil;
+      player.deck_slots = [...packRes.nextState.deckSlots];
+      player.updated_at = new Date().toISOString();
+
+      syncPlayerFromClientDeckMutation(db, player.player_id, packRes.nextState);
+      if (coreDelta !== 0) {
+        appendLedgerEntry(db, {
+          player_id: player.player_id,
+          delta_type: 'CORES',
+          delta_amount: coreDelta,
+          balance_after: player.cores,
+          reason: `PACK_OPEN:${packId}`,
+        });
+      }
+      upsertPlayerLeaderboardEntry(db, player);
+
+      db.packs_openings.push({
+        id: `pck-${crypto.randomBytes(8).toString('hex')}`,
+        player_id: player.player_id,
+        pack_id: packId,
+        seed: serverSeed,
+        cards_dropped: packRes.opened.cards.map((drop) => ({
+          cardId: drop.card.id,
+          name: drop.card.name,
+          rarity: drop.card.rarity,
+          isDuplicate: drop.isDuplicate,
+        })),
+        duplicate_cores: packRes.opened.totalDuplicateCores,
+        holo_unlock: packRes.opened.unlockedFoil?.id ?? null,
+        timestamp: new Date().toISOString(),
+      });
+
+      const anomalies = runAnomalyScan({
+        player,
+        cards: db.cards_inventory[player.player_id] ?? [],
+        ledger: db.ledger,
+        ip,
+      });
+      if (anomalies.length > 0) db.anticheat_logs.push(...anomalies);
+
+      return {
+        status: 200,
+        opened: packRes.opened,
+        rarityWeights: db.pack_config.rarityWeights,
+        player: toClientPlayerState(db, player.player_id),
+      };
+    });
+
+    return jsonResponse(outcome.status, outcome.error ? { error: outcome.error } : outcome);
+  };
+}
+
+export const handler = createPackOpenHandler();
+
+================================================================================
+FILE: lambda/admin-bot/index.mjs
+================================================================================
+import crypto from 'node:crypto';
+import {
+  EFFECT_TEMPLATES,
+  adminAscendPlayer,
+  adminBanPlayer,
+  adminCreateCard,
+  adminCreateEffect,
+  adminEditCard,
+  adminGiftPlayer,
+  adminResetDatabase,
+  adminResetLeaderboard,
+  adminResetSeason,
+  adminToggleScenario,
+  adminUnbanPlayer,
+  adminUpdatePackConfig,
+  adminUpdateSeason,
+  adminUpsertScenario,
+  appendAdminAuditLog,
+  buildEconomyReport,
+  buildPlayerReport,
+  buildSeasonReport,
+  createAntiCheatLog,
+  getAdminSummary,
+  getTelegramBotToken,
+  getTelegramWebhookSecret,
+  handleTelegramWebhookUpdate,
+  isAdminTelegramId,
+  validateTelegramInitData,
+} from '../shared/coreBundle.mjs';
+import { createLambdaStore } from '../shared/dynamoStore.mjs';
+import { getClientIp, getHeader, jsonResponse, parseEventBody } from '../shared/http.mjs';
+
+function isWebhookPayload(body) {
+  return Boolean(body && (body.message || body.callback_query || typeof body.update_id === 'number'));
+}
+
+export function createAdminBotHandler(store = createLambdaStore()) {
+  return async (event) => {
+    const parsed = parseEventBody(event);
+    if (!parsed.ok) {
+      return jsonResponse(400, { error: parsed.error });
+    }
+    const body = parsed.data;
+    const ip = getClientIp(event);
+
+    // 1. Telegram Bot Webhook flow (uses TELEGRAM_WEBHOOK_SECRET + ADMIN_TELEGRAM_IDS inside handleTelegramWebhookUpdate)
+    if (isWebhookPayload(body) || getHeader(event, 'x-telegram-bot-api-secret-token')) {
+      const expectedSecret = getTelegramWebhookSecret();
+      if (expectedSecret) {
+        const provided = getHeader(event, 'x-telegram-bot-api-secret-token') ?? '';
+        const a = Buffer.from(provided, 'utf8');
+        const b = Buffer.from(expectedSecret, 'utf8');
+        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+          await store.runTransaction((db) => {
+            db.anticheat_logs.push(
+              createAntiCheatLog({
+                player_id: 'webhook-unauthenticated',
+                telegram_id: 'webhook',
+                ip,
+                device_fingerprint: 'lambda-telegram-webhook',
+                event_type: 'INVALID_WEBHOOK_SECRET',
+                severity: 'HIGH',
+                details: 'Rejected Lambda webhook call with invalid or missing X-Telegram-Bot-Api-Secret-Token',
+              }),
+            );
+          });
+          return jsonResponse(403, { error: 'Forbidden: Invalid webhook secret.' });
+        }
+      }
+
+      const sendLive =
+        process.env.NODE_ENV !== 'test' &&
+        body.__dryRun !== true &&
+        Boolean(getTelegramBotToken());
+
+      const result = await handleTelegramWebhookUpdate({
+        store,
+        update: body,
+        ip,
+        sendToTelegramApi: sendLive,
+      });
+      return jsonResponse(200, result);
+    }
+
+    // 2. Direct Secured Admin API Invocation (HMAC-SHA256 initData + ADMIN_TELEGRAM_IDS check)
+    const botToken = getTelegramBotToken();
+    const authHeader = getHeader(event, 'authorization');
+    const rawInitData =
+      getHeader(event, 'x-telegram-init-data') ||
+      (authHeader && authHeader.startsWith('tma ') ? authHeader.slice(4).trim() : null) ||
+      (typeof body.initData === 'string' ? body.initData.trim() : null);
+
+    if (!botToken || !rawInitData) {
+      await store.runTransaction((db) => {
+        db.anticheat_logs.push(
+          createAntiCheatLog({
+            player_id: 'unauth-unknown',
+            telegram_id: 'unknown',
+            ip,
+            device_fingerprint: 'lambda-admin-api',
+            event_type: 'UNAUTHORIZED_ADMIN_API_ACCESS',
+            severity: 'HIGH',
+            details: !botToken ? 'TELEGRAM_BOT_TOKEN unset' : 'Missing Telegram initData',
+          }),
+        );
+      });
+      return jsonResponse(403, { error: 'Forbidden: Admin verification required.' });
+    }
+
+    const verified = validateTelegramInitData(rawInitData, botToken);
+    if (!verified.ok || !isAdminTelegramId(verified.data.telegramId)) {
+      const tgId = verified.ok ? verified.data.telegramId : 'invalid-hmac';
+      await store.runTransaction((db) => {
+        db.anticheat_logs.push(
+          createAntiCheatLog({
+            player_id: db.telegramIndex[tgId] ?? `unauth-${tgId}`,
+            telegram_id: tgId,
+            ip,
+            device_fingerprint: 'lambda-admin-api',
+            event_type: 'UNAUTHORIZED_ADMIN_API_ACCESS',
+            severity: 'HIGH',
+            details: verified.ok ? 'telegram_id not in ADMIN_TELEGRAM_IDS' : verified.reason,
+          }),
+        );
+      });
+      return jsonResponse(403, { error: 'Forbidden: Admin verification required.' });
+    }
+
+    const actor = { adminId: verified.data.telegramId, ip, source: 'api' };
+    const action = String(body.action || 'summary');
+
+    if (action === 'summary') {
+      const data = await store.readOnly((db) => getAdminSummary(db));
+      return jsonResponse(200, data);
+    }
+    if (action === 'effect-templates') {
+      return jsonResponse(200, { templates: EFFECT_TEMPLATES });
+    }
+    if (action === 'create-effect') {
+      const out = await store.runTransaction((db) => adminCreateEffect(db, actor, body.payload ?? body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'create-card') {
+      const out = await store.runTransaction((db) => adminCreateCard(db, actor, body.payload ?? body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'edit-card') {
+      const out = await store.runTransaction((db) =>
+        adminEditCard(db, actor, String(body.cardId ?? ''), body.updates ?? body),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'pack-config') {
+      const out = await store.runTransaction((db) => adminUpdatePackConfig(db, actor, body.payload ?? body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'upsert-scenario') {
+      const out = await store.runTransaction((db) => adminUpsertScenario(db, actor, body.payload ?? body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'toggle-scenario') {
+      const out = await store.runTransaction((db) =>
+        adminToggleScenario(db, actor, String(body.scenarioId ?? ''), body.active !== false),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'gift') {
+      const out = await store.runTransaction((db) => adminGiftPlayer(db, actor, body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'ban') {
+      const out = await store.runTransaction((db) =>
+        adminBanPlayer(db, actor, String(body.telegramId ?? ''), String(body.reason ?? ''), String(body.confirmationPhrase ?? '')),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'unban') {
+      const out = await store.runTransaction((db) => adminUnbanPlayer(db, actor, String(body.telegramId ?? '')));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'ascend') {
+      const out = await store.runTransaction((db) =>
+        adminAscendPlayer(db, actor, String(body.telegramId ?? ''), body.divineRank, String(body.confirmationPhrase ?? '')),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'update-season') {
+      const out = await store.runTransaction((db) => adminUpdateSeason(db, actor, body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'reset-season') {
+      const out = await store.runTransaction((db) => adminResetSeason(db, actor, String(body.confirmationPhrase ?? '')));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'reset-leaderboard') {
+      const out = await store.runTransaction((db) => adminResetLeaderboard(db, actor, String(body.confirmationPhrase ?? '')));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'reset-db') {
+      const out = await store.runTransaction((db) =>
+        adminResetDatabase(db, store.getFilePath(), actor, String(body.confirmationPhrase ?? ''), String(body.secondConfirmationPhrase ?? '')),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'report-player') {
+      const r = await store.readOnly((db) => buildPlayerReport(db, String(body.telegramId ?? '')));
+      return r ? jsonResponse(200, r) : jsonResponse(404, { error: 'Player not found.' });
+    }
+    if (action === 'report-season') {
+      return jsonResponse(200, await store.readOnly((db) => buildSeasonReport(db)));
+    }
+    if (action === 'report-economy') {
+      return jsonResponse(200, await store.readOnly((db) => buildEconomyReport(db)));
+    }
+    if (action === 'delete-audit-logs') {
+      await store.runTransaction((db) => {
+        appendAdminAuditLog(db, {
+          admin_id: actor.adminId,
+          action: 'ATTEMPT_DELETE_AUDIT_LOGS',
+          target: 'admin_audit_logs',
+          payload: {},
+          ip: actor.ip,
+          result: 'REJECTED',
+          details: 'admin_audit_logs is strictly append-only',
+        });
+      });
+      return jsonResponse(403, { error: 'admin_audit_logs is strictly append-only.' });
+    }
+
+    return jsonResponse(400, { error: `Unknown admin action '${action}'.` });
+  };
+}
+
+export const handler = createAdminBotHandler();
+
+================================================================================
+FILE: lambda/nightly-learning/index.mjs
+================================================================================
+import crypto from 'node:crypto';
+import {
+  AI_RANK_PROFILES,
+  ROLE_SLOTS,
+  buildAiOpponentPoolForRank,
+  createBattleStateFromPlayer,
+  getNativeRoleSlot,
+  selectAiFormationWithProfile,
+  simulateDeterministicTurn,
+} from '../shared/coreBundle.mjs';
+import { createLambdaStore } from '../shared/dynamoStore.mjs';
+import { jsonResponse, parseEventBody } from '../shared/http.mjs';
+
+export function createNightlyLearningHandler(store = createLambdaStore()) {
+  return async (event) => {
+    const parsed = parseEventBody(event);
+    if (!parsed.ok) {
+      return jsonResponse(400, { error: parsed.error });
+    }
+    const body = parsed.data;
+    const battlesPerRank = Math.max(
+      1,
+      Math.min(25, Number.isInteger(Number(body.battlesPerRank)) ? Number(body.battlesPerRank) : 4),
+    );
+    const seedPrefix =
+      typeof body.seed === 'string' && body.seed.length >= 4
+        ? body.seed
+        : crypto.randomBytes(6).toString('hex');
+
+    const snapshot = await store.runTransaction((db) => {
+      const allActiveCards = Object.values(db.global_cards).filter((c) => c.active);
+      const ranks = Object.keys(AI_RANK_PROFILES);
+
+      const cardStats = {};
+      const roleStats = {
+        WARRIOR: { wins: 0, games: 0, winRate: 0 },
+        SENTINEL: { wins: 0, games: 0, winRate: 0 },
+        MAGE: { wins: 0, games: 0, winRate: 0 },
+      };
+      const rankProfileStats = {};
+
+      const recordCard = (card, won) => {
+        if (!card) return;
+        const entry = (cardStats[card.id] = cardStats[card.id] ?? {
+          name: card.name,
+          rarity: card.rarity,
+          wins: 0,
+          games: 0,
+          winRate: 0,
+          deltaWeight: 0,
+        });
+        entry.games += 1;
+        if (won) entry.wins += 1;
+      };
+
+      let totalBattlesSimulated = 0;
+
+      for (const rankKey of ranks) {
+        const profile = AI_RANK_PROFILES[rankKey];
+        const rankAgg = { wins: 0, games: 0, totalTurns: 0 };
+
+        for (let i = 0; i < battlesPerRank; i += 1) {
+          const seed = `${seedPrefix}-${rankKey}-${i}`;
+          const nonce = `nl-${i}`;
+
+          // Build rotated 6-card deck from global pool so custom cards participate in self-play
+          const rotated = allActiveCards.map(
+            (_, idx) => allActiveCards[(idx + i * 2) % allActiveCards.length],
+          );
+          const oppPool = buildAiOpponentPoolForRank(db, profile.rank);
+
+          let duel = createBattleStateFromPlayer({
+            deck: rotated,
+            shadowMonarchLevel: profile.rank === 'S' || profile.rank === 'ASCENDED' ? 3 : 1,
+            mode: '1v1',
+            playerName: `@SelfPlay_${rankKey}`,
+            playerRank: profile.rank,
+            playerWinStreak: 0,
+            customOpponentPool: oppPool,
+            unlimitedTurns: true,
+            maxTurns: 30,
+          });
+
+          const playedPlayerCards = new Map();
+          const playedOppCards = new Map();
+          let safetyTurns = 0;
+
+          while (duel.phase === 'PLANNING' && safetyTurns < 15) {
+            // Pick AI-evaluated formation for opponent + mirrored selection for player side
+            const aiPick = selectAiFormationWithProfile({
+              state: duel,
+              profile,
+              seed,
+              nonce,
+            });
+            const pSlots = {};
+            const usedP = new Set();
+            for (const role of ROLE_SLOTS) {
+              const cand =
+                duel.playerHand.find((c) => !usedP.has(c.id) && getNativeRoleSlot(c) === role) ??
+                duel.playerHand.find((c) => !usedP.has(c.id));
+              if (cand) {
+                usedP.add(cand.id);
+                pSlots[role] = cand.id;
+              }
+            }
+
+            const turnRes = simulateDeterministicTurn(duel, {
+              seed,
+              nonce,
+              slots: pSlots,
+              allowAutoFill: true,
+              shadowMonarchLevel: 1,
+              sovereignsEchoEquipped: false,
+              effectRegistry: db.effect_registry,
+            });
+            if (turnRes.error) break;
+
+            safetyTurns += 1;
+            const pForm = turnRes.clashedState.pendingPlayerFormation;
+            const oForm = turnRes.clashedState.pendingOpponentFormation ?? aiPick.formation;
+            if (pForm) {
+              for (const role of ROLE_SLOTS) playedPlayerCards.set(pForm[role].id, pForm[role]);
+            }
+            if (oForm) {
+              for (const role of ROLE_SLOTS) playedOppCards.set(oForm[role].id, oForm[role]);
+            }
+
+            duel = turnRes.finalState;
+          }
+
+          totalBattlesSimulated += 1;
+          rankAgg.games += 1;
+          rankAgg.totalTurns += safetyTurns;
+          const playerWon = duel.winner === 'PLAYER';
+          const oppWon = duel.winner === 'OPPONENT';
+          if (playerWon) rankAgg.wins += 1;
+
+          for (const c of playedPlayerCards.values()) {
+            recordCard(c, playerWon);
+            const r = getNativeRoleSlot(c);
+            roleStats[r].games += 1;
+            if (playerWon) roleStats[r].wins += 1;
+          }
+          for (const c of playedOppCards.values()) {
+            recordCard(c, oppWon);
+            const r = getNativeRoleSlot(c);
+            roleStats[r].games += 1;
+            if (oppWon) roleStats[r].wins += 1;
+          }
+        }
+
+        rankProfileStats[rankKey] = {
+          wins: rankAgg.wins,
+          games: rankAgg.games,
+          avgTurns: Number((rankAgg.totalTurns / Math.max(1, rankAgg.games)).toFixed(2)),
+        };
+      }
+
+      for (const entry of Object.values(cardStats)) {
+        entry.winRate = Number((entry.wins / Math.max(1, entry.games)).toFixed(3));
+        entry.deltaWeight = Number(((entry.winRate - 0.5) * 4).toFixed(2));
+      }
+      for (const roleEntry of Object.values(roleStats)) {
+        roleEntry.winRate = Number((roleEntry.wins / Math.max(1, roleEntry.games)).toFixed(3));
+      }
+
+      const topMetaCards = Object.entries(cardStats)
+        .map(([cardId, s]) => ({
+          cardId,
+          name: s.name,
+          winRate: s.winRate,
+          games: s.games,
+        }))
+        .sort((a, b) => b.winRate - a.winRate || b.games - a.games)
+        .slice(0, 8);
+
+      const metaSnapshot = {
+        updated_at: new Date().toISOString(),
+        battles_simulated: totalBattlesSimulated,
+        card_win_rates: cardStats,
+        role_win_rates: roleStats,
+        rank_profile_stats: rankProfileStats,
+        top_meta_cards: topMetaCards,
+      };
+      db.ai_meta_snapshot = metaSnapshot;
+
+      return metaSnapshot;
+    });
+
+    return jsonResponse(200, snapshot);
+  };
+}
+
+export const handler = createNightlyLearningHandler();

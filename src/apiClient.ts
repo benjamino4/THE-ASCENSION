@@ -14,11 +14,29 @@ import type {
 let memorySessionToken: string | null = null;
 let cachedDeviceFingerprint: string | null = null;
 
-function getRawTelegramInitData(): string | null {
-  if (typeof window === 'undefined') return null;
+export const DEFAULT_API_BASE_URL_PLACEHOLDER = 'https://YOUR_API_GATEWAY_URL_PLACEHOLDER';
+
+export function getApiBaseUrl(): string {
+  const envObj = (import.meta as { env?: Record<string, string | undefined> }).env;
+  const raw = envObj?.VITE_API_BASE_URL?.trim();
+  return raw && raw.length > 0 ? raw : DEFAULT_API_BASE_URL_PLACEHOLDER;
+}
+
+function buildApiUrl(path: string): string {
+  const base = getApiBaseUrl();
+  if (!base || base === DEFAULT_API_BASE_URL_PLACEHOLDER) {
+    return path;
+  }
+  const normalizedBase = base.replace(/\/+$/, '');
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${normalizedBase}${normalizedPath}`;
+}
+
+function getRawTelegramInitData(): string {
+  if (typeof window === 'undefined') return '';
   const wa = (window as { Telegram?: { WebApp?: TelegramWebApp & { initData?: string } } }).Telegram?.WebApp;
   const raw = wa?.initData;
-  return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : null;
+  return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : '';
 }
 
 export function getDeviceFingerprint(): string {
@@ -55,21 +73,19 @@ async function apiRequest<T>(
     skipAuth?: boolean;
   } = {},
 ): Promise<T> {
+  const rawInitData = getRawTelegramInitData();
   const headers: Record<string, string> = {
     'X-Device-Fingerprint': getDeviceFingerprint(),
+    'X-Telegram-Init-Data': rawInitData,
   };
   if (opts.body !== undefined) {
     headers['Content-Type'] = 'application/json';
-  }
-  const rawInitData = getRawTelegramInitData();
-  if (rawInitData) {
-    headers['X-Telegram-Init-Data'] = rawInitData;
   }
   if (!opts.skipAuth && memorySessionToken) {
     headers['Authorization'] = `Bearer ${memorySessionToken}`;
   }
 
-  const res = await fetch(path, {
+  const res = await fetch(buildApiUrl(path), {
     method: opts.method ?? 'POST',
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
