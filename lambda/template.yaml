@@ -20,6 +20,20 @@ Parameters:
     NoEcho: true
 
 Globals:
+  HttpApi:
+    CorsConfiguration:
+      AllowOrigins:
+        - 'https://*.pages.dev'
+        - 'https://web.telegram.org'
+      AllowMethods:
+        - POST
+        - OPTIONS
+      AllowHeaders:
+        - Content-Type
+        - Authorization
+        - X-Telegram-Init-Data
+        - X-Device-Fingerprint
+      MaxAge: 86400
   Function:
     Runtime: nodejs22.x
     Timeout: 25

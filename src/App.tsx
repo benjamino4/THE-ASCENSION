@@ -11,7 +11,12 @@ import {
   type PlayerState,
   type TelegramWebApp,
 } from './gameState';
-import { authenticateSession, runServerAscensionAction } from './apiClient';
+import {
+  authenticateSession,
+  hasTelegramInitData,
+  isAwsBackendConfigured,
+  runServerAscensionAction,
+} from './apiClient';
 import {
   ArenaDuelEmblem,
   ArenaShieldSwordsIcon,
@@ -52,6 +57,17 @@ export default function App() {
     let cancelled = false;
     const tgName = initTelegramMiniApp(window.Telegram?.WebApp);
     if (tgName) setPlayer((prev) => ({ ...prev, username: tgName }));
+
+    if (!hasTelegramInitData()) {
+      const msg = isAwsBackendConfigured()
+        ? 'Browser preview mode — open in Telegram for live AWS battles & packs.'
+        : 'Preview mode outside Telegram — open via Telegram for live account sync.';
+      setStatusNotice(msg);
+      noticeTimerRef.current = window.setTimeout(() => {
+        setStatusNotice((cur) => (cur === msg ? null : cur));
+        noticeTimerRef.current = null;
+      }, 3200);
+    }
 
     void authenticateSession()
       .then((authRes) => {
@@ -406,7 +422,7 @@ export default function App() {
               rp={player.rp}
               onDismiss={() => {
                 setPlayer((prev) => dismissRankTransition(prev));
-                void runServerAscensionAction('dismiss-transition')
+                void runServerAscensionAction('dismiss-transition', player)
                   .then((res) => setPlayer(res.player))
                   .catch(() => {});
               }}

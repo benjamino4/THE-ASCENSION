@@ -193,6 +193,7 @@ const DeckScreenView: React.FC<{
         action: 'toggle',
         cardId,
         preferredSlotIdx: slotChoice,
+        currentPlayer: player,
       });
       setPlayer(res.player);
       if ((res.action === 'equipped' || res.action === 'replaced') && typeof res.slotIndex === 'number') {
@@ -268,7 +269,7 @@ const DeckScreenView: React.FC<{
     setBurningFodderId(fodderCard.id);
     const execTimer = window.setTimeout(async () => {
       try {
-        const outcome = await burnServerCard(targetCard.id, fodderCard.id);
+        const outcome = await burnServerCard(targetCard.id, fodderCard.id, player);
         setPlayer(outcome.player);
         setBurningFodderId(null);
         setBurnerFodderId(null);
@@ -596,6 +597,7 @@ const DeckScreenView: React.FC<{
                           const res = await updateServerDeckSlot({
                             action: 'sacrifice',
                             cardId: card.id,
+                            currentPlayer: player,
                           });
                           setTearingCardId(null);
                           setPlayer(res.player);
@@ -1041,7 +1043,7 @@ const DeckScreenView: React.FC<{
                   aria-pressed={isFoilEquipped}
                   onClick={async () => {
                     try {
-                      const outcome = await unlockOrEquipServerFoil(foilOpt.id as CardFoilId);
+                      const outcome = await unlockOrEquipServerFoil(foilOpt.id as CardFoilId, player);
                       setPlayer(outcome.player);
                       onNotice(
                         outcome.unlockedNow
@@ -1298,7 +1300,7 @@ export const ActiveSystemWindowHost: React.FC<{
   useEffect(() => {
     if (activeWindow.type !== 'ladder') return;
     let cancelled = false;
-    void fetchServerSRankLeaderboard()
+    void fetchServerSRankLeaderboard(player)
       .then((res) => {
         if (!cancelled) {
           setServerBoard({
@@ -1399,7 +1401,7 @@ export const ActiveSystemWindowHost: React.FC<{
             disabled={player.hiddenRuleRevealed || player.insight <= 0}
             onClick={async () => {
               try {
-                const res = await runServerScenarioAction('reveal');
+                const res = await runServerScenarioAction('reveal', player);
                 setPlayer(res.player);
                 onNotice('Hidden Rule deciphered (-1 Insight)');
               } catch (err) {
@@ -1738,7 +1740,7 @@ export const ActiveSystemWindowHost: React.FC<{
                 data-testid="accept-ascension-btn"
                 onClick={async () => {
                   try {
-                    const res = await runServerAscensionAction('accept');
+                    const res = await runServerAscensionAction('accept', player);
                     setPlayer(res.player);
                     onOpenWindow({ type: 'trial' });
                   } catch (err) {
@@ -1754,7 +1756,7 @@ export const ActiveSystemWindowHost: React.FC<{
                 data-testid="decline-ascension-btn"
                 onClick={async () => {
                   try {
-                    const res = await runServerAscensionAction('decline');
+                    const res = await runServerAscensionAction('decline', player);
                     setPlayer(res.player);
                     onNotice('Remained S-Rank Monarch.');
                   } catch (err) {
@@ -1822,7 +1824,7 @@ export const ActiveSystemWindowHost: React.FC<{
                   data-testid="new-season-btn"
                   onClick={async () => {
                     try {
-                      const res = await runServerAscensionAction('new-season');
+                      const res = await runServerAscensionAction('new-season', player);
                       setPlayer(res.player);
                       onNotice('New Season initiated!');
                     } catch (err) {
@@ -1976,7 +1978,7 @@ const SystemDisplaySettingsWindow: React.FC<{
             const nextVal = !player.scanlinesEnabled;
             setPlayer((prev) => ({ ...prev, scanlinesEnabled: nextVal }));
             try {
-              const res = await updateServerSettings({ scanlinesEnabled: nextVal });
+              const res = await updateServerSettings({ scanlinesEnabled: nextVal }, player);
               setPlayer(res.player);
             } catch {
               // Ignore transient network failure
@@ -1995,7 +1997,7 @@ const SystemDisplaySettingsWindow: React.FC<{
             const nextVal = !player.particlesEnabled;
             setPlayer((prev) => ({ ...prev, particlesEnabled: nextVal }));
             try {
-              const res = await updateServerSettings({ particlesEnabled: nextVal });
+              const res = await updateServerSettings({ particlesEnabled: nextVal }, player);
               setPlayer(res.player);
             } catch {
               // Ignore transient network failure

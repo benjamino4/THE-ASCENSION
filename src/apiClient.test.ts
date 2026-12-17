@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  PLACEHOLDER_API_BASE_URL,
+  adminApiAction,
+  assignServerBattleSlots,
+  authenticateSession,
+  buildApiUrl,
+  endServerBattlePhase,
+  fetchAiMove,
+  getApiBaseUrl,
+  getRawTelegramInitData,
+  hasTelegramInitData,
+  isAwsBackendConfigured,
+  normalizeApiBaseUrl,
+  openServerPack,
+  setTestApiBaseUrl,
+  simulateUnlimitedBattle,
+  startServerBattle,
+} from './apiClient';
+import { computePlanChecksum } from './gameCore';
+
+interface RecordedFetchCall {
+  url: string;
+  init: RequestInit;
+  body: Record<string, unknown> | undefined;
+  headers: Record<string, string>;
+}
+
+function installFetchAndTelegramMock(initData: string): {
+  calls: RecordedFetchCall[];
+  restore: () => void;
+} {
+  const calls: RecordedFetchCall[] = [];
+  const origFetch = globalThis.fetch;
+  const origWindow = (globalThis as { window?: unknown }).window;
+
+  (globalThis as { window?: unknown }).window = {
+    navigator: { userAgent: 'node-test', language: 'en-US', hardwareConcurrency: 4 },
+    screen: { width: 390, height: 844 },
+    Telegram: {
+      WebApp: {
+        initData,
+        initDataUnsafe: { user: { id: 99001, username: 'SungJin' } },
+        ready() {},
+        expand() {},
+      },
+    },
+  };
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    const rawHeaders = (init.headers ?? {}) as Record<string, string>;
+    const body = typeof init.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+    calls.push({ url, init, body, headers: rawHeaders });
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        battleId: 'btl-test',
+        seed: 'seed-1234',
+        nonce: 'nonce-5678',
+        duel: {},
+        clashedDuel: { lastClash: {} },
+        nextDuel: {},
+        player: {},
+        opened: { cards: [], totalDuplicateCores: 0 },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  return {
+    calls,
+    restore: () => {
+      globalThis.fetch = origFetch;
+      (globalThis as { window?: unknown }).window = origWindow;
+      setTestApiBaseUrl(null);
+    },
+  };
+}
+
+test('normalizeApiBaseUrl strips trailing slashes and placeholder resolves to local mode', () => {
+  setTestApiBaseUrl(null);
+  assert.equal(normalizeApiBaseUrl('https://abc.execute-api.us-east-1.amazonaws.com///'), 'https://abc.execute-api.us-east-1.amazonaws.com');
+  assert.equal(getApiBaseUrl(PLACEHOLDER_API_BASE_URL), '');
+  assert.equal(isAwsBackendConfigured(PLACEHOLDER_API_BASE_URL), false);
+  assert.equal(buildApiUrl('/battle-engine', 'https://xyz.execute-api.us-east-1.amazonaws.com/'), 'https://xyz.execute-api.us-east-1.amazonaws.com/battle-engine');
+  assert.equal(buildApiUrl('pack-open', ''), '/pack-open');
+});
+
+test('AWS API Gateway mode posts to exact Lambda endpoints with Content-Type and X-Telegram-Init-Data', async () => {
+  const sampleInitData = 'user=%7B%22id%22%3A99001%7D&auth_date=1700000000&hash=deadbeef';
+  const mock = installFetchAndTelegramMock(sampleInitData);
+  try {
+    setTestApiBaseUrl('https://live123.execute-api.us-east-1.amazonaws.com///');
+    assert.equal(isAwsBackendConfigured(), true);
+    assert.equal(hasTelegramInitData(), true);
+    assert.equal(getRawTelegramInitData(), sampleInitData);
+
+    await startServerBattle({ mode: '1v1', fromScenario: true, isFinalTrial: false });
+    await assignServerBattleSlots({ battleId: 'btl-1', slots: { WARRIOR: 'c1', SENTINEL: 'c2', MAGE: 'c3' } });
+    await endServerBattlePhase({
+      battleId: 'btl-1',
+      turn: 1,
+      slots: { WARRIOR: 'c1', SENTINEL: 'c2', MAGE: 'c3' },
+      playerHp: 12,
+      opponentHp: 12,
+      seed: 'seed-1234',
+      nonce: 'nonce-5678',
+    });
+    await simulateUnlimitedBattle({ mode: '2v2', playerRank: 'S' });
+    await fetchAiMove({ rank: 'A', mode: '1v1' });
+    await openServerPack('obsidian-rune-pack');
+    await adminApiAction({ action: 'summary' });
+
+    assert.equal(mock.calls.length, 7);
+
+    for (const c of mock.calls) {
+      assert.equal(c.init.method, 'POST');
+      assert.equal(c.headers['Content-Type'], 'application/json');
+      assert.equal(c.headers['X-Telegram-Init-Data'], sampleInitData);
+    }
+
+    assert.equal(mock.calls[0].url, 'https://live123.execute-api.us-east-1.amazonaws.com/battle-engine');
+    assert.deepEqual(mock.calls[0].body, {
+      action: 'start',
+      mode: '1v1',
+      fromScenario: true,
+      isFinalTrial: false,
+    });
+
+    assert.equal(mock.calls[1].url, 'https://live123.execute-api.us-east-1.amazonaws.com/battle-engine');
+    assert.deepEqual(mock.calls[1].body, {
+      action: 'assign',
+      battleId: 'btl-1',
+      slots: { WARRIOR: 'c1', SENTINEL: 'c2', MAGE: 'c3' },
+    });
+
+    const expectedChecksum = computePlanChecksum({
+      battleId: 'btl-1',
+      turn: 1,
+      slots: { WARRIOR: 'c1', SENTINEL: 'c2', MAGE: 'c3' },
+      playerHp: 12,
+      opponentHp: 12,
+      seed: 'seed-1234',
+      nonce: 'nonce-5678',
+    });
+    assert.equal(mock.calls[2].url, 'https://live123.execute-api.us-east-1.amazonaws.com/battle-engine');
+    assert.equal(mock.calls[2].body?.action, 'end-phase');
+    assert.equal(mock.calls[2].body?.battleId, 'btl-1');
+    assert.equal(mock.calls[2].body?.clientChecksum, expectedChecksum);
+
+    assert.equal(mock.calls[3].url, 'https://live123.execute-api.us-east-1.amazonaws.com/battle-engine');
+    assert.equal(mock.calls[3].body?.action, 'simulate-unlimited');
+    assert.equal(mock.calls[3].body?.mode, '2v2');
+
+    assert.equal(mock.calls[4].url, 'https://live123.execute-api.us-east-1.amazonaws.com/ai-move');
+    assert.deepEqual(mock.calls[4].body, { rank: 'A', mode: '1v1' });
+
+    assert.equal(mock.calls[5].url, 'https://live123.execute-api.us-east-1.amazonaws.com/pack-open');
+    assert.deepEqual(mock.calls[5].body, { packId: 'obsidian-rune-pack' });
+
+    assert.equal(mock.calls[6].url, 'https://live123.execute-api.us-east-1.amazonaws.com/admin');
+    assert.deepEqual(mock.calls[6].body, { action: 'summary' });
+  } finally {
+    mock.restore();
+  }
+});
+
+test('authenticateSession avoids calling unmounted /api/auth/telegram in AWS mode and works safely outside Telegram', async () => {
+  const mock = installFetchAndTelegramMock('');
+  try {
+    setTestApiBaseUrl('https://live123.execute-api.us-east-1.amazonaws.com');
+    assert.equal(hasTelegramInitData(), false);
+    const authRes = await authenticateSession();
+    assert.equal(authRes.authMode, 'preview');
+    assert.equal(authRes.player.username, '@SungJin');
+    assert.equal(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});

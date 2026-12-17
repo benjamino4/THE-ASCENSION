@@ -103,6 +103,7 @@ export const PassiveSkillsView: React.FC<{
         action: 'equip',
         skillId,
         replaceSlotIdx,
+        currentPlayer: player,
       });
       if (res.action === 'slots_full') {
         setSelectedSkillId(skillId);
@@ -130,6 +131,7 @@ export const PassiveSkillsView: React.FC<{
       const res = await equipOrUpgradeServerSkill({
         action: 'unequip',
         skillId,
+        currentPlayer: player,
       });
       setPlayer(res.player);
       setSwapPickerForId(null);
@@ -148,6 +150,7 @@ export const PassiveSkillsView: React.FC<{
       const res = await equipOrUpgradeServerSkill({
         action: 'upgrade',
         skillId,
+        currentPlayer: player,
       });
       setPlayer(res.player);
       const slotIdx = equippedIds.indexOf(skillId);

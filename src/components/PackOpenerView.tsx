@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CARD_FOIL_CATALOG,
+  unsealObsidianPack,
   type OpenedPackResult,
   type PlayerState,
 } from '../gameState';
-import { openServerPack } from '../apiClient';
+import { hasTelegramInitData, isAwsBackendConfigured, openServerPack } from '../apiClient';
 import {
   CardBackFoilSvg,
   CardRarityGem,
@@ -77,6 +78,21 @@ export const PackOpenerView: React.FC<{
       onNoticeRef.current('Need 40 Cores to unseal Obsidian Rune Pack.');
       return null;
     }
+    if (isAwsBackendConfigured() && !hasTelegramInitData()) {
+      const { nextState, opened: localOpened, error } = unsealObsidianPack(current, { cost: 40 });
+      if (!localOpened) {
+        onNoticeRef.current(error ?? 'Unable to unseal preview pack.');
+        return null;
+      }
+      onNoticeRef.current('Preview mode outside Telegram — unsealing local preview pack.');
+      setPlayerRef.current(() => nextState);
+      openedRef.current = localOpened;
+      setOpened(localOpened);
+      setFlipped([false, false]);
+      setBurstReady([false, false]);
+      setCollecting(false);
+      return localOpened;
+    }
     try {
       const res = await openServerPack('obsidian-rune-pack');
       setPlayerRef.current(() => res.player);
@@ -87,6 +103,21 @@ export const PackOpenerView: React.FC<{
       setCollecting(false);
       return res.opened;
     } catch (err) {
+      if (!hasTelegramInitData()) {
+        const { nextState, opened: localOpened, error } = unsealObsidianPack(current, { cost: 40 });
+        if (!localOpened) {
+          onNoticeRef.current(error ?? 'Unable to unseal preview pack.');
+          return null;
+        }
+        onNoticeRef.current('Preview mode outside Telegram — unsealing local preview pack.');
+        setPlayerRef.current(() => nextState);
+        openedRef.current = localOpened;
+        setOpened(localOpened);
+        setFlipped([false, false]);
+        setBurstReady([false, false]);
+        setCollecting(false);
+        return localOpened;
+      }
       onNoticeRef.current(err instanceof Error ? err.message : 'Unable to unseal pack.');
       return null;
     }

@@ -12,6 +12,8 @@ import {
   hasSovereignsEchoEquipped,
   isCardAssignedToSlot,
   offerPartnerCard,
+  resolveClaimLeadershipClash,
+  resolvePreMatchCoinFlip,
   ROLE_SLOTS,
   sendStrategyPing,
   STRATEGY_PINGS,
@@ -25,7 +27,11 @@ import {
   type GraveyardEntry,
   type RoleSlot,
 } from '../arenaEngine';
+import { simulateDeterministicTurn } from '../gameCore';
 import {
+  applyColiseumOutcome,
+  completeFinalTrial,
+  extractAndEquipShadow,
   getRankTierInfo,
   type ArenaMode,
   type PlayerState,
@@ -34,6 +40,9 @@ import {
   assignServerBattleSlots,
   createServer2v2Lobby,
   endServerBattlePhase,
+  fetchAiMove,
+  hasTelegramInitData,
+  isAwsBackendConfigured,
   joinServer2v2Lobby,
   resolveServer2v2LeaderCoin,
   sendServer2v2Action,
@@ -949,6 +958,18 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
     const readyPromise = (async () => {
       try {
+        if (isAwsBackendConfigured() && !hasTelegramInitData()) {
+          void fetchAiMove({
+            rank: player.rank,
+            duelState: duelRef.current,
+            mode,
+          }).catch(() => {});
+          if (battleEpochRef.current === epoch) {
+            onNotice('Preview Arena outside Telegram — open via Telegram for live AWS battles.');
+          }
+          return;
+        }
+
         const res =
           mode === '2v2'
             ? await createServer2v2Lobby({ fromScenario }).then((created) =>
@@ -968,7 +989,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         setDuel(res.duel);
       } catch (err) {
         if (battleEpochRef.current === epoch) {
-          onNotice(err instanceof Error ? err.message : 'Unable to start server battle.');
+          onNotice(
+            !hasTelegramInitData()
+              ? 'Preview Arena outside Telegram — running local duel simulation.'
+              : err instanceof Error
+                ? err.message
+                : 'Unable to start server battle.',
+          );
         }
       } finally {
         if (battleEpochRef.current === epoch) {
@@ -1029,7 +1056,21 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   ) => {
     await battleReadyPromiseRef.current;
     const session = serverSessionRef.current;
-    if (!session) throw new Error('Battle session not initialized.');
+    if (!session) {
+      const cur = duelRef.current;
+      const nextDuel =
+        method === 'CLAIM_CLASH'
+          ? resolveClaimLeadershipClash(cur)
+          : resolvePreMatchCoinFlip(cur, {
+              call: call ?? 'HEADS',
+              autoChoose: method === 'AUTO_CHOOSE',
+            });
+      return {
+        battleId: 'preview-local',
+        leaderDecision: nextDuel.leaderDecision,
+        duel: nextDuel,
+      };
+    }
     return resolveServer2v2LeaderCoin({
       battleId: session.battleId,
       method,
@@ -1048,7 +1089,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
       const cur = duelRef.current;
       const session = serverSessionRef.current;
-      if (!session || cur.phase !== 'PLANNING') return;
+      if (cur.phase !== 'PLANNING') return;
 
       const slotsPayload: Partial<Record<RoleSlot, string | null>> = {
         WARRIOR: cur.playerSlots.WARRIOR?.id ?? null,
@@ -1056,27 +1097,73 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         MAGE: cur.playerSlots.MAGE?.id ?? null,
       };
 
-      const res = await endServerBattlePhase({
-        battleId: session.battleId,
-        turn: cur.turn,
-        slots: slotsPayload,
-        playerHp: cur.playerHp,
-        opponentHp: cur.opponentHp,
-        seed: session.seed,
-        nonce: session.nonce,
-        timeoutAutoAssign,
-      });
-      if (battleEpochRef.current !== epoch) return;
+      let clashedDuel: ColiseumDuelState;
+      let nextDuel: ColiseumDuelState;
+      let serverPlayer: PlayerState = player;
+      let rewardsBlocked = false;
+
+      if (session) {
+        const res = await endServerBattlePhase({
+          battleId: session.battleId,
+          turn: cur.turn,
+          slots: slotsPayload,
+          playerHp: cur.playerHp,
+          opponentHp: cur.opponentHp,
+          seed: session.seed,
+          nonce: session.nonce,
+          timeoutAutoAssign,
+        });
+        if (battleEpochRef.current !== epoch) return;
+        clashedDuel = res.clashedDuel;
+        nextDuel = res.nextDuel;
+        serverPlayer = res.player;
+        rewardsBlocked = Boolean(res.rewardsBlocked);
+      } else {
+        const sim = simulateDeterministicTurn(cur, {
+          seed: `preview-${cur.turn}`,
+          nonce: `local-${cur.mode}`,
+          slots: slotsPayload,
+          allowAutoFill: timeoutAutoAssign || (cur.mode === '2v2' && cur.leaderSide === 'PARTNER'),
+          shadowMonarchLevel,
+          sovereignsEchoEquipped,
+        });
+        if (sim.error) {
+          throw new Error(sim.error);
+        }
+        clashedDuel = sim.clashedState;
+        nextDuel = sim.finalState;
+
+        if (nextDuel.phase === 'DUEL_END') {
+          const won = nextDuel.winner === 'PLAYER';
+          const isDraw = nextDuel.winner === 'DRAW';
+          if (isFinalTrial) {
+            serverPlayer = completeFinalTrial(player, won);
+          } else {
+            const totalCores = won ? nextDuel.coresReward + nextDuel.mvpBonusCores : 0;
+            serverPlayer = applyColiseumOutcome(player, {
+              won,
+              isDraw,
+              coresDelta: totalCores,
+              rpDelta: nextDuel.rpReward,
+              mode: nextDuel.mode,
+              fromScenario,
+            });
+            if (won && nextDuel.extractedShadow) {
+              serverPlayer = extractAndEquipShadow(serverPlayer, nextDuel.extractedShadow);
+            }
+          }
+        }
+      }
 
       pendingTurnRef.current = {
-        clashedDuel: res.clashedDuel,
-        nextDuel: res.nextDuel,
-        serverPlayer: res.player,
-        rewardsBlocked: res.rewardsBlocked,
+        clashedDuel,
+        nextDuel,
+        serverPlayer,
+        rewardsBlocked,
       };
 
-      const revealedPlayerForm = res.clashedDuel.lastClash?.playerFormation ?? null;
-      const revealedOppForm = res.clashedDuel.lastClash?.opponentFormation ?? null;
+      const revealedPlayerForm = clashedDuel.lastClash?.playerFormation ?? null;
+      const revealedOppForm = clashedDuel.lastClash?.opponentFormation ?? null;
       const deployedIds = new Set(
         revealedPlayerForm ? ROLE_SLOTS.map((r) => revealedPlayerForm[r].id) : [],
       );
@@ -2619,6 +2706,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                       action: 'toggle',
                       cardId: extracted.id,
                       preferredSlotIdx: 0,
+                      currentPlayer: player,
                     });
                     setPlayer(res.player);
                   } catch {
