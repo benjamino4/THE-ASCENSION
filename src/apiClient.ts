@@ -109,9 +109,11 @@ async function apiRequest<T>(
   const method = opts.method ?? 'POST';
   const rawInitData = getRawTelegramInitData();
   const headers: Record<string, string> = {
-    'X-Device-Fingerprint': getDeviceFingerprint(),
     'X-Telegram-Init-Data': rawInitData,
   };
+  if (!isAwsBackendConfigured(opts.baseUrlOverride)) {
+    headers['X-Device-Fingerprint'] = getDeviceFingerprint();
+  }
   if (method === 'POST' || opts.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
