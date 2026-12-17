@@ -30,6 +30,7 @@ Globals:
         - "X-Telegram-Init-Data"
       AllowMethods:
         - "POST"
+        - "GET"
         - "OPTIONS"
   Function:
     Runtime: nodejs22.x
