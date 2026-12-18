@@ -4,12 +4,14 @@ import path from 'node:path';
 import type { DynamicEffectDef } from '../src/arenaEngine.ts';
 import {
   PANTHEON_DIVINE_RANKS,
+  STORE_CATALOG,
   getCardDisplayHp,
   getEstimatedLadderRank,
   getRankForRp,
   type DivinePantheonRank,
   type DynamicPackConfig,
   type ShadowCard,
+  type StoreItemId,
 } from '../src/gameState.ts';
 import { checkLedgerDrift } from './anticheat.ts';
 import {
@@ -24,7 +26,9 @@ import {
 import {
   appendAdminAuditLog,
   appendLedgerEntry,
+  applyStoreUnlockToPlayerRecord,
   createEmptyDb,
+  ensureStoreConfig,
   shadowCardToInventoryRecord,
   upsertPlayerLeaderboardEntry,
   type DatabaseState,
@@ -1223,3 +1227,137 @@ export function buildEconomyReport(db: DatabaseState) {
     effectTemplatesCount: EFFECT_TEMPLATES.length,
   };
 }
+
+export function adminSetStorePrice(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  payload: { itemId: string; stars: number; telegramId?: string },
+): AdminOpResult<{
+  itemId: StoreItemId;
+  stars: number;
+  scope: 'global' | 'player';
+  telegramId?: string;
+}> {
+  const item = STORE_CATALOG.find((it) => it.id === payload.itemId);
+  if (!item) {
+    const err = `Unknown store item '${String(payload.itemId)}'.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'SET_STORE_PRICE',
+      target: String(payload.itemId),
+      payload,
+      ip: actor.ip,
+      result: 'REJECTED',
+      details: err,
+    });
+    return { ok: false, status: 400, error: err };
+  }
+
+  const stars = Number(payload.stars);
+  if (!Number.isFinite(stars) || !Number.isInteger(stars) || stars < 0 || stars > 50000) {
+    const err = 'stars price must be an integer between 0 and 50000.';
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'SET_STORE_PRICE',
+      target: item.id,
+      payload,
+      ip: actor.ip,
+      result: 'REJECTED',
+      details: err,
+    });
+    return { ok: false, status: 400, error: err };
+  }
+
+  const cfg = ensureStoreConfig(db);
+  const tgId = payload.telegramId?.trim();
+  if (tgId) {
+    cfg.playerPriceOverrides[tgId] = cfg.playerPriceOverrides[tgId] ?? {};
+    cfg.playerPriceOverrides[tgId]![item.id] = stars;
+    if (stars > 0 && cfg.playerFreeGrants[tgId]) {
+      cfg.playerFreeGrants[tgId] = cfg.playerFreeGrants[tgId]!.filter((id) => id !== item.id);
+    }
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'SET_STORE_PRICE',
+      target: `${tgId}:${item.id}`,
+      payload: { itemId: item.id, stars, telegramId: tgId },
+      ip: actor.ip,
+      result: 'SUCCESS',
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: { itemId: item.id, stars, scope: 'player', telegramId: tgId },
+    };
+  }
+
+  cfg.priceOverrides[item.id] = stars;
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'SET_STORE_PRICE',
+    target: item.id,
+    payload: { itemId: item.id, stars },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+  return {
+    ok: true,
+    status: 200,
+    data: { itemId: item.id, stars, scope: 'global' },
+  };
+}
+
+export function adminGiftStoreItem(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  payload: { telegramId: string; itemId: string; freeOfferOnly?: boolean },
+): AdminOpResult<{
+  telegramId: string;
+  itemId: StoreItemId;
+  unlockedDirectly: boolean;
+  freeForUser: boolean;
+}> {
+  const tgId = String(payload.telegramId ?? '').trim();
+  if (!tgId) {
+    return { ok: false, status: 400, error: 'telegramId is required.' };
+  }
+  const item = STORE_CATALOG.find((it) => it.id === payload.itemId);
+  if (!item) {
+    return { ok: false, status: 400, error: `Unknown store item '${String(payload.itemId)}'.` };
+  }
+
+  const cfg = ensureStoreConfig(db);
+  const freeList = new Set(cfg.playerFreeGrants[tgId] ?? []);
+  freeList.add(item.id);
+  cfg.playerFreeGrants[tgId] = Array.from(freeList);
+  cfg.playerPriceOverrides[tgId] = cfg.playerPriceOverrides[tgId] ?? {};
+  cfg.playerPriceOverrides[tgId]![item.id] = 0;
+
+  let unlockedDirectly = false;
+  const playerId = db.telegramIndex[tgId];
+  if (!payload.freeOfferOnly && playerId && db.players[playerId]) {
+    applyStoreUnlockToPlayerRecord(db, playerId, item.id);
+    unlockedDirectly = true;
+  }
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'GIFT_STORE_ITEM',
+    target: `${tgId}:${item.id}`,
+    payload: { telegramId: tgId, itemId: item.id, freeOfferOnly: Boolean(payload.freeOfferOnly), unlockedDirectly },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      telegramId: tgId,
+      itemId: item.id,
+      unlockedDirectly,
+      freeForUser: true,
+    },
+  };
+}
+

@@ -2380,6 +2380,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     upgradeLevel={card.upgradeLevel}
                     artSourceName={card.artSourceName}
                     foil={player.equippedFoil}
+                    livingCardArt={isSelected && Boolean(player.livingCardArt)}
                     size="hand"
                     selected={isSelected}
                   />
@@ -2764,6 +2765,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     upgradeLevel={bestCard.upgradeLevel}
                     artSourceName={bestCard.artSourceName}
                     foil={postPlayer.equippedFoil}
+                    livingCardArt={Boolean(postPlayer.livingCardArt)}
+                    showLivingBadge={!postPlayer.livingCardArt}
                     size="pack"
                   />
                 </div>
@@ -3008,6 +3011,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               penaltyTag="FROZEN -20%"
               artSourceName={duel.extractedShadow.artSourceName}
               foil={player.equippedFoil}
+              livingCardArt={Boolean(player.livingCardArt)}
+              showLivingBadge={!player.livingCardArt}
               size="carousel"
             />
           </div>

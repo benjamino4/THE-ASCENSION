@@ -35,27 +35,36 @@ import {
   updateServerSettings,
 } from '../apiClient';
 import {
+  AuraRingEmblemIcon,
   BurnAshShatterSvg,
   CardMiniCrestSvg,
   CardRarityGem,
   CardShatterShardsSvg,
   CheckRuneIcon,
   CloseRuneIcon,
+  CobaltDefCrystalIcon,
   CoreCoinIcon,
+  CrimsonAtkCrystalIcon,
   CrimsonGateSigil,
   HeroRankCrestSvg,
   InsightGemIcon,
+  LockedRuneChainMedallion,
   LockedRunePadlockIcon,
+  PlayerMascotPortraitSvg,
   QuestsBurningScrollEmblem,
   RankCrestShield,
+  ShadowDeckEmblem,
   SpecialIcon,
   TrophySolidIcon,
 } from '../icons';
 import { ArenaColiseum } from './ArenaColiseum';
+import { CardVectorIllustration } from './CardIllustrations';
 import { MatchmakingScreen } from './MatchmakingScreen';
 import { PackOpenerView } from './PackOpenerView';
 import { PassiveSkillsView } from './PassiveSkillsView';
 import { RARITY_THEME, ROLE_BODY_THEME, RpgCard } from './RpgCard';
+import type { NoticeInput } from './StackedToastHost';
+import { StoreView } from './StoreView';
 import { SystemWindow } from './SystemWindow';
 import { TornPaperRip } from './TornPaperRip';
 
@@ -68,7 +77,7 @@ const DeckScreenView: React.FC<{
   setPlayer: React.Dispatch<React.SetStateAction<PlayerState>>;
   onOpenArena: () => void;
   onClose: () => void;
-  onNotice: (msg: string) => void;
+  onNotice: (msg: NoticeInput) => void;
 }> = ({ player, setPlayer, onOpenArena, onClose, onNotice }) => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [preferredSlot, setPreferredSlot] = useState<number | undefined>(undefined);
@@ -665,6 +674,8 @@ const DeckScreenView: React.FC<{
                         foil={player.equippedFoil}
                         selected={isCenter}
                         suppressHalo={!isCenter}
+                        livingCardArt={isCenter && Boolean(player.livingCardArt)}
+                        showLivingBadge={isCenter && !player.livingCardArt}
                         size="carousel"
                       />
                       {cardEquipped && (
@@ -1165,6 +1176,7 @@ const DeckScreenView: React.FC<{
                 upgradeLevel={burnerTargetCard.upgradeLevel}
                 artSourceName={burnerTargetCard.artSourceName}
                 foil={player.equippedFoil}
+                livingCardArt={Boolean(player.livingCardArt)}
                 size="clash"
               />
             </div>
@@ -1304,9 +1316,10 @@ export const ActiveSystemWindowHost: React.FC<{
   setPlayer: React.Dispatch<React.SetStateAction<PlayerState>>;
   onOpenWindow: (win: ActiveWindow) => void;
   onClose: () => void;
-  onNotice: (msg: string) => void;
+  onNotice: (msg: NoticeInput) => void;
 }> = ({ activeWindow, player, setPlayer, onOpenWindow, onClose, onNotice }) => {
   const [ladderTab, setLadderTab] = useState<'LADDER' | 'PANTHEON'>('LADDER');
+  const [ladderPreviewOpen, setLadderPreviewOpen] = useState(false);
   const [serverBoard, setServerBoard] = useState<{
     entries: LeaderboardEntry[];
     seasonNewGodsAscended: number;
@@ -1362,6 +1375,18 @@ export const ActiveSystemWindowHost: React.FC<{
         player={player}
         setPlayer={setPlayer}
         onOpenArena={() => onOpenWindow({ type: 'arena' })}
+        onClose={onClose}
+        onNotice={onNotice}
+      />
+    );
+  }
+
+  if (activeWindow.type === 'store') {
+    return (
+      <StoreView
+        player={player}
+        setPlayer={setPlayer}
+        onOpenWindow={onOpenWindow}
         onClose={onClose}
         onNotice={onNotice}
       />
@@ -1461,198 +1486,336 @@ export const ActiveSystemWindowHost: React.FC<{
   }
 
   if (activeWindow.type === 'status') {
-    const activeShadow = player.deck.find((c) => c.equipped && c.rarity === 'SHADOW');
+    const activeShadow =
+      player.deck.find((c) => c.equipped && c.rarity === 'SHADOW') ??
+      player.deck.find((c) => c.rarity === 'SHADOW');
     const rankInfo = getRankTierInfo(player.rank);
-    const peakInfo = getRankTierInfo(player.peakRank);
+    const peakLabel =
+      player.peakRank === 'ASCENDED' ? 'Ascended' : `${player.peakRank}-Rank`;
     const nextThreshold =
       player.rank === 'ASCENDED' ? null : getNextRankThreshold(player.rank, player.rp);
     const rpScale = nextThreshold ? nextThreshold.progressRatio : 1;
-    const rpPct = Math.round(rpScale * 100);
+    const rpTipLeft = Math.min(97, Math.max(4, Math.round(rpScale * 100)));
     const rankIdx = getRankOrderIndex(player.rank);
+    const eliteAuraActive =
+      Boolean(player.eliteAuraUnlocked) || rankIdx >= getRankOrderIndex('B');
+    const equippedCount = getNormalizedDeckSlots(player).filter((s) => s !== null).length;
+    const shadowRoleName = activeShadow
+      ? getCardRole(activeShadow.special) === 'STRIKE'
+        ? 'WARRIOR'
+        : getCardRole(activeShadow.special) === 'GUARD'
+          ? 'SENTINEL'
+          : 'MAGE'
+      : 'SHADOW';
+    const topContenders = getS_RankLeaderboard(player).slice(0, 3);
 
     return (
-      <SystemWindow title="STATUS WINDOW" theme="system" onClose={onClose}>
-        {/* TOP: Tiered Rank Crest (left) + Identity, RP & W/L Record (right) */}
-        <div className="flex items-center gap-3.5 pt-0.5">
-          <HeroRankCrestSvg rank={player.rank} className="w-[82px] h-[88px] shrink-0" />
+      <SystemWindow title="STATUS & PROFILE" theme="system" onClose={onClose}>
+        {/* TOP HERO: Sculpted Rank Crest + Pop-Surreal Mascot Portrait + Identity */}
+        <div
+          data-fall-panel="true"
+          className="df-sculpted-tablet rounded-2xl p-2.5 flex items-center gap-2.5"
+        >
+          <div className="flex items-center -space-x-2 shrink-0">
+            <HeroRankCrestSvg
+              rank={player.rank}
+              eliteAura={eliteAuraActive}
+              className="w-[68px] h-[74px] shrink-0"
+            />
+            <PlayerMascotPortraitSvg
+              rank={player.rank}
+              living={Boolean(player.livingCardArt)}
+              className="w-[64px] h-[64px] shrink-0"
+            />
+          </div>
+
           <div className="flex-1 min-w-0 flex flex-col gap-1">
-            <h2 className="rpg-engraved-title text-[20px] leading-none font-black tracking-wide text-[#F8FAFC] truncate">
+            <h2 className="rpg-engraved-title text-[19px] leading-none font-black tracking-tight text-[#FFFFFF] truncate">
               {player.username}
             </h2>
-            <p className="text-[11px] font-black text-[#67E8F9] truncate">
+            <span className="self-start df-mini-well rounded-full px-2 py-0.5 text-[10px] font-extrabold text-[#FFE2A8] truncate max-w-full">
               {rankInfo.title} • {player.rp.toLocaleString()} RP
+            </span>
+            <p className="text-[10px] font-bold text-[#D9D2EE] tabular-nums leading-tight">
+              {player.wins}W • {player.losses}L • Streak x{player.streak} • Peak {peakLabel}
             </p>
-            <p className="text-[9.5px] font-bold text-[#CBD5E1] tabular-nums">
-              {player.wins}W / {player.losses}L • Streak x{player.streak} • Peak {peakInfo.shortLabel}
-            </p>
+          </div>
+        </div>
 
-            {/* RP Threshold Bar */}
+        {/* LIQUID RP CONDUIT BAR */}
+        <div
+          data-fall-panel="true"
+          className="df-sculpted-tablet rounded-2xl px-3 py-2 flex flex-col gap-1.5"
+          aria-label={`Rank Points ${player.rp} toward ${nextThreshold ? nextThreshold.nextTitle : 'Pantheon'}`}
+        >
+          <div className="flex items-center justify-between gap-2 text-[9.5px] font-extrabold tracking-wider">
+            <span className="text-[#C4B5FD] uppercase truncate">
+              {nextThreshold ? `TO ${nextThreshold.nextTitle.toUpperCase()}` : 'ETERNAL PANTHEON CROWN'}
+            </span>
+            <span className="text-[#FFE2A8] tabular-nums shrink-0">
+              {nextThreshold ? `${player.rp}/${nextThreshold.nextFloor} RP` : `${player.rp} RP`}
+            </span>
+          </div>
+
+          <div className="df-liquid-channel relative h-[13px] w-full rounded-full p-[2px] overflow-hidden">
             <div
-              className="pt-0.5 flex flex-col gap-1"
-              aria-label={`Rank Points ${player.rp} toward ${nextThreshold ? nextThreshold.nextTitle : 'Pantheon'}`}
-            >
-              <div className="flex items-center justify-between text-[9px] font-extrabold tracking-wider text-[#94A3B8]">
-                <span>{nextThreshold ? `TO ${nextThreshold.nextTitle.toUpperCase()}` : 'ETERNAL CROWN'}</span>
-                <span className="text-[#E2E8F0] tabular-nums">
-                  {nextThreshold ? `${player.rp}/${nextThreshold.nextFloor} RP` : `${player.rp} RP`}
-                </span>
-              </div>
-              <div className="relative h-2.5 w-full rounded-full bg-[#070414] overflow-hidden border border-[#8B5CF6]/45 p-[1px]">
-                <div
-                  className="rpg-bar-fill h-full w-full rounded-full bg-gradient-to-r from-[#5B21B6] via-[#8B5CF6] to-[#06B6D4]"
-                  style={{ transform: `scaleX(${rpScale})` }}
+              className="rpg-bar-fill h-full w-full rounded-full relative"
+              style={{
+                transform: `scaleX(${rpScale})`,
+                background: 'linear-gradient(90deg, #6D28D9 0%, #A855F7 48%, #F59E0B 88%, #FEF08A 100%)',
+              }}
+            />
+            {/* Solid liquid bubbles inside fill */}
+            {rpScale > 0.14 && (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[3.5px] h-[2.5px] w-[2.5px] rounded-full bg-[#FFFBEB]/85"
+                  style={{ left: `${Math.max(8, rpTipLeft - 14)}%` }}
                 />
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-0 bottom-0 w-[3px] bg-[#FFFFFF]"
-                  style={{ left: `calc(${rpPct}% - 2px)` }}
+                  className="pointer-events-none absolute bottom-[3.5px] h-[2px] w-[2px] rounded-full bg-[#E9D5FF]/80"
+                  style={{ left: `${Math.max(6, rpTipLeft - 7)}%` }}
                 />
-              </div>
+              </>
+            )}
+            {/* Glowing liquid meniscus tip */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-[2px] bottom-[2px] w-[5px] -translate-x-1/2 rounded-full bg-[#FFFBEB]"
+              style={{ left: `${rpTipLeft}%` }}
+            />
+            {/* 12 Rune Tick Notches */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid grid-cols-12 px-1">
+              {Array.from({ length: 12 }, (_, idx) => (
+                <span key={idx} className="border-r border-[#04020A]/45 last:border-r-0" />
+              ))}
             </div>
           </div>
         </div>
 
-        <div className="rpg-energy-divider" aria-hidden="true" />
-
-        {/* MIDDLE: Three Clean Recessed Liquid-Glass Stat Tablets (ATK, DEF, INSIGHT) */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="rpg-liquid-glass rounded-xl py-2 px-2 flex flex-col items-center text-center">
-            <span className="text-[9.5px] font-black tracking-[0.16em] text-[#94A3B8] uppercase">
-              ATK
-            </span>
-            <span className="rpg-engraved-title mt-0.5 text-[23px] leading-none font-black text-[#FCA5A5] tabular-nums">
+        {/* 3 SCULPTED DARK-GLASS STAT TABLETS WITH DRAWN FACETED GEMS */}
+        <div data-fall-panel="true" className="grid grid-cols-3 gap-2">
+          <div className="df-sculpted-tablet rounded-2xl py-2 px-2 flex flex-col items-center text-center gap-0.5">
+            <div className="flex items-center gap-1">
+              <CrimsonAtkCrystalIcon className="w-4 h-4 shrink-0" />
+              <span className="text-[9px] font-black tracking-[0.14em] text-[#FCA5A5] uppercase">
+                ATK
+              </span>
+            </div>
+            <span className="rpg-engraved-title text-[22px] leading-none font-black text-[#FFFFFF] tabular-nums">
               {player.atk}
             </span>
           </div>
 
-          <div className="rpg-liquid-glass rounded-xl py-2 px-2 flex flex-col items-center text-center">
-            <span className="text-[9.5px] font-black tracking-[0.16em] text-[#94A3B8] uppercase">
-              DEF
-            </span>
-            <span className="rpg-engraved-title mt-0.5 text-[23px] leading-none font-black text-[#67E8F9] tabular-nums">
+          <div className="df-sculpted-tablet rounded-2xl py-2 px-2 flex flex-col items-center text-center gap-0.5">
+            <div className="flex items-center gap-1">
+              <CobaltDefCrystalIcon className="w-4 h-4 shrink-0" />
+              <span className="text-[9px] font-black tracking-[0.14em] text-[#7DD3FC] uppercase">
+                DEF
+              </span>
+            </div>
+            <span className="rpg-engraved-title text-[22px] leading-none font-black text-[#FFFFFF] tabular-nums">
               {player.def}
             </span>
           </div>
 
-          <div className="rpg-liquid-glass rounded-xl py-2 px-2 flex flex-col items-center text-center">
-            <span className="text-[9.5px] font-black tracking-[0.16em] text-[#94A3B8] uppercase">
-              INSIGHT
+          <div className="df-sculpted-tablet rounded-2xl py-2 px-1.5 flex flex-col items-center text-center gap-1">
+            <span className="text-[9px] font-black tracking-[0.12em] text-[#DDD6FE] uppercase leading-none">
+              INSIGHT {player.insight}/{player.maxInsight}
             </span>
-            <span className="rpg-engraved-title mt-0.5 text-[23px] leading-none font-black text-[#DDD6FE] tabular-nums">
-              {player.insight}/{player.maxInsight}
-            </span>
+            <div className="flex items-center justify-center gap-1 pt-0.5">
+              {Array.from({ length: player.maxInsight }, (_, idx) => (
+                <InsightGemIcon
+                  key={idx}
+                  filled={idx < player.insight}
+                  className="w-4 h-4"
+                />
+              ))}
+            </div>
           </div>
         </div>
 
-        <div className="rpg-energy-divider" aria-hidden="true" />
-
-        {/* LOWER: Active Shadow Vessel + Rank-Gated Unlocks + S-Rank Ladder Shortcut */}
-        <div className="flex flex-col gap-1.5">
-          <div className="rpg-liquid-glass rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className="w-8 h-10 rounded-lg shrink-0 flex items-center justify-center border border-[#D4D4D8]/70"
-                style={{
-                  background: activeShadow
-                    ? 'linear-gradient(155deg, #27272A 0%, #050507 100%)'
-                    : '#070414',
-                }}
-              >
-                {activeShadow ? (
-                  <SpecialIcon special={activeShadow.special} className="w-4.5 h-4.5" />
-                ) : (
-                  <span className="w-2 h-2 rotate-45 bg-slate-700" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="text-[8px] font-black tracking-[0.14em] text-[#E4E4E7] uppercase">
-                  Active Shadow Vessel
-                </p>
-                <p className="rpg-engraved-title text-xs font-black text-[#F8FAFC] truncate">
-                  {activeShadow ? activeShadow.name : 'Unassigned'}
-                </p>
-                {activeShadow && (
-                  <p className="text-[9.5px] font-bold text-[#94A3B8] tabular-nums">
-                    ATK {activeShadow.atk} · DEF {activeShadow.def} · {activeShadow.special}
-                  </p>
-                )}
-              </div>
+        {/* ACTIVE SHADOW VESSEL (MINI MONOCHROME CARD ART IN BORDERLESS RECESSED FRAME) */}
+        <div
+          data-fall-panel="true"
+          className="df-sculpted-tablet rounded-2xl px-2.5 py-2 flex items-center justify-between gap-2.5"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className="w-[56px] h-[46px] rounded-xl shrink-0 overflow-hidden bg-[#050507] relative"
+              style={{
+                boxShadow:
+                  'inset 0 2px 5px rgba(0,0,0,0.95), 0 1px 0 rgba(255,255,255,0.14)',
+              }}
+            >
+              {activeShadow ? (
+                <CardVectorIllustration
+                  name={activeShadow.artSourceName ?? activeShadow.name}
+                  special={activeShadow.special}
+                  rarity="SHADOW"
+                  livingCardArt={Boolean(player.livingCardArt)}
+                  className="w-full h-full"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <SpecialIcon special="Double Attack" className="w-5 h-5 opacity-40" />
+                </div>
+              )}
             </div>
 
-            {activeShadow?.penaltyTag && (
-              <span className="rounded-md shrink-0 px-2 py-0.5 bg-gradient-to-b from-[#DC2626] to-[#7F1D1D] border border-[#FECACA]/65 text-[8px] font-black text-[#FFF1F2] whitespace-nowrap">
-                {activeShadow.penaltyTag}
-              </span>
-            )}
+            <div className="min-w-0 flex flex-col gap-0.5">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[8px] font-black tracking-[0.14em] text-[#A1A1AA] uppercase">
+                  Active Shadow Vessel
+                </span>
+                <span className="rounded-md px-1.5 py-[1px] bg-[#18181B] border border-[#E4E4E7]/35 text-[7.5px] font-black text-[#E4E4E7] whitespace-nowrap">
+                  SHADOW · {shadowRoleName}
+                </span>
+              </div>
+              <p className="rpg-engraved-title text-[13px] font-black text-[#FFFFFF] truncate leading-tight">
+                {activeShadow ? activeShadow.name : 'Unassigned'}
+              </p>
+              {activeShadow && (
+                <p className="text-[9.5px] font-bold text-[#D4D4D8] tabular-nums leading-tight">
+                  ATK {activeShadow.atk} • DEF {activeShadow.def} • {activeShadow.special}
+                </p>
+              )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-1.5">
-            {[
-              {
-                label: 'Main Skill Slot 2 — D-Rank (500 RP)',
-                title: 'Shadow Domain',
-                unlocked: rankIdx >= getRankOrderIndex('D'),
-              },
-              {
-                label: "Elite Aura — B-Rank (2,200 RP)",
-                title: "Monarch's Aura",
-                unlocked: rankIdx >= getRankOrderIndex('B'),
-              },
-            ].map((slot) => (
-              <div
-                key={slot.label}
-                className="rpg-liquid-glass rounded-xl px-3 py-1.5 flex items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    aria-hidden="true"
-                    className={`w-4.5 h-4.5 rounded-md shrink-0 flex items-center justify-center border ${
-                      slot.unlocked ? 'bg-[#082F49] border-[#67E8F9]' : 'bg-[#080518] border-slate-700'
+          {activeShadow?.penaltyTag && (
+            <span
+              className="rounded-lg shrink-0 px-2 py-1 text-[8px] font-black tracking-wider text-[#FFF1F2] whitespace-nowrap border-t border-[#FECACA]/60 border-b border-[#450A0A]"
+              style={{
+                background: 'linear-gradient(175deg, #DC2626 0%, #881337 100%)',
+                boxShadow: '1px 2px 0 rgba(3,2,8,0.85)',
+              }}
+            >
+              {activeShadow.penaltyTag}
+            </span>
+          )}
+        </div>
+
+        {/* RANK-UNLOCKED SLOTS & AURAS WITH DRAWN RUNE MEDALLIONS */}
+        <div data-fall-panel="true" className="grid grid-cols-1 gap-1.5">
+          {[
+            {
+              label: 'Main Skill Slot 2 — D-Rank (500 RP)',
+              title: 'Shadow Domain',
+              unlocked: rankIdx >= getRankOrderIndex('D'),
+              kind: 'chain' as const,
+            },
+            {
+              label: 'Elite Aura — B-Rank (2,200 RP)',
+              title: "Monarch's Aura",
+              unlocked: eliteAuraActive,
+              kind: 'aura' as const,
+            },
+          ].map((slot) => (
+            <div
+              key={slot.label}
+              className="df-sculpted-tablet rounded-2xl px-2.5 py-1.5 flex items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                {slot.kind === 'chain' ? (
+                  <LockedRuneChainMedallion unlocked={slot.unlocked} className="w-8 h-8 shrink-0" />
+                ) : (
+                  <AuraRingEmblemIcon unlocked={slot.unlocked} className="w-8 h-8 shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <p className="text-[10.5px] font-extrabold text-[#F8F5FF] truncate">
+                    {slot.label}
+                  </p>
+                  <p
+                    className={`text-[8.5px] font-bold tracking-wider uppercase ${
+                      slot.unlocked ? 'text-[#FFE2A8]' : 'text-[#9F96BA]'
                     }`}
                   >
-                    <span className={`w-1.5 h-1.5 rotate-45 ${slot.unlocked ? 'bg-[#67E8F9]' : 'bg-slate-600'}`} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[10.5px] font-bold text-[#E2E8F0] truncate">
-                      {slot.label}
-                    </p>
-                    <p className="text-[8.5px] font-bold tracking-wider text-[#64748B] uppercase">
-                      {slot.title} {slot.unlocked ? '· UNLOCKED' : ''}
-                    </p>
-                  </div>
+                    {slot.title} {slot.unlocked ? '· UNLOCKED' : '· SEALED'}
+                  </p>
                 </div>
-                {slot.unlocked ? (
-                  <CheckRuneIcon className="w-4 h-4 shrink-0 text-[#67E8F9]" />
-                ) : (
-                  <LockedRunePadlockIcon className="w-4 h-4 shrink-0 text-[#64748B]" />
-                )}
               </div>
-            ))}
+              {slot.unlocked && <CheckRuneIcon className="w-4 h-4 shrink-0 text-[#FFE2A8]" />}
+            </div>
+          ))}
+        </div>
+
+        {/* QUICK SHADOW DECK SHORTCUT + TREASURY CORES */}
+        <div
+          data-fall-panel="true"
+          className="px-1 flex items-center justify-between gap-2"
+        >
+          <div className="df-mini-well rounded-full px-2.5 py-1 flex items-center gap-1.5">
+            <CoreCoinIcon className="w-4 h-4 shrink-0" />
+            <span className="text-xs font-black text-[#FFF4DF] tabular-nums">{player.cores}</span>
+            <span className="text-[9px] font-extrabold tracking-wider text-[#B8B0D0]">TREASURY</span>
           </div>
 
           <button
             type="button"
-            data-testid="open-ladder-btn"
-            onClick={() => onOpenWindow({ type: 'ladder' })}
-            className="w-full h-9 rounded-xl bg-gradient-to-r from-[#2E1065] via-[#4C1D95] to-[#082F49] border border-[#FDE68A]/60 text-[10px] font-black tracking-[0.14em] text-[#FEF3C7] uppercase cursor-pointer active:scale-[0.98]"
+            data-testid="profile-open-deck-btn"
+            onClick={() => onOpenWindow({ type: 'deck' })}
+            className="df-sculpted-tablet rounded-full px-3 py-1 flex items-center gap-1.5 text-[10px] font-black text-[#E9D5FF] cursor-pointer active:scale-95"
           >
-            S-RANK LADDER &amp; PANTHEON (S{player.seasonNumber} D{player.seasonDay}/{player.seasonTotalDays})
+            <ShadowDeckEmblem className="w-3.5 h-3.5 shrink-0" />
+            <span>Deck {equippedCount}/5</span>
+          </button>
+        </div>
+
+        {/* EXPANDABLE SCULPTED S-RANK LADDER & PANTHEON PILL */}
+        <div data-fall-panel="true" className="flex flex-col gap-1.5">
+          <button
+            type="button"
+            data-testid="open-ladder-btn"
+            aria-expanded={ladderPreviewOpen}
+            onClick={() => setLadderPreviewOpen((v) => !v)}
+            className="df-sculpted-tablet w-full h-9 px-3 rounded-2xl flex items-center justify-between gap-2 text-[10px] font-black tracking-[0.12em] text-[#FEF3C7] uppercase cursor-pointer active:scale-[0.985]"
+            style={{
+              background:
+                'linear-gradient(165deg, #2D165E 0%, #170C38 56%, #0D1633 100%)',
+            }}
+          >
+            <span className="truncate">
+              S-RANK LADDER &amp; PANTHEON (S{player.seasonNumber} D{player.seasonDay}/{player.seasonTotalDays})
+            </span>
+            <span className="text-[11px] text-[#FFE2A8] shrink-0">
+              {ladderPreviewOpen ? '▲' : '▼'}
+            </span>
           </button>
 
-          <div className="pt-0.5 px-1 flex items-center justify-between">
-            <span className="text-[10px] font-bold tracking-[0.14em] text-[#94A3B8] uppercase">
-              Treasury Balance
-            </span>
-            <div className="flex items-center gap-1.5">
-              <CoreCoinIcon className="w-4.5 h-4.5 shrink-0" />
-              <span className="text-sm font-black text-[#F8FAFC] tabular-nums">
-                {player.cores}
-              </span>
-              <span className="text-[10px] font-extrabold tracking-wider text-[#FDE68A]">
-                CORES
-              </span>
+          {ladderPreviewOpen && (
+            <div className="df-sculpted-tablet rounded-2xl p-2.5 flex flex-col gap-2 animate-window-enter">
+              <div className="flex items-center justify-between text-[9.5px] font-extrabold text-[#C4B5FD]">
+                <span>TOP S-RANK MONARCHS</span>
+                <span className="text-[#FFE2A8] tabular-nums">Your Est. {player.ladderRank}</span>
+              </div>
+              <div className="flex flex-col gap-1">
+                {topContenders.map((row, idx) => (
+                  <div
+                    key={row.username}
+                    className="df-mini-well rounded-xl px-2.5 py-1 flex items-center justify-between text-[10px] font-bold"
+                  >
+                    <span className="text-[#F8F5FF] truncate">
+                      #{idx + 1} {row.username}
+                    </span>
+                    <span className="text-[#FFE2A8] tabular-nums shrink-0">
+                      {row.rp.toLocaleString()} RP
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                data-testid="open-full-ladder-btn"
+                onClick={() => onOpenWindow({ type: 'ladder' })}
+                className="w-full h-8 rounded-xl bg-gradient-to-r from-[#5B21B6] via-[#7C3AED] to-[#0891B2] text-[10px] font-black tracking-[0.14em] text-white uppercase cursor-pointer active:scale-95"
+              >
+                Open Full S-Rank &amp; Pantheon
+              </button>
             </div>
-          </div>
+          )}
         </div>
       </SystemWindow>
     );
@@ -1983,7 +2146,7 @@ const SystemDisplaySettingsWindow: React.FC<{
   player: PlayerState;
   setPlayer: React.Dispatch<React.SetStateAction<PlayerState>>;
   onClose: () => void;
-  onNotice: (msg: string) => void;
+  onNotice: (msg: NoticeInput) => void;
 }> = ({ player, setPlayer, onClose }) => {
   return (
     <SystemWindow title="SYSTEM DISPLAY" theme="system" onClose={onClose}>

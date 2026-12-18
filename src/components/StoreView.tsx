@@ -1,0 +1,353 @@
+import React, { useEffect, useState } from 'react';
+import {
+  STORE_CATALOG,
+  getNormalizedDeckSlots,
+  isStoreItemOwned,
+  type ActiveWindow,
+  type PlayerState,
+  type StoreItemDef,
+  type StoreItemId,
+} from '../gameState';
+import {
+  confirmStorePurchase,
+  createStoreInvoice,
+  fetchStoreCatalog,
+} from '../apiClient';
+import {
+  AuraRingEmblemIcon,
+  CheckRuneIcon,
+  CloseRuneIcon,
+  CrimsonGateSigil,
+  HeroRankCrestSvg,
+  PlayerMascotPortraitSvg,
+  ShadowDeckEmblem,
+  TelegramStarCoinIcon,
+} from '../icons';
+import type { NoticeInput } from './StackedToastHost';
+
+interface StoreViewProps {
+  player: PlayerState;
+  setPlayer: React.Dispatch<React.SetStateAction<PlayerState>>;
+  onOpenWindow: (win: ActiveWindow) => void;
+  onClose: () => void;
+  onNotice: (notice: NoticeInput) => void;
+}
+
+const StoreItemArtwork: React.FC<{ itemId: StoreItemId; owned: boolean }> = ({
+  itemId,
+  owned,
+}) => {
+  if (itemId === 'living-card-art') {
+    return (
+      <PlayerMascotPortraitSvg
+        rank="S"
+        living={true}
+        className="w-12 h-12 shrink-0"
+      />
+    );
+  }
+  if (itemId === 'holo-foil-bundle') {
+    return (
+      <svg viewBox="0 0 48 48" fill="none" className="w-12 h-12 shrink-0" aria-hidden="true">
+        <rect x="7" y="5" width="34" height="38" rx="7" fill="#090612" stroke="#FDE68A" strokeWidth="1.6" />
+        <polygon points="24,10 36,24 24,38 12,24" fill="#67E8F9" fillOpacity="0.85" />
+        <polygon points="24,10 24,24 12,24" fill="#FFFFFF" fillOpacity="0.9" />
+        <polygon points="24,24 36,24 24,38" fill="#A855F7" fillOpacity="0.9" />
+        <circle cx="17" cy="14" r="1.8" fill="#FEF08A" />
+      </svg>
+    );
+  }
+  if (itemId === 'elite-aura') {
+    return <AuraRingEmblemIcon unlocked={true} className="w-12 h-12 shrink-0" />;
+  }
+  if (itemId === 'extra-emotes') {
+    return (
+      <div className="df-mini-well w-12 h-12 rounded-2xl flex items-center justify-center shrink-0">
+        <CrimsonGateSigil className="w-8 h-8" />
+      </div>
+    );
+  }
+  return (
+    <HeroRankCrestSvg
+      rank={owned ? 'ASCENDED' : 'S'}
+      eliteAura={true}
+      className="w-12 h-12 shrink-0"
+    />
+  );
+};
+
+export const StoreView: React.FC<StoreViewProps> = ({
+  player,
+  setPlayer,
+  onOpenWindow,
+  onClose,
+  onNotice,
+}) => {
+  const [items, setItems] = useState<StoreItemDef[]>(() =>
+    STORE_CATALOG.map((it) => ({
+      ...it,
+      effectiveStars: it.defaultStars,
+      isGiftedFree: false,
+      owned: isStoreItemOwned(player, it.id),
+    })),
+  );
+  const [busyItemId, setBusyItemId] = useState<StoreItemId | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchStoreCatalog(player).then((res) => {
+      if (!cancelled) {
+        setItems(res.items);
+        if (res.player) {
+          setPlayer(res.player);
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const refreshCatalog = async (nextPlayer: PlayerState) => {
+    const res = await fetchStoreCatalog(nextPlayer);
+    setItems(res.items);
+  };
+
+  const handlePurchase = async (item: StoreItemDef) => {
+    if (busyItemId) return;
+    if (item.owned || isStoreItemOwned(player, item.id)) {
+      onNotice({ title: `${item.title} Already Owned`, kind: 'star' });
+      return;
+    }
+
+    setBusyItemId(item.id);
+    try {
+      const invoice = await createStoreInvoice(item.id, player);
+
+      if (invoice.alreadyOwned && invoice.player) {
+        setPlayer(invoice.player);
+        await refreshCatalog(invoice.player);
+        onNotice({ title: `${item.title} Already Owned`, kind: 'star' });
+        return;
+      }
+
+      if (invoice.unlockedImmediately && invoice.player) {
+        setPlayer(invoice.player);
+        await refreshCatalog(invoice.player);
+        onNotice({
+          title: `${item.title} Claimed Free`,
+          subtitle: invoice.isGiftedFree ? 'Admin Gift Unlocked' : 'Added to your Vault',
+          kind: 'star',
+        });
+        return;
+      }
+
+      const tgOpenInvoice = window.Telegram?.WebApp?.openInvoice;
+      if (invoice.invoiceUrl && tgOpenInvoice && invoice.invoiceId) {
+        const status = await new Promise<string>((resolve) => {
+          tgOpenInvoice(invoice.invoiceUrl!, (st) => resolve(st));
+        });
+        if (status !== 'paid') {
+          onNotice({
+            title: 'Telegram Stars Checkout Cancelled',
+            subtitle: `Status: ${status}`,
+            kind: 'warn',
+          });
+          return;
+        }
+        const confirmed = await confirmStorePurchase(
+          {
+            invoiceId: invoice.invoiceId,
+            itemId: item.id,
+            telegramStatus: status,
+          },
+          player,
+        );
+        setPlayer(confirmed.player);
+        await refreshCatalog(confirmed.player);
+        onNotice({
+          title: `Unlocked ${item.title}`,
+          subtitle: `Paid ${invoice.amountStars ?? item.defaultStars} Telegram Stars`,
+          kind: 'star',
+        });
+        return;
+      }
+
+      // Preview checkout flow when running outside Telegram WebApp or without bot token
+      const confirmed = await confirmStorePurchase(
+        {
+          invoiceId: invoice.invoiceId ?? `preview-inv-${item.id}`,
+          itemId: item.id,
+          previewToken: invoice.previewToken,
+        },
+        player,
+      );
+      setPlayer(confirmed.player);
+      await refreshCatalog(confirmed.player);
+      onNotice({
+        title: `Unlocked ${item.title}`,
+        subtitle:
+          item.id === 'living-card-art'
+            ? 'Card eyes, expressions & embers are now alive!'
+            : 'Cosmetic unlocked via Stars Preview',
+        kind: 'star',
+      });
+    } catch (err) {
+      onNotice({
+        title: 'Store Purchase Failed',
+        subtitle: err instanceof Error ? err.message : 'Try again shortly',
+        kind: 'warn',
+      });
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
+  const equippedCount = getNormalizedDeckSlots(player).filter((s) => s !== null).length;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Store"
+      data-testid="store-screen"
+      className="rpg-contain absolute inset-0 z-40 pb-[58px] flex flex-col overflow-hidden bg-[#060312]/94 animate-window-enter"
+    >
+      {/* Top Sculpted Dark-Glass Store Header */}
+      <header
+        data-fall-panel="true"
+        className="shrink-0 mx-3 mt-2.5 df-capsule rounded-[20px] px-3 py-2 flex items-center justify-between gap-2"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <TelegramStarCoinIcon className="w-6 h-6 shrink-0" />
+          <div className="min-w-0">
+            <h1 className="rpg-engraved-title text-[14px] font-black tracking-[0.16em] text-[#FFFFFF] uppercase leading-none">
+              STORE
+            </h1>
+            <p className="text-[9px] font-bold text-[#FFE2A8] truncate mt-0.5">
+              Telegram Stars · Cosmetics &amp; Living Art
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            data-testid="store-open-deck-btn"
+            onClick={() => onOpenWindow({ type: 'deck' })}
+            className="df-mini-well rounded-full px-2.5 py-1 flex items-center gap-1 text-[9.5px] font-black text-[#E9D5FF] cursor-pointer active:scale-95"
+          >
+            <ShadowDeckEmblem className="w-3.5 h-3.5 shrink-0" />
+            <span>Deck {equippedCount}/5</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Store"
+            className="df-mini-well w-7.5 h-7.5 rounded-full flex items-center justify-center cursor-pointer active:scale-90"
+          >
+            <CloseRuneIcon className="w-5 h-5" />
+          </button>
+        </div>
+      </header>
+
+      {/* Cosmetic Promise Pill */}
+      <div data-fall-panel="true" className="mx-3 mt-2 shrink-0 flex items-center justify-between gap-2 px-1">
+        <span className="text-[9.5px] font-extrabold tracking-wider text-[#B8B0D0] uppercase">
+          Pure Visual Upgrades · Zero Pay-to-Win
+        </span>
+        {player.livingCardArt && (
+          <span className="rounded-full px-2 py-0.5 bg-[#2E1065] border border-[#FDE047]/65 text-[8.5px] font-black text-[#FEF08A]">
+            LIVING ART ACTIVE
+          </span>
+        )}
+      </div>
+
+      {/* Store Items List (fits cleanly or scrolls inside container) */}
+      <div
+        data-scrollable="true"
+        data-fall-panel="true"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3 py-2 flex flex-col gap-2"
+      >
+        {items.map((item) => {
+          const owned = Boolean(item.owned || isStoreItemOwned(player, item.id));
+          const stars = item.effectiveStars ?? item.defaultStars;
+          const isFreeGift = !owned && (Boolean(item.isGiftedFree) || stars === 0);
+          const isBusy = busyItemId === item.id;
+
+          return (
+            <div
+              key={item.id}
+              data-testid={`store-item-${item.id}`}
+              className="df-sculpted-tablet rounded-[18px] p-2.5 flex items-center justify-between gap-2.5"
+              style={
+                item.id === 'living-card-art'
+                  ? {
+                      background:
+                        'radial-gradient(circle at 14% 12%, rgba(250, 204, 21, 0.2), transparent 52%), linear-gradient(168deg, #27174F 0%, #140B30 62%, #090517 100%)',
+                    }
+                  : undefined
+              }
+            >
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <StoreItemArtwork itemId={item.id} owned={owned} />
+
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h2 className="text-[12.5px] font-black text-[#FFFFFF] leading-tight truncate">
+                      {item.title}
+                    </h2>
+                    {isFreeGift ? (
+                      <span className="rounded-md px-1.5 py-[1px] bg-gradient-to-r from-[#F59E0B] to-[#FEF08A] text-[8px] font-black text-[#1A0D02] whitespace-nowrap">
+                        FREE FOR YOU
+                      </span>
+                    ) : item.badge ? (
+                      <span className="df-mini-well rounded-md px-1.5 py-[1px] text-[7.5px] font-black text-[#FFE2A8] whitespace-nowrap">
+                        {item.badge}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="text-[9.5px] font-semibold text-[#C9C1E6] leading-snug line-clamp-2">
+                    {item.subtitle}
+                  </p>
+                </div>
+              </div>
+
+              <div className="shrink-0">
+                {owned ? (
+                  <span
+                    data-testid={`store-owned-${item.id}`}
+                    className="df-mini-well rounded-xl px-2.5 py-1.5 flex items-center gap-1 text-[10px] font-black text-[#A7F3D0]"
+                  >
+                    <CheckRuneIcon className="w-3.5 h-3.5 text-[#34D399]" />
+                    <span>OWNED</span>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid={`store-buy-${item.id}`}
+                    disabled={Boolean(busyItemId)}
+                    onClick={() => handlePurchase(item)}
+                    className="rounded-xl px-2.5 py-1.5 flex items-center gap-1 text-[10.5px] font-black text-[#1A0D02] cursor-pointer active:scale-95 transition-transform disabled:opacity-50 border-t border-[#FFFBEB]/85 border-b border-[#78350F]"
+                    style={{
+                      background: isFreeGift
+                        ? 'linear-gradient(175deg, #FDE047 0%, #34D399 100%)'
+                        : 'linear-gradient(175deg, #FEF08A 0%, #F59E0B 62%, #B45309 100%)',
+                      boxShadow: '1px 2px 0 rgba(3, 2, 8, 0.85)',
+                    }}
+                  >
+                    <TelegramStarCoinIcon className="w-4 h-4 shrink-0" />
+                    <span className="tabular-nums">
+                      {isBusy ? '...' : isFreeGift ? 'CLAIM FREE' : `${stars} ★`}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

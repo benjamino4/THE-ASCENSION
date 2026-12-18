@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   INITIAL_PLAYER_STATE,
   dismissRankTransition,
@@ -23,19 +23,27 @@ import {
   ArenaDuelEmblem,
   ArenaShieldSwordsIcon,
   BaseCitadelIcon,
+  CloseRuneIcon,
   CoreCoinIcon,
-  DeckTarotIcon,
   GearIcon,
   InsightGemIcon,
   ProfileMonarchMaskIcon,
   QuestsBurningScrollEmblem,
   RankCrestShield,
+  SeasonRuneMedallionIcon,
   ShadowDeckEmblem,
   SkillsConstellationEmblem,
+  StoreEmblemIcon,
   SummonPackEmblem,
 } from './icons';
 import { ActiveSystemWindowHost, RankUpEvolutionOverlay } from './components/SubViews';
 import { BlackHoleHero } from './components/BlackHoleHero';
+import {
+  StackedToastHost,
+  inferToastPayload,
+  type NoticeInput,
+  type StackedToastEntry,
+} from './components/StackedToastHost';
 
 declare global {
   interface Window {
@@ -45,12 +53,94 @@ declare global {
   }
 }
 
+interface FallOffGhost {
+  key: number;
+  label: string;
+}
+
 export default function App() {
   const [player, setPlayer] = useState<PlayerState>(INITIAL_PLAYER_STATE);
   const [activeWindow, setActiveWindow] = useState<ActiveWindow>(null);
-  const [statusNotice, setStatusNotice] = useState<string | null>(null);
-  const noticeTimerRef = useRef<number | null>(null);
+  const [toasts, setToasts] = useState<StackedToastEntry[]>([]);
+  const [seasonOpen, setSeasonOpen] = useState(false);
+  const [coinTapKey, setCoinTapKey] = useState(0);
+  const [fallGhost, setFallGhost] = useState<FallOffGhost | null>(null);
+  const [enterTick, setEnterTick] = useState(0);
+
+  const toastTimersRef = useRef<Map<string, number>>(new Map());
+  const fallTimerRef = useRef<number | null>(null);
+  const toastSeqRef = useRef(0);
   const apiConfigured = isAwsBackendConfigured();
+
+  const dismissToast = useCallback((id: string) => {
+    const existingTimer = toastTimersRef.current.get(id);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, exiting: true } : t)),
+    );
+    const removeTimer = window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 200);
+    toastTimersRef.current.set(`${id}-exit`, removeTimer);
+  }, []);
+
+  const flashNotice = useCallback(
+    (input: NoticeInput) => {
+      const payload = inferToastPayload(input);
+      toastSeqRef.current += 1;
+      const id = `toast-${Date.now()}-${toastSeqRef.current}`;
+      const entry: StackedToastEntry = {
+        id,
+        title: payload.title,
+        subtitle: payload.subtitle,
+        kind: payload.kind ?? 'shield',
+      };
+
+      setToasts((prev) => [entry, ...prev].slice(0, 4));
+      const timer = window.setTimeout(() => {
+        dismissToast(id);
+      }, 2800);
+      toastTimersRef.current.set(id, timer);
+    },
+    [dismissToast],
+  );
+
+  const navigateToWindow = useCallback(
+    (nextWin: ActiveWindow) => {
+      const prevType = activeWindow?.type ?? 'base';
+      const nextType = nextWin?.type ?? 'base';
+
+      setSeasonOpen(false);
+      if (prevType === nextType) {
+        setActiveWindow(nextWin);
+        return;
+      }
+
+      if (fallTimerRef.current !== null) {
+        window.clearTimeout(fallTimerRef.current);
+      }
+
+      const prevLabel =
+        prevType === 'base'
+          ? 'Citadel'
+          : prevType === 'status'
+            ? 'Profile'
+            : prevType.charAt(0).toUpperCase() + prevType.slice(1);
+
+      setFallGhost({ key: Date.now(), label: prevLabel });
+      setEnterTick((t) => t + 1);
+      setActiveWindow(nextWin);
+
+      fallTimerRef.current = window.setTimeout(() => {
+        setFallGhost(null);
+        fallTimerRef.current = null;
+      }, 290);
+    },
+    [activeWindow],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -59,12 +149,11 @@ export default function App() {
     if (tgName) setPlayer((prev) => ({ ...prev, username: tgName }));
 
     if (apiConfigured && !hasTelegramInitData()) {
-      const msg = 'Browser preview mode — open in Telegram for live AWS battles & packs.';
-      setStatusNotice(msg);
-      noticeTimerRef.current = window.setTimeout(() => {
-        setStatusNotice((cur) => (cur === msg ? null : cur));
-        noticeTimerRef.current = null;
-      }, 3200);
+      flashNotice({
+        title: 'Browser Preview Mode',
+        subtitle: 'Open in Telegram for live AWS battles & Stars',
+        kind: 'shield',
+      });
     }
 
     void authenticateSession()
@@ -87,22 +176,13 @@ export default function App() {
       cancelled = true;
       removeWebViewGuard();
       document.body.removeEventListener('touchmove', preventTouchMove);
-      if (noticeTimerRef.current !== null) {
-        window.clearTimeout(noticeTimerRef.current);
+      toastTimersRef.current.forEach((timerId) => window.clearTimeout(timerId));
+      toastTimersRef.current.clear();
+      if (fallTimerRef.current !== null) {
+        window.clearTimeout(fallTimerRef.current);
       }
     };
-  }, [apiConfigured]);
-
-  const flashNotice = (msg: string) => {
-    setStatusNotice(msg);
-    if (noticeTimerRef.current !== null) {
-      window.clearTimeout(noticeTimerRef.current);
-    }
-    noticeTimerRef.current = window.setTimeout(() => {
-      setStatusNotice((cur) => (cur === msg ? null : cur));
-      noticeTimerRef.current = null;
-    }, 2400);
-  };
+  }, [apiConfigured, flashNotice]);
 
   const rankInfo = getRankTierInfo(player.rank);
   const nextThreshold =
@@ -111,7 +191,7 @@ export default function App() {
   const ascensionEligible = isPlayerAscensionEligible(player);
   const activeDock = getActiveDockTab(activeWindow);
   const isWindowOpen = activeWindow !== null;
-  const rpFillTipLeftPct = Math.min(98, Math.max(2, Math.round(rpRatio * 100)));
+  const rpFillTipLeftPct = Math.min(97, Math.max(3, Math.round(rpRatio * 100)));
 
   return (
     <div
@@ -131,14 +211,21 @@ export default function App() {
       >
         {/* BASE SCREEN: completely unmounted while any floating SystemWindow is active */}
         {!isWindowOpen ? (
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
-            {/* 1) TOP IDENTITY CAPSULE & UNIFIED PROGRESS PILL */}
-            <header className="rpg-contain shrink-0 px-3 pt-2.5 pb-1 flex flex-col gap-2 z-10">
-              {/* Top Identity Capsule */}
+          <div
+            key={`base-${enterTick}`}
+            className={`flex-1 min-h-0 flex flex-col overflow-hidden relative ${
+              enterTick > 0 ? 'animate-fall-in' : ''
+            }`}
+          >
+            {/* 1) COMPACT TOP IDENTITY CAPSULE + INTERACTIVE CURRENCY BAR + CARVED SEASON MEDALLION */}
+            <header
+              data-fall-panel="true"
+              className="rpg-contain shrink-0 px-3 pt-2.5 pb-1 flex flex-col gap-1.5 z-20 relative"
+            >
               <div className="df-capsule rounded-[20px] px-2.5 py-2 flex items-center justify-between gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setActiveWindow({ type: 'status' })}
+                  onClick={() => navigateToWindow({ type: 'status' })}
                   aria-label="Open Status Window"
                   className="flex flex-1 items-center gap-2 min-w-0 text-left cursor-pointer group"
                 >
@@ -158,20 +245,47 @@ export default function App() {
                   </div>
                 </button>
 
-                {/* Minted Core Coin + 3 Faceted Insight Gems Mini-Capsule + Sculpted Gear */}
-                <div className="flex items-center gap-1.5 shrink-0">
+                {/* Redesigned Interactive Currency Bar + Floating Season Medallion + Settings */}
+                <div className="flex items-center gap-1 shrink-0">
                   <div className="df-mini-well rounded-full px-2 py-1 flex items-center gap-1.5">
-                    <div className="flex items-center gap-1">
-                      <CoreCoinIcon className="w-4 h-4 shrink-0" />
-                      <span className="text-[11.5px] font-extrabold text-[#FFF4DF] tabular-nums">
+                    <button
+                      type="button"
+                      data-testid="currency-core-btn"
+                      aria-label={`${player.cores} Cores`}
+                      onClick={() => {
+                        setCoinTapKey((k) => k + 1);
+                        flashNotice({
+                          title: `${player.cores} Cores`,
+                          subtitle: 'Treasury Balance · Packs & Upgrades',
+                          kind: 'coin',
+                        });
+                      }}
+                      className="flex items-center gap-1 cursor-pointer active:scale-90"
+                    >
+                      <span
+                        key={coinTapKey}
+                        className={coinTapKey > 0 ? 'animate-coin-tap inline-flex' : 'inline-flex'}
+                      >
+                        <CoreCoinIcon className="w-4 h-4 shrink-0" />
+                      </span>
+                      <span className="text-[11.5px] font-extrabold text-[#FFF4DF] tabular-nums leading-none">
                         {player.cores}
                       </span>
-                    </div>
+                    </button>
 
                     <span aria-hidden="true" className="w-[1px] h-3.5 bg-[#4C3F6E]/70" />
 
-                    <div
-                      className="flex items-center gap-0.5"
+                    <button
+                      type="button"
+                      data-testid="currency-insight-btn"
+                      onClick={() =>
+                        flashNotice({
+                          title: `Insight ${player.insight}/${player.maxInsight}`,
+                          subtitle: 'Tap Scenarios to reveal Hidden Rules',
+                          kind: 'gem',
+                        })
+                      }
+                      className="animate-gem-pulse flex items-center gap-0.5 cursor-pointer active:scale-90"
                       aria-label={`Insight ${player.insight} of ${player.maxInsight}`}
                     >
                       {Array.from({ length: player.maxInsight }, (_, idx) => (
@@ -181,12 +295,27 @@ export default function App() {
                           className="w-3 h-3"
                         />
                       ))}
-                    </div>
+                    </button>
                   </div>
+
+                  {/* Carved Season Rune Medallion Button (expands Floating Season Pill) */}
+                  <button
+                    type="button"
+                    data-testid="season-pill-btn"
+                    aria-expanded={seasonOpen}
+                    aria-label={`Season ${player.seasonNumber} Day ${player.seasonDay}`}
+                    onClick={() => setSeasonOpen((v) => !v)}
+                    className="df-mini-well h-7 rounded-full px-1.5 flex items-center gap-1 text-[9px] font-black text-[#FFE2A8] cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <SeasonRuneMedallionIcon className="w-4 h-4 shrink-0" />
+                    <span className="tabular-nums">
+                      S{player.seasonNumber}·D{player.seasonDay}
+                    </span>
+                  </button>
 
                   <button
                     type="button"
-                    onClick={() => setActiveWindow({ type: 'settings' })}
+                    onClick={() => navigateToWindow({ type: 'settings' })}
                     aria-label="Settings"
                     className="df-mini-well w-7 h-7 rounded-full flex items-center justify-center text-[#D8D0EB] hover:text-[#FFF4DF] cursor-pointer active:scale-95 transition-transform"
                   >
@@ -195,78 +324,116 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Unified Sleek Progress Pill */}
-              <div
-                className="df-progress-pill rounded-[16px] px-3 py-1.5 flex flex-col gap-1"
-                aria-label={`Rank Points ${player.rp} toward ${nextThreshold ? nextThreshold.nextFloor : 'Pantheon'}`}
-              >
-                <div className="flex items-center justify-between gap-2 leading-none">
+              {/* FLOATING SEASON PILL POPOVER (expandable on tap, zero permanent clutter) */}
+              {seasonOpen && (
+                <>
                   <button
                     type="button"
-                    data-testid="season-pill-btn"
-                    onClick={() => setActiveWindow({ type: 'ladder' })}
-                    className="text-[10.5px] font-bold text-[#B8B0D0] hover:text-[#FFE2A8] cursor-pointer tabular-nums truncate"
-                  >
-                    Season {player.seasonNumber} • Day {player.seasonDay}/{player.seasonTotalDays}
-                  </button>
-                  <span className="text-[11px] font-extrabold text-[#FFE2A8] tabular-nums shrink-0">
-                    {nextThreshold ? `${player.rp} / ${nextThreshold.nextFloor} RP` : `${player.rp} RP`}
-                  </span>
-                </div>
-
-                {/* Thick recessed AO channel with molten amber-to-violet gradient & glowing tip */}
-                <div className="df-ao-channel relative h-[9px] w-full rounded-full p-[1.5px] overflow-hidden">
-                  <div
-                    className="rpg-bar-fill h-full w-full rounded-full bg-gradient-to-r from-[#7A4A16] via-[#E0A24A] to-[#A855F7]"
-                    style={{ transform: `scaleX(${rpRatio})` }}
+                    aria-label="Close Season Details"
+                    onClick={() => setSeasonOpen(false)}
+                    className="fixed inset-0 z-20 cursor-default"
                   />
-                  {rpRatio > 0.03 && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-[1.5px] bottom-[1.5px] w-2.5 -translate-x-1/2 rounded-full bg-[#FFF7ED]"
-                      style={{ left: `${rpFillTipLeftPct}%` }}
-                    />
-                  )}
-                </div>
+                  <div
+                    role="dialog"
+                    aria-label="Season Progress Details"
+                    data-testid="floating-season-pill"
+                    className="df-progress-pill animate-season-pill relative z-30 rounded-[18px] px-3 py-2 flex flex-col gap-1.5"
+                    style={{
+                      boxShadow: '0 8px 0 rgba(3, 2, 8, 0.88)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2 leading-none">
+                      <span className="text-[10.5px] font-black text-[#FFE2A8] tabular-nums truncate">
+                        Season {player.seasonNumber} • Day {player.seasonDay}/{player.seasonTotalDays}
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[10.5px] font-extrabold text-[#E9D5FF] tabular-nums">
+                          {nextThreshold
+                            ? `${player.rp} / ${nextThreshold.nextFloor} RP`
+                            : `${player.rp} RP`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSeasonOpen(false)}
+                          aria-label="Dismiss Season Pill"
+                          className="cursor-pointer active:scale-90"
+                        >
+                          <CloseRuneIcon className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
 
-                <div className="flex items-center justify-between text-[10px] font-semibold leading-none">
-                  <span className="text-[#A79FC4] truncate">
-                    {ascensionEligible
-                      ? 'Ascension Eligible'
-                      : nextThreshold
-                        ? `Next: ${nextThreshold.nextTitle}`
-                        : 'Pantheon Eternal'}
-                  </span>
-                </div>
-              </div>
+                    <div className="df-liquid-channel relative h-[10px] w-full rounded-full p-[1.5px] overflow-hidden">
+                      <div
+                        className="rpg-bar-fill h-full w-full rounded-full bg-gradient-to-r from-[#7A4A16] via-[#E0A24A] to-[#A855F7]"
+                        style={{ transform: `scaleX(${rpRatio})` }}
+                      />
+                      {rpRatio > 0.03 && (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-[1.5px] bottom-[1.5px] w-2.5 -translate-x-1/2 rounded-full bg-[#FFF7ED]"
+                          style={{ left: `${rpFillTipLeftPct}%` }}
+                        />
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[9.5px] font-bold">
+                      <span className="text-[#C4B5FD] truncate">
+                        {ascensionEligible
+                          ? 'Ascension Eligible'
+                          : nextThreshold
+                            ? `Next: ${nextThreshold.nextTitle}`
+                            : 'Pantheon Eternal'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSeasonOpen(false);
+                          navigateToWindow({ type: 'ladder' });
+                        }}
+                        className="rounded-full px-2.5 py-0.5 bg-[#3B1764] text-[#FFE2A8] font-black uppercase tracking-wider cursor-pointer active:scale-95"
+                      >
+                        Ladder &amp; Pantheon
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </header>
 
-            {!apiConfigured && (
-              <div
-                role="alert"
-                data-testid="api-config-error"
-                className="mx-3 mt-1 rounded-[14px] border border-[#EF4444]/70 bg-[#2A0B14] px-3 py-1.5 text-[10.5px] font-bold text-[#FECACA] leading-snug shrink-0 z-20"
-              >
-                {MISSING_API_BASE_ERROR}
-              </div>
-            )}
-
             {/* 2) LIVING ABYSSAL PORTAL + BOTTOM TACTICAL DOCK */}
-            <main className="flex-1 min-h-0 overflow-hidden px-3 pb-1.5 flex flex-col justify-between z-10">
-              <BlackHoleHero
-                player={player}
-                onEnterScenario={() => setActiveWindow({ type: 'scenario' })}
-              />
+            <main className="flex-1 min-h-0 overflow-hidden px-3 pb-1.5 flex flex-col justify-between z-10 relative">
+              <div data-fall-panel="true" className="flex-1 min-h-0 flex flex-col">
+                <BlackHoleHero
+                  player={player}
+                  onEnterScenario={() => navigateToWindow({ type: 'scenario' })}
+                />
+              </div>
 
-              {/* 3) ARENA DUEL BANNER + 4 CARVED DOCK TILES */}
-              <section aria-label="Tactical Actions" className="rpg-contain shrink-0 flex flex-col gap-2 pt-1.5">
+              {/* 3) ARENA DUEL BANNER (with subtle ember drift) + 4 CARVED DOCK TILES */}
+              <section
+                data-fall-panel="true"
+                aria-label="Tactical Actions"
+                className="rpg-contain shrink-0 flex flex-col gap-2 pt-1.5"
+              >
                 <button
                   type="button"
                   aria-label={`Arena Duel Streak x${player.streak} Engage`}
-                  onClick={() => setActiveWindow({ type: 'arena' })}
-                  className="df-arena-banner relative h-[50px] rounded-[18px] px-3.5 flex items-center justify-between active:scale-[0.985] transition-transform cursor-pointer"
+                  onClick={() => navigateToWindow({ type: 'arena' })}
+                  className="df-arena-banner relative overflow-hidden h-[50px] rounded-[18px] px-3.5 flex items-center justify-between active:scale-[0.985] transition-transform cursor-pointer"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  {/* 2 Subtle Drifting Ember Sparks (GPU transform & opacity only) */}
+                  <span
+                    aria-hidden="true"
+                    className="animate-ember-mote pointer-events-none absolute left-[28%] bottom-1.5 w-1.5 h-1.5 rounded-full bg-[#FDE047]"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="animate-ember-mote pointer-events-none absolute right-[30%] bottom-2 w-1 h-1 rounded-full bg-[#FB7185]"
+                    style={{ animationDelay: '-1.2s' }}
+                  />
+
+                  <div className="relative z-10 flex items-center gap-2.5 min-w-0">
                     <ArenaDuelEmblem className="w-8 h-8 shrink-0" />
                     <span
                       className="rpg-display-font text-[15px] font-black tracking-[0.03em] text-[#FFF4DF] truncate"
@@ -279,7 +446,7 @@ export default function App() {
                     </span>
                   </div>
                   <span
-                    className="rounded-full px-3.5 py-1 text-[11px] font-black text-[#FFF7ED] shrink-0 border-t border-[#FFE2A8]/80 border-b border-[#3B0606]"
+                    className="relative z-10 rounded-full px-3.5 py-1 text-[11px] font-black text-[#FFF7ED] shrink-0 border-t border-[#FFE2A8]/80 border-b border-[#3B0606]"
                     style={{
                       background: 'linear-gradient(175deg, #DC2626 0%, #9F1239 58%, #580917 100%)',
                       boxShadow: '1px 2px 0 rgba(3, 2, 8, 0.72), inset 0 1px 0 rgba(255, 247, 237, 0.35)',
@@ -331,7 +498,7 @@ export default function App() {
                       key={label}
                       type="button"
                       aria-label={aria}
-                      onClick={() => setActiveWindow(win)}
+                      onClick={() => navigateToWindow(win)}
                       className="df-dock-tile rounded-[18px] p-1.5 flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform"
                     >
                       <span
@@ -346,6 +513,24 @@ export default function App() {
                     </button>
                   ))}
                 </div>
+
+                {/* Compact Non-Blocking API Preview Notice (zero push-down) */}
+                {!apiConfigured && (
+                  <button
+                    type="button"
+                    data-testid="api-config-error"
+                    onClick={() =>
+                      flashNotice({
+                        title: 'Local Preview Mode',
+                        subtitle: MISSING_API_BASE_ERROR,
+                        kind: 'shield',
+                      })
+                    }
+                    className="self-center rounded-full px-2.5 py-[1px] bg-[#160E2B]/90 border border-[#C084FC]/30 text-[8.5px] font-bold text-[#C9C1E6] cursor-pointer active:scale-95"
+                  >
+                    Offline Preview Mode · Tap for details
+                  </button>
+                )}
               </section>
             </main>
           </div>
@@ -353,20 +538,25 @@ export default function App() {
           <div className="flex-1 min-h-0 relative" aria-hidden="true" />
         )}
 
-        {/* Visual Confirmation Notice */}
-        {statusNotice && (
+        {/* iPhone-Style Stacked Floating Toasts */}
+        <StackedToastHost toasts={toasts} onDismiss={dismissToast} />
+
+        {/* Playful Non-Blocking "Layout Falls Off" Ghost Layer During Tab Switch */}
+        {fallGhost && (
           <div
-            className={`pointer-events-none absolute left-4 right-4 z-50 flex justify-center ${
-              activeWindow?.type === 'deck'
-                ? 'top-[62px]'
-                : isWindowOpen
-                  ? 'top-[16px]'
-                  : 'bottom-[68px]'
-            }`}
+            key={fallGhost.key}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-4 top-20 bottom-20 z-30 flex flex-col gap-3"
           >
-            <div className="df-capsule rounded-full px-4 py-1.5 text-[11.5px] font-bold text-[#FFE2A8] animate-window-enter">
-              {statusNotice}
+            <div className="df-sculpted-tablet animate-fall-out h-20 rounded-2xl px-4 flex items-center justify-between opacity-70">
+              <span className="text-xs font-black tracking-wider text-[#FFE2A8] uppercase">
+                {fallGhost.label}
+              </span>
             </div>
+            <div
+              className="df-sculpted-tablet animate-fall-out h-28 rounded-2xl opacity-55"
+              style={{ animationDelay: '35ms' }}
+            />
           </div>
         )}
 
@@ -376,8 +566,8 @@ export default function App() {
             activeWindow={activeWindow}
             player={player}
             setPlayer={setPlayer}
-            onOpenWindow={setActiveWindow}
-            onClose={() => setActiveWindow(null)}
+            onOpenWindow={navigateToWindow}
+            onClose={() => navigateToWindow(null)}
             onNotice={flashNotice}
           />
         )}
@@ -398,7 +588,7 @@ export default function App() {
             />
           )}
 
-        {/* 4) SLEEK DARK-METAL BOTTOM NAV DOCK (hidden during full-screen 100dvh Arena duel) */}
+        {/* 4) SLEEK DARK-METAL BOTTOM NAV DOCK: Base | Arena | Store | Profile */}
         {activeWindow?.type !== 'coliseum' && activeWindow?.type !== 'trial' && (
           <nav
             aria-label="Main navigation"
@@ -406,41 +596,42 @@ export default function App() {
               activeDock === 'arena' ? 'arena-nav-deep' : 'df-nav-dock'
             } rpg-contain h-[58px] shrink-0 grid grid-cols-4 items-center px-2 z-45`}
           >
-          {(
-            [
-              { id: 'base', label: 'Base', Icon: BaseCitadelIcon, win: null },
-              { id: 'arena', label: 'Arena', Icon: ArenaShieldSwordsIcon, win: { type: 'arena' } as ActiveWindow },
-              { id: 'deck', label: 'Deck', Icon: DeckTarotIcon, win: { type: 'deck' } as ActiveWindow },
-              { id: 'profile', label: 'Profile', Icon: ProfileMonarchMaskIcon, win: { type: 'status' } as ActiveWindow },
-            ] as const
-          ).map(({ id, label, Icon, win }) => {
-            const active = activeDock === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-label={label}
-                aria-current={active ? 'page' : undefined}
-                onClick={() => setActiveWindow(win)}
-                className={`relative h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                  active ? 'text-[#FFFFFF]' : 'text-[#9F96BA] hover:text-[#F8F5FF]'
-                }`}
-              >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="df-mini-well absolute top-[2px] w-14 h-2 rounded-full flex items-center justify-center px-1.5"
-                  >
-                    <span className="w-full h-[3px] rounded-full bg-gradient-to-r from-[#FFB84D] via-[#FFFFFF] to-[#FFE08A]" />
+            {(
+              [
+                { id: 'base', label: 'Base', Icon: BaseCitadelIcon, win: null },
+                { id: 'arena', label: 'Arena', Icon: ArenaShieldSwordsIcon, win: { type: 'arena' } as ActiveWindow },
+                { id: 'store', label: 'Store', Icon: StoreEmblemIcon, win: { type: 'store' } as ActiveWindow },
+                { id: 'profile', label: 'Profile', Icon: ProfileMonarchMaskIcon, win: { type: 'status' } as ActiveWindow },
+              ] as const
+            ).map(({ id, label, Icon, win }) => {
+              const active = activeDock === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid={`dock-${id}`}
+                  aria-label={label}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => navigateToWindow(win)}
+                  className={`relative h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                    active ? 'text-[#FFFFFF]' : 'text-[#9F96BA] hover:text-[#F8F5FF]'
+                  }`}
+                >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="df-mini-well absolute top-[2px] w-14 h-2 rounded-full flex items-center justify-center px-1.5"
+                    >
+                      <span className="w-full h-[3px] rounded-full bg-gradient-to-r from-[#FFB84D] via-[#FFFFFF] to-[#FFE08A]" />
+                    </span>
+                  )}
+                  <Icon className={active ? 'w-6 h-6' : 'w-[22px] h-[22px]'} />
+                  <span className={`text-[9.5px] font-bold leading-none ${active ? 'text-[#FFE08A]' : ''}`}>
+                    {label}
                   </span>
-                )}
-                <Icon className={active ? 'w-6 h-6' : 'w-[22px] h-[22px]'} />
-                <span className={`text-[9.5px] font-bold leading-none ${active ? 'text-[#FFE08A]' : ''}`}>
-                  {label}
-                </span>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
           </nav>
         )}
       </div>

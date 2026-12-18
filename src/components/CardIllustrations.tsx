@@ -204,8 +204,9 @@ export const CardVectorIllustration: React.FC<{
   name: string;
   special: CardSpecial;
   rarity: CardRarity;
+  livingCardArt?: boolean;
   className?: string;
-}> = ({ name, special, rarity, className = 'w-full h-full' }) => {
+}> = ({ name, special, rarity, livingCardArt = false, className = 'w-full h-full' }) => {
   const motif = resolveCardMotif(name, special, rarity);
   const isShadow = rarity === 'SHADOW';
   const uid = useId().replace(/:/g, '');
@@ -1121,6 +1122,80 @@ export const CardVectorIllustration: React.FC<{
             <polyline points="102,48 90,64 102,76" stroke="#09090B" strokeWidth="3.2" fill="none" strokeLinecap="round" />
             <line x1="70" y1="74" x2="88" y2="74" stroke="#09090B" strokeWidth="3.6" strokeLinecap="round" />
           </>
+        )}
+
+        {/* LIVING CARD ART LAYER (Eyes Blink, Expression Swap, Orb/Weapon Shimmer, Smoke Drift — max 4 GPU groups) */}
+        {livingCardArt && (
+          <g data-testid="living-card-art-layer" aria-hidden="true">
+            {/* 1. Twin Eye Blink / Glint Layer */}
+            <g className="card-eye-blink">
+              <ellipse
+                cx="64"
+                cy="50"
+                rx="6.2"
+                ry="1.8"
+                fill={isShadow ? '#FFFFFF' : '#FEF08A'}
+                fillOpacity="0.48"
+              />
+              <ellipse
+                cx="96"
+                cy="50"
+                rx="6.2"
+                ry="1.8"
+                fill={isShadow ? '#FFFFFF' : '#FEF08A'}
+                fillOpacity="0.48"
+              />
+            </g>
+
+            {/* 2. Weapon / Orb Star Shimmer */}
+            <g className="card-orb-pulse">
+              <polygon
+                points="136,14 139,21 146,23 139,25 136,32 133,25 126,23 133,21"
+                fill={isShadow ? '#F4F4F5' : '#FEF08A'}
+                stroke={INK}
+                strokeWidth="1.2"
+              />
+              <circle
+                cx="22"
+                cy="26"
+                r="2.6"
+                fill={isShadow ? '#E4E4E7' : '#67E8F9'}
+              />
+            </g>
+
+            {/* 3. Rising Smoke / Ember Wisps */}
+            <g className="card-smoke-drift">
+              <path
+                d="M14 114C16 104 24 102 22 92"
+                stroke={isShadow ? '#E4E4E7' : '#FDE68A'}
+                strokeOpacity="0.52"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              />
+              <path
+                d="M146 112C142 102 136 98 140 88"
+                stroke={isShadow ? '#A1A1AA' : '#F0ABFC'}
+                strokeOpacity="0.48"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </g>
+
+            {/* 4. Alternating Mischief Expression / Wink Spark */}
+            <g className="card-face-alt">
+              <polygon
+                points="26,38 29,43 34,44 29,46 26,51 24,46 19,44 24,43"
+                fill={isShadow ? '#FFFFFF' : '#FDE047'}
+              />
+              <path
+                d="M72 72Q80 78 88 71"
+                stroke={isShadow ? '#FFFFFF' : '#FEF08A'}
+                strokeOpacity="0.72"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              />
+            </g>
+          </g>
         )}
       </g>
 

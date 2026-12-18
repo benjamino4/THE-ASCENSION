@@ -12,10 +12,12 @@ import {
   RANK_TIERS,
   SEASON_LENGTH_DAYS,
   SEASON_NEW_GODS_CAP,
+  STORE_CATALOG,
   SYSTEM_PARTICLES,
   acceptAscension,
   advanceScenarioDay,
   applyColiseumOutcome,
+  applyStoreUnlockToState,
   burnCardToUpgrade,
   calculateRpChange,
   canBurnCardToUpgrade,
@@ -37,6 +39,7 @@ import {
   getSkillUpgradeCost,
   initTelegramMiniApp,
   isPlayerAscensionEligible,
+  isStoreItemOwned,
   openQuickPack,
   previewCardBurnUpgrade,
   revealHiddenRule,
@@ -456,3 +459,23 @@ test('Sovereign Echo Legendary Passive, Card Rarity text rules, and Season New G
   const resetSeason = startNewSeason(afterTrial);
   assert.equal(resetSeason.seasonNewGodsAscended, 0);
 });
+
+test('Telegram Stars Store catalog, Living Card Art unlock, Founder Bundle, and Store dock tab work cleanly', () => {
+  assert.equal(STORE_CATALOG.length, 5);
+  assert.equal(STORE_CATALOG.some((item) => item.id === 'living-card-art'), true);
+  assert.equal(getActiveDockTab({ type: 'store' }), 'store');
+  assert.equal(getActiveDockTab({ type: 'deck' }), 'base');
+
+  const living = applyStoreUnlockToState(INITIAL_PLAYER_STATE, 'living-card-art');
+  assert.equal(living.livingCardArt, true);
+  assert.equal(isStoreItemOwned(living, 'living-card-art'), true);
+
+  const founder = applyStoreUnlockToState(INITIAL_PLAYER_STATE, 'founder-bundle');
+  assert.equal(founder.founderBundleUnlocked, true);
+  assert.equal(founder.livingCardArt, true);
+  assert.equal(founder.eliteAuraUnlocked, true);
+  assert.equal(founder.emotePackUnlocked, true);
+  assert.ok((founder.unlockedFoils ?? []).includes('galaxy'));
+  assert.equal(isStoreItemOwned(founder, 'holo-foil-bundle'), true);
+});
+

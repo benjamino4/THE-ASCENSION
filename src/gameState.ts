@@ -1,4 +1,4 @@
-export type NavTab = 'base' | 'arena' | 'deck' | 'profile';
+export type NavTab = 'base' | 'arena' | 'store' | 'deck' | 'profile';
 export type WindowTheme = 'system' | 'scenario' | 'ascended' | 'danger';
 export type ArenaMode = '1v1' | '2v2';
 export type CardRarity = 'COMMON' | 'RARE' | 'MYTHIC' | 'EPIC' | 'LEGENDARY' | 'SHADOW';
@@ -169,6 +169,7 @@ export type ActiveWindow =
   | { type: 'arena'; fromScenario?: boolean; mode?: ArenaMode }
   | { type: 'coliseum'; fromScenario?: boolean; mode?: ArenaMode }
   | { type: 'deck' }
+  | { type: 'store' }
   | { type: 'status' }
   | { type: 'ladder' }
   | { type: 'trial' }
@@ -177,6 +178,74 @@ export type ActiveWindow =
   | { type: 'quests' }
   | { type: 'alert' }
   | { type: 'settings' };
+
+export type StoreItemId =
+  | 'living-card-art'
+  | 'holo-foil-bundle'
+  | 'elite-aura'
+  | 'extra-emotes'
+  | 'founder-bundle';
+
+export interface StoreItemDef {
+  id: StoreItemId;
+  title: string;
+  subtitle: string;
+  badge?: string;
+  category: 'ART' | 'FOILS' | 'AURA' | 'EMOTES' | 'BUNDLE';
+  defaultStars: number;
+  effectiveStars?: number;
+  isGiftedFree?: boolean;
+  owned?: boolean;
+  cosmeticOnly: true;
+}
+
+export const STORE_CATALOG: StoreItemDef[] = [
+  {
+    id: 'living-card-art',
+    title: 'Living Card Art Pack',
+    subtitle: 'Animates card eyes, expressions, orbs & shadow smoke.',
+    badge: 'PREMIUM',
+    category: 'ART',
+    defaultStars: 150,
+    cosmeticOnly: true,
+  },
+  {
+    id: 'holo-foil-bundle',
+    title: 'Holo Foil Collection',
+    subtitle: 'Unlocks Prism, Etched, Galaxy & Oil-Slick card foils.',
+    badge: 'COSMETIC',
+    category: 'FOILS',
+    defaultStars: 120,
+    cosmeticOnly: true,
+  },
+  {
+    id: 'elite-aura',
+    title: 'Elite Rank Aura',
+    subtitle: 'Forges an animated crest aura ring around your Rank Shield.',
+    badge: 'AURA',
+    category: 'AURA',
+    defaultStars: 90,
+    cosmeticOnly: true,
+  },
+  {
+    id: 'extra-emotes',
+    title: 'Extra Emote Pack',
+    subtitle: 'Unlocks extra tactical Arena pings & expression seals.',
+    badge: 'ARENA',
+    category: 'EMOTES',
+    defaultStars: 50,
+    cosmeticOnly: true,
+  },
+  {
+    id: 'founder-bundle',
+    title: 'Season Pass · Founder Bundle',
+    subtitle: 'Living Card Art + Holo Foils + Elite Aura + Founder Seal.',
+    badge: 'BUNDLE',
+    category: 'BUNDLE',
+    defaultStars: 240,
+    cosmeticOnly: true,
+  },
+];
 
 export type DynamicCardClass = 'WARRIOR' | 'SENTINEL' | 'MAGE' | 'SHADOW';
 
@@ -352,6 +421,11 @@ export interface PlayerState {
   equippedSkillIds: string[];
   skillLevels: Record<string, number>;
   packOpenCount: number;
+  livingCardArt?: boolean;
+  storeUnlocks?: string[];
+  eliteAuraUnlocked?: boolean;
+  emotePackUnlocked?: boolean;
+  founderBundleUnlocked?: boolean;
 }
 
 export interface TelegramWebApp {
@@ -361,6 +435,10 @@ export interface TelegramWebApp {
   disableVerticalSwipes?: () => void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
+  openInvoice?: (
+    url: string,
+    callback?: (status: 'paid' | 'cancelled' | 'failed' | 'pending') => void,
+  ) => void;
   initDataUnsafe?: {
     user?: {
       username?: string;
@@ -539,6 +617,11 @@ export const INITIAL_PLAYER_STATE: PlayerState = {
     gatebreaker: 1,
   },
   packOpenCount: 0,
+  livingCardArt: false,
+  storeUnlocks: [],
+  eliteAuraUnlocked: false,
+  emotePackUnlocked: false,
+  founderBundleUnlocked: false,
 };
 
 export interface ParticleSeed {
@@ -2185,10 +2268,83 @@ export function upgradePassiveSkill(
   };
 }
 
+export function isStoreItemOwned(state: PlayerState, itemId: StoreItemId): boolean {
+  const unlocks = new Set(state.storeUnlocks ?? []);
+  if (unlocks.has(itemId)) return true;
+  if (itemId === 'living-card-art') return Boolean(state.livingCardArt);
+  if (itemId === 'elite-aura') return Boolean(state.eliteAuraUnlocked);
+  if (itemId === 'extra-emotes') return Boolean(state.emotePackUnlocked);
+  if (itemId === 'founder-bundle') return Boolean(state.founderBundleUnlocked);
+  if (itemId === 'holo-foil-bundle') {
+    const owned = new Set(state.unlockedFoils);
+    return (
+      owned.has('foil') &&
+      owned.has('etched') &&
+      owned.has('galaxy') &&
+      owned.has('oil-slick')
+    );
+  }
+  return false;
+}
+
+export function applyStoreUnlockToState(
+  state: PlayerState,
+  itemId: StoreItemId,
+): PlayerState {
+  const unlocks = new Set(state.storeUnlocks ?? []);
+  unlocks.add(itemId);
+
+  let livingCardArt = Boolean(state.livingCardArt);
+  let eliteAuraUnlocked = Boolean(state.eliteAuraUnlocked);
+  let emotePackUnlocked = Boolean(state.emotePackUnlocked);
+  let founderBundleUnlocked = Boolean(state.founderBundleUnlocked);
+  const foils = new Set<CardFoilId>(state.unlockedFoils);
+  let equippedFoil = state.equippedFoil;
+
+  if (itemId === 'living-card-art') {
+    livingCardArt = true;
+  } else if (itemId === 'holo-foil-bundle') {
+    foils.add('foil');
+    foils.add('etched');
+    foils.add('galaxy');
+    foils.add('oil-slick');
+    if (equippedFoil === 'none') equippedFoil = 'galaxy';
+  } else if (itemId === 'elite-aura') {
+    eliteAuraUnlocked = true;
+  } else if (itemId === 'extra-emotes') {
+    emotePackUnlocked = true;
+  } else if (itemId === 'founder-bundle') {
+    founderBundleUnlocked = true;
+    livingCardArt = true;
+    eliteAuraUnlocked = true;
+    emotePackUnlocked = true;
+    foils.add('foil');
+    foils.add('etched');
+    foils.add('galaxy');
+    foils.add('oil-slick');
+    unlocks.add('living-card-art');
+    unlocks.add('holo-foil-bundle');
+    unlocks.add('elite-aura');
+    unlocks.add('extra-emotes');
+    if (equippedFoil === 'none') equippedFoil = 'oil-slick';
+  }
+
+  return {
+    ...state,
+    livingCardArt,
+    eliteAuraUnlocked,
+    emotePackUnlocked,
+    founderBundleUnlocked,
+    storeUnlocks: Array.from(unlocks),
+    unlockedFoils: Array.from(foils),
+    equippedFoil,
+  };
+}
+
 export function getActiveDockTab(win: ActiveWindow): NavTab {
   if (!win) return 'base';
   if (win.type === 'arena' || win.type === 'coliseum' || win.type === 'trial') return 'arena';
-  if (win.type === 'deck') return 'deck';
+  if (win.type === 'store') return 'store';
   if (win.type === 'status' || win.type === 'ladder') return 'profile';
   return 'base';
 }

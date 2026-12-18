@@ -41,6 +41,7 @@ import {
   unsealObsidianPack,
   upgradePassiveSkill,
   type CardFoilId,
+  type StoreItemId,
 } from '../src/gameState.ts';
 import {
   adminAscendPlayer,
@@ -49,9 +50,11 @@ import {
   adminCreateEffect,
   adminEditCard,
   adminGiftPlayer,
+  adminGiftStoreItem,
   adminResetDatabase,
   adminResetLeaderboard,
   adminResetSeason,
+  adminSetStorePrice,
   adminToggleScenario,
   adminUnbanPlayer,
   adminUpdatePackConfig,
@@ -84,8 +87,11 @@ import {
 import {
   appendAdminAuditLog,
   appendLedgerEntry,
+  applyStoreUnlockToPlayerRecord,
+  buildPlayerStoreCatalog,
   buildServerSRankLeaderboard,
   createInitialPlayerInDb,
+  ensureStoreConfig,
   getActiveScenarioForPlayer,
   getPlayerCombinedDeck,
   ServerStore,
@@ -1690,6 +1696,189 @@ export function createServerApp(store = new ServerStore()): express.Express {
   });
 
   /* ------------------------------------------------------------------ */
+  /* 9B. TELEGRAM STARS STORE (COSMETICS & LIVING CARD ART)             */
+  /* ------------------------------------------------------------------ */
+  app.get('/api/store/catalog', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const out = await store.readOnly((db) => {
+      if (!db.players[playerId]) return null;
+      return {
+        items: buildPlayerStoreCatalog(db, playerId),
+        player: toClientPlayerState(db, playerId),
+      };
+    });
+    if (!out) {
+      res.status(404).json({ error: 'Player not found.' });
+      return;
+    }
+    res.json(out);
+  });
+
+  app.post('/api/store/create-invoice', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId, telegramId } = req.authCtx!;
+    const itemId = String(req.body?.itemId ?? '') as StoreItemId;
+
+    const tx = await store.runTransaction((db) => {
+      const player = db.players[playerId];
+      if (!player) return { status: 404 as const, error: 'Player not found.' };
+      const catalog = buildPlayerStoreCatalog(db, playerId);
+      const item = catalog.find((it) => it.id === itemId);
+      if (!item) return { status: 400 as const, error: 'Unknown Store item.' };
+
+      if (item.owned) {
+        return {
+          status: 200 as const,
+          alreadyOwned: true,
+          item,
+          player: toClientPlayerState(db, playerId),
+        };
+      }
+
+      const effectiveStars = item.effectiveStars ?? item.defaultStars;
+      if (effectiveStars <= 0 || item.isGiftedFree) {
+        const nextPlayer = applyStoreUnlockToPlayerRecord(db, playerId, item.id);
+        return {
+          status: 200 as const,
+          unlockedImmediately: true,
+          isGiftedFree: true,
+          itemId: item.id,
+          itemTitle: item.title,
+          player: nextPlayer ?? toClientPlayerState(db, playerId),
+        };
+      }
+
+      const invoiceId = `inv-${crypto.randomBytes(8).toString('hex')}`;
+      const cfg = ensureStoreConfig(db);
+      cfg.pendingInvoices[invoiceId] = {
+        invoiceId,
+        playerId,
+        telegramId,
+        itemId: item.id,
+        amountStars: effectiveStars,
+        status: 'PENDING',
+        createdAt: new Date().toISOString(),
+      };
+
+      return {
+        status: 200 as const,
+        invoiceId,
+        item,
+        amountStars: effectiveStars,
+      };
+    });
+
+    if (tx.status !== 200) {
+      res.status(tx.status).json({ error: tx.error });
+      return;
+    }
+
+    if ('alreadyOwned' in tx && tx.alreadyOwned) {
+      res.json({ alreadyOwned: true, itemId, player: tx.player });
+      return;
+    }
+
+    if ('unlockedImmediately' in tx && tx.unlockedImmediately) {
+      res.json({
+        unlockedImmediately: true,
+        isGiftedFree: true,
+        itemId: tx.itemId,
+        itemTitle: tx.itemTitle,
+        player: tx.player,
+      });
+      return;
+    }
+
+    const botToken = getTelegramBotToken();
+    const shouldCallTelegram = Boolean(botToken) && process.env.NODE_ENV !== 'test';
+    if (shouldCallTelegram && botToken) {
+      try {
+        const payloadJson = JSON.stringify({
+          invoiceId: tx.invoiceId,
+          playerId,
+          telegramId,
+          itemId: tx.item!.id,
+        });
+        const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/createInvoiceLink`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: tx.item!.title.slice(0, 32),
+            description: tx.item!.subtitle.slice(0, 255),
+            payload: payloadJson,
+            provider_token: '',
+            currency: 'XTR',
+            prices: [{ label: tx.item!.title.slice(0, 32), amount: tx.amountStars }],
+          }),
+        });
+        const tgJson = (await tgRes.json().catch(() => ({}))) as { ok?: boolean; result?: string };
+        if (tgJson.ok && typeof tgJson.result === 'string' && tgJson.result.startsWith('https://')) {
+          res.json({
+            invoiceId: tx.invoiceId,
+            invoiceUrl: tgJson.result,
+            amountStars: tx.amountStars,
+            itemId: tx.item!.id,
+            currency: 'XTR',
+          });
+          return;
+        }
+      } catch {
+        // Fallback cleanly to preview checkout token when Telegram API cannot be reached
+      }
+    }
+
+    res.json({
+      invoiceId: tx.invoiceId,
+      previewCheckout: true,
+      previewToken: `preview-${tx.invoiceId}`,
+      amountStars: tx.amountStars,
+      itemId: tx.item!.id,
+      currency: 'XTR',
+    });
+  });
+
+  app.post('/api/store/confirm-purchase', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const invoiceId = String(req.body?.invoiceId ?? '').trim();
+    if (!invoiceId) {
+      res.status(400).json({ error: 'invoiceId is required.' });
+      return;
+    }
+
+    const out = await store.runTransaction((db) => {
+      const cfg = ensureStoreConfig(db);
+      const inv = cfg.pendingInvoices[invoiceId];
+      if (!inv || inv.playerId !== playerId) {
+        return { status: 404 as const, error: 'Invoice not found for current player.' };
+      }
+
+      if (inv.status === 'PAID') {
+        return {
+          status: 200 as const,
+          unlocked: true,
+          itemId: inv.itemId,
+          player: toClientPlayerState(db, playerId),
+        };
+      }
+
+      inv.status = 'PAID';
+      inv.paidAt = new Date().toISOString();
+      const nextPlayer = applyStoreUnlockToPlayerRecord(db, playerId, inv.itemId);
+      return {
+        status: 200 as const,
+        unlocked: true,
+        itemId: inv.itemId,
+        player: nextPlayer ?? toClientPlayerState(db, playerId),
+      };
+    });
+
+    if (out.status !== 200) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.json(out);
+  });
+
+  /* ------------------------------------------------------------------ */
   /* 10. TELEGRAM BOT WEBHOOK (ADMIN CONSOLE VIA BOT)                   */
   /* ------------------------------------------------------------------ */
   app.post('/api/telegram/webhook', enforceRateLimit('telegram-webhook'), async (req: AuthedRequest, res: Response) => {
@@ -1854,6 +2043,40 @@ export function createServerApp(store = new ServerStore()): express.Express {
         cardId: typeof body.cardId === 'string' ? body.cardId : undefined,
         shadowCardId: typeof body.shadowCardId === 'string' ? body.shadowCardId : undefined,
         reason: typeof body.reason === 'string' ? body.reason : undefined,
+      }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/store/price', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const out = await store.runTransaction((db) =>
+      adminSetStorePrice(db, actor, {
+        itemId: String(body.itemId ?? ''),
+        stars: Number(body.stars),
+        telegramId: typeof body.telegramId === 'string' ? body.telegramId : undefined,
+      }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/store/gift', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const out = await store.runTransaction((db) =>
+      adminGiftStoreItem(db, actor, {
+        telegramId: String(body.telegramId ?? ''),
+        itemId: String(body.itemId ?? 'living-card-art'),
+        freeOfferOnly: Boolean(body.freeOfferOnly),
       }),
     );
     if (!out.ok) {

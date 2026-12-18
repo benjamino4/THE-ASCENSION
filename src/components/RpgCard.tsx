@@ -34,6 +34,8 @@ export interface RpgCardProps {
   drained?: boolean;
   suppressHalo?: boolean;
   livingState?: 'idle' | 'attack' | 'hit' | 'cast' | null;
+  livingCardArt?: boolean;
+  showLivingBadge?: boolean;
   className?: string;
 }
 
@@ -215,6 +217,8 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   drained = false,
   suppressHalo = false,
   livingState = null,
+  livingCardArt = false,
+  showLivingBadge = false,
   className = '',
 }) => {
   const isCommon = rarity === 'COMMON';
@@ -666,6 +670,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   name={artSourceName ?? name}
                   special={special}
                   rarity={rarity}
+                  livingCardArt={livingCardArt}
                   className="w-full h-full"
                 />
               </div>
@@ -723,6 +728,17 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                     }`}
                   />
                   {isPack ? `SPECIAL • ${effectivePenaltyTag}` : effectivePenaltyTag}
+                </div>
+              )}
+
+              {/* Subtle "Living Art" Badge when unowned on focal Hero/Carousel/Pack cards */}
+              {!livingCardArt && showLivingBadge && (
+                <div
+                  data-testid="living-art-badge"
+                  className="absolute bottom-1 left-1 z-20 flex items-center gap-1 rounded-full bg-[#12092B]/92 border border-[#FDE047]/55 px-1.5 py-[2px] text-[6.5px] font-black tracking-wider text-[#FEF08A] uppercase leading-none whitespace-nowrap"
+                >
+                  <span className="w-1.5 h-1.5 rotate-45 bg-[#FDE047]" aria-hidden="true" />
+                  Living Art
                 </div>
               )}
             </div>

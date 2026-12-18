@@ -5,9 +5,11 @@ import {
   adminCreateEffect,
   adminEditCard,
   adminGiftPlayer,
+  adminGiftStoreItem,
   adminResetDatabase,
   adminResetLeaderboard,
   adminResetSeason,
+  adminSetStorePrice,
   adminToggleScenario,
   adminUnbanPlayer,
   adminUpdatePackConfig,
@@ -24,7 +26,14 @@ import {
 import { createAntiCheatLog } from './anticheat.ts';
 import { getTelegramBotToken } from './auth.ts';
 import { EFFECT_TEMPLATES } from './registry.ts';
-import type { BotWizardSession, DatabaseState, ServerStore } from './store.ts';
+import {
+  applyStoreUnlockToPlayerRecord,
+  ensureStoreConfig,
+  type BotWizardSession,
+  type DatabaseState,
+  type ServerStore,
+} from './store.ts';
+import type { StoreItemId } from '../src/gameState.ts';
 
 export interface TelegramInlineButton {
   text: string;
@@ -51,13 +60,31 @@ export interface TelegramUpdateChat {
   title?: string;
 }
 
+export interface TelegramPreCheckoutQuery {
+  id: string;
+  from?: TelegramUpdateUser;
+  currency?: string;
+  total_amount?: number;
+  invoice_payload?: string;
+}
+
+export interface TelegramSuccessfulPayment {
+  currency?: string;
+  total_amount?: number;
+  invoice_payload?: string;
+  telegram_payment_charge_id?: string;
+  provider_payment_charge_id?: string;
+}
+
 export interface TelegramWebhookUpdate {
   update_id?: number;
+  pre_checkout_query?: TelegramPreCheckoutQuery;
   message?: {
     message_id?: number;
     from?: TelegramUpdateUser;
     chat?: TelegramUpdateChat;
     text?: string;
+    successful_payment?: TelegramSuccessfulPayment;
   };
   callback_query?: {
     id: string;
@@ -237,6 +264,116 @@ export async function handleTelegramWebhookUpdate(opts: {
   sendToTelegramApi?: boolean;
 }): Promise<TelegramWebhookResult> {
   const { store, update, ip } = opts;
+
+  // 0A. Handle Telegram Stars pre_checkout_query from any paying player
+  if (update.pre_checkout_query) {
+    const pq = update.pre_checkout_query;
+    let valid = false;
+    let errorMessage = 'Invalid payment invoice.';
+    await store.readOnly((db) => {
+      try {
+        const parsed = JSON.parse(String(pq.invoice_payload ?? '{}')) as {
+          invoiceId?: string;
+          playerId?: string;
+          itemId?: string;
+        };
+        const cfg = ensureStoreConfig(db);
+        const inv = parsed.invoiceId ? cfg.pendingInvoices[parsed.invoiceId] : undefined;
+        if (
+          inv &&
+          pq.currency === 'XTR' &&
+          Number(pq.total_amount) === inv.amountStars &&
+          inv.playerId === parsed.playerId
+        ) {
+          valid = true;
+        } else {
+          errorMessage = 'Invoice amount or session mismatch.';
+        }
+      } catch {
+        errorMessage = 'Malformed invoice payload.';
+      }
+    });
+
+    if (opts.sendToTelegramApi) {
+      const token = getTelegramBotToken();
+      if (token) {
+        try {
+          await fetch(`https://api.telegram.org/bot${token}/answerPreCheckoutQuery`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              pre_checkout_query_id: pq.id,
+              ok: valid,
+              ...(valid ? {} : { error_message: errorMessage }),
+            }),
+          });
+        } catch {
+          // ignore network errors
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      handled: true,
+      replies: [
+        {
+          chatId: String(pq.from?.id ?? ''),
+          text: valid ? `PRE_CHECKOUT_OK:${pq.id}` : `PRE_CHECKOUT_REJECTED:${errorMessage}`,
+        },
+      ],
+    };
+  }
+
+  // 0B. Handle Telegram Stars successful_payment webhook
+  if (update.message?.successful_payment) {
+    const sp = update.message.successful_payment;
+    const payerChatId = String(update.message.chat?.id ?? update.message.from?.id ?? '');
+    let grantText = 'Payment verified, but item could not be matched.';
+    let grantedOk = false;
+
+    await store.runTransaction((db) => {
+      try {
+        const parsed = JSON.parse(String(sp.invoice_payload ?? '{}')) as {
+          invoiceId?: string;
+          playerId?: string;
+          itemId?: StoreItemId;
+        };
+        const cfg = ensureStoreConfig(db);
+        const inv = parsed.invoiceId ? cfg.pendingInvoices[parsed.invoiceId] : undefined;
+        if (
+          inv &&
+          sp.currency === 'XTR' &&
+          Number(sp.total_amount) >= inv.amountStars
+        ) {
+          inv.status = 'PAID';
+          inv.paidAt = new Date().toISOString();
+          inv.telegramPaymentChargeId = sp.telegram_payment_charge_id;
+          applyStoreUnlockToPlayerRecord(db, inv.playerId, inv.itemId);
+          grantedOk = true;
+          grantText = `Unlocked ${inv.itemId} via Telegram Stars!`;
+        } else if (parsed.playerId && parsed.itemId && db.players[parsed.playerId]) {
+          applyStoreUnlockToPlayerRecord(db, parsed.playerId, parsed.itemId);
+          grantedOk = true;
+          grantText = `Unlocked ${parsed.itemId} via Telegram Stars!`;
+        }
+      } catch {
+        // leave default error
+      }
+    });
+
+    const payReplies: TelegramReplyPayload[] = payerChatId
+      ? [{ chatId: payerChatId, text: grantText }]
+      : [];
+    if (opts.sendToTelegramApi && payReplies.length > 0) {
+      const token = getTelegramBotToken();
+      if (token) {
+        await sendTelegramApiReply(token, payReplies[0]!);
+      }
+    }
+    return { ok: true, handled: grantedOk, replies: payReplies };
+  }
+
   const callbackQuery = update.callback_query;
   const msg = update.message;
 
@@ -728,6 +865,68 @@ export async function handleTelegramWebhookUpdate(opts: {
           return;
         }
         reply(formatSeasonText(db));
+        return;
+      }
+
+      if (cmd === '/giftstore') {
+        const targetTg = restTokens[0];
+        const itemId = restTokens[1] || 'living-card-art';
+        const freeOfferOnly = restTokens.includes('free');
+        if (!targetTg) {
+          reply('Usage: /giftstore <telegram_id> <itemId> [free]\nItems: living-card-art, holo-foil-bundle, elite-aura, extra-emotes, founder-bundle');
+          return;
+        }
+        const res = adminGiftStoreItem(db, actor, {
+          telegramId: targetTg,
+          itemId,
+          freeOfferOnly,
+        });
+        reply(
+          res.ok
+            ? `Store gift applied for ${targetTg}: ${res.data!.itemId} (${res.data!.unlockedDirectly ? 'unlocked directly' : 'FREE FOR YOU in Store'})`
+            : `Store gift rejected: ${res.error}`,
+        );
+        return;
+      }
+
+      if (cmd === '/livingart') {
+        const targetTg = restTokens[0];
+        const freeOfferOnly = restTokens.includes('free');
+        if (!targetTg) {
+          reply('Usage: /livingart <telegram_id> [free]');
+          return;
+        }
+        const res = adminGiftStoreItem(db, actor, {
+          telegramId: targetTg,
+          itemId: 'living-card-art',
+          freeOfferOnly,
+        });
+        reply(
+          res.ok
+            ? `Living Card Art ${res.data!.unlockedDirectly ? 'unlocked directly' : 'set FREE FOR YOU'} for ${targetTg}.`
+            : `Living Art grant failed: ${res.error}`,
+        );
+        return;
+      }
+
+      if (cmd === '/setstarprice') {
+        const itemId = restTokens[0];
+        const stars = restTokens[1] !== undefined ? Number(restTokens[1]) : NaN;
+        const targetTg = restTokens[2];
+        if (!itemId || !Number.isFinite(stars)) {
+          reply('Usage: /setstarprice <itemId> <stars> [telegram_id]');
+          return;
+        }
+        const res = adminSetStorePrice(db, actor, {
+          itemId,
+          stars,
+          ...(targetTg ? { telegramId: targetTg } : {}),
+        });
+        reply(
+          res.ok
+            ? `Store price updated (${res.data!.scope}): ${res.data!.itemId} = ${res.data!.stars} Stars${res.data!.telegramId ? ` for ${res.data!.telegramId}` : ''}`
+            : `Store price rejected: ${res.error}`,
+        );
         return;
       }
 

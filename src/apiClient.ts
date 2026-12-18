@@ -1,13 +1,16 @@
 import { computePlanChecksum } from './gameCore';
 import {
   INITIAL_PLAYER_STATE,
+  STORE_CATALOG,
   acceptAscension,
   advanceScenarioDay,
+  applyStoreUnlockToState,
   burnCardToUpgrade,
   declineAscension,
   dismissRankTransition,
   equipPassiveSkill,
   getS_RankLeaderboard,
+  isStoreItemOwned,
   revealHiddenRule,
   sacrificeDeckCard,
   startNewSeason,
@@ -22,6 +25,8 @@ import {
   type PlayerRank,
   type PlayerState,
   type ShadowCard,
+  type StoreItemDef,
+  type StoreItemId,
   type TelegramWebApp,
 } from './gameState';
 import type { ArenaCard, ClashSummary, ColiseumDuelState, RoleSlot } from './arenaEngine';
@@ -494,3 +499,121 @@ export async function updateServerSettings(
     },
   };
 }
+
+function buildLocalStoreCatalog(player: PlayerState): StoreItemDef[] {
+  return STORE_CATALOG.map((item) => ({
+    ...item,
+    effectiveStars: item.defaultStars,
+    isGiftedFree: false,
+    owned: isStoreItemOwned(player, item.id),
+  }));
+}
+
+export async function fetchStoreCatalog(currentPlayer?: PlayerState): Promise<{
+  items: StoreItemDef[];
+  player: PlayerState;
+}> {
+  const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
+  if (typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const res = await fetch('/api/store/catalog', {
+        method: 'GET',
+        headers: {
+          'X-Telegram-Init-Data': getRawTelegramInitData(),
+        },
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { items?: StoreItemDef[]; player?: PlayerState };
+        if (Array.isArray(json.items)) {
+          return {
+            items: json.items,
+            player: json.player ?? basePlayer,
+          };
+        }
+      }
+    } catch {
+      // Fall back to local catalog when offline or static preview
+    }
+  }
+  return {
+    items: buildLocalStoreCatalog(basePlayer),
+    player: basePlayer,
+  };
+}
+
+export interface CreateStoreInvoiceResponse {
+  alreadyOwned?: boolean;
+  unlockedImmediately?: boolean;
+  isGiftedFree?: boolean;
+  invoiceId?: string;
+  invoiceUrl?: string;
+  previewCheckout?: boolean;
+  previewToken?: string;
+  amountStars?: number;
+  itemId: StoreItemId;
+  player?: PlayerState;
+}
+
+export async function createStoreInvoice(
+  itemId: StoreItemId,
+  currentPlayer?: PlayerState,
+): Promise<CreateStoreInvoiceResponse> {
+  const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
+  if (typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const res = await fetch('/api/store/create-invoice', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Telegram-Init-Data': getRawTelegramInitData(),
+        },
+        body: JSON.stringify({ itemId }),
+      });
+      if (res.ok) {
+        return (await res.json()) as CreateStoreInvoiceResponse;
+      }
+    } catch {
+      // Fall back to preview checkout
+    }
+  }
+  const item = STORE_CATALOG.find((it) => it.id === itemId);
+  return {
+    invoiceId: `preview-inv-${itemId}`,
+    previewCheckout: true,
+    previewToken: `preview-${itemId}`,
+    amountStars: item?.defaultStars ?? 0,
+    itemId,
+    player: basePlayer,
+  };
+}
+
+export async function confirmStorePurchase(
+  params: { invoiceId: string; itemId: StoreItemId; previewToken?: string; telegramStatus?: string },
+  currentPlayer?: PlayerState,
+): Promise<{ unlocked: boolean; itemId: StoreItemId; player: PlayerState }> {
+  const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
+  if (typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const res = await fetch('/api/store/confirm-purchase', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Telegram-Init-Data': getRawTelegramInitData(),
+        },
+        body: JSON.stringify(params),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { unlocked: boolean; itemId: StoreItemId; player: PlayerState };
+        return json;
+      }
+    } catch {
+      // Fall back cleanly in static preview
+    }
+  }
+  return {
+    unlocked: true,
+    itemId: params.itemId,
+    player: applyStoreUnlockToState(basePlayer, params.itemId),
+  };
+}
+

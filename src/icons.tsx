@@ -289,20 +289,22 @@ export const RankCrestShield: React.FC<{ rank: string; className?: string }> = (
   );
 };
 
-export const HeroRankCrestSvg: React.FC<{ rank: string; className?: string }> = ({
-  rank,
-  className = 'w-20 h-22',
-}) => {
+export const HeroRankCrestSvg: React.FC<{
+  rank: string;
+  eliteAura?: boolean;
+  className?: string;
+}> = ({ rank, eliteAura = false, className = 'w-20 h-22' }) => {
   const uid = useId().replace(/:/g, '');
   const p = CREST_PALETTE[rank] ?? CREST_PALETTE.E;
   const isBOrHigher = rank === 'B' || rank === 'A' || rank === 'S' || rank === 'ASCENDED';
   const isAOrHigher = rank === 'A' || rank === 'S' || rank === 'ASCENDED';
   const isSOrAscended = rank === 'S' || rank === 'ASCENDED';
   const isAscended = rank === 'ASCENDED';
+  const showAura = eliteAura || isBOrHigher;
 
   return (
     <div className={`relative flex items-center justify-center ${className}`}>
-      <svg viewBox="0 0 120 128" fill="none" className="relative z-10 w-full h-full animate-icon-float" aria-hidden="true">
+      <svg viewBox="0 0 120 128" fill="none" className="relative z-10 w-full h-full" aria-hidden="true">
         <defs>
           <linearGradient id={`heroMetal-${uid}`} x1="16" y1="8" x2="104" y2="118" gradientUnits="userSpaceOnUse">
             <stop stopColor={p.field0} />
@@ -379,14 +381,16 @@ export const HeroRankCrestSvg: React.FC<{ rank: string; className?: string }> = 
         <polygon points="24,42 74,21 90,29 27,64" fill="#FFFFFF" fillOpacity="0.18" />
         <path d="M27 48L39 54L34 62M93 58L82 54L86 45M60 107V91L54 84" stroke={p.rim0} strokeOpacity="0.45" strokeWidth="1.3" />
 
-        {/* Orbiting Rune Dots for B+ */}
-        {isBOrHigher && (
-          <>
+        {/* Elite / B+ Aura Halo Ring */}
+        {showAura && (
+          <g>
+            <circle cx="60" cy="63" r="54" stroke="#FDE68A" strokeOpacity="0.48" strokeWidth="1.6" strokeDasharray="5 4" />
+            <circle cx="60" cy="63" r="49" stroke="#C084FC" strokeOpacity="0.42" strokeWidth="1.2" />
             <circle cx="9" cy="56" r="2.6" fill={p.accent} />
             <circle cx="111" cy="56" r="2.6" fill={p.rim1} />
             <circle cx="34" cy="112" r="2.3" fill={p.rim2} />
             <circle cx="86" cy="112" r="2.3" fill={p.rim0} />
-          </>
+          </g>
         )}
 
         <circle cx="31" cy="31" r="2.2" fill={p.rim0} />
@@ -1132,9 +1136,16 @@ export const CardArchetypeArt: React.FC<{
   name: string;
   special: CardSpecial;
   rarity: CardRarity;
+  livingCardArt?: boolean;
   className?: string;
-}> = ({ name, special, rarity, className = 'w-full h-full' }) => (
-  <CardVectorIllustration name={name} special={special} rarity={rarity} className={className} />
+}> = ({ name, special, rarity, livingCardArt = false, className = 'w-full h-full' }) => (
+  <CardVectorIllustration
+    name={name}
+    special={special}
+    rarity={rarity}
+    livingCardArt={livingCardArt}
+    className={className}
+  />
 );
 
 /* ------------------------------------------------------------------ */
@@ -1886,6 +1897,292 @@ export const ArenaHiddenCardBackSvg: React.FC<{
     </div>
   );
 };
+
+/* ------------------------------------------------------------------ */
+/* 4. PROFILE MASCOT PORTRAIT, FACETED CRYSTALS, STORE & SEASON ICONS */
+/* ------------------------------------------------------------------ */
+
+export const PlayerMascotPortraitSvg: React.FC<{
+  rank?: string;
+  living?: boolean;
+  className?: string;
+}> = ({ rank = 'E', living = false, className = 'w-16 h-16' }) => {
+  const uid = useId().replace(/:/g, '');
+  const isHigh = rank === 'S' || rank === 'ASCENDED' || rank === 'A';
+  const hoodGlow = isHigh ? '#F59E0B' : '#A855F7';
+  const eyeTint = isHigh ? '#FEF08A' : '#38BDF8';
+
+  return (
+    <svg viewBox="0 0 84 84" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`mpFrame-${uid}`} x1="6" y1="6" x2="78" y2="78" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFF7ED" stopOpacity="0.65" />
+          <stop offset="0.35" stopColor="#7C5E99" />
+          <stop offset="0.75" stopColor="#261C3D" />
+          <stop offset="100%" stopColor="#090612" />
+        </linearGradient>
+        <radialGradient id={`mpWell-${uid}`} cx="38%" cy="32%" r="72%">
+          <stop offset="0%" stopColor="#3B1D6A" />
+          <stop offset="0.58" stopColor="#160D2E" />
+          <stop offset="100%" stopColor="#06040D" />
+        </radialGradient>
+        <clipPath id={`mpClip-${uid}`}>
+          <rect x="7" y="7" width="68" height="68" rx="16" />
+        </clipPath>
+      </defs>
+
+      {/* Solid Cast Shadow */}
+      <rect x="9" y="9.5" width="70" height="70" rx="17" fill="#020107" fillOpacity="0.88" />
+      {/* Sculpted Beveled Dark-Metal Frame */}
+      <rect x="5" y="5" width="72" height="72" rx="18" fill={`url(#mpFrame-${uid})`} stroke="#05030B" strokeWidth="1.5" />
+      <rect x="7" y="7" width="68" height="68" rx="16" fill={`url(#mpWell-${uid})`} stroke="#04020A" strokeWidth="1.8" />
+
+      <g clipPath={`url(#mpClip-${uid})`}>
+        {/* Pop-Surreal Burst Rays & Ambient Shadow Rings */}
+        <polygon points="41,38 7,7 26,7" fill={hoodGlow} fillOpacity="0.22" />
+        <polygon points="41,38 60,7 75,7 75,24" fill="#F43F5E" fillOpacity="0.16" />
+        <circle cx="41" cy="39" r="24" stroke="#C084FC" strokeOpacity="0.25" strokeWidth="1.2" strokeDasharray="3 3" />
+
+        {/* Tiny Shoulder Shadow Pup Familiar */}
+        <path d="M56 54L60 44L66 50L70 43L73 56L72 74H55Z" fill="#09090B" stroke="#E4E4E7" strokeWidth="1.8" strokeLinejoin="round" />
+        <circle cx="62" cy="57" r="2.1" fill="#FFFFFF" />
+        <circle cx="68" cy="57" r="1.7" fill="#FFFFFF" />
+        <circle cx="62.2" cy="57" r="0.8" fill="#09090B" />
+
+        {/* Hoodie Shoulders + Jagged High Collar + Gold Clasp Pin */}
+        <path d="M10 78L17 50Q41 44 61 52L66 78Z" fill="#1E1638" stroke="#05030B" strokeWidth="2.8" strokeLinejoin="round" />
+        <path d="M44 50L61 52L66 78H42Z" fill="#0E091E" fillOpacity="0.72" />
+        <polygon points="21,49 27,63 41,57 52,63 57,49 41,52" fill="#312456" stroke="#05030B" strokeWidth="2.2" strokeLinejoin="round" />
+        <polygon points="41,58 45,63 41,69 37,63" fill="#FACC15" stroke="#05030B" strokeWidth="1.6" />
+
+        {/* Oversized Shadow-Tamer Cowl Hood */}
+        <path d="M17 44C16 20 28 11 41 11C55 11 65 21 63 44C62 52 52 56 41 56C29 56 18 52 17 44Z" fill="#2A1D4D" stroke="#05030B" strokeWidth="3" strokeLinejoin="round" />
+        <path d="M42 11C55 11 65 21 63 44C62 52 52 56 41 56V11Z" fill="#150D2C" fillOpacity="0.65" />
+        <path d="M22 25C26 17 34 15 41 15" stroke="#E9D5FF" strokeOpacity="0.65" strokeWidth="2" strokeLinecap="round" />
+
+        {/* Deep Pitch-Black Face Cavern */}
+        <ellipse cx="40" cy="36" rx="16.5" ry="15" fill="#05030B" stroke="#090612" strokeWidth="2" />
+
+        {/* Cracked Half-Porcelain Cheek Mask & Glowing Asymmetrical Eyes */}
+        <path d="M25 36C25 27 33 23 41 23L38 49C30 49 25 44 25 36Z" fill="#F4F4F5" stroke="#05030B" strokeWidth="2" />
+        <polyline points="37,25 34,32 39,37 35,45" stroke="#05030B" strokeWidth="1.4" fill="none" />
+        {/* Eyes */}
+        <g className={living ? 'card-eye-blink' : ''}>
+          <ellipse cx="32" cy="34.5" rx="3.4" ry="3.8" fill="#05030B" />
+          <circle cx="32" cy="34.5" r="2.2" fill={eyeTint} />
+          <circle cx="31.3" cy="33.6" r="0.8" fill="#FFFFFF" />
+          <polygon points="44,32.5 53,35.5 45,38" fill="#FFFFFF" />
+          <circle cx="48" cy="35.3" r="1.6" fill="#A855F7" />
+        </g>
+        {/* Jagged Pop-Surreal Mask Grin */}
+        <path d="M29 43Q40 48.5 50 42.5" stroke="#F43F5E" strokeWidth="2.2" strokeLinecap="round" />
+        <polygon points="32,43.5 34,47 36,44.5 38.5,47.5 41,44.5" fill="#FFFFFF" />
+      </g>
+
+      {/* Top-Left Inner Specular & Bottom AO */}
+      <path d="M12 18C12 12 15 9 22 9H64" stroke="#FFF7ED" strokeOpacity="0.45" strokeWidth="1.2" strokeLinecap="round" />
+      <rect x="7" y="64" width="68" height="11" rx="8" fill="#020107" fillOpacity="0.28" />
+    </svg>
+  );
+};
+
+export const CrimsonAtkCrystalIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => {
+  const uid = useId().replace(/:/g, '');
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`atkCrys-${uid}`} x1="6" y1="3" x2="26" y2="29" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFF1F2" />
+          <stop offset="0.35" stopColor="#FB7185" />
+          <stop offset="0.72" stopColor="#E11D48" />
+          <stop offset="100%" stopColor="#4C0519" />
+        </linearGradient>
+      </defs>
+      <polygon points="17.5,4.2 26.5,12.5 22.8,29.5 11.8,29.5 8.2,12.5" fill="#020107" fillOpacity="0.82" />
+      <polygon points="16,2.5 25,11 21.2,28 10.8,28 7,11" fill={`url(#atkCrys-${uid})`} stroke="#07040E" strokeWidth="1.35" strokeLinejoin="round" />
+      <polygon points="16,2.5 16,15 7,11" fill="#FFF1F2" fillOpacity="0.82" />
+      <polygon points="16,2.5 25,11 16,15" fill="#FDA4AF" fillOpacity="0.6" />
+      <polygon points="7,11 16,15 10.8,28" fill="#BE123C" fillOpacity="0.75" />
+      <polygon points="25,11 21.2,28 16,15" fill="#4C0519" fillOpacity="0.78" />
+      <polygon points="16,8 19.2,13.5 16,21.5 12.8,13.5" fill="#FFF7ED" fillOpacity="0.86" />
+      <circle cx="11.5" cy="8.5" r="1.1" fill="#FFFFFF" />
+    </svg>
+  );
+};
+
+export const CobaltDefCrystalIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => {
+  const uid = useId().replace(/:/g, '');
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`defCrys-${uid}`} x1="5" y1="4" x2="27" y2="28" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ECFEFF" />
+          <stop offset="0.34" stopColor="#38BDF8" />
+          <stop offset="0.74" stopColor="#1D4ED8" />
+          <stop offset="100%" stopColor="#081945" />
+        </linearGradient>
+      </defs>
+      <polygon points="17.5,4.2 27.5,10 25,23 17.5,29.5 10,23 7.5,10" fill="#020107" fillOpacity="0.82" />
+      <polygon points="16,2.5 26,8.5 23.5,21.5 16,28 8.5,21.5 6,8.5" fill={`url(#defCrys-${uid})`} stroke="#07040E" strokeWidth="1.35" strokeLinejoin="round" />
+      <polygon points="16,2.5 16,14.5 6,8.5" fill="#E0F2FE" fillOpacity="0.86" />
+      <polygon points="16,2.5 26,8.5 16,14.5" fill="#7DD3FC" fillOpacity="0.62" />
+      <polygon points="6,8.5 16,14.5 8.5,21.5" fill="#0284C7" fillOpacity="0.68" />
+      <polygon points="26,8.5 23.5,21.5 16,14.5" fill="#1E3A8A" fillOpacity="0.78" />
+      <polygon points="16,9 20,14 16,21 12,14" fill="#F0F9FF" fillOpacity="0.9" />
+      <circle cx="11.2" cy="8.2" r="1.1" fill="#FFFFFF" />
+    </svg>
+  );
+};
+
+export const LockedRuneChainMedallion: React.FC<{ unlocked?: boolean; className?: string }> = ({
+  unlocked = false,
+  className = 'w-9 h-9',
+}) => {
+  const uid = useId().replace(/:/g, '');
+  return (
+    <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`lrcRim-${uid}`} x1="5" y1="5" x2="35" y2="35" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={unlocked ? '#FEF3C7' : '#94A3B8'} />
+          <stop offset="0.5" stopColor={unlocked ? '#F59E0B' : '#475569'} />
+          <stop offset="100%" stopColor={unlocked ? '#78350F' : '#0F172A'} />
+        </linearGradient>
+      </defs>
+      <circle cx="21.5" cy="21.8" r="15.5" fill="#020107" fillOpacity="0.88" />
+      <circle cx="20" cy="20" r="15.5" fill={`url(#lrcRim-${uid})`} stroke="#05030B" strokeWidth="1.3" />
+      <circle cx="20" cy="20" r="11.8" fill={unlocked ? '#1E113A' : '#0E0B1A'} stroke="#04020A" strokeWidth="1.4" />
+      {/* Diagonal Chain Bars when locked */}
+      {!unlocked && (
+        <>
+          <line x1="9" y1="11" x2="31" y2="29" stroke="#64748B" strokeWidth="2.4" strokeDasharray="3 2" strokeLinecap="round" />
+          <line x1="31" y1="11" x2="9" y2="29" stroke="#475569" strokeWidth="2.4" strokeDasharray="3 2" strokeLinecap="round" />
+        </>
+      )}
+      {/* Carved Rune Padlock Core */}
+      <path
+        d={unlocked ? 'M15 17V13.5A5 5 0 0 1 25 12' : 'M15 17V14A5 5 0 0 1 25 14V17'}
+        stroke={unlocked ? '#FDE68A' : '#CBD5E1'}
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <rect x="13" y="17" width="14" height="11" rx="3" fill={unlocked ? '#A855F7' : '#27203D'} stroke={unlocked ? '#FEF3C7' : '#94A3B8'} strokeWidth="1.3" />
+      <circle cx="20" cy="21.5" r="1.7" fill={unlocked ? '#FEF08A' : '#090612'} />
+      <line x1="20" y1="23" x2="20" y2="25.5" stroke={unlocked ? '#FEF08A' : '#090612'} strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+};
+
+export const AuraRingEmblemIcon: React.FC<{ unlocked?: boolean; className?: string }> = ({
+  unlocked = false,
+  className = 'w-9 h-9',
+}) => {
+  const uid = useId().replace(/:/g, '');
+  return (
+    <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`auraRim-${uid}`} x1="6" y1="4" x2="34" y2="36" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={unlocked ? '#FEF08A' : '#94A3B8'} />
+          <stop offset="0.45" stopColor={unlocked ? '#C084FC' : '#4C3D70'} />
+          <stop offset="100%" stopColor={unlocked ? '#581C87' : '#110D22'} />
+        </linearGradient>
+      </defs>
+      <circle cx="21.5" cy="21.8" r="15.5" fill="#020107" fillOpacity="0.88" />
+      <circle cx="20" cy="20" r="15.5" fill="#0C0818" stroke={`url(#auraRim-${uid})`} strokeWidth="2.4" />
+      <circle cx="20" cy="20" r="11.2" stroke={unlocked ? '#FDE68A' : '#475569'} strokeWidth="1.3" strokeDasharray="3.5 2.5" />
+      <polygon
+        points="20,9 23.2,16.8 31,20 23.2,23.2 20,31 16.8,23.2 9,20 16.8,16.8"
+        fill={unlocked ? '#C084FC' : '#261D3D'}
+        stroke={unlocked ? '#FEF3C7' : '#64748B'}
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <circle cx="20" cy="20" r="2.8" fill={unlocked ? '#FFFFFF' : '#475569'} />
+    </svg>
+  );
+};
+
+export const TelegramStarCoinIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => {
+  const uid = useId().replace(/:/g, '');
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`tgStarRim-${uid}`} x1="4" y1="4" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFBEB" />
+          <stop offset="0.32" stopColor="#FDE047" />
+          <stop offset="0.72" stopColor="#F59E0B" />
+          <stop offset="100%" stopColor="#78350F" />
+        </linearGradient>
+        <linearGradient id={`tgStarWell-${uid}`} x1="7" y1="7" x2="25" y2="25" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#1C0F04" />
+          <stop offset="0.6" stopColor="#451A03" />
+          <stop offset="100%" stopColor="#78350F" />
+        </linearGradient>
+      </defs>
+      {/* 2.5D Shadow & Rim */}
+      <circle cx="17.5" cy="18" r="12.2" fill="#020107" fillOpacity="0.8" />
+      <circle cx="16.2" cy="16.5" r="12.2" fill="#78350F" stroke="#451A03" strokeWidth="0.8" />
+      <circle cx="15" cy="15" r="12.2" fill={`url(#tgStarRim-${uid})`} stroke="#FFFBEB" strokeOpacity="0.7" strokeWidth="0.7" />
+      <circle cx="15" cy="15" r="9.4" fill={`url(#tgStarWell-${uid})`} stroke="#451A03" strokeWidth="0.9" />
+      {/* Faceted Star Center */}
+      <polygon
+        points="15,7.4 17.4,12.2 22.6,12.9 18.8,16.5 19.7,21.7 15,19.2 10.3,21.7 11.2,16.5 7.4,12.9 12.6,12.2"
+        fill="#FDE047"
+        stroke="#FFFBEB"
+        strokeWidth="0.85"
+        strokeLinejoin="round"
+      />
+      <polygon points="15,7.4 15,15 10.3,21.7 11.2,16.5 7.4,12.9 12.6,12.2" fill="#FFFBEB" fillOpacity="0.55" />
+      <circle cx="10.2" cy="9.5" r="1.15" fill="#FFFFFF" />
+    </svg>
+  );
+};
+
+export const StoreEmblemIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => {
+  const uid = useId().replace(/:/g, '');
+  return (
+    <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`stGold-${uid}`} x1="5" y1="6" x2="27" y2="27" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFF7ED" />
+          <stop offset="0.35" stopColor="#FBBF24" />
+          <stop offset="0.75" stopColor="#B45309" />
+          <stop offset="100%" stopColor="#451A03" />
+        </linearGradient>
+      </defs>
+      <rect x="6.5" y="13.5" width="21" height="14" rx="3.2" fill="#020107" fillOpacity="0.85" />
+      {/* Reliquary Chest Base */}
+      <rect x="5" y="12" width="21" height="14" rx="3" fill="#1E1433" stroke={`url(#stGold-${uid})`} strokeWidth="1.6" />
+      {/* Arched Chest Lid */}
+      <path d="M4.5 13C4.5 8.5 8.5 6.5 15.5 6.5C22.5 6.5 26.5 8.5 26.5 13Z" fill="#2D1E4D" stroke={`url(#stGold-${uid})`} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M10.5 7V25.5M20.5 7V25.5" stroke="#FBBF24" strokeOpacity="0.78" strokeWidth="1.4" />
+      {/* Star Crystal Lock Clasp */}
+      <polygon points="15.5,10.5 18.8,14.8 15.5,19.2 12.2,14.8" fill="#FDE047" stroke="#05030B" strokeWidth="1.2" />
+      <polygon points="15.5,10.5 15.5,19.2 12.2,14.8" fill="#FFFBEB" />
+    </svg>
+  );
+};
+
+export const SeasonRuneMedallionIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => {
+  const uid = useId().replace(/:/g, '');
+  return (
+    <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`srRim-${uid}`} x1="4" y1="3" x2="24" y2="25" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFF7ED" />
+          <stop offset="0.38" stopColor="#E0A24A" />
+          <stop offset="0.8" stopColor="#7C3AED" />
+          <stop offset="100%" stopColor="#1E103C" />
+        </linearGradient>
+      </defs>
+      <polygon points="15,3.2 25.5,9.2 25.5,20.8 15,26.8 4.5,20.8 4.5,9.2" fill="#020107" fillOpacity="0.86" />
+      <polygon points="14,2 24.5,8 24.5,19.6 14,25.6 3.5,19.6 3.5,8" fill="#130D24" stroke={`url(#srRim-${uid})`} strokeWidth="1.7" strokeLinejoin="round" />
+      <polygon points="14,6.2 19.5,10.2 14,14 8.5,10.2" fill="#FDE68A" fillOpacity="0.85" />
+      <polygon points="14,14 19.5,17.8 14,21.8 8.5,17.8" fill="#A855F7" fillOpacity="0.9" />
+      <circle cx="14" cy="14" r="1.8" fill="#FFFFFF" />
+    </svg>
+  );
+};
+
 
 
 

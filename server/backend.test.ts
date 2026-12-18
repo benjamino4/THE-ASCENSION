@@ -408,3 +408,181 @@ test('Multi-account cohort (>3 accounts on same IP within 24h) flags cohort and 
     await close();
   }
 });
+
+test('Telegram Stars Store supports catalog, invoice preview purchase, admin price override, free gift, and webhook payment', async () => {
+  const prevToken = process.env.TELEGRAM_BOT_TOKEN;
+  const prevAdminIds = process.env.ADMIN_TELEGRAM_IDS;
+  process.env.TELEGRAM_BOT_TOKEN = TEST_BOT_TOKEN;
+  process.env.ADMIN_TELEGRAM_IDS = '990001';
+  const { baseUrl, close } = await startTestServer();
+
+  try {
+    // 1. Register player & admin
+    const playerInit = makeSignedInitData(551122, 'StarBuyer');
+    const authRes = await fetch(`${baseUrl}/api/auth/telegram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': playerInit,
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(authRes.status, 200);
+    const { sessionToken: playerToken } = (await authRes.json()) as { sessionToken: string };
+    assert.ok(playerToken);
+
+    const adminInit = makeSignedInitData(990001, 'AdminMonarch');
+    const adminAuthRes = await fetch(`${baseUrl}/api/auth/telegram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': adminInit,
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(adminAuthRes.status, 200);
+
+    const playerHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${playerToken}`,
+    };
+    const adminHeaders = {
+      'Content-Type': 'application/json',
+      'X-Telegram-Init-Data': adminInit,
+    };
+
+    // 2. Fetch catalog
+    const cat1Res = await fetch(`${baseUrl}/api/store/catalog`, { headers: playerHeaders });
+    assert.equal(cat1Res.status, 200);
+    const cat1 = (await cat1Res.json()) as {
+      items: Array<{ id: string; effectiveStars: number; isGiftedFree?: boolean; owned?: boolean }>;
+    };
+    assert.equal(cat1.items.length, 5);
+
+    // 3. Admin sets living-card-art global price to 0 (FREE FOR YOU) via REST API
+    const priceRes = await fetch(`${baseUrl}/api/admin/store/price`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ itemId: 'living-card-art', stars: 0 }),
+    });
+    assert.equal(priceRes.status, 200);
+
+    // 4. Player creates invoice -> immediately unlocked free!
+    const invFreeRes = await fetch(`${baseUrl}/api/store/create-invoice`, {
+      method: 'POST',
+      headers: playerHeaders,
+      body: JSON.stringify({ itemId: 'living-card-art' }),
+    });
+    assert.equal(invFreeRes.status, 200);
+    const invFreeJson = (await invFreeRes.json()) as {
+      unlockedImmediately?: boolean;
+      player?: { livingCardArt?: boolean };
+    };
+    assert.equal(invFreeJson.unlockedImmediately, true);
+    assert.equal(invFreeJson.player?.livingCardArt, true);
+
+    // 5. Admin marks holo-foil-bundle FREE FOR YOU for player 551122
+    const giftRes = await fetch(`${baseUrl}/api/admin/store/gift`, {
+      method: 'POST',
+      headers: adminHeaders,
+      body: JSON.stringify({ telegramId: '551122', itemId: 'holo-foil-bundle', freeOfferOnly: true }),
+    });
+    assert.equal(giftRes.status, 200);
+
+    const catGiftRes = await fetch(`${baseUrl}/api/store/catalog`, { headers: playerHeaders });
+    assert.equal(catGiftRes.status, 200);
+    const catGift = (await catGiftRes.json()) as {
+      items: Array<{ id: string; effectiveStars: number; isGiftedFree?: boolean }>;
+    };
+    const holoItem = catGift.items.find((it) => it.id === 'holo-foil-bundle');
+    assert.equal(holoItem?.effectiveStars, 0);
+    assert.equal(holoItem?.isGiftedFree, true);
+
+    // 6. Standard paid invoice creation + confirm-purchase unlocks elite-aura
+    const invPaidRes = await fetch(`${baseUrl}/api/store/create-invoice`, {
+      method: 'POST',
+      headers: playerHeaders,
+      body: JSON.stringify({ itemId: 'elite-aura' }),
+    });
+    assert.equal(invPaidRes.status, 200);
+    const invPaid = (await invPaidRes.json()) as { invoiceId: string; currency: string };
+    assert.equal(invPaid.currency, 'XTR');
+    assert.ok(invPaid.invoiceId);
+
+    const confirmRes = await fetch(`${baseUrl}/api/store/confirm-purchase`, {
+      method: 'POST',
+      headers: playerHeaders,
+      body: JSON.stringify({ invoiceId: invPaid.invoiceId }),
+    });
+    assert.equal(confirmRes.status, 200);
+    const confirmed = (await confirmRes.json()) as {
+      unlocked: boolean;
+      player: { eliteAuraUnlocked?: boolean };
+    };
+    assert.equal(confirmed.unlocked, true);
+    assert.equal(confirmed.player.eliteAuraUnlocked, true);
+
+    // 7. Webhook pre_checkout_query & successful_payment fulfills extra-emotes
+    const invEmoteRes = await fetch(`${baseUrl}/api/store/create-invoice`, {
+      method: 'POST',
+      headers: playerHeaders,
+      body: JSON.stringify({ itemId: 'extra-emotes' }),
+    });
+    const invEmote = (await invEmoteRes.json()) as { invoiceId: string; amountStars: number };
+    const payloadStr = JSON.stringify({ invoiceId: invEmote.invoiceId });
+
+    const preRes = await fetch(`${baseUrl}/api/telegram/webhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        __dryRun: true,
+        pre_checkout_query: {
+          id: 'pcq-1',
+          from: { id: 551122 },
+          currency: 'XTR',
+          total_amount: invEmote.amountStars,
+          invoice_payload: payloadStr,
+        },
+      }),
+    });
+    assert.equal(preRes.status, 200);
+
+    const payRes = await fetch(`${baseUrl}/api/telegram/webhook`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        __dryRun: true,
+        message: {
+          chat: { id: 551122 },
+          from: { id: 551122 },
+          successful_payment: {
+            currency: 'XTR',
+            total_amount: invEmote.amountStars,
+            invoice_payload: payloadStr,
+            telegram_payment_charge_id: 'tg-chg-1',
+          },
+        },
+      }),
+    });
+    assert.equal(payRes.status, 200);
+
+    const catAfter = (await (await fetch(`${baseUrl}/api/store/catalog`, { headers: playerHeaders })).json()) as {
+      player: { emotePackUnlocked?: boolean; livingCardArt?: boolean };
+    };
+    assert.equal(catAfter.player.emotePackUnlocked, true);
+    assert.equal(catAfter.player.livingCardArt, true);
+  } finally {
+    if (prevToken === undefined) {
+      delete process.env.TELEGRAM_BOT_TOKEN;
+    } else {
+      process.env.TELEGRAM_BOT_TOKEN = prevToken;
+    }
+    if (prevAdminIds === undefined) {
+      delete process.env.ADMIN_TELEGRAM_IDS;
+    } else {
+      process.env.ADMIN_TELEGRAM_IDS = prevAdminIds;
+    }
+    await close();
+  }
+});
+

@@ -619,6 +619,8 @@ export const PackOpenerView: React.FC<{
                           upgradeLevel={drop.card.upgradeLevel}
                           artSourceName={drop.card.artSourceName}
                           foil={player.equippedFoil}
+                          livingCardArt={isFlipped && Boolean(player.livingCardArt) && (cardIdx === 1 || !flipped[1])}
+                          showLivingBadge={isFlipped && !player.livingCardArt && idx === 0}
                           size="pack"
                         />
                       </div>

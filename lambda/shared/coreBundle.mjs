@@ -88,6 +88,53 @@ var GLOBAL_S_RANK_LADDER = [
   { username: "@ChaHaeIn", rank: "S", rp: 5320, wins: 129, losses: 48, streak: 4 },
   { username: "@GoGunhee", rank: "S", rp: 5090, wins: 118, losses: 51, streak: 2 }
 ];
+var STORE_CATALOG = [
+  {
+    id: "living-card-art",
+    title: "Living Card Art Pack",
+    subtitle: "Animates card eyes, expressions, orbs & shadow smoke.",
+    badge: "PREMIUM",
+    category: "ART",
+    defaultStars: 150,
+    cosmeticOnly: true
+  },
+  {
+    id: "holo-foil-bundle",
+    title: "Holo Foil Collection",
+    subtitle: "Unlocks Prism, Etched, Galaxy & Oil-Slick card foils.",
+    badge: "COSMETIC",
+    category: "FOILS",
+    defaultStars: 120,
+    cosmeticOnly: true
+  },
+  {
+    id: "elite-aura",
+    title: "Elite Rank Aura",
+    subtitle: "Forges an animated crest aura ring around your Rank Shield.",
+    badge: "AURA",
+    category: "AURA",
+    defaultStars: 90,
+    cosmeticOnly: true
+  },
+  {
+    id: "extra-emotes",
+    title: "Extra Emote Pack",
+    subtitle: "Unlocks extra tactical Arena pings & expression seals.",
+    badge: "ARENA",
+    category: "EMOTES",
+    defaultStars: 50,
+    cosmeticOnly: true
+  },
+  {
+    id: "founder-bundle",
+    title: "Season Pass \xB7 Founder Bundle",
+    subtitle: "Living Card Art + Holo Foils + Elite Aura + Founder Seal.",
+    badge: "BUNDLE",
+    category: "BUNDLE",
+    defaultStars: 240,
+    cosmeticOnly: true
+  }
+];
 function getCardRole(special) {
   if (special === "Pierce" || special === "Double Attack") return "STRIKE";
   if (special === "Shield") return "GUARD";
@@ -213,7 +260,12 @@ var INITIAL_PLAYER_STATE = {
     "collectors-focus": 1,
     gatebreaker: 1
   },
-  packOpenCount: 0
+  packOpenCount: 0,
+  livingCardArt: false,
+  storeUnlocks: [],
+  eliteAuraUnlocked: false,
+  emotePackUnlocked: false,
+  founderBundleUnlocked: false
 };
 var SYSTEM_PARTICLES = Array.from({ length: 3 }, (_, idx) => ({
   id: idx,
@@ -927,6 +979,53 @@ function unsealObsidianPack(state, opts) {
       unlockedFoil,
       packCost: cost
     }
+  };
+}
+function applyStoreUnlockToState(state, itemId) {
+  const unlocks = new Set(state.storeUnlocks ?? []);
+  unlocks.add(itemId);
+  let livingCardArt = Boolean(state.livingCardArt);
+  let eliteAuraUnlocked = Boolean(state.eliteAuraUnlocked);
+  let emotePackUnlocked = Boolean(state.emotePackUnlocked);
+  let founderBundleUnlocked = Boolean(state.founderBundleUnlocked);
+  const foils = new Set(state.unlockedFoils);
+  let equippedFoil = state.equippedFoil;
+  if (itemId === "living-card-art") {
+    livingCardArt = true;
+  } else if (itemId === "holo-foil-bundle") {
+    foils.add("foil");
+    foils.add("etched");
+    foils.add("galaxy");
+    foils.add("oil-slick");
+    if (equippedFoil === "none") equippedFoil = "galaxy";
+  } else if (itemId === "elite-aura") {
+    eliteAuraUnlocked = true;
+  } else if (itemId === "extra-emotes") {
+    emotePackUnlocked = true;
+  } else if (itemId === "founder-bundle") {
+    founderBundleUnlocked = true;
+    livingCardArt = true;
+    eliteAuraUnlocked = true;
+    emotePackUnlocked = true;
+    foils.add("foil");
+    foils.add("etched");
+    foils.add("galaxy");
+    foils.add("oil-slick");
+    unlocks.add("living-card-art");
+    unlocks.add("holo-foil-bundle");
+    unlocks.add("elite-aura");
+    unlocks.add("extra-emotes");
+    if (equippedFoil === "none") equippedFoil = "oil-slick";
+  }
+  return {
+    ...state,
+    livingCardArt,
+    eliteAuraUnlocked,
+    emotePackUnlocked,
+    founderBundleUnlocked,
+    storeUnlocks: Array.from(unlocks),
+    unlockedFoils: Array.from(foils),
+    equippedFoil
   };
 }
 
@@ -3937,7 +4036,13 @@ function createEmptyDb(preserveAuditLogs = [], preserveBackups = []) {
     archived_leaderboards: [],
     admin_audit_logs: preserveAuditLogs,
     db_backups: preserveBackups,
-    bot_sessions: {}
+    bot_sessions: {},
+    store_config: {
+      priceOverrides: {},
+      playerPriceOverrides: {},
+      playerFreeGrants: {},
+      pendingInvoices: {}
+    }
   };
 }
 function cardRoleToInventoryClass(card) {
@@ -4034,7 +4139,13 @@ var ServerStore = class {
         effect_registry: parsed.effect_registry && Object.keys(parsed.effect_registry).length > 0 ? parsed.effect_registry : defaults.effect_registry,
         pack_config: parsed.pack_config ?? defaults.pack_config,
         scenarios: parsed.scenarios && Object.keys(parsed.scenarios).length > 0 ? parsed.scenarios : defaults.scenarios,
-        season_config: parsed.season_config ?? defaults.season_config
+        season_config: parsed.season_config ?? defaults.season_config,
+        store_config: {
+          priceOverrides: parsed.store_config?.priceOverrides ?? {},
+          playerPriceOverrides: parsed.store_config?.playerPriceOverrides ?? {},
+          playerFreeGrants: parsed.store_config?.playerFreeGrants ?? {},
+          pendingInvoices: parsed.store_config?.pendingInvoices ?? {}
+        }
       };
     } catch {
       await this.flushToDisk();
@@ -4198,6 +4309,11 @@ function createInitialPlayerInDb(db, params) {
     equipped_skill_ids: [...INITIAL_PLAYER_STATE.equippedSkillIds],
     skill_levels: { ...INITIAL_PLAYER_STATE.skillLevels },
     pack_open_count: INITIAL_PLAYER_STATE.packOpenCount,
+    living_card_art: false,
+    store_unlocks: [],
+    elite_aura_unlocked: false,
+    emote_pack_unlocked: false,
+    founder_bundle_unlocked: false,
     registration_ip: params.ip,
     device_fingerprint: params.deviceFingerprint,
     telegram_account_age_days: params.accountAgeDaysEstimate,
@@ -4368,8 +4484,39 @@ function toClientPlayerState(db, playerId) {
     equippedFoil: p.equipped_foil,
     equippedSkillIds: [...p.equipped_skill_ids],
     skillLevels: { ...p.skill_levels },
-    packOpenCount: p.pack_open_count
+    packOpenCount: p.pack_open_count,
+    livingCardArt: Boolean(p.living_card_art),
+    storeUnlocks: [...p.store_unlocks ?? []],
+    eliteAuraUnlocked: Boolean(p.elite_aura_unlocked),
+    emotePackUnlocked: Boolean(p.emote_pack_unlocked),
+    founderBundleUnlocked: Boolean(p.founder_bundle_unlocked)
   };
+}
+function ensureStoreConfig(db) {
+  if (!db.store_config) {
+    db.store_config = {
+      priceOverrides: {},
+      playerPriceOverrides: {},
+      playerFreeGrants: {},
+      pendingInvoices: {}
+    };
+  }
+  return db.store_config;
+}
+function applyStoreUnlockToPlayerRecord(db, playerId, itemId) {
+  const p = db.players[playerId];
+  if (!p) return null;
+  const current = toClientPlayerState(db, playerId);
+  const next = applyStoreUnlockToState(current, itemId);
+  p.living_card_art = Boolean(next.livingCardArt);
+  p.elite_aura_unlocked = Boolean(next.eliteAuraUnlocked);
+  p.emote_pack_unlocked = Boolean(next.emotePackUnlocked);
+  p.founder_bundle_unlocked = Boolean(next.founderBundleUnlocked);
+  p.store_unlocks = [...next.storeUnlocks ?? []];
+  p.unlocked_foils = [...next.unlockedFoils];
+  p.equipped_foil = next.equippedFoil;
+  p.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+  return toClientPlayerState(db, playerId);
 }
 function buildServerSRankLeaderboard(db, playerId) {
   const player = db.players[playerId];
@@ -5383,6 +5530,112 @@ function buildEconomyReport(db) {
     effectTemplatesCount: EFFECT_TEMPLATES.length
   };
 }
+function adminSetStorePrice(db, actor, payload) {
+  const item = STORE_CATALOG.find((it) => it.id === payload.itemId);
+  if (!item) {
+    const err = `Unknown store item '${String(payload.itemId)}'.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: "SET_STORE_PRICE",
+      target: String(payload.itemId),
+      payload,
+      ip: actor.ip,
+      result: "REJECTED",
+      details: err
+    });
+    return { ok: false, status: 400, error: err };
+  }
+  const stars = Number(payload.stars);
+  if (!Number.isFinite(stars) || !Number.isInteger(stars) || stars < 0 || stars > 5e4) {
+    const err = "stars price must be an integer between 0 and 50000.";
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: "SET_STORE_PRICE",
+      target: item.id,
+      payload,
+      ip: actor.ip,
+      result: "REJECTED",
+      details: err
+    });
+    return { ok: false, status: 400, error: err };
+  }
+  const cfg = ensureStoreConfig(db);
+  const tgId = payload.telegramId?.trim();
+  if (tgId) {
+    cfg.playerPriceOverrides[tgId] = cfg.playerPriceOverrides[tgId] ?? {};
+    cfg.playerPriceOverrides[tgId][item.id] = stars;
+    if (stars > 0 && cfg.playerFreeGrants[tgId]) {
+      cfg.playerFreeGrants[tgId] = cfg.playerFreeGrants[tgId].filter((id) => id !== item.id);
+    }
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: "SET_STORE_PRICE",
+      target: `${tgId}:${item.id}`,
+      payload: { itemId: item.id, stars, telegramId: tgId },
+      ip: actor.ip,
+      result: "SUCCESS"
+    });
+    return {
+      ok: true,
+      status: 200,
+      data: { itemId: item.id, stars, scope: "player", telegramId: tgId }
+    };
+  }
+  cfg.priceOverrides[item.id] = stars;
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "SET_STORE_PRICE",
+    target: item.id,
+    payload: { itemId: item.id, stars },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return {
+    ok: true,
+    status: 200,
+    data: { itemId: item.id, stars, scope: "global" }
+  };
+}
+function adminGiftStoreItem(db, actor, payload) {
+  const tgId = String(payload.telegramId ?? "").trim();
+  if (!tgId) {
+    return { ok: false, status: 400, error: "telegramId is required." };
+  }
+  const item = STORE_CATALOG.find((it) => it.id === payload.itemId);
+  if (!item) {
+    return { ok: false, status: 400, error: `Unknown store item '${String(payload.itemId)}'.` };
+  }
+  const cfg = ensureStoreConfig(db);
+  const freeList = new Set(cfg.playerFreeGrants[tgId] ?? []);
+  freeList.add(item.id);
+  cfg.playerFreeGrants[tgId] = Array.from(freeList);
+  cfg.playerPriceOverrides[tgId] = cfg.playerPriceOverrides[tgId] ?? {};
+  cfg.playerPriceOverrides[tgId][item.id] = 0;
+  let unlockedDirectly = false;
+  const playerId = db.telegramIndex[tgId];
+  if (!payload.freeOfferOnly && playerId && db.players[playerId]) {
+    applyStoreUnlockToPlayerRecord(db, playerId, item.id);
+    unlockedDirectly = true;
+  }
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "GIFT_STORE_ITEM",
+    target: `${tgId}:${item.id}`,
+    payload: { telegramId: tgId, itemId: item.id, freeOfferOnly: Boolean(payload.freeOfferOnly), unlockedDirectly },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      telegramId: tgId,
+      itemId: item.id,
+      unlockedDirectly,
+      freeForUser: true
+    }
+  };
+}
 
 // server/auth.ts
 import crypto5 from "node:crypto";
@@ -5688,6 +5941,86 @@ async function sendTelegramApiReply(botToken, reply, callbackQueryId) {
 }
 async function handleTelegramWebhookUpdate(opts) {
   const { store, update, ip } = opts;
+  if (update.pre_checkout_query) {
+    const pq = update.pre_checkout_query;
+    let valid = false;
+    let errorMessage = "Invalid payment invoice.";
+    await store.readOnly((db) => {
+      try {
+        const parsed = JSON.parse(String(pq.invoice_payload ?? "{}"));
+        const cfg = ensureStoreConfig(db);
+        const inv = parsed.invoiceId ? cfg.pendingInvoices[parsed.invoiceId] : void 0;
+        if (inv && pq.currency === "XTR" && Number(pq.total_amount) === inv.amountStars && inv.playerId === parsed.playerId) {
+          valid = true;
+        } else {
+          errorMessage = "Invoice amount or session mismatch.";
+        }
+      } catch {
+        errorMessage = "Malformed invoice payload.";
+      }
+    });
+    if (opts.sendToTelegramApi) {
+      const token = getTelegramBotToken();
+      if (token) {
+        try {
+          await fetch(`https://api.telegram.org/bot${token}/answerPreCheckoutQuery`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              pre_checkout_query_id: pq.id,
+              ok: valid,
+              ...valid ? {} : { error_message: errorMessage }
+            })
+          });
+        } catch {
+        }
+      }
+    }
+    return {
+      ok: true,
+      handled: true,
+      replies: [
+        {
+          chatId: String(pq.from?.id ?? ""),
+          text: valid ? `PRE_CHECKOUT_OK:${pq.id}` : `PRE_CHECKOUT_REJECTED:${errorMessage}`
+        }
+      ]
+    };
+  }
+  if (update.message?.successful_payment) {
+    const sp = update.message.successful_payment;
+    const payerChatId = String(update.message.chat?.id ?? update.message.from?.id ?? "");
+    let grantText = "Payment verified, but item could not be matched.";
+    let grantedOk = false;
+    await store.runTransaction((db) => {
+      try {
+        const parsed = JSON.parse(String(sp.invoice_payload ?? "{}"));
+        const cfg = ensureStoreConfig(db);
+        const inv = parsed.invoiceId ? cfg.pendingInvoices[parsed.invoiceId] : void 0;
+        if (inv && sp.currency === "XTR" && Number(sp.total_amount) >= inv.amountStars) {
+          inv.status = "PAID";
+          inv.paidAt = (/* @__PURE__ */ new Date()).toISOString();
+          inv.telegramPaymentChargeId = sp.telegram_payment_charge_id;
+          applyStoreUnlockToPlayerRecord(db, inv.playerId, inv.itemId);
+          grantedOk = true;
+          grantText = `Unlocked ${inv.itemId} via Telegram Stars!`;
+        } else if (parsed.playerId && parsed.itemId && db.players[parsed.playerId]) {
+          applyStoreUnlockToPlayerRecord(db, parsed.playerId, parsed.itemId);
+          grantedOk = true;
+          grantText = `Unlocked ${parsed.itemId} via Telegram Stars!`;
+        }
+      } catch {
+      }
+    });
+    const payReplies = payerChatId ? [{ chatId: payerChatId, text: grantText }] : [];
+    if (opts.sendToTelegramApi && payReplies.length > 0) {
+      const token = getTelegramBotToken();
+      if (token) {
+        await sendTelegramApiReply(token, payReplies[0]);
+      }
+    }
+    return { ok: true, handled: grantedOk, replies: payReplies };
+  }
   const callbackQuery = update.callback_query;
   const msg = update.message;
   const rawFrom = callbackQuery?.from ?? msg?.from;
@@ -6154,6 +6487,59 @@ CONFIRM ASCEND ${targetTg}`
           return;
         }
         reply(formatSeasonText(db));
+        return;
+      }
+      if (cmd === "/giftstore") {
+        const targetTg = restTokens[0];
+        const itemId = restTokens[1] || "living-card-art";
+        const freeOfferOnly = restTokens.includes("free");
+        if (!targetTg) {
+          reply("Usage: /giftstore <telegram_id> <itemId> [free]\nItems: living-card-art, holo-foil-bundle, elite-aura, extra-emotes, founder-bundle");
+          return;
+        }
+        const res = adminGiftStoreItem(db, actor, {
+          telegramId: targetTg,
+          itemId,
+          freeOfferOnly
+        });
+        reply(
+          res.ok ? `Store gift applied for ${targetTg}: ${res.data.itemId} (${res.data.unlockedDirectly ? "unlocked directly" : "FREE FOR YOU in Store"})` : `Store gift rejected: ${res.error}`
+        );
+        return;
+      }
+      if (cmd === "/livingart") {
+        const targetTg = restTokens[0];
+        const freeOfferOnly = restTokens.includes("free");
+        if (!targetTg) {
+          reply("Usage: /livingart <telegram_id> [free]");
+          return;
+        }
+        const res = adminGiftStoreItem(db, actor, {
+          telegramId: targetTg,
+          itemId: "living-card-art",
+          freeOfferOnly
+        });
+        reply(
+          res.ok ? `Living Card Art ${res.data.unlockedDirectly ? "unlocked directly" : "set FREE FOR YOU"} for ${targetTg}.` : `Living Art grant failed: ${res.error}`
+        );
+        return;
+      }
+      if (cmd === "/setstarprice") {
+        const itemId = restTokens[0];
+        const stars = restTokens[1] !== void 0 ? Number(restTokens[1]) : NaN;
+        const targetTg = restTokens[2];
+        if (!itemId || !Number.isFinite(stars)) {
+          reply("Usage: /setstarprice <itemId> <stars> [telegram_id]");
+          return;
+        }
+        const res = adminSetStorePrice(db, actor, {
+          itemId,
+          stars,
+          ...targetTg ? { telegramId: targetTg } : {}
+        });
+        reply(
+          res.ok ? `Store price updated (${res.data.scope}): ${res.data.itemId} = ${res.data.stars} Stars${res.data.telegramId ? ` for ${res.data.telegramId}` : ""}` : `Store price rejected: ${res.error}`
+        );
         return;
       }
       if (cmd === "/resetdb") {

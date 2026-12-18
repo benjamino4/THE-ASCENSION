@@ -1003,6 +1003,27 @@
       inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
       inset 0 -2px 0 rgba(69, 26, 3, 0.65);
   }
+
+  /* Drawn Sculpted Dark-Glass Tablets & Recessed Liquid Channels (Zero Wireframes, Zero Blur) */
+  .df-sculpted-tablet {
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 68% 48% at 12% 10%, rgba(255, 226, 168, 0.14), transparent 65%),
+      radial-gradient(ellipse 64% 52% at 90% 90%, rgba(139, 92, 246, 0.2), transparent 70%),
+      linear-gradient(164deg, #271E3E 0%, #150F27 56%, #090614 100%);
+    box-shadow:
+      0 5px 0 rgba(3, 2, 8, 0.88),
+      inset 1.5px 1.5px 0 rgba(255, 232, 184, 0.22),
+      inset -2px -3px 0 rgba(3, 1, 10, 0.92);
+  }
+
+  .df-liquid-channel {
+    background: linear-gradient(180deg, #04020A 0%, #0C0818 100%);
+    box-shadow:
+      inset 1.5px 2px 3px rgba(1, 0, 4, 0.96),
+      inset -1px -1px 0 rgba(255, 232, 184, 0.14);
+  }
 }
 
 .rpg-perspective-900 {
@@ -2302,6 +2323,224 @@
   animation: liquidCausticDriftB 13.5s ease-in-out infinite;
 }
 
+/* Stacked Toasts, Floating Season Pill, Playful Fall-Off Tab Transitions & Living Card Art (transform & opacity ONLY) */
+@keyframes toastEnter {
+  0% {
+    transform: translate3d(0, -18px, 0) scale(0.9);
+    opacity: 0;
+  }
+  70% {
+    transform: translate3d(0, 2px, 0) scale(1.01);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes toastExit {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -16px, 0) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonPillPop {
+  0% {
+    transform: translate3d(0, -10px, 0) scale(0.84);
+    opacity: 0;
+  }
+  65% {
+    transform: translate3d(0, 2px, 0) scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes layoutFallOut {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(6px, 115%, 0) rotate(11deg) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes layoutFallIn {
+  0% {
+    transform: translate3d(0, -16px, 0) scale(0.96);
+    opacity: 0;
+  }
+  72% {
+    transform: translate3d(0, 2px, 0) scale(1.01);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes emberDrift {
+  0% {
+    transform: translate3d(0, 6px, 0) scale(0.8);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(10px, -14px, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes coinFlipTap {
+  0% {
+    transform: scale(1) rotateY(0deg);
+  }
+  45% {
+    transform: scale(1.18) rotateY(160deg);
+  }
+  100% {
+    transform: scale(1) rotateY(360deg);
+  }
+}
+
+@keyframes gemPulse {
+  0%, 100% {
+    transform: scale(0.94);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes cardEyeBlink {
+  0%, 86%, 100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  92% {
+    transform: scaleY(0.14);
+    opacity: 0.82;
+  }
+}
+
+@keyframes cardOrbPulse {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes cardSmokeDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.76;
+  }
+  50% {
+    transform: translate3d(0, -3px, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes cardFaceAlt {
+  0%, 72%, 100% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  78%, 94% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+}
+
+.animate-toast-enter {
+  will-change: transform, opacity;
+  animation: toastEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-toast-exit {
+  will-change: transform, opacity;
+  animation: toastExit 200ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+}
+
+.animate-season-pill {
+  will-change: transform, opacity;
+  animation: seasonPillPop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-fall-out {
+  will-change: transform, opacity;
+  animation: layoutFallOut 280ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.animate-fall-in {
+  will-change: transform, opacity;
+  animation: layoutFallIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-ember-mote {
+  will-change: transform, opacity;
+  animation: emberDrift 2.6s ease-in-out infinite;
+}
+
+.animate-coin-tap {
+  will-change: transform;
+  animation: coinFlipTap 420ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.animate-gem-pulse {
+  will-change: transform, opacity;
+  animation: gemPulse 2.8s ease-in-out infinite;
+}
+
+.card-eye-blink {
+  will-change: transform, opacity;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cardEyeBlink 3.6s ease-in-out infinite;
+}
+
+.card-orb-pulse {
+  will-change: transform, opacity;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cardOrbPulse 2.6s ease-in-out infinite;
+}
+
+.card-smoke-drift {
+  will-change: transform, opacity;
+  animation: cardSmokeDrift 3.2s ease-in-out infinite;
+}
+
+.card-face-alt {
+  will-change: transform, opacity;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cardFaceAlt 5.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-window-enter,
   .animate-slot-flash,
@@ -2390,7 +2629,19 @@
   .animate-liquid-drop,
   .animate-liquid-splash,
   .animate-liquid-warn,
-  .animate-grave-shockwave {
+  .animate-grave-shockwave,
+  .animate-toast-enter,
+  .animate-toast-exit,
+  .animate-season-pill,
+  .animate-fall-out,
+  .animate-fall-in,
+  .animate-ember-mote,
+  .animate-coin-tap,
+  .animate-gem-pulse,
+  .card-eye-blink,
+  .card-orb-pulse,
+  .card-smoke-drift,
+  .card-face-alt {
     animation: none;
   }
 }
