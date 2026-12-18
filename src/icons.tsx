@@ -915,27 +915,99 @@ export const CardRarityGem: React.FC<{ rarity: CardRarity; className?: string }>
   rarity,
   className = 'w-3.5 h-3.5',
 }) => {
-  const colors: Record<CardRarity, { fill: string; stroke: string; core: string }> = {
-    COMMON: { fill: '#475569', stroke: '#CBD5E1', core: '#E2E8F0' },
-    RARE: { fill: '#0284C7', stroke: '#67E8F9', core: '#ECFEFF' },
-    MYTHIC: { fill: '#7C3AED', stroke: '#FDE68A', core: '#F3E8FF' },
-    EPIC: { fill: '#7C3AED', stroke: '#DDD6FE', core: '#F5F3FF' },
-    LEGENDARY: { fill: '#D97706', stroke: '#FEF3C7', core: '#FFFBEB' },
-    SHADOW: { fill: '#18181B', stroke: '#F4F4F5', core: '#FFFFFF' },
+  const palette: Record<
+    CardRarity,
+    {
+      topLeft: string;
+      topRight: string;
+      botLeft: string;
+      botRight: string;
+      stroke: string;
+      core: string;
+    }
+  > = {
+    COMMON: {
+      topLeft: '#F1F5F9',
+      topRight: '#94A3B8',
+      botLeft: '#64748B',
+      botRight: '#334155',
+      stroke: '#E2E8F0',
+      core: '#FFFFFF',
+    },
+    RARE: {
+      topLeft: '#A5F3FC',
+      topRight: '#38BDF8',
+      botLeft: '#0284C7',
+      botRight: '#0C4A6E',
+      stroke: '#BAE6FD',
+      core: '#ECFEFF',
+    },
+    MYTHIC: {
+      topLeft: '#FDE68A',
+      topRight: '#C084FC',
+      botLeft: '#7C3AED',
+      botRight: '#3B0764',
+      stroke: '#FEF3C7',
+      core: '#FAF5FF',
+    },
+    EPIC: {
+      topLeft: '#F3E8FF',
+      topRight: '#C084FC',
+      botLeft: '#7C3AED',
+      botRight: '#4C1D95',
+      stroke: '#E9D5FF',
+      core: '#FFFFFF',
+    },
+    LEGENDARY: {
+      topLeft: '#FEF3C7',
+      topRight: '#FBBF24',
+      botLeft: '#EA580C',
+      botRight: '#7C2D12',
+      stroke: '#FFFBEB',
+      core: '#FFFFFF',
+    },
+    SHADOW: {
+      topLeft: '#E4E4E7',
+      topRight: '#71717A',
+      botLeft: '#27272A',
+      botRight: '#09090B',
+      stroke: '#F4F4F5',
+      core: '#FFFFFF',
+    },
   };
-  const c = colors[rarity];
+  const c = palette[rarity];
   return (
-    <svg viewBox="0 0 16 16" fill="none" className={className} aria-hidden="true">
+    <svg viewBox="0 0 18 18" fill="none" className={className} aria-hidden="true">
       {(rarity === 'LEGENDARY' || rarity === 'MYTHIC') && (
         <path
-          d="M8 0.5V2.5M8 13.5V15.5M0.5 8H2.5M13.5 8H15.5"
-          stroke="#FDE68A"
+          d="M9 0.6V2.6M9 15.4V17.4M0.6 9H2.6M15.4 9H17.4M3.1 3.1L4.4 4.4M14.9 3.1L13.6 4.4"
+          stroke={rarity === 'LEGENDARY' ? '#FEF3C7' : '#FDE68A'}
           strokeWidth="1.2"
           strokeLinecap="round"
         />
       )}
-      <polygon points="8,1.5 14,8 8,14.5 2,8" fill={c.fill} stroke={c.stroke} strokeWidth="1.2" />
-      <polygon points="8,4.2 11.2,8 8,11.8 4.8,8" fill={c.core} fillOpacity="0.88" />
+      {/* Grounding dark shadow offset */}
+      <polygon points="9.6,2.4 16,9.6 9.6,16.4 3.2,9.6" fill="#04020A" fillOpacity="0.85" />
+      {/* 4 Multi-facet diamond cut */}
+      <polygon points="9,1.8 9,9 2.4,9" fill={c.topLeft} />
+      <polygon points="9,1.8 15.6,9 9,9" fill={c.topRight} />
+      <polygon points="2.4,9 9,9 9,16.2" fill={c.botLeft} />
+      <polygon points="9,9 15.6,9 9,16.2" fill={c.botRight} />
+      {/* Outer bevel outline */}
+      <polygon
+        points="9,1.8 15.6,9 9,16.2 2.4,9"
+        stroke={c.stroke}
+        strokeWidth="1.15"
+        strokeLinejoin="round"
+      />
+      {/* Table facet center */}
+      <polygon points="9,4.8 12.2,9 9,13.2 5.8,9" fill={c.core} fillOpacity="0.32" stroke={c.core} strokeOpacity="0.55" strokeWidth="0.65" />
+      {/* Monochrome obsidian crack for SHADOW */}
+      {rarity === 'SHADOW' && (
+        <path d="M12.2 5.5L9.4 8.6L10.3 9.7L6.2 13" stroke="#09090B" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+      {/* Pinpoint white top-left glint */}
+      <circle cx="7.2" cy="6.1" r="1.05" fill="#FFFFFF" />
     </svg>
   );
 };
@@ -1297,112 +1369,167 @@ export const TcgCardBackSvg: React.FC<{
         </linearGradient>
       </defs>
 
-      {/* Solid Cast Shadow Polygon Offset Bottom-Right */}
-      <polygon
-        points="17,6 141,6 151,16 151,202 141,212 17,212 7,202 7,16"
-        fill="#010103"
-        fillOpacity="0.94"
+      {/* Crisp Zero-Blur Solid Cardstock Cast Shadow + 3px Bottom-Right Extrusion */}
+      <rect
+        x="8"
+        y="9"
+        width="142"
+        height="204"
+        rx="14"
+        fill="#010104"
+        fillOpacity="0.92"
+      />
+      <rect
+        x="6"
+        y="6"
+        width="142"
+        height="204"
+        rx="14"
+        fill="#1F1208"
+        stroke="#050308"
+        strokeWidth="1"
       />
 
-      {/* Thick Chamfered Burnished-Gold Outer Frame */}
-      <polygon
-        points="13,2 139,2 149,12 149,200 139,210 13,210 3,200 3,12"
-        fill="#1E1105"
+      {/* Rounded Burnished-Gold & Obsidian Cardstock Frame */}
+      <rect
+        x="3.5"
+        y="2.5"
+        width="142"
+        height="204"
+        rx="14"
+        fill="#140C06"
         stroke={`url(#tcgGoldBevel-${uid})`}
-        strokeWidth="3.6"
-        strokeLinejoin="round"
+        strokeWidth="3.2"
       />
 
-      {/* Pure-White / Amber Top-Left Specular Rim & Deep Bottom-Right Shadow */}
-      <polyline points="5,198 5,13 14,4 138,4" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="1.4" strokeLinecap="round" />
-      <polyline points="147,15 147,199 138,208 15,208" stroke="#020204" strokeOpacity="0.96" strokeWidth="2.2" strokeLinecap="round" />
+      {/* Top-Left Specular Rim */}
+      <path
+        d="M16 4 H132 M5 16 V192"
+        stroke="#FFFFFF"
+        strokeOpacity="0.72"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
 
-      {/* Deepest Obsidian #07070C Recessed Inner Plate */}
-      <polygon
-        points="17,10 135,10 142,17 142,195 135,202 17,202 10,195 10,17"
+      {/* Deep Obsidian #07070C Recessed Inner Plate + Inner AO Shadow */}
+      <rect
+        x="9.5"
+        y="8.5"
+        width="130"
+        height="192"
+        rx="10"
         fill={`url(#tcgBase-${uid})`}
         stroke="#020204"
-        strokeWidth="2"
+        strokeWidth="1.8"
+      />
+      <path
+        d="M11 188 V17 C11 12 13 10 18 10 H130"
+        stroke="#000000"
+        strokeOpacity="0.88"
+        strokeWidth="2.2"
       />
 
-      {/* Recessed AO Shadow Groove along Top/Left Inner Rim */}
-      <polyline points="12,192 12,18 18,12 134,12" stroke="#000000" strokeOpacity="0.92" strokeWidth="2" />
-      <polygon
-        points="21,15 131,15 137,21 137,191 131,197 21,197 15,191 15,21"
+      {/* Subtle Inner Metallic Hairline & Geometric Lattice */}
+      <rect
+        x="14.5"
+        y="13.5"
+        width="120"
+        height="182"
+        rx="7.5"
         stroke={rimAccent}
-        strokeOpacity="0.44"
-        strokeWidth="1.1"
+        strokeOpacity="0.38"
+        strokeWidth="1.05"
       />
+      {!compact && (
+        <path
+          d="M20 42 L75.5 19 L131 42 M20 170 L75.5 193 L131 170"
+          stroke={rimAccent}
+          strokeOpacity="0.22"
+          strokeWidth="0.9"
+        />
+      )}
 
-      {/* Subtle Granite / Metallic Studs */}
+      {/* Subtle Studs */}
       {!compact && (
         <>
-          <polygon points="76,22 79.5,27 76,32 72.5,27" fill="#FFE08A" />
-          <polygon points="76,182 79.5,187 76,192 72.5,187" fill={rimAccent} />
-          <circle cx="28" cy="107" r="1.4" fill="#FFFFFF" fillOpacity="0.55" />
-          <circle cx="124" cy="107" r="1.4" fill="#FFFFFF" fillOpacity="0.55" />
+          <polygon points="75.5,21 79.5,26.5 75.5,32 71.5,26.5" fill="#FFE08A" />
+          <polygon points="75.5,180 79.5,185.5 75.5,191 71.5,185.5" fill={rimAccent} />
+          <circle cx="27" cy="106.5" r="1.5" fill="#FFFFFF" fillOpacity="0.6" />
+          <circle cx="124" cy="106.5" r="1.5" fill="#FFFFFF" fillOpacity="0.6" />
         </>
       )}
 
-      {/* Ornate Forged Corner Brackets + Tiny Rivets */}
-      {/* Top-Left */}
-      <polygon points="10,17 17,10 43,10 34,17 17,17 17,34 10,43" fill="#C97A16" stroke="#FFE08A" strokeWidth="0.9" />
-      <polygon points="14,14 26,14 14,26" fill="#FFFFFF" />
-      <circle cx="19" cy="19" r="1.7" fill="#030305" stroke="#FFFFFF" strokeWidth="0.7" />
-      {/* Top-Right */}
-      <polygon points="142,17 135,10 109,10 118,17 135,17 135,34 142,43" fill="#A15C10" stroke="#FFE08A" strokeWidth="0.9" />
-      <polygon points="138,14 126,14 138,26" fill="#FFE08A" />
-      <circle cx="133" cy="19" r="1.7" fill="#030305" stroke="#FFE08A" strokeWidth="0.7" />
-      {/* Bottom-Left */}
-      <polygon points="10,195 17,202 43,202 34,195 17,195 17,179 10,170" fill="#A15C10" stroke="#FFE08A" strokeWidth="0.9" />
-      <polygon points="14,198 26,198 14,186" fill="#FFB84D" />
-      <circle cx="19" cy="193" r="1.7" fill="#030305" stroke="#FFE08A" strokeWidth="0.7" />
-      {/* Bottom-Right */}
-      <polygon points="142,195 135,202 109,202 118,195 135,195 135,179 142,170" fill="#6D3D0A" stroke="#C97A16" strokeWidth="0.9" />
-      <polygon points="138,198 126,198 138,186" fill="#C97A16" />
-      <circle cx="133" cy="193" r="1.7" fill="#030305" stroke="#C97A16" strokeWidth="0.7" />
+      {/* Rounded Filigree Corner Accents */}
+      <path d="M18 33 V21 C18 18.5 19 17.5 21.5 17.5 H33" stroke="#FFE08A" strokeOpacity="0.78" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M133 33 V21 C133 18.5 132 17.5 129.5 17.5 H118" stroke="#FFE08A" strokeOpacity="0.64" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M18 179 V191 C18 193.5 19 194.5 21.5 194.5 H33" stroke="#FFE08A" strokeOpacity="0.64" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M133 179 V191 C133 193.5 132 194.5 129.5 194.5 H118" stroke="#FFE08A" strokeOpacity="0.78" strokeWidth="1.5" strokeLinecap="round" />
+      {!compact && (
+        <>
+          <circle cx="22.5" cy="22.5" r="1.3" fill="#FFFBEB" fillOpacity="0.85" />
+          <circle cx="128.5" cy="22.5" r="1.3" fill="#FDE68A" fillOpacity="0.75" />
+          <circle cx="22.5" cy="189.5" r="1.3" fill="#FDE68A" fillOpacity="0.75" />
+          <circle cx="128.5" cy="189.5" r="1.3" fill="#FFFBEB" fillOpacity="0.85" />
+        </>
+      )}
 
       {/* Center Carved Monarch / Gate Medallion */}
-      <circle cx="78" cy="109" r="46" fill="#020203" fillOpacity="0.95" />
-      <circle cx="76" cy="106" r="45.5" fill={`url(#tcgSigilWell-${uid})`} stroke="#C97A16" strokeWidth="2.4" />
-      <path d="M40 132A45 45 0 0 1 102 69A42 42 0 0 0 40 132Z" fill="#020203" fillOpacity="0.95" />
-      <path d="M42 78A45 45 0 0 1 112 72" stroke="#FFFFFF" strokeOpacity="0.76" strokeWidth="1.4" strokeLinecap="round" />
-      <circle cx="76" cy="106" r="36.5" fill="#050509" stroke={rimAccent} strokeOpacity="0.65" strokeWidth="1.3" />
-      <polygon points="76,55 113,106 76,157 39,106" stroke="#FFE08A" strokeOpacity="0.46" strokeWidth="1.1" />
+      <circle cx="77.5" cy="108.5" r="46" fill="#020203" fillOpacity="0.96" />
+      <circle cx="75.5" cy="105.5" r="45.5" fill={`url(#tcgSigilWell-${uid})`} stroke="#C97A16" strokeWidth="2.4" />
+      <path d="M39.5 131.5A45 45 0 0 1 101.5 68.5A42 42 0 0 0 39.5 131.5Z" fill="#020203" fillOpacity="0.95" />
+      <path d="M41.5 77.5A45 45 0 0 1 111.5 71.5" stroke="#FFFFFF" strokeOpacity="0.8" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="75.5" cy="105.5" r="36.5" fill="#050509" stroke={rimAccent} strokeOpacity="0.68" strokeWidth="1.3" />
+      <polygon points="75.5,54.5 112.5,105.5 75.5,156.5 38.5,105.5" stroke="#FFE08A" strokeOpacity="0.5" strokeWidth="1.1" />
 
       {/* Embossed Monarch Gate Crest in Metallic Gold & Ivory-White + Violet Core Gem */}
-      <polygon points="78,70 105,108 78,146 51,108" fill="#020204" fillOpacity="0.92" />
+      <polygon points="77.5,69.5 104.5,107.5 77.5,145.5 50.5,107.5" fill="#020204" fillOpacity="0.92" />
       {/* Crown & Horns */}
       <path
-        d="M46 86L57 58L68 77L76 60L84 77L95 58L106 86L92 98H60L46 86Z"
+        d="M45.5 85.5L56.5 57.5L67.5 76.5L75.5 59.5L83.5 76.5L94.5 57.5L105.5 85.5L91.5 97.5H59.5L45.5 85.5Z"
         fill="#161622"
         stroke="#FFE08A"
         strokeWidth="1.6"
         strokeLinejoin="round"
       />
-      <polygon points="57,58 68,77 60,90" fill="#FFFFFF" fillOpacity="0.86" />
-      <polygon points="95,58 84,77 92,90" fill="#C97A16" fillOpacity="0.88" />
+      <polygon points="56.5,57.5 67.5,76.5 59.5,89.5" fill="#FFFFFF" fillOpacity="0.88" />
+      <polygon points="94.5,57.5 83.5,76.5 91.5,89.5" fill="#C97A16" fillOpacity="0.88" />
       {/* Gate Eye & Violet Core Gem */}
       <path
-        d="M48 107C57 94 66 90 76 90C86 90 95 94 104 107C95 120 86 124 76 124C66 124 57 120 48 107Z"
+        d="M47.5 106.5C56.5 93.5 65.5 89.5 75.5 89.5C85.5 89.5 94.5 93.5 103.5 106.5C94.5 119.5 85.5 123.5 75.5 123.5C65.5 123.5 56.5 119.5 47.5 106.5Z"
         fill="#08080D"
         stroke="#FFFFFF"
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
-      <circle cx="76" cy="107" r="10.5" fill="#7C3AED" stroke="#C026D3" strokeWidth="1.5" />
-      <polygon points="76,97 80.5,107 76,117 71.5,107" fill="#FFFFFF" />
-      <circle cx="76" cy="107" r="3.2" fill={innerGem} />
+      <circle cx="75.5" cy="106.5" r="10.5" fill="#7C3AED" stroke="#C026D3" strokeWidth="1.5" />
+      <polygon points="75.5,96.5 80,106.5 75.5,116.5 71,106.5" fill="#FFFFFF" />
+      <circle cx="75.5" cy="106.5" r="3.2" fill={innerGem} />
       {/* Lower Dagger Pin */}
-      <polygon points="76,125 84,134 76,150 68,134" fill="#A15C10" stroke="#FFE08A" strokeWidth="1.2" />
-      <polygon points="76,125 76,150 68,134" fill="#FFFFFF" fillOpacity="0.86" />
+      <polygon points="75.5,124.5 83.5,133.5 75.5,149.5 67.5,133.5" fill="#A15C10" stroke="#FFE08A" strokeWidth="1.2" />
+      <polygon points="75.5,124.5 75.5,149.5 67.5,133.5" fill="#FFFFFF" fillOpacity="0.88" />
+
+      {/* Engraved Back Serial / Monarch Mark */}
+      {!compact && (
+        <text
+          x="75.5"
+          y="174"
+          textAnchor="middle"
+          fill="#FFE08A"
+          fillOpacity="0.48"
+          fontSize="5.4"
+          fontWeight="800"
+          letterSpacing="1.6"
+        >
+          ASCENSION · ONCHAIN
+        </text>
+      )}
 
       {/* Solid Diagonal Glass Gloss Polygon (Zero Blur) */}
       <path
-        d="M11 58C48 44 96 26 136 16L135 12L17 12L11 18Z"
+        d="M11 57C48 43 96 25 135 15L134 11L17 11L11 17Z"
         fill={`url(#tcgGlossSheen-${uid})`}
       />
-      <polygon points="11,92 108,12 128,12 11,116" fill="#FFFFFF" fillOpacity="0.065" />
+      <polygon points="11,91 107,11 127,11 11,115" fill="#FFFFFF" fillOpacity="0.07" />
     </svg>
   );
 };

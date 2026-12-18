@@ -30,17 +30,8 @@ export class ErrorBoundary extends React.Component<
       return this.props.children;
     }
 
-    let friendlyMessage = 'The System encountered an unexpected error.';
-    try {
-      const parsed = JSON.parse(this.state.errorMessage) as { error?: string; operationType?: string };
-      if (parsed && typeof parsed.error === 'string') {
-        friendlyMessage = `Cloud sync interrupted (${parsed.operationType ?? 'operation'}): ${parsed.error}`;
-      }
-    } catch {
-      if (this.state.errorMessage) {
-        friendlyMessage = this.state.errorMessage;
-      }
-    }
+    const friendlyMessage =
+      this.state.errorMessage || 'The System encountered an unexpected error.';
 
     return (
       <div className="fixed inset-0 flex items-center justify-center bg-[#0A0814] text-[#F8F5FF] p-6">

@@ -6,12 +6,14 @@ import {
   getNextRankThreshold,
   getRankTierInfo,
   initTelegramMiniApp,
+  installTelegramWebViewGuard,
   isPlayerAscensionEligible,
   type ActiveWindow,
   type PlayerState,
   type TelegramWebApp,
 } from './gameState';
 import {
+  MISSING_API_BASE_ERROR,
   authenticateSession,
   hasTelegramInitData,
   isAwsBackendConfigured,
@@ -34,8 +36,6 @@ import {
 } from './icons';
 import { ActiveSystemWindowHost, RankUpEvolutionOverlay } from './components/SubViews';
 import { BlackHoleHero } from './components/BlackHoleHero';
-import { useFirebase } from './components/FirebaseProvider';
-import { syncPlayerProfileToFirestore } from './services/firebaseSync';
 
 declare global {
   interface Window {
@@ -50,18 +50,16 @@ export default function App() {
   const [activeWindow, setActiveWindow] = useState<ActiveWindow>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
-  const lastCloudSyncDigestRef = useRef<string | null>(null);
-  const { user: firebaseUser, authReady } = useFirebase();
+  const apiConfigured = isAwsBackendConfigured();
 
   useEffect(() => {
     let cancelled = false;
+    const removeWebViewGuard = installTelegramWebViewGuard();
     const tgName = initTelegramMiniApp(window.Telegram?.WebApp);
     if (tgName) setPlayer((prev) => ({ ...prev, username: tgName }));
 
-    if (!hasTelegramInitData()) {
-      const msg = isAwsBackendConfigured()
-        ? 'Browser preview mode — open in Telegram for live AWS battles & packs.'
-        : 'Preview mode outside Telegram — open via Telegram for live account sync.';
+    if (apiConfigured && !hasTelegramInitData()) {
+      const msg = 'Browser preview mode — open in Telegram for live AWS battles & packs.';
       setStatusNotice(msg);
       noticeTimerRef.current = window.setTimeout(() => {
         setStatusNotice((cur) => (cur === msg ? null : cur));
@@ -76,7 +74,7 @@ export default function App() {
         }
       })
       .catch(() => {
-        // Silent fallback if backend is unreachable; authenticated actions will prompt if needed
+        // Ignore session initialization errors outside Telegram
       });
 
     const preventTouchMove = (e: TouchEvent) => {
@@ -87,52 +85,13 @@ export default function App() {
     document.body.addEventListener('touchmove', preventTouchMove, { passive: false });
     return () => {
       cancelled = true;
+      removeWebViewGuard();
       document.body.removeEventListener('touchmove', preventTouchMove);
       if (noticeTimerRef.current !== null) {
         window.clearTimeout(noticeTimerRef.current);
       }
     };
-  }, []);
-
-  useEffect(() => {
-    if (!authReady || !firebaseUser || !firebaseUser.emailVerified) {
-      return;
-    }
-    const syncDigest = JSON.stringify({
-      uid: firebaseUser.uid,
-      username: player.username,
-      rank: player.rank,
-      rp: player.rp,
-      peakRank: player.peakRank,
-      peakRp: player.peakRp,
-      wins: player.wins,
-      losses: player.losses,
-      streak: player.streak,
-      cores: player.cores,
-      insight: player.insight,
-      maxInsight: player.maxInsight,
-      seasonNumber: player.seasonNumber,
-      seasonDay: player.seasonDay,
-      equippedFoil: player.equippedFoil,
-      scanlinesEnabled: player.scanlinesEnabled,
-      particlesEnabled: player.particlesEnabled,
-    });
-    if (lastCloudSyncDigestRef.current === syncDigest) {
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      void syncPlayerProfileToFirestore(firebaseUser, player)
-        .then(() => {
-          lastCloudSyncDigestRef.current = syncDigest;
-        })
-        .catch(() => {
-          // Structured error logged inside handleFirestoreError
-        });
-    }, 2000);
-
-    return () => window.clearTimeout(timer);
-  }, [authReady, firebaseUser, player]);
+  }, [apiConfigured]);
 
   const flashNotice = (msg: string) => {
     setStatusNotice(msg);
@@ -281,6 +240,16 @@ export default function App() {
                 </div>
               </div>
             </header>
+
+            {!apiConfigured && (
+              <div
+                role="alert"
+                data-testid="api-config-error"
+                className="mx-3 mt-1 rounded-[14px] border border-[#EF4444]/70 bg-[#2A0B14] px-3 py-1.5 text-[10.5px] font-bold text-[#FECACA] leading-snug shrink-0 z-20"
+              >
+                {MISSING_API_BASE_ERROR}
+              </div>
+            )}
 
             {/* 2) LIVING ABYSSAL PORTAL + BOTTOM TACTICAL DOCK */}
             <main className="flex-1 min-h-0 overflow-hidden px-3 pb-1.5 flex flex-col justify-between z-10">

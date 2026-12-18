@@ -883,108 +883,98 @@
     box-shadow: inset 0 2px 0 rgba(255, 247, 237, 0.12), inset 0 4px 0 rgba(4, 2, 10, 0.52);
   }
 
-  /* ARENA DEEP-BLACK OBSIDIAN + CRISP WHITE + MULTI-COLOR SCULPTED SYSTEM */
+  /* ARENA BORDERLESS TCG PLAYMAT & CLEAN DARK-GLASS CAPSULE SYSTEM */
   .arena-capsule-opp {
     background:
-      radial-gradient(ellipse 56% 68% at 10% 10%, rgba(255, 184, 77, 0.14), transparent 68%),
-      radial-gradient(ellipse 52% 66% at 92% 92%, rgba(255, 77, 90, 0.12), transparent 70%),
-      linear-gradient(162deg, #12121A 0%, #08080D 52%, #030305 100%);
-    border-top: 1.5px solid rgba(255, 255, 255, 0.48);
-    border-left: 1px solid rgba(255, 184, 77, 0.42);
-    border-right: 1px solid rgba(255, 77, 90, 0.34);
-    border-bottom: 2px solid #020204;
+      radial-gradient(ellipse 62% 72% at 12% 14%, rgba(154, 85, 24, 0.22), transparent 72%),
+      linear-gradient(164deg, rgba(18, 15, 24, 0.92) 0%, rgba(10, 9, 16, 0.96) 56%, rgba(5, 5, 10, 0.98) 100%);
+    border-top: 1px solid rgba(255, 224, 138, 0.26);
+    border-left: 1px solid rgba(255, 224, 138, 0.16);
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1.5px solid rgba(2, 2, 6, 0.92);
     box-shadow:
-      2px 3px 0 rgba(1, 1, 3, 0.72),
-      inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      0 6px 14px rgba(2, 2, 6, 0.56),
+      inset 0 1px 0 rgba(255, 247, 237, 0.12);
   }
 
   .arena-capsule-player {
     background:
-      radial-gradient(ellipse 56% 68% at 10% 10%, rgba(56, 189, 248, 0.14), transparent 68%),
-      radial-gradient(ellipse 52% 66% at 92% 92%, rgba(45, 212, 191, 0.12), transparent 70%),
-      linear-gradient(162deg, #10141E 0%, #07090F 52%, #030305 100%);
-    border-top: 1.5px solid rgba(255, 255, 255, 0.46);
-    border-left: 1px solid rgba(56, 189, 248, 0.4);
-    border-right: 1px solid rgba(45, 212, 191, 0.34);
-    border-bottom: 2px solid #020204;
+      radial-gradient(ellipse 62% 72% at 12% 14%, rgba(22, 78, 99, 0.24), transparent 72%),
+      radial-gradient(ellipse 56% 70% at 88% 86%, rgba(109, 40, 217, 0.16), transparent 72%),
+      linear-gradient(164deg, rgba(14, 17, 28, 0.92) 0%, rgba(8, 10, 18, 0.96) 58%, rgba(4, 5, 10, 0.98) 100%);
+    border-top: 1px solid rgba(103, 232, 249, 0.24);
+    border-left: 1px solid rgba(103, 232, 249, 0.16);
+    border-right: 1px solid rgba(139, 92, 246, 0.18);
+    border-bottom: 1.5px solid rgba(2, 2, 6, 0.92);
     box-shadow:
-      2px 3px 0 rgba(1, 1, 3, 0.74),
-      inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      0 6px 14px rgba(2, 2, 6, 0.58),
+      inset 0 1px 0 rgba(224, 242, 254, 0.12);
   }
 
   .arena-ao-well {
-    background: linear-gradient(180deg, #020204 0%, #07070C 100%);
-    border-top: 1.5px solid #010102;
-    border-left: 1px solid #010102;
-    border-right: 1px solid rgba(255, 255, 255, 0.14);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.22);
-    box-shadow: inset 1.5px 2px 0 rgba(0, 0, 0, 0.92);
+    background: linear-gradient(180deg, rgba(3, 4, 9, 0.95) 0%, rgba(8, 9, 16, 0.92) 100%);
+    border-top: 1px solid rgba(0, 0, 0, 0.9);
+    border-left: 1px solid rgba(0, 0, 0, 0.8);
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: inset 1px 2px 0 rgba(0, 0, 0, 0.88);
   }
 
   .arena-ribbon-glass {
     background:
       radial-gradient(ellipse 46% 80% at 12% 15%, rgba(255, 224, 138, 0.12), transparent 65%),
       radial-gradient(ellipse 46% 80% at 88% 85%, rgba(45, 212, 191, 0.12), transparent 65%),
-      linear-gradient(180deg, #0D0D14 0%, #040407 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.32);
-    border-left: 1px solid rgba(255, 224, 138, 0.28);
-    border-right: 1px solid rgba(45, 212, 191, 0.28);
-    border-bottom: 1.5px solid #020204;
-    box-shadow: 2px 2px 0 rgba(1, 1, 3, 0.65);
+      linear-gradient(180deg, rgba(14, 13, 22, 0.94) 0%, rgba(6, 6, 11, 0.96) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 3px 8px rgba(2, 2, 6, 0.52);
   }
 
   .arena-turn-pill {
     background:
-      radial-gradient(ellipse 52% 90% at 14% 12%, rgba(255, 255, 255, 0.08), transparent 65%),
-      radial-gradient(ellipse 48% 90% at 88% 88%, rgba(168, 85, 247, 0.16), transparent 68%),
-      linear-gradient(175deg, #12121A 0%, #050508 100%);
-    border-top: 1.5px solid rgba(255, 255, 255, 0.36);
-    border-left: 1px solid rgba(255, 224, 138, 0.28);
-    border-right: 1px solid rgba(124, 58, 237, 0.42);
-    border-bottom: 1.5px solid #020204;
+      radial-gradient(ellipse 52% 90% at 14% 12%, rgba(255, 224, 138, 0.08), transparent 65%),
+      radial-gradient(ellipse 48% 90% at 88% 88%, rgba(109, 40, 217, 0.14), transparent 68%),
+      linear-gradient(175deg, rgba(16, 14, 26, 0.92) 0%, rgba(7, 7, 13, 0.96) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow:
-      2px 3px 0 rgba(1, 1, 3, 0.72),
-      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      0 3px 8px rgba(2, 2, 6, 0.56),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
 
   .arena-lock-cta {
-    background: linear-gradient(180deg, #FFE08A 0%, #FFB84D 28%, #C97A16 74%, #7A450A 100%);
-    border-top: 2px solid #FFFFFF;
-    border-left: 1.5px solid #FFF7ED;
-    border-right: 1.5px solid #8A4B14;
-    border-bottom: 2px solid #3E1F04;
-    color: #160A02;
+    background: linear-gradient(180deg, #FFE49E 0%, #FBBF24 26%, #D97706 72%, #78350F 100%);
+    border-top: 1.5px solid #FFFBEB;
+    border-left: 1px solid #FDE68A;
+    border-right: 1px solid #92400E;
+    border-bottom: 2px solid #451A03;
+    color: #1A0B02;
     box-shadow:
-      2px 3px 0 #020204,
-      inset 0 1px 0 rgba(255, 255, 255, 0.62);
+      0 4px 10px rgba(2, 2, 6, 0.72),
+      0 2px 0 #040208,
+      inset 0 1px 0 rgba(255, 255, 255, 0.65);
   }
 
   .arena-lock-cta-disabled {
-    background: linear-gradient(180deg, #15151E 0%, #0A0A10 55%, #040407 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.22);
-    border-left: 1px solid rgba(255, 255, 255, 0.14);
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
-    border-bottom: 2px solid #010102;
+    background: linear-gradient(180deg, rgba(22, 23, 34, 0.92) 0%, rgba(11, 12, 20, 0.95) 55%, rgba(6, 7, 12, 0.98) 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1.5px solid rgba(2, 2, 6, 0.9);
     color: #94A3B8;
-    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.65);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.48);
   }
 
   .arena-hand-tray {
-    background:
-      radial-gradient(ellipse 75% 45% at 50% 0%, rgba(15, 76, 92, 0.22), transparent 72%),
-      linear-gradient(180deg, #0D0E16 0%, #06060A 45%, #030305 100%);
-    border-top: 1.5px solid rgba(255, 255, 255, 0.26);
-    box-shadow:
-      inset 0 2px 0 rgba(45, 212, 191, 0.14),
-      inset 0 8px 0 rgba(2, 2, 4, 0.62);
+    background: transparent;
+    border: none;
+    box-shadow: none;
   }
 
   .arena-nav-deep {
     background:
-      radial-gradient(ellipse 70% 42% at 50% 0%, rgba(255, 224, 138, 0.08), transparent 70%),
-      linear-gradient(180deg, #101017 0%, #06060A 52%, #030305 100%);
-    border-top: 1.5px solid rgba(255, 255, 255, 0.28);
-    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), inset 0 4px 0 rgba(0, 0, 0, 0.65);
+      radial-gradient(ellipse 72% 48% at 50% 0%, rgba(22, 78, 99, 0.16), transparent 72%),
+      linear-gradient(180deg, #070811 0%, #05050B 56%, #030306 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: inset 0 1px 0 rgba(255, 224, 138, 0.08);
   }
 
   .df-match-capsule {
@@ -1415,58 +1405,126 @@
   }
 }
 
-@keyframes pondWobble {
+@keyframes abyssReflectionWobble {
   0%, 100% {
-    transform: translate3d(0, 0, 0) rotate(-1.4deg) skewX(-1.2deg);
+    transform: translate3d(0, 2px, 0) rotate(-1.4deg) skewX(-1deg) scale(0.996);
   }
   50% {
-    transform: translate3d(0, -2.5px, 0) rotate(1.4deg) skewX(1.2deg);
+    transform: translate3d(0, -2px, 0) rotate(1.4deg) skewX(1deg) scale(1.004);
   }
 }
 
-@keyframes pondRippleRing {
+@keyframes abyssRippleExpand {
   0% {
-    transform: scale(0.4);
-    opacity: 0.65;
+    transform: scale3d(0.37, 0.275, 1);
+    opacity: 0.68;
+  }
+  30% {
+    opacity: 0.58;
   }
   100% {
-    transform: scale(1.8);
+    transform: scale3d(2.2, 1.63, 1);
     opacity: 0;
   }
 }
 
-@keyframes pondEdgeRipple {
+@keyframes abyssInwardRipple {
   0% {
-    transform: scale(0.35);
+    transform: scale3d(1.46, 1.08, 1);
     opacity: 0;
   }
-  18% {
-    opacity: 0.28;
+  16% {
+    opacity: 0.34;
   }
   100% {
-    transform: scale(1.38);
+    transform: scale3d(0.46, 0.34, 1);
     opacity: 0;
+  }
+}
+
+@keyframes abyssPoolBreathe {
+  0%, 100% {
+    transform: scale3d(0.993, 1.006, 1);
+    opacity: 0.96;
+  }
+  50% {
+    transform: scale3d(1.007, 0.994, 1);
+    opacity: 1;
+  }
+}
+
+@keyframes abyssScryColumn {
+  0%, 100% {
+    transform: translate3d(0, 4px, 0) scaleY(0.92);
+    opacity: 0.22;
+  }
+  35% {
+    transform: translate3d(0, -3px, 0) scaleY(1.06);
+    opacity: 0.68;
+  }
+  65% {
+    transform: translate3d(0, -1px, 0) scaleY(1);
+    opacity: 0.38;
+  }
+}
+
+@keyframes abyssMotesDrift {
+  0% {
+    transform: translate3d(0, 10px, 0);
+    opacity: 0.15;
+  }
+  40% {
+    opacity: 0.82;
+  }
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(0, -18px, 0);
+    opacity: 0.12;
+  }
+}
+
+@keyframes abyssScreenWobble {
+  0% {
+    transform: translate3d(0, 0, 0) skewX(0deg);
+  }
+  25% {
+    transform: translate3d(-4px, 2px, 0) skewX(-1.4deg);
+  }
+  55% {
+    transform: translate3d(4px, -2px, 0) skewX(1.2deg);
+  }
+  80% {
+    transform: translate3d(-2px, 1px, 0) skewX(-0.6deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) skewX(0deg);
   }
 }
 
 @keyframes pondFoundSurge {
   0% {
-    transform: translate3d(56px, 0, 0) scale(0.35);
-    opacity: 0.94;
+    transform: translate3d(66px, 0, 0) scale(0.32);
+    opacity: 0.96;
   }
   100% {
-    transform: translate3d(0, 0, 0) scale(1.95);
+    transform: translate3d(-12px, 0, 0) scale(2.15);
     opacity: 0;
   }
 }
 
 @keyframes vsSlideLeft {
   0% {
-    transform: translate3d(-44px, 0, 0) scale(0.94);
+    transform: translate3d(-52px, 0, 0) scale(0.92);
     opacity: 0;
   }
-  68% {
-    transform: translate3d(6px, 0, 0) scale(1.02);
+  64% {
+    transform: translate3d(8px, 0, 0) scale(1.03);
+    opacity: 1;
+  }
+  84% {
+    transform: translate3d(-2px, 0, 0) scale(0.995);
     opacity: 1;
   }
   100% {
@@ -1477,11 +1535,15 @@
 
 @keyframes vsSlideRight {
   0% {
-    transform: translate3d(44px, 0, 0) scale(0.94);
+    transform: translate3d(52px, 0, 0) scale(0.92);
     opacity: 0;
   }
-  68% {
-    transform: translate3d(-6px, 0, 0) scale(1.02);
+  64% {
+    transform: translate3d(-8px, 0, 0) scale(1.03);
+    opacity: 1;
+  }
+  84% {
+    transform: translate3d(2px, 0, 0) scale(0.995);
     opacity: 1;
   }
   100% {
@@ -1495,12 +1557,27 @@
     transform: scale(1.42);
     opacity: 0.35;
   }
-  55% {
-    transform: scale(0.95);
+  52% {
+    transform: scale(0.94);
+    opacity: 1;
+  }
+  76% {
+    transform: scale(1.04);
     opacity: 1;
   }
   100% {
     transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes vsStatsRise {
+  0% {
+    transform: translate3d(0, 12px, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
     opacity: 1;
   }
 }
@@ -1720,49 +1797,76 @@
   animation: packCardsRise 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.animate-pond-wobble {
+.animate-abyss-wobble {
   will-change: transform;
-  animation: pondWobble 2.4s ease-in-out infinite;
+  animation: abyssReflectionWobble 2.6s ease-in-out infinite;
 }
 
-.animate-pond-ripple-1 {
+.animate-abyss-ripple-1 {
   will-change: transform, opacity;
-  animation: pondRippleRing 3.6s ease-out 0s infinite;
+  animation: abyssRippleExpand 3.45s cubic-bezier(0.22, 0.7, 0.36, 1) 0s infinite;
 }
 
-.animate-pond-ripple-2 {
+.animate-abyss-ripple-2 {
   will-change: transform, opacity;
-  animation: pondRippleRing 3.6s ease-out -1.2s infinite;
+  animation: abyssRippleExpand 3.45s cubic-bezier(0.22, 0.7, 0.36, 1) -1.15s infinite;
 }
 
-.animate-pond-ripple-3 {
+.animate-abyss-ripple-3 {
   will-change: transform, opacity;
-  animation: pondRippleRing 3.6s ease-out -2.4s infinite;
+  animation: abyssRippleExpand 3.45s cubic-bezier(0.22, 0.7, 0.36, 1) -2.3s infinite;
 }
 
-.animate-pond-edge-ripple {
+.animate-abyss-inward-ripple {
   will-change: transform, opacity;
-  animation: pondEdgeRipple 3.6s ease-out -0.6s infinite;
+  animation: abyssInwardRipple 2.8s ease-in -0.7s infinite;
+}
+
+.animate-abyss-pool-breathe {
+  will-change: transform, opacity;
+  transform-origin: center;
+  animation: abyssPoolBreathe 4s ease-in-out infinite;
+}
+
+.animate-abyss-scry-column {
+  will-change: transform, opacity;
+  transform-origin: center bottom;
+  animation: abyssScryColumn 1.15s ease-in-out infinite;
+}
+
+.animate-abyss-motes {
+  will-change: transform, opacity;
+  animation: abyssMotesDrift 5.2s ease-in-out infinite;
+}
+
+.animate-screen-liquid-wobble {
+  will-change: transform;
+  animation: abyssScreenWobble 180ms ease-out 1;
 }
 
 .animate-pond-found-surge {
   will-change: transform, opacity;
-  animation: pondFoundSurge 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: pondFoundSurge 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-vs-left {
   will-change: transform, opacity;
-  animation: vsSlideLeft 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vsSlideLeft 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-vs-right {
   will-change: transform, opacity;
-  animation: vsSlideRight 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vsSlideRight 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-vs-slam {
   will-change: transform, opacity;
-  animation: vsSlamSigil 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: vsSlamSigil 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-vs-stats {
+  will-change: transform, opacity;
+  animation: vsStatsRise 360ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
 }
 
 .animate-liquid-wipe {
@@ -1952,6 +2056,140 @@
   animation: liquidCausticDriftA 11.5s ease-in-out infinite;
 }
 
+@keyframes clashRingPulse {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.42;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.85;
+  }
+}
+
+@keyframes spiritIdleBob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0);
+  }
+}
+
+@keyframes spiritMageFloat {
+  0%, 100% {
+    transform: translate3d(0, -1px, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+@keyframes mageDarkenCast {
+  0% {
+    opacity: 0;
+  }
+  28%, 72% {
+    opacity: 0.56;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes slashSweepArc {
+  0% {
+    transform: scale(0.55) rotate(-18deg);
+    opacity: 0;
+  }
+  28% {
+    transform: scale(1.04) rotate(4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.22) rotate(12deg);
+    opacity: 0;
+  }
+}
+
+@keyframes coreEdgeVignettePulse {
+  0% {
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.82;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes graveSkullBounce {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.24);
+  }
+  70% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes endTurnReadyPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+.animate-clash-ring-pulse {
+  will-change: transform, opacity;
+  transform-origin: center;
+  animation: clashRingPulse 3.2s ease-in-out infinite;
+}
+
+.animate-spirit-idle {
+  will-change: transform;
+  animation: spiritIdleBob 2.4s ease-in-out infinite;
+}
+
+.animate-spirit-float {
+  will-change: transform;
+  animation: spiritMageFloat 2.8s ease-in-out infinite;
+}
+
+.animate-mage-darken {
+  will-change: opacity;
+  animation: mageDarkenCast 820ms ease-in-out forwards;
+}
+
+.animate-slash-sweep {
+  will-change: transform, opacity;
+  transform-origin: center;
+  animation: slashSweepArc 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-core-vignette {
+  will-change: opacity;
+  animation: coreEdgeVignettePulse 480ms ease-out forwards;
+}
+
+.animate-grave-bounce {
+  will-change: transform;
+  animation: graveSkullBounce 420ms cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+
+.animate-end-turn-ready {
+  will-change: transform;
+  animation: endTurnReadyPulse 2.2s ease-in-out infinite;
+}
+
 .df-caustic-blob-b {
   will-change: transform, opacity;
   animation: liquidCausticDriftB 13.5s ease-in-out infinite;
@@ -1995,15 +2233,20 @@
   .animate-coin-impact,
   .animate-pack-bob,
   .animate-pack-cards-rise,
-  .animate-pond-wobble,
-  .animate-pond-ripple-1,
-  .animate-pond-ripple-2,
-  .animate-pond-ripple-3,
-  .animate-pond-edge-ripple,
+  .animate-abyss-wobble,
+  .animate-abyss-ripple-1,
+  .animate-abyss-ripple-2,
+  .animate-abyss-ripple-3,
+  .animate-abyss-inward-ripple,
+  .animate-abyss-pool-breathe,
+  .animate-abyss-scry-column,
+  .animate-abyss-motes,
+  .animate-screen-liquid-wobble,
   .animate-pond-found-surge,
   .animate-vs-left,
   .animate-vs-right,
   .animate-vs-slam,
+  .animate-vs-stats,
   .animate-liquid-wipe,
   .animate-search-pulse,
   .animate-buff-aura,
@@ -2026,7 +2269,15 @@
   .animate-monolith-orbit,
   .animate-seam-pulse,
   .df-caustic-blob-a,
-  .df-caustic-blob-b {
+  .df-caustic-blob-b,
+  .animate-clash-ring-pulse,
+  .animate-spirit-idle,
+  .animate-spirit-float,
+  .animate-mage-darken,
+  .animate-slash-sweep,
+  .animate-core-vignette,
+  .animate-grave-bounce,
+  .animate-end-turn-ready {
     animation: none;
   }
 }

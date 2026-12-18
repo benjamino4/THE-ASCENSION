@@ -10,11 +10,13 @@ import {
 } from '../gameState';
 import {
   CardArchetypeArt,
+  CardRarityGem,
   CardShatterShardsSvg,
   WoundedCracksSvg,
 } from '../icons';
 
 export interface RpgCardProps {
+  cardId?: string;
   name: string;
   rarity: CardRarity;
   atk: number;
@@ -32,6 +34,17 @@ export interface RpgCardProps {
   drained?: boolean;
   suppressHalo?: boolean;
   className?: string;
+}
+
+function formatOnchainSerial(name: string, cardId?: string): string {
+  const source = cardId && cardId.trim().length > 0 ? cardId : name;
+  let hash = 2166136261;
+  for (let i = 0; i < source.length; i += 1) {
+    hash ^= source.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const num = ((hash >>> 0) % 899) + 101;
+  return `ASC-#${String(num).padStart(3, '0')}`;
 }
 
 export const RARITY_THEME: Record<
@@ -52,10 +65,10 @@ export const RARITY_THEME: Record<
     metalTop: '#E2E8F0',
     metalMid: '#64748B',
     metalBot: '#1E293B',
-    rimTop: 'rgba(226, 232, 240, 0.78)',
-    rimBottom: 'rgba(30, 41, 59, 0.96)',
+    rimTop: 'rgba(226, 232, 240, 0.52)',
+    rimBottom: 'rgba(15, 23, 42, 0.85)',
     accentHex: '#94A3B8',
-    plateBg: 'linear-gradient(180deg, #1E293B 0%, #090D16 100%)',
+    plateBg: 'linear-gradient(180deg, rgba(15,23,42,0.88) 0%, rgba(7,10,20,0.96) 100%)',
     textAccent: 'text-[#E2E8F0]',
     haloBg: 'linear-gradient(180deg, #E2E8F0 0%, #64748B 55%, #1E293B 100%)',
   },
@@ -63,32 +76,32 @@ export const RARITY_THEME: Record<
     metalTop: '#E0F2FE',
     metalMid: '#0EA5E9',
     metalBot: '#003B99',
-    rimTop: 'rgba(165, 243, 252, 0.94)',
-    rimBottom: 'rgba(12, 74, 110, 0.96)',
-    accentHex: '#1D7FE0',
-    plateBg: 'linear-gradient(180deg, #0D3A75 0%, #061A3A 100%)',
-    textAccent: 'text-[#93C5FD]',
-    haloBg: 'linear-gradient(180deg, #A5F3FC 0%, #1D7FE0 55%, #003B99 100%)',
+    rimTop: 'rgba(165, 243, 252, 0.72)',
+    rimBottom: 'rgba(12, 74, 110, 0.9)',
+    accentHex: '#38BDF8',
+    plateBg: 'linear-gradient(180deg, rgba(13,58,117,0.9) 0%, rgba(6,26,58,0.98) 100%)',
+    textAccent: 'text-[#BAE6FD]',
+    haloBg: 'linear-gradient(180deg, #BAE6FD 0%, #38BDF8 55%, #1E3A8A 100%)',
   },
   MYTHIC: {
     metalTop: '#FDE68A',
     metalMid: '#7C3AED',
     metalBot: '#3B0A8A',
-    rimTop: 'rgba(253, 230, 138, 0.98)',
-    rimBottom: 'rgba(59, 10, 138, 0.96)',
+    rimTop: 'rgba(253, 230, 138, 0.88)',
+    rimBottom: 'rgba(59, 10, 138, 0.92)',
     accentHex: '#A855F7',
-    plateBg: 'linear-gradient(180deg, #4C1D95 0%, #1E0748 100%)',
+    plateBg: 'linear-gradient(180deg, rgba(76,29,149,0.9) 0%, rgba(30,7,72,0.98) 100%)',
     textAccent: 'text-[#FDE68A]',
-    haloBg: 'linear-gradient(180deg, #FDE68A 0%, #9333EA 52%, #3B0A8A 100%)',
+    haloBg: 'linear-gradient(180deg, #FDE68A 0%, #A855F7 52%, #4C1D95 100%)',
   },
   EPIC: {
     metalTop: '#F3E8FF',
     metalMid: '#9333EA',
     metalBot: '#4C1D95',
-    rimTop: 'rgba(233, 213, 255, 0.94)',
-    rimBottom: 'rgba(76, 29, 149, 0.96)',
-    accentHex: '#9333EA',
-    plateBg: 'linear-gradient(180deg, #3B1370 0%, #170630 100%)',
+    rimTop: 'rgba(233, 213, 255, 0.82)',
+    rimBottom: 'rgba(76, 29, 149, 0.92)',
+    accentHex: '#A855F7',
+    plateBg: 'linear-gradient(180deg, rgba(59,19,112,0.9) 0%, rgba(23,6,48,0.98) 100%)',
     textAccent: 'text-[#E9D5FF]',
     haloBg: 'linear-gradient(180deg, #E9D5FF 0%, #9333EA 55%, #4C1D95 100%)',
   },
@@ -96,23 +109,23 @@ export const RARITY_THEME: Record<
     metalTop: '#FEF3C7',
     metalMid: '#FF7A00',
     metalBot: '#9A3412',
-    rimTop: 'rgba(254, 243, 199, 0.98)',
-    rimBottom: 'rgba(154, 52, 18, 0.98)',
-    accentHex: '#FF7A00',
-    plateBg: 'linear-gradient(180deg, #7C2D12 0%, #2D0F05 100%)',
+    rimTop: 'rgba(254, 243, 199, 0.92)',
+    rimBottom: 'rgba(154, 52, 18, 0.95)',
+    accentHex: '#F59E0B',
+    plateBg: 'linear-gradient(180deg, rgba(124,45,18,0.92) 0%, rgba(45,15,5,0.98) 100%)',
     textAccent: 'text-[#FDE68A]',
-    haloBg: 'linear-gradient(180deg, #FEF3C7 0%, #FF7A00 52%, #C2410C 100%)',
+    haloBg: 'linear-gradient(180deg, #FEF3C7 0%, #F97316 52%, #9A3412 100%)',
   },
   SHADOW: {
     metalTop: '#F4F4F5',
     metalMid: '#52525B',
     metalBot: '#09090B',
-    rimTop: 'rgba(244, 244, 245, 0.88)',
-    rimBottom: 'rgba(39, 39, 42, 0.96)',
+    rimTop: 'rgba(244, 244, 245, 0.72)',
+    rimBottom: 'rgba(24, 24, 27, 0.94)',
     accentHex: '#D4D4D8',
-    plateBg: 'linear-gradient(180deg, #18181B 0%, #050507 100%)',
+    plateBg: 'linear-gradient(180deg, rgba(24,24,27,0.94) 0%, rgba(5,5,7,0.98) 100%)',
     textAccent: 'text-[#F4F4F5]',
-    haloBg: 'linear-gradient(180deg, #F4F4F5 0%, #52525B 52%, #09090B 100%)',
+    haloBg: 'linear-gradient(180deg, #F4F4F5 0%, #71717A 52%, #18181B 100%)',
   },
 };
 
@@ -121,38 +134,46 @@ export const ROLE_BODY_THEME: Record<
   {
     gradient: string;
     panelBg: string;
+    headerBg: string;
     badgeBg: string;
     badgeText: string;
     borderTop: string;
     borderBot: string;
+    haloGradient: string;
     subtitle: string;
   }
 > = {
   STRIKE: {
-    gradient: 'linear-gradient(155deg, #FF5A36 0%, #D9381E 52%, #9E1B0E 100%)',
-    panelBg: 'linear-gradient(180deg, rgba(120,24,14,0.92) 0%, rgba(36,7,4,0.98) 100%)',
-    badgeBg: '#FED7AA',
-    badgeText: '#7C1D12',
-    borderTop: '#FFEDD5',
-    borderBot: '#7C1D12',
+    gradient: 'linear-gradient(155deg, #FB923C 0%, #EA580C 48%, #9A3412 100%)',
+    panelBg: 'linear-gradient(180deg, rgba(114, 29, 10, 0.92) 0%, rgba(36, 9, 4, 0.98) 100%)',
+    headerBg: 'linear-gradient(180deg, rgba(67, 16, 5, 0.56) 0%, rgba(124, 34, 12, 0.34) 100%)',
+    badgeBg: '#FFEDD5',
+    badgeText: '#7C2D12',
+    borderTop: 'rgba(255, 237, 213, 0.78)',
+    borderBot: '#571A08',
+    haloGradient: 'linear-gradient(180deg, #FDBA74 0%, #F97316 55%, #9A3412 100%)',
     subtitle: 'WARRIOR',
   },
   GUARD: {
-    gradient: 'linear-gradient(155deg, #38BDF8 0%, #1D4ED8 54%, #0F2B6B 100%)',
-    panelBg: 'linear-gradient(180deg, rgba(15,43,107,0.92) 0%, rgba(5,16,42,0.98) 100%)',
-    badgeBg: '#99F6E4',
-    badgeText: '#064E3B',
-    borderTop: '#CCFBF1',
-    borderBot: '#0F2B6B',
+    gradient: 'linear-gradient(155deg, #3B82F6 0%, #1D4ED8 50%, #172E73 100%)',
+    panelBg: 'linear-gradient(180deg, rgba(19, 32, 74, 0.94) 0%, rgba(7, 14, 38, 0.98) 100%)',
+    headerBg: 'linear-gradient(180deg, rgba(11, 20, 52, 0.58) 0%, rgba(23, 37, 84, 0.36) 100%)',
+    badgeBg: '#DBEAFE',
+    badgeText: '#1E3A8A',
+    borderTop: 'rgba(191, 219, 254, 0.78)',
+    borderBot: '#0F1F4E',
+    haloGradient: 'linear-gradient(180deg, #93C5FD 0%, #2563EB 55%, #1E3A8A 100%)',
     subtitle: 'SENTINEL',
   },
   CHANNEL: {
-    gradient: 'linear-gradient(155deg, #A855F7 0%, #7C3AED 52%, #4C1D95 100%)',
-    panelBg: 'linear-gradient(180deg, rgba(59,19,112,0.92) 0%, rgba(20,6,44,0.98) 100%)',
+    gradient: 'linear-gradient(155deg, #8B5CF6 0%, #6D28D9 50%, #431787 100%)',
+    panelBg: 'linear-gradient(180deg, rgba(49, 15, 94, 0.94) 0%, rgba(18, 5, 40, 0.98) 100%)',
+    headerBg: 'linear-gradient(180deg, rgba(28, 7, 58, 0.58) 0%, rgba(59, 19, 112, 0.36) 100%)',
     badgeBg: '#F3E8FF',
-    badgeText: '#3B0764',
-    borderTop: '#F3E8FF',
-    borderBot: '#2E1065',
+    badgeText: '#4C1D95',
+    borderTop: 'rgba(233, 213, 255, 0.78)',
+    borderBot: '#290B57',
+    haloGradient: 'linear-gradient(180deg, #D8B4FE 0%, #7C3AED 55%, #4C1D95 100%)',
     subtitle: 'MAGE',
   },
 };
@@ -175,6 +196,7 @@ function getMicroSpecialTag(special: CardSpecial): string {
 }
 
 export const RpgCard: React.FC<RpgCardProps> = ({
+  cardId,
   name,
   rarity,
   atk,
@@ -197,20 +219,22 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const isRare = rarity === 'RARE';
   const isMythic = rarity === 'MYTHIC' || rarity === 'EPIC';
   const isShadow = rarity === 'SHADOW';
+  const isLegendary = rarity === 'LEGENDARY';
   const effectiveFoil: CardFoilId = isCommon || isShadow ? 'none' : foil;
+  const effectivePenaltyTag = penaltyTag ?? (isShadow ? 'FROZEN -20%' : undefined);
 
-  const theme = RARITY_THEME[rarity];
   const role = getCardRole(special);
   const roleStyle = ROLE_BODY_THEME[role];
-  const isLegendary = rarity === 'LEGENDARY';
   const microTag = getMicroSpecialTag(special);
   const effectText = getCardEffectText(special, rarity, mythicPenalty);
   const displayHp = getCardDisplayHp({ atk, def, hp });
   const effectiveMaxHp = typeof maxHp === 'number' && maxHp > 0 ? maxHp : displayHp;
+  const hpPct = Math.max(0, Math.min(1, displayHp / Math.max(1, effectiveMaxHp)));
   const isWounded = displayHp > 0 && displayHp <= 3;
   const isShattered = drained || displayHp <= 0;
   const shortName = name.split(',')[0] ?? name;
   const clampedUpgrade = Math.max(0, Math.min(5, upgradeLevel));
+  const serialCode = formatOnchainSerial(artSourceName ?? name, cardId);
 
   const isSlot = size === 'slot';
   const isHand6 = size === 'hand6';
@@ -225,13 +249,13 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const isCompact = isAnyHand || isProjection || isSlot;
 
   const outerSizeClass = isSlot
-    ? 'w-[68px] h-[90px]'
+    ? 'w-[78px] h-[102px]'
     : isHand6
-      ? 'w-[68px] h-[112px]'
+      ? 'w-[72px] h-[112px]'
       : isHand
-        ? 'w-[92px] h-[130px]'
+        ? 'w-[106px] h-[146px]'
         : isProjection
-          ? 'w-[94px] h-[134px]'
+          ? 'w-[96px] h-[136px]'
           : isClash
             ? 'w-[116px] h-[166px]'
             : isPack
@@ -242,88 +266,55 @@ export const RpgCard: React.FC<RpgCardProps> = ({
 
   const selectedStateClass = isHand6
     ? selected
-      ? '-translate-y-[8px] scale-[1.05] z-30'
-      : 'opacity-98 hover:opacity-100'
+      ? '-translate-y-[12px] scale-[1.06] z-30'
+      : 'opacity-98 hover:opacity-100 hover:-translate-y-[3px]'
     : isHand
       ? selected
-        ? '-translate-y-[8px] scale-[1.04] z-30'
-        : 'opacity-98 hover:opacity-100'
-      : '';
+        ? '-translate-y-[14px] scale-[1.06] z-30'
+        : 'opacity-98 hover:opacity-100 hover:-translate-y-[4px]'
+      : isCarousel
+        ? selected
+          ? '-translate-y-[3px]'
+          : 'hover:-translate-y-[2px]'
+        : '';
 
-  const showHalo = !suppressHalo && ((isAnyHand && selected) || ((isLarge || isPack) && (isLegendary || isMythic)));
-  const castOffsetClass = isLarge
-    ? 'translate-x-[6px] translate-y-[9px]'
-    : isPack
-      ? 'translate-x-[5px] translate-y-[8px]'
-      : isAnyHand && selected
-        ? 'translate-x-[5px] translate-y-[9px]'
-        : isClash
-          ? 'translate-x-[5px] translate-y-[7px]'
-          : 'translate-x-[3px] translate-y-[4px]';
+  const showHalo =
+    !suppressHalo && ((isAnyHand && selected) || ((isLarge || isPack) && (isLegendary || isMythic)));
 
   const cardBg = isShadow
-    ? 'linear-gradient(155deg, #27272A 0%, #121215 52%, #050507 100%)'
-    : isCommon
-      ? 'linear-gradient(155deg, #475569 0%, #334155 52%, #1E293B 100%)'
-      : isRare
-        ? 'linear-gradient(155deg, #1D7FE0 0%, #0E56B3 52%, #003B99 100%)'
-        : isMythic
-          ? 'linear-gradient(155deg, #7C3AED 0%, #5B21B6 52%, #3B0A8A 100%)'
-          : roleStyle.gradient;
+    ? 'linear-gradient(155deg, #27272A 0%, #141418 52%, #050507 100%)'
+    : roleStyle.gradient;
 
   const panelBg = isShadow
-    ? 'linear-gradient(180deg, rgba(24,24,27,0.96) 0%, rgba(5,5,7,0.99) 100%)'
-    : isCommon
-      ? 'linear-gradient(180deg, rgba(30,41,59,0.94) 0%, rgba(15,23,42,0.98) 100%)'
-      : isMythic
-        ? 'linear-gradient(180deg, rgba(59,10,138,0.95) 0%, rgba(23,5,58,0.98) 100%)'
-        : roleStyle.panelBg;
+    ? 'linear-gradient(180deg, rgba(22,22,26,0.94) 0%, rgba(6,6,8,0.98) 100%)'
+    : roleStyle.panelBg;
 
-  const roundedClass = isShadow ? 'rpg-chamfer-sm' : isLarge || isPack ? 'rounded-[14px]' : 'rounded-[9px]';
+  const headerBg = isShadow
+    ? 'linear-gradient(180deg, rgba(6,6,9,0.68) 0%, rgba(24,24,27,0.42) 100%)'
+    : roleStyle.headerBg;
+
+  const roundedClass = isLarge || isPack ? 'rounded-[15px]' : isClash ? 'rounded-[13px]' : 'rounded-[11px]';
 
   const topRimColor = isWounded
-    ? '#FCA5A5'
+    ? 'rgba(252, 165, 165, 0.88)'
     : isShadow
-      ? '#F4F4F5'
-      : isMythic
-        ? '#FDE68A'
-        : isCommon
-          ? '#CBD5E1'
-          : isRare
-            ? '#A5F3FC'
-            : roleStyle.borderTop;
+      ? 'rgba(244, 244, 245, 0.6)'
+      : isMythic || isLegendary
+        ? 'rgba(254, 243, 199, 0.86)'
+        : roleStyle.borderTop;
 
-  const leftRimColor = isWounded
-    ? '#EF4444'
-    : isShadow
-      ? '#A1A1AA'
-      : isMythic
-        ? '#FDE68A'
-        : isCommon
-          ? '#94A3B8'
-          : isRare
-            ? '#67E8F9'
-            : roleStyle.borderTop;
-
-  const rightRimColor = isWounded
-    ? '#B91C1C'
-    : isShadow
-      ? '#3F3F46'
-      : isMythic
-        ? '#B45309'
-        : isCommon
-          ? '#334155'
-          : roleStyle.borderBot;
-
-  const bottomRimColor = isWounded
+  const bottomEdgeColor = isWounded
     ? '#7F1D1D'
     : isShadow
-      ? '#18181B'
-      : isMythic
-        ? '#92400E'
-        : isCommon
-          ? '#0F172A'
-          : roleStyle.borderBot;
+      ? '#09090B'
+      : roleStyle.borderBot;
+
+  const haloGradient = isShadow
+    ? 'linear-gradient(180deg, #F4F4F5 0%, #52525B 55%, #09090B 100%)'
+    : roleStyle.haloGradient;
+
+  const showHeaderGem = isHand || isClash || isPack || isLarge;
+  const showFooterBarMeta = isHand || isClash || isPack || isLarge;
 
   return (
     <div
@@ -331,90 +322,62 @@ export const RpgCard: React.FC<RpgCardProps> = ({
         isShattered ? 'grayscale opacity-75' : ''
       } ${className}`}
     >
-      {/* Solid Cast Shadow Polygon Offset Down-Right */}
+      {/* Clean Solid Cardstock Cast Shadow (ZERO blur) */}
       <div
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 ${roundedClass} bg-[#020107]/95 ${castOffsetClass}`}
+        className={`pointer-events-none absolute inset-0 ${roundedClass} ${
+          selected
+            ? 'translate-x-[4px] translate-y-[7.5px]'
+            : isLarge || isPack
+              ? 'translate-x-[3px] translate-y-[5.5px]'
+              : 'translate-x-[2px] translate-y-[3.5px]'
+        }`}
+        style={{
+          background: 'rgba(2, 2, 7, 0.94)',
+          boxShadow: selected
+            ? '3.5px 4.5px 0 rgba(1, 1, 5, 0.98)'
+            : '1.5px 2.5px 0 rgba(2, 2, 8, 0.9)',
+        }}
       />
 
-      {/* Thick 2px Dark Cardstock Bottom-Right Edge Extrusion */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 ${roundedClass} translate-x-[2px] translate-y-[2px]`}
-        style={{ background: isWounded ? '#7F1D1D' : isShadow ? '#09090B' : roleStyle.borderBot }}
-      />
-
+      {/* Clean Solid Glow Halo when Selected / Mythic-Legendary */}
       {showHalo && (
         <div
           aria-hidden="true"
-          className={`animate-rarity-halo pointer-events-none absolute -inset-[3px] ${roundedClass}`}
-          style={{ background: theme.haloBg }}
+          className={`animate-rarity-halo pointer-events-none absolute -inset-[2.5px] ${roundedClass}`}
+          style={{ background: haloGradient }}
         />
       )}
 
       <div className={`rpg-foil-host block w-full h-full ${roundedClass}`}>
-        {/* Vibrant Solid Card Body */}
+        {/* Clean Solid-Color Borderless Collectible Card Body with 2.5-3px Cardstock Extrusion */}
         <div
-          className={`relative w-full h-full flex flex-col justify-between overflow-hidden ${
-            isLarge ? 'p-2' : isPack ? 'p-2' : isClash ? 'p-1.5' : 'p-[3.5px]'
-          } ${roundedClass}`}
+          className={`relative w-full h-full flex flex-col justify-between overflow-hidden ${roundedClass}`}
           style={{
             background: cardBg,
             borderTop: `1.5px solid ${topRimColor}`,
-            borderLeft: `1.5px solid ${leftRimColor}`,
-            borderRight: `1.5px solid ${rightRimColor}`,
-            borderBottom: `2px solid ${bottomRimColor}`,
+            borderLeft: `1.5px solid ${topRimColor}`,
+            borderRight: isCompact ? `2.5px solid ${bottomEdgeColor}` : `3px solid ${bottomEdgeColor}`,
+            borderBottom: isCompact ? `2.5px solid ${bottomEdgeColor}` : `3px solid ${bottomEdgeColor}`,
+            boxShadow:
+              'inset 1px 1px 0 rgba(255, 255, 255, 0.28), inset -1.5px -1.5px 0 rgba(3, 1, 10, 0.42)',
           }}
         >
-          {/* Internal Cardstock Depth Shading & Diagonal Solid Gloss Sheen (Zero Outer Frame Change) */}
+          {/* Subtle Inner Cardstock Micro-Grain & Directional Lighting (Zero Blur) */}
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute inset-0 z-[5] ${roundedClass}`}
             style={{
-              background:
-                'linear-gradient(135deg, rgba(255, 247, 237, 0.08) 0%, transparent 42%, rgba(2, 1, 8, 0.36) 100%)',
-              boxShadow:
-                'inset 1px 1px 0 rgba(255, 247, 237, 0.2), inset -2px -2px 0 rgba(2, 1, 8, 0.45)',
+              backgroundImage:
+                'repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 4px), linear-gradient(142deg, rgba(255, 255, 255, 0.14) 0%, transparent 44%, rgba(2, 1, 8, 0.32) 100%)',
             }}
           />
-          <svg
-            viewBox="0 0 100 144"
-            preserveAspectRatio="none"
-            fill="none"
-            className="pointer-events-none absolute inset-0 w-full h-full z-[12]"
-            aria-hidden="true"
-          >
-            <polygon
-              points="0,0 78,0 24,68 0,50"
-              fill="#FFFFFF"
-              fillOpacity={isShadow ? 0.06 : 0.085}
-            />
-            <polygon
-              points="0,66 42,0 54,0 0,84"
-              fill="#FFF7ED"
-              fillOpacity={isShadow ? 0.035 : 0.045}
-            />
-          </svg>
 
           {/* Pure CSS Foil Sheen Overlay */}
           <div className="rpg-foil-sheen" data-foil={effectiveFoil} aria-hidden="true" />
 
-          {/* Worn Iron Edge Nicks for Common Cards */}
-          {isCommon && (
-            <svg
-              viewBox="0 0 100 144"
-              preserveAspectRatio="none"
-              fill="none"
-              className="pointer-events-none absolute inset-0 w-full h-full z-20"
-              aria-hidden="true"
-            >
-              <polygon points="0,24 4,27 0,30" fill="#0F172A" />
-              <polygon points="100,108 95,112 100,116" fill="#0F172A" />
-            </svg>
-          )}
-
-          {/* Ornate Gold Corner Filigree for Mythic Cards (tucked cleanly behind header/footer text) */}
-          {isMythic && (
+          {/* Subtle Corner Filigree for Mythic / Legendary */}
+          {(isMythic || isLegendary) && (
             <svg
               viewBox="0 0 100 144"
               preserveAspectRatio="none"
@@ -422,25 +385,13 @@ export const RpgCard: React.FC<RpgCardProps> = ({
               className="pointer-events-none absolute inset-0 w-full h-full z-[8]"
               aria-hidden="true"
             >
-              <path d="M2.5 11V2.5H11M97.5 11V2.5H89M2.5 133V141.5H11M97.5 133V141.5H89" stroke="#FDE68A" strokeWidth="1.2" strokeOpacity="0.82" />
-              <polygon points="2.5,2.5 7,2.5 2.5,7" fill="#FDE68A" fillOpacity="0.72" />
-              <polygon points="97.5,2.5 93,2.5 97.5,7" fill="#F59E0B" fillOpacity="0.72" />
-            </svg>
-          )}
-
-          {/* Pure Monochrome Jagged Cracked Obsidian Edges for Shadow Cards */}
-          {isShadow && (
-            <svg
-              viewBox="0 0 100 144"
-              preserveAspectRatio="none"
-              fill="none"
-              className="pointer-events-none absolute inset-0 w-full h-full z-20"
-              aria-hidden="true"
-            >
-              <polygon points="0,34 7,40 2,48 9,54 0,60" fill="#E4E4E7" fillOpacity="0.72" />
-              <polygon points="100,36 93,43 98,50 91,58 100,64" fill="#A1A1AA" fillOpacity="0.68" />
-              <polygon points="0,78 8,85 2,92 0,98" fill="#71717A" fillOpacity="0.72" />
-              <polygon points="100,78 92,85 98,92 100,98" fill="#D4D4D8" fillOpacity="0.62" />
+              <path
+                d="M4 13V4H13M96 13V4H87"
+                stroke="#FEF3C7"
+                strokeWidth="1.2"
+                strokeOpacity="0.68"
+                strokeLinecap="round"
+              />
             </svg>
           )}
 
@@ -466,354 +417,331 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             </div>
           )}
 
-          {/* 2D curved meniscus sheen + top-left directional specular droplets */}
-          {!isCommon && (
-            <>
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 h-8 z-10"
-                style={{
-                  borderRadius: '0 0 60% 40% / 0 0 12px 6px',
-                  background:
-                    'linear-gradient(172deg, rgba(255,255,255,0.22) 0%, rgba(224,242,254,0.08) 55%, transparent 100%)',
-                }}
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1 left-1.5 w-[2.5px] h-[2.5px] rounded-full bg-white/90 z-20"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1 right-1.5 w-[2px] h-[2px] rounded-full bg-[#E0F2FE]/80 z-20"
-              />
-            </>
-          )}
-
-          {/* 1) INTEGRATED TOP HEADER: Name + Role/Rarity + Faceted DEF | ATK | HP */}
+          {/* Inner Padded Content Area (Embossed Header + Art Window + Inset Ability Plate) */}
           <div
-            className="relative z-10 w-full flex items-start justify-between gap-0.5 shrink-0 pb-[1px]"
-            style={{ boxShadow: '0 1.5px 0 rgba(2, 1, 8, 0.55)' }}
-          >
-            <div className="min-w-0 flex-1 text-left">
-              <p
-                className={`font-black text-[#FFFFFF] leading-tight truncate ${
-                  isSlot
-                    ? 'text-[6px]'
-                    : isHand6
-                      ? 'text-[6.5px]'
-                      : isHand
-                        ? 'text-[7.5px]'
-                        : isProjection
-                          ? 'text-[8px]'
-                          : isClash
-                            ? 'text-[9.5px]'
-                            : isPack
-                              ? 'text-[10.5px]'
-                              : isCarousel
-                                ? 'text-[11.5px]'
-                                : 'text-[14px]'
-                }`}
-                style={{ textShadow: '0 1.5px 2px rgba(0,0,0,0.85)' }}
-              >
-                {isLarge || isClash || isPack ? name : shortName}
-              </p>
-              <p
-                className={`font-extrabold uppercase tracking-wider leading-none ${
-                  isCompact
-                    ? 'text-[4.8px] text-white/85'
-                    : isClash
-                      ? 'text-[6.2px] text-white/85'
-                      : isPack
-                        ? 'text-[6.8px] text-white/85'
-                        : 'text-[8px] text-white/85'
-                }`}
-              >
-                {isShadow ? (isCompact ? 'SHADOW' : `SHADOW · ${roleStyle.subtitle}`) : roleStyle.subtitle}
-              </p>
-            </div>
-
-            {/* Bold Top-Right Stats: Faceted DEF | ATK Gems + HP */}
-            <div
-              className={`shrink-0 flex items-center tabular-nums leading-none ${
-                isCompact ? 'gap-[2px] pr-[1px]' : isClash ? 'gap-1 pr-[2px]' : isPack ? 'gap-1 pr-[2px]' : isCarousel ? 'gap-1' : 'gap-1.5'
-              }`}
-              style={{ textShadow: '0 1.5px 2px rgba(0,0,0,0.92)' }}
-            >
-              {/* Faceted DEF Gem */}
-              <div
-                className={`relative flex flex-col items-center justify-center overflow-hidden ${
-                  isCompact
-                    ? 'px-[2.5px] py-[1px] rounded-[2.5px]'
-                    : isClash
-                      ? 'px-1 py-[1.5px] rounded-[3.5px]'
-                      : 'px-1.5 py-[2px] rounded-[4px]'
-                }`}
-                style={{
-                  background: isShadow
-                    ? 'linear-gradient(135deg, #52525B 0%, #27272A 48%, #09090B 100%)'
-                    : 'linear-gradient(135deg, #38BDF8 0%, #0284C7 48%, #082F49 100%)',
-                  borderTop: '1px solid rgba(255, 255, 255, 0.78)',
-                  borderLeft: '1px solid rgba(255, 255, 255, 0.45)',
-                  borderRight: '1px solid rgba(2, 1, 8, 0.75)',
-                  borderBottom: '1.5px solid rgba(2, 1, 8, 0.92)',
-                  boxShadow: '1px 1.5px 0 rgba(2, 1, 8, 0.78)',
-                }}
-              >
-                {!isCompact && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-[1px] left-[1.5px] w-[2px] h-[2px] rounded-full bg-white"
-                  />
-                )}
-                <span
-                  className={`font-black text-white ${
-                    isCompact
-                      ? 'text-[6.5px]'
-                      : isClash
-                        ? 'text-[9px]'
-                        : isPack
-                          ? 'text-[10.5px]'
-                          : 'text-[13.5px]'
-                  }`}
-                >
-                  {def}
-                </span>
-                {!isCompact && (
-                  <span className="text-[5px] font-extrabold text-white/85 uppercase">DEF</span>
-                )}
-              </div>
-
-              {/* Faceted ATK Gem */}
-              <div
-                className={`relative flex flex-col items-center justify-center overflow-hidden ${
-                  isCompact
-                    ? 'px-[2.5px] py-[1px] rounded-[2.5px]'
-                    : isClash
-                      ? 'px-1 py-[1.5px] rounded-[3.5px]'
-                      : 'px-1.5 py-[2px] rounded-[4px]'
-                }`}
-                style={{
-                  background: isShadow
-                    ? 'linear-gradient(135deg, #71717A 0%, #3F3F46 48%, #09090B 100%)'
-                    : 'linear-gradient(135deg, #FDBA74 0%, #DC2626 50%, #450A0A 100%)',
-                  borderTop: '1px solid rgba(255, 255, 255, 0.82)',
-                  borderLeft: '1px solid rgba(255, 247, 237, 0.48)',
-                  borderRight: '1px solid rgba(2, 1, 8, 0.75)',
-                  borderBottom: '1.5px solid rgba(2, 1, 8, 0.92)',
-                  boxShadow: '1px 1.5px 0 rgba(2, 1, 8, 0.78)',
-                }}
-              >
-                {!isCompact && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-[1px] left-[1.5px] w-[2px] h-[2px] rounded-full bg-white"
-                  />
-                )}
-                <span
-                  className={`font-black text-white ${
-                    isCompact
-                      ? 'text-[6.5px]'
-                      : isClash
-                        ? 'text-[9px]'
-                        : isPack
-                          ? 'text-[10.5px]'
-                          : 'text-[13.5px]'
-                  }`}
-                >
-                  {atk}
-                </span>
-                {!isCompact && (
-                  <span className="text-[5px] font-extrabold text-white/85 uppercase">ATK</span>
-                )}
-              </div>
-
-              <div className="flex flex-col items-center">
-                <span
-                  className={`font-black ${
-                    isWounded ? 'text-[#FCA5A5]' : isShadow ? 'text-[#D4D4D8]' : 'text-[#FEF3C7]'
-                  } ${
-                    isCompact
-                      ? 'text-[7px]'
-                      : isClash
-                        ? 'text-[9.5px]'
-                        : isPack
-                          ? 'text-[11px]'
-                          : 'text-[14px]'
-                  }`}
-                >
-                  {displayHp}
-                </span>
-                {!isCompact && (
-                  <span className="text-[5px] font-extrabold text-white/75 uppercase">HP</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* 2) ART WINDOW (Recessed inner AO shadow + warm top-left specular edge) */}
-          <div
-            className={`relative z-10 w-full border-[1.5px] border-[#05030B] overflow-hidden flex items-center justify-center bg-[#06040D] shrink-0 ${
-              isSlot
-                ? 'h-[28px] rounded-[4px]'
-                : isHand6
-                  ? 'h-[36px] rounded-[5px]'
-                  : isHand
-                    ? 'h-[52px] rounded-[6px]'
-                    : isProjection
-                      ? 'h-[60px] rounded-[6px]'
-                      : isClash
-                        ? 'h-[78px] rounded-[7px]'
-                        : isPack
-                          ? 'h-[100px] rounded-[8px]'
-                          : isCarousel
-                            ? 'h-[132px] rounded-[9px]'
-                            : 'h-[154px] rounded-[10px]'
+            className={`relative z-10 flex-1 min-h-0 flex flex-col justify-between ${
+              isLarge
+                ? 'px-2 pt-1.5 pb-1'
+                : isPack
+                  ? 'px-1.5 pt-1.5 pb-0.5'
+                  : isClash
+                    ? 'px-1.5 pt-1 pb-0.5'
+                    : isHand
+                      ? 'px-1.5 pt-1 pb-0.5'
+                      : 'px-1 pt-0.5 pb-0.5'
             }`}
-            style={{
-              boxShadow:
-                'inset 2.5px 3px 0 rgba(2, 1, 8, 0.92), inset -1px -1px 0 rgba(255, 255, 255, 0.16)',
-            }}
           >
-            <CardArchetypeArt
-              name={artSourceName ?? name}
-              special={special}
-              rarity={rarity}
-              className="w-full h-full"
-            />
-
-            {/* Internal Top-Left Warm Specular Highlight along Art Window Edge */}
+            {/* 1) EMBOSSED RECESSED HEADER BAR: Name + Subtitle + Tucked Gem | Giant Embossed DEF | ATK | HP */}
             <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-0 right-3 h-[1.5px] z-20"
+              className={`w-full flex items-center justify-between gap-1 shrink-0 ${
+                isLarge
+                  ? 'px-1.5 py-1 rounded-[7px] mb-1'
+                  : isPack
+                    ? 'px-1.5 py-[3px] rounded-[6px] mb-[3px]'
+                    : isClash || isHand
+                      ? 'px-1 py-[2px] rounded-[5px] mb-[2px]'
+                      : 'px-1 py-[1.5px] rounded-[4px] mb-[1.5px]'
+              }`}
               style={{
-                background: isShadow
-                  ? 'linear-gradient(90deg, rgba(255,255,255,0.65), rgba(255,255,255,0.12), transparent)'
-                  : 'linear-gradient(90deg, rgba(255,247,237,0.72), rgba(253,230,138,0.22), transparent)',
+                background: headerBg,
+                boxShadow:
+                  'inset 0 1.5px 0 rgba(2, 1, 8, 0.65), 0 1px 0 rgba(255, 255, 255, 0.16)',
               }}
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 left-0 bottom-4 w-[1.5px] z-20"
-              style={{
-                background: isShadow
-                  ? 'linear-gradient(180deg, rgba(255,255,255,0.58), transparent)'
-                  : 'linear-gradient(180deg, rgba(255,247,237,0.64), transparent)',
-              }}
-            />
+            >
+              <div className="min-w-0 flex-1 text-left">
+                <p
+                  className={`font-black text-[#FFFFFF] leading-[1.05] truncate ${
+                    isSlot
+                      ? 'text-[6.5px]'
+                      : isHand6
+                        ? 'text-[6.8px]'
+                        : isHand
+                          ? 'text-[8.2px]'
+                          : isProjection
+                            ? 'text-[8.2px]'
+                            : isClash
+                              ? 'text-[9.2px]'
+                              : isPack
+                                ? 'text-[10.8px]'
+                                : isCarousel
+                                  ? 'text-[11.8px]'
+                                  : 'text-[13.5px]'
+                  }`}
+                  style={{ textShadow: '0 1.5px 0 rgba(0, 0, 0, 0.92)' }}
+                >
+                  {isLarge || isClash || isPack ? name : shortName}
+                </p>
+                <div className="flex items-center gap-1 mt-[1px]">
+                  {showHeaderGem && (
+                    <CardRarityGem
+                      rarity={rarity}
+                      className={
+                        isLarge
+                          ? 'w-[10px] h-[10px] shrink-0'
+                          : isPack
+                            ? 'w-[9px] h-[9px] shrink-0'
+                            : 'w-[7.5px] h-[7.5px] shrink-0'
+                      }
+                    />
+                  )}
+                  <p
+                    className={`font-extrabold uppercase tracking-wider leading-none truncate ${
+                      isSlot
+                        ? 'text-[4.4px] text-white/85'
+                        : isCompact
+                          ? 'text-[5px] text-white/85'
+                          : isClash
+                            ? 'text-[5.8px] text-white/85'
+                            : isPack
+                              ? 'text-[6.5px] text-white/90'
+                              : 'text-[7.8px] text-white/90'
+                    }`}
+                  >
+                    {isShadow ? (isCompact ? 'SHADOW' : `SHADOW · ${roleStyle.subtitle}`) : roleStyle.subtitle}
+                  </p>
+                </div>
+              </div>
 
-            {isMythic && (
+              {/* Right-side Giant Embossed White Stats: DEF | ATK | HP */}
               <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-6 -left-6 w-14 h-[180%] rotate-24 bg-gradient-to-r from-transparent via-[#FEF3C7]/28 to-transparent z-10"
-              />
-            )}
-
-            {/* Solid Crimson Wax-Seal Banner for Shadow Penalty (Only Colored Accent on Shadow Cards) */}
-            {penaltyTag && (
-              <div
-                className={`absolute top-0.5 right-0.5 z-20 flex items-center gap-0.5 rpg-chamfer-sm bg-gradient-to-b from-[#DC2626] via-[#991B1B] to-[#450A0A] border border-[#FECACA] font-black text-[#FFF1F2] leading-none whitespace-nowrap ${
-                  isCompact
-                    ? 'px-1 py-[1.5px] text-[4.5px]'
-                    : isClash
-                      ? 'px-1.5 py-[2.5px] text-[6px]'
-                      : isPack
-                        ? 'px-1.5 py-[3px] text-[6.5px]'
-                        : 'px-2 py-1 text-[8px]'
+                className={`shrink-0 flex items-center tabular-nums leading-none ${
+                  isSlot ? 'gap-[2px]' : isCompact ? 'gap-[3px]' : 'gap-1'
                 }`}
+                style={{
+                  textShadow:
+                    '0 1.5px 0 rgba(0, 0, 0, 0.95), 0 -0.5px 0 rgba(255, 255, 255, 0.28)',
+                }}
               >
+                <div className="flex flex-col items-center">
+                  <span
+                    className={`font-black text-[#FFFFFF] ${
+                      isSlot
+                        ? 'text-[7.2px]'
+                        : isCompact
+                          ? 'text-[8.8px]'
+                          : isClash
+                            ? 'text-[10.2px]'
+                            : isPack
+                              ? 'text-[11.8px]'
+                              : 'text-[14.5px]'
+                    }`}
+                  >
+                    {def}
+                  </span>
+                  <span
+                    className={`font-bold text-white/75 uppercase ${
+                      isSlot ? 'text-[3.5px]' : isCompact ? 'text-[3.9px]' : 'text-[4.8px]'
+                    }`}
+                  >
+                    DEF
+                  </span>
+                </div>
+
                 <span
                   aria-hidden="true"
-                  className={`inline-block rounded-full bg-[#FCA5A5] ${
-                    isLarge ? 'w-1.5 h-1.5' : 'w-1 h-1'
-                  }`}
-                />
-                {isPack ? `SPECIAL • ${penaltyTag}` : penaltyTag}
-              </div>
-            )}
-          </div>
-
-          {/* 3) BOTTOM ABILITY PANEL: Special Badge + Footer Upgrade Rune Pips + Live Card HP Bar + Full Readable Effect Text */}
-          <div
-            className={`relative z-10 w-full flex-1 min-h-0 flex flex-col justify-between overflow-hidden ${
-              isSlot
-                ? 'mt-[1.5px] px-1 py-[2px] rounded-[4px]'
-                : isHand6
-                  ? 'mt-[2px] px-1 py-[2px] rounded-[5px]'
-                  : isHand
-                    ? 'mt-[2px] px-1 py-[2.5px] rounded-[5px]'
-                    : isProjection
-                      ? 'mt-[2px] px-1.5 py-[3px] rounded-[5px]'
-                      : isClash
-                        ? 'mt-1 px-1.5 py-1 rounded-[6px]'
-                        : isPack
-                          ? 'mt-1 px-2 py-1 rounded-[7px]'
-                          : 'mt-1.5 px-2.5 py-1.5 rounded-[8px]'
-            }`}
-            style={{
-              background: panelBg,
-              borderTop: isShadow ? '1px solid rgba(228, 228, 231, 0.36)' : '1px solid rgba(103, 232, 249, 0.36)',
-              borderLeft: isShadow ? '1px solid rgba(228, 228, 231, 0.22)' : '1px solid rgba(224, 242, 254, 0.24)',
-              borderRight: isShadow ? '1px solid rgba(113, 113, 122, 0.36)' : '1px solid rgba(139, 92, 246, 0.36)',
-              borderBottom: '1px solid rgba(4, 2, 12, 0.85)',
-              boxShadow: '0 2px 0 rgba(2, 1, 8, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.22)',
-            }}
-          >
-            <div className="flex items-center justify-between gap-0.5 shrink-0">
-              <span
-                className={`inline-block font-black uppercase tracking-wider rounded-[3px] leading-none ${
-                  isSlot
-                    ? 'px-1 py-[1px] text-[4.6px]'
-                    : isCompact
-                      ? 'px-1 py-[1.5px] text-[5px]'
-                      : isClash
-                        ? 'px-1.5 py-[2px] text-[6.5px]'
-                        : isPack
-                          ? 'px-1.5 py-[2.5px] text-[7px]'
-                          : 'px-2 py-[3px] text-[8.5px]'
-                }`}
-                style={{
-                  backgroundColor: isShadow ? '#E4E4E7' : roleStyle.badgeBg,
-                  color: isShadow ? '#09090B' : roleStyle.badgeText,
-                }}
-              >
-                {microTag}
-              </span>
-
-              {/* 5 Upgrade Level Carved Runes Integrated Inside Footer Area (Non-Shadow Cards) */}
-              {!isShadow && !isCompact && (
-                <div
-                  aria-label={`Upgrade level ${clampedUpgrade} of 5`}
-                  className={`flex items-center ${isClash ? 'gap-[1.5px]' : 'gap-[3px]'}`}
+                  className={`font-bold text-white/45 ${isSlot ? 'text-[6.5px]' : 'text-[8px]'}`}
                 >
-                  {[0, 1, 2, 3, 4].map((pipIdx) => {
-                    const lit = pipIdx < clampedUpgrade;
-                    return (
-                      <span
-                        key={pipIdx}
-                        className={`block rotate-45 ${
-                          isClash ? 'w-[3px] h-[3px]' : isPack ? 'w-[4px] h-[4px]' : 'w-[5px] h-[5px]'
-                        } ${
-                          lit
-                            ? 'bg-[#67E8F9] border border-[#FFFFFF]'
-                            : 'bg-[#090D16] border border-[#475569]/80'
-                        }`}
-                      />
-                    );
-                  })}
+                  |
+                </span>
+
+                <div className="flex flex-col items-center">
+                  <span
+                    className={`font-black text-[#FFFFFF] ${
+                      isSlot
+                        ? 'text-[7.2px]'
+                        : isCompact
+                          ? 'text-[8.8px]'
+                          : isClash
+                            ? 'text-[10.2px]'
+                            : isPack
+                              ? 'text-[11.8px]'
+                              : 'text-[14.5px]'
+                    }`}
+                  >
+                    {atk}
+                  </span>
+                  <span
+                    className={`font-bold text-white/75 uppercase ${
+                      isSlot ? 'text-[3.5px]' : isCompact ? 'text-[3.9px]' : 'text-[4.8px]'
+                    }`}
+                  >
+                    ATK
+                  </span>
+                </div>
+
+                <span
+                  aria-hidden="true"
+                  className={`font-bold text-white/45 ${isSlot ? 'text-[6.5px]' : 'text-[8px]'}`}
+                >
+                  |
+                </span>
+
+                <div className="flex flex-col items-center">
+                  <span
+                    className={`font-black ${
+                      isWounded ? 'text-[#FCA5A5]' : isShadow ? 'text-[#FFFFFF]' : 'text-[#FEF3C7]'
+                    } ${
+                      isSlot
+                        ? 'text-[7.2px]'
+                        : isCompact
+                          ? 'text-[8.8px]'
+                          : isClash
+                            ? 'text-[10.2px]'
+                            : isPack
+                              ? 'text-[11.8px]'
+                              : 'text-[14.5px]'
+                    }`}
+                  >
+                    {displayHp}
+                  </span>
+                  <span
+                    className={`font-bold text-white/75 uppercase ${
+                      isSlot ? 'text-[3.5px]' : isCompact ? 'text-[3.9px]' : 'text-[4.8px]'
+                    }`}
+                  >
+                    HP
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 2) DEEP RECESSED ART WINDOW WITH INNER BEVEL, AO SHADOW & DIAGONAL GLOSS */}
+            <div
+              className={`relative w-full overflow-hidden flex items-center justify-center bg-[#06040D] shrink-0 border border-[#030208] ${
+                isSlot
+                  ? 'h-[48px] rounded-[6px]'
+                  : isHand6
+                    ? 'h-[53px] rounded-[6px]'
+                    : isHand
+                      ? 'h-[69px] rounded-[7px]'
+                      : isProjection
+                        ? 'h-[65px] rounded-[7px]'
+                        : isClash
+                          ? 'h-[82px] rounded-[8px]'
+                          : isPack
+                            ? 'h-[106px] rounded-[9px]'
+                            : isCarousel
+                              ? 'h-[134px] rounded-[10px]'
+                              : 'h-[154px] rounded-[11px]'
+              }`}
+              style={{
+                boxShadow:
+                  'inset 2px 2px 0 rgba(0, 0, 0, 0.82), inset -1px -1px 0 rgba(255, 255, 255, 0.16), 0 1px 0 rgba(255, 255, 255, 0.2)',
+              }}
+            >
+              <div className={`w-full h-full ${isShadow ? 'grayscale contrast-125' : ''}`}>
+                <CardArchetypeArt
+                  name={artSourceName ?? name}
+                  special={special}
+                  rarity={rarity}
+                  className="w-full h-full"
+                />
+              </div>
+
+              {/* Subtle Inner Glass Sheen (Brighter on Selected/Pack/Hero) */}
+              <svg
+                viewBox="0 0 100 70"
+                preserveAspectRatio="none"
+                fill="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 w-full h-full z-10"
+              >
+                <polygon
+                  points="0,0 76,0 26,44 0,30"
+                  fill="#FFFFFF"
+                  fillOpacity={selected ? 0.16 : isShadow ? 0.08 : 0.12}
+                />
+                <polygon
+                  points="82,0 92,0 38,52 30,48"
+                  fill="#FFFFFF"
+                  fillOpacity={selected ? 0.09 : 0.05}
+                />
+              </svg>
+
+              {/* Solid Crimson Wax-Seal Banner for Shadow Penalty */}
+              {effectivePenaltyTag && (
+                <div
+                  className={`absolute top-1 right-1 z-20 flex items-center gap-0.5 rounded bg-gradient-to-b from-[#DC2626] via-[#991B1B] to-[#450A0A] border border-[#FECACA] font-black text-[#FFF1F2] leading-none whitespace-nowrap ${
+                    isSlot
+                      ? 'px-1 py-[1px] text-[4.2px]'
+                      : isCompact
+                        ? 'px-1 py-[1.5px] text-[4.8px]'
+                        : isClash
+                          ? 'px-1.5 py-[2.5px] text-[6px]'
+                          : isPack
+                            ? 'px-1.5 py-[3px] text-[6.5px]'
+                            : 'px-2 py-1 text-[8px]'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block rounded-full bg-[#FCA5A5] ${
+                      isLarge ? 'w-1.5 h-1.5' : 'w-1 h-1'
+                    }`}
+                  />
+                  {isPack ? `SPECIAL • ${effectivePenaltyTag}` : effectivePenaltyTag}
                 </div>
               )}
+            </div>
 
-              {isCompact ? (
+            {/* 3) INSET BOTTOM ABILITY PLATE: Crisp Keyword Badge + Full Readable Effect Text */}
+            <div
+              className={`relative w-full flex-1 min-h-0 flex flex-col justify-center overflow-hidden ${
+                isSlot
+                  ? 'mt-[2px] px-1 py-[1px] rounded-[5px]'
+                  : isHand6
+                    ? 'mt-[2px] px-1 py-[1.5px] rounded-[5px]'
+                    : isHand
+                      ? 'mt-[2.5px] px-1.5 py-[2px] rounded-[6px]'
+                      : isProjection
+                        ? 'mt-[2px] px-1.5 py-[2.5px] rounded-[6px]'
+                        : isClash
+                          ? 'mt-1 px-1.5 py-[3px] rounded-[7px]'
+                          : isPack
+                            ? 'mt-1 px-2 py-1 rounded-[8px]'
+                            : 'mt-1 px-2.5 py-1 rounded-[9px]'
+              }`}
+              style={{
+                background: panelBg,
+                borderTop: '1px solid rgba(4, 2, 12, 0.72)',
+                borderBottom: '1px solid rgba(255, 255, 255, 0.14)',
+                boxShadow:
+                  'inset 1.5px 2px 0 rgba(0, 0, 0, 0.65), inset 0 -1px 0 rgba(255, 255, 255, 0.08)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-1 shrink-0">
+                <span
+                  className={`inline-block font-black uppercase tracking-wider rounded-[3px] leading-none ${
+                    isSlot
+                      ? 'px-1 py-[1px] text-[4.4px]'
+                      : isCompact
+                        ? 'px-1 py-[1.5px] text-[5px]'
+                        : isClash
+                          ? 'px-1.5 py-[2px] text-[6.3px]'
+                          : isPack
+                            ? 'px-1.5 py-[2.5px] text-[6.8px]'
+                            : 'px-2 py-[3px] text-[8.2px]'
+                  }`}
+                  style={{
+                    backgroundColor: isShadow ? '#E4E4E7' : roleStyle.badgeBg,
+                    color: isShadow ? '#09090B' : roleStyle.badgeText,
+                  }}
+                >
+                  {microTag}
+                </span>
+
                 <div className="flex items-center gap-1">
-                  {!isShadow && !isSlot && (
+                  {!isShadow && clampedUpgrade > 0 && !isSlot && (
                     <div
                       aria-label={`Upgrade level ${clampedUpgrade} of 5`}
-                      className="flex items-center gap-[1.5px]"
+                      className={`flex items-center ${isCompact ? 'gap-[1.5px]' : 'gap-[2.5px]'}`}
                     >
                       {[0, 1, 2, 3, 4].map((pipIdx) => (
                         <span
                           key={pipIdx}
-                          className={`block rotate-45 w-[2.5px] h-[2.5px] ${
+                          className={`block rotate-45 ${
+                            isCompact ? 'w-[2.5px] h-[2.5px]' : 'w-[4px] h-[4px]'
+                          } ${
                             pipIdx < clampedUpgrade
                               ? 'bg-[#67E8F9] border border-[#FFFFFF]'
                               : 'bg-[#090D16] border border-[#475569]/70'
@@ -823,48 +751,94 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                     </div>
                   )}
                   <span
-                    className={`font-black tabular-nums leading-none ${
-                      isWounded
-                        ? 'text-[#FCA5A5]'
-                        : isShattered
-                          ? 'text-[#EF4444]'
+                    className={`font-black uppercase tracking-wider shrink-0 ${
+                      isSlot
+                        ? 'text-[4.1px]'
+                        : isCompact
+                          ? 'text-[4.7px]'
+                          : isClash
+                            ? 'text-[5.5px]'
+                            : 'text-[6.8px]'
+                    } ${
+                      isMythic || isLegendary
+                        ? 'text-[#FDE68A]'
+                        : isRare
+                          ? 'text-[#BAE6FD]'
                           : isShadow
                             ? 'text-[#E4E4E7]'
-                            : 'text-[#FEF3C7]'
-                    } ${isSlot ? 'text-[5.2px]' : 'text-[5.6px]'}`}
+                            : 'text-white/75'
+                    }`}
                   >
-                    {displayHp} HP
+                    {rarity}
                   </span>
                 </div>
-              ) : (
+              </div>
+
+              {/* Full readable 1-2 line effect text everywhere (zero truncate) */}
+              <p
+                className={`font-bold text-white/95 ${
+                  isSlot
+                    ? 'mt-[1px] text-[4.2px] leading-[1.04]'
+                    : isHand6
+                      ? 'mt-[1px] text-[5px] leading-[1.07]'
+                      : isHand
+                        ? 'mt-[1.5px] text-[5.8px] leading-[1.12]'
+                        : isProjection
+                          ? 'mt-[1.5px] text-[6px] leading-[1.12]'
+                          : isClash
+                            ? 'mt-0.5 text-[7.1px] leading-[1.16]'
+                            : isPack
+                              ? 'mt-0.5 text-[8.2px] leading-[1.18]'
+                              : 'mt-1 text-[9.6px] leading-[1.22]'
+                }`}
+              >
+                {effectText}
+              </p>
+            </div>
+          </div>
+
+          {/* 4) BOTTOM HP CONDUIT BAR + ENGRAVED ONCHAIN SERIAL */}
+          <div
+            className={`relative z-10 w-full shrink-0 bg-[#05030C]/92 border-t border-black/80 ${
+              showFooterBarMeta
+                ? isLarge
+                  ? 'px-2 pt-[3px] pb-[4px] flex flex-col gap-[2px]'
+                  : isPack
+                    ? 'px-1.5 pt-[2.5px] pb-[3px] flex flex-col gap-[1.5px]'
+                    : 'px-1.5 pt-[2px] pb-[2.5px] flex flex-col gap-[1.5px]'
+                : ''
+            }`}
+          >
+            {showFooterBarMeta && (
+              <div className="flex items-center justify-between leading-none tabular-nums">
                 <span
-                  className={`font-black uppercase tracking-wider shrink-0 ${
-                    isClash ? 'text-[5.6px]' : 'text-[7px]'
-                  } ${
-                    isMythic
-                      ? 'text-[#FDE68A]'
-                      : isRare
-                        ? 'text-[#67E8F9]'
-                        : isCommon
-                          ? 'text-[#CBD5E1]'
-                          : isShadow
-                            ? 'text-[#E4E4E7]'
-                            : 'text-white/80'
+                  className={`font-extrabold tracking-[0.14em] uppercase text-white/50 ${
+                    isLarge ? 'text-[6.2px]' : isPack ? 'text-[5.4px]' : 'text-[4.6px]'
                   }`}
                 >
-                  {rarity}
+                  {isLarge ? `${serialCode} · ONCHAIN` : serialCode}
                 </span>
-              )}
-            </div>
-
-            {/* Individual Card HP Bar */}
-            <div className="mt-[1.5px] h-[3px] w-full rounded-full bg-[#04020B] overflow-hidden shrink-0">
+                <span
+                  className={`font-black ${
+                    isWounded ? 'text-[#FCA5A5]' : isShadow ? 'text-[#E4E4E7]' : 'text-[#A7F3D0]'
+                  } ${isLarge ? 'text-[6.8px]' : isPack ? 'text-[5.8px]' : 'text-[5px]'}`}
+                >
+                  HP {displayHp}/{effectiveMaxHp}
+                </span>
+              </div>
+            )}
+            <div
+              aria-label={`Card HP ${displayHp} of ${effectiveMaxHp}`}
+              className={`w-full bg-[#020107] overflow-hidden ${
+                showFooterBarMeta ? 'rounded-full' : ''
+              } ${isLarge ? 'h-[4px]' : isPack || isClash ? 'h-[3.5px]' : 'h-[3px]'}`}
+            >
               <div
-                className="rpg-bar-fill h-full w-full rounded-full"
+                className="rpg-bar-fill h-full w-full"
                 style={{
-                  transform: `scaleX(${Math.max(0, Math.min(1, displayHp / Math.max(1, effectiveMaxHp)))})`,
+                  transform: `scaleX(${hpPct})`,
                   background: isShadow
-                    ? '#D4D4D8'
+                    ? '#E4E4E7'
                     : isShattered || isWounded
                       ? '#EF4444'
                       : displayHp < effectiveMaxHp
@@ -873,27 +847,6 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                 }}
               />
             </div>
-
-            {/* Full readable 1-2 line effect text everywhere (zero truncate / ellipsis) */}
-            <p
-              className={`font-bold text-white/95 ${
-                isSlot
-                  ? 'mt-[1px] text-[4.8px] leading-[1.1]'
-                  : isHand6
-                    ? 'mt-[1.5px] text-[5.4px] leading-[1.12]'
-                    : isHand
-                      ? 'mt-[1.5px] text-[6px] leading-[1.15]'
-                      : isProjection
-                        ? 'mt-[1.5px] text-[6.5px] leading-[1.15]'
-                        : isClash
-                          ? 'mt-0.5 text-[7.5px] leading-[1.2]'
-                          : isPack
-                            ? 'mt-0.5 text-[8.5px] leading-[1.2]'
-                            : 'mt-1 text-[10px] leading-[1.25]'
-              }`}
-            >
-              {effectText}
-            </p>
           </div>
         </div>
       </div>

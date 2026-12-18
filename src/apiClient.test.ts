@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  MISSING_API_BASE_ERROR,
   PLACEHOLDER_API_BASE_URL,
   adminApiAction,
   assignServerBattleSlots,
@@ -79,13 +80,28 @@ function installFetchAndTelegramMock(initData: string): {
   };
 }
 
-test('normalizeApiBaseUrl strips trailing slashes and placeholder resolves to local mode', () => {
+test('normalizeApiBaseUrl strips trailing slashes and missing/placeholder URLs block calls', () => {
   setTestApiBaseUrl(null);
-  assert.equal(normalizeApiBaseUrl('https://abc.execute-api.us-east-1.amazonaws.com///'), 'https://abc.execute-api.us-east-1.amazonaws.com');
+  assert.equal(normalizeApiBaseUrl('https://abc.execute-api.eu-north-1.amazonaws.com///'), 'https://abc.execute-api.eu-north-1.amazonaws.com');
   assert.equal(getApiBaseUrl(PLACEHOLDER_API_BASE_URL), '');
   assert.equal(isAwsBackendConfigured(PLACEHOLDER_API_BASE_URL), false);
-  assert.equal(buildApiUrl('/battle-engine', 'https://xyz.execute-api.us-east-1.amazonaws.com/'), 'https://xyz.execute-api.us-east-1.amazonaws.com/battle-engine');
-  assert.equal(buildApiUrl('pack-open', ''), '/pack-open');
+  assert.equal(buildApiUrl('/battle-engine', 'https://xyz.execute-api.eu-north-1.amazonaws.com/'), 'https://xyz.execute-api.eu-north-1.amazonaws.com/battle-engine');
+  assert.throws(() => buildApiUrl('pack-open', ''), new RegExp(MISSING_API_BASE_ERROR));
+});
+
+test('missing VITE_API_BASE_URL refuses requests before fetch is called', async () => {
+  const mock = installFetchAndTelegramMock('user=%7B%22id%22%3A99001%7D');
+  try {
+    setTestApiBaseUrl('');
+    assert.equal(isAwsBackendConfigured(), false);
+    await assert.rejects(
+      () => openServerPack('obsidian-rune-pack'),
+      new RegExp(MISSING_API_BASE_ERROR),
+    );
+    assert.equal(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
 });
 
 test('AWS API Gateway mode posts to exact Lambda endpoints with Content-Type and X-Telegram-Init-Data', async () => {

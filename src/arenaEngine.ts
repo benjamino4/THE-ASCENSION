@@ -319,17 +319,17 @@ export interface ColiseumDuelState {
 const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   {
     id: 'h-igris',
-    name: 'Igris, Blood-Red',
+    name: 'No-Color Dog',
     rarity: 'SHADOW',
     atk: 6,
     def: 3,
     special: 'Double Attack',
     penaltyTag: 'FROZEN -20%',
-    artSourceName: 'Igris, Blood-Red',
+    artSourceName: 'No-Color Dog',
   },
   {
     id: 'h-fang',
-    name: 'Crimson Fang',
+    name: 'Brick-Back Yama',
     rarity: 'MYTHIC',
     atk: 6,
     def: 2,
@@ -338,7 +338,7 @@ const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'h-aegis',
-    name: 'Abyssal Aegis',
+    name: 'Goldfish Tank Guard',
     rarity: 'RARE',
     atk: 2,
     def: 4,
@@ -346,7 +346,7 @@ const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'h-bulwark',
-    name: 'Iron Bastion',
+    name: 'Sleepy Chain Turtle',
     rarity: 'COMMON',
     atk: 2,
     def: 4,
@@ -354,7 +354,7 @@ const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'h-siphon',
-    name: 'Soul Siphon',
+    name: 'Static TV Ghost',
     rarity: 'MYTHIC',
     atk: 4,
     def: 3,
@@ -363,7 +363,7 @@ const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'h-remedy',
-    name: 'Astral Pulse',
+    name: 'Three-Eyed Jelly',
     rarity: 'LEGENDARY',
     atk: 3,
     def: 4,
@@ -371,7 +371,7 @@ const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'h-vanguard',
-    name: 'Ashen Cleaver',
+    name: 'Tin-Can Ronin',
     rarity: 'RARE',
     atk: 5,
     def: 3,
@@ -379,7 +379,7 @@ const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'h-ward',
-    name: 'Citadel Titan',
+    name: 'Two-Headed Door Golem',
     rarity: 'MYTHIC',
     atk: 3,
     def: 5,
@@ -388,7 +388,7 @@ const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'h-eclipse',
-    name: 'Void Thief',
+    name: 'Mask-Selling Owl',
     rarity: 'MYTHIC',
     atk: 4,
     def: 3,
@@ -397,7 +397,7 @@ const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'h-glaive',
-    name: 'Dusk Halberd',
+    name: 'Grinning Ember Imp',
     rarity: 'RARE',
     atk: 5,
     def: 2,
@@ -405,7 +405,7 @@ const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'h-wall',
-    name: 'Runed Rampart',
+    name: 'Bubble-Helm Diver',
     rarity: 'COMMON',
     atk: 2,
     def: 4,
@@ -413,11 +413,44 @@ const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'h-oracle',
-    name: 'Sanguine Vessel',
+    name: 'Screaming Teapot Wizard',
     rarity: 'MYTHIC',
     atk: 3,
     def: 4,
     special: 'Heal',
+    mythicPenalty: 'Recoil -1 Core',
+  },
+  {
+    id: 'h-donut-monk',
+    name: 'Sprinkles Donut Monk',
+    rarity: 'RARE',
+    atk: 3,
+    def: 4,
+    special: 'Heal',
+  },
+  {
+    id: 'h-cactus-cowboy',
+    name: 'Pocket Cactus Cowboy',
+    rarity: 'RARE',
+    atk: 5,
+    def: 3,
+    special: 'Double Attack',
+  },
+  {
+    id: 'h-vending-mimic',
+    name: 'Vending-Machine Mimic',
+    rarity: 'LEGENDARY',
+    atk: 4,
+    def: 5,
+    special: 'Shield',
+  },
+  {
+    id: 'h-clock-demon',
+    name: 'Alarm-Clock Demon',
+    rarity: 'MYTHIC',
+    atk: 6,
+    def: 3,
+    special: 'Double Attack',
     mythicPenalty: 'Recoil -1 Core',
   },
 ];
@@ -425,7 +458,7 @@ const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
 const RAW_KAEL_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   {
     id: 'kael-w1',
-    name: 'Cobalt Stormblade',
+    name: 'Tin-Can Ronin',
     rarity: 'MYTHIC',
     atk: 6,
     def: 3,
@@ -434,7 +467,7 @@ const RAW_KAEL_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'kael-s1',
-    name: 'Glacier Bulwark',
+    name: 'Bubble-Helm Diver',
     rarity: 'RARE',
     atk: 2,
     def: 5,
@@ -442,7 +475,7 @@ const RAW_KAEL_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'kael-m1',
-    name: 'Zephyr Conduit',
+    name: 'Three-Eyed Jelly',
     rarity: 'MYTHIC',
     atk: 4,
     def: 3,
@@ -451,7 +484,7 @@ const RAW_KAEL_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'kael-w2',
-    name: 'Tempest Twin-Edge',
+    name: 'Blindfolded Axe Cat',
     rarity: 'RARE',
     atk: 5,
     def: 2,
@@ -459,7 +492,7 @@ const RAW_KAEL_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'kael-s2',
-    name: 'Azure Tower Shield',
+    name: 'Two-Headed Door Golem',
     rarity: 'MYTHIC',
     atk: 3,
     def: 4,
@@ -468,7 +501,7 @@ const RAW_KAEL_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'kael-m2',
-    name: 'Mirage Siphoner',
+    name: 'Mask-Selling Owl',
     rarity: 'MYTHIC',
     atk: 4,
     def: 3,
@@ -477,7 +510,7 @@ const RAW_KAEL_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'kael-w3',
-    name: 'Skybreaker Lance',
+    name: 'Brick-Back Yama',
     rarity: 'MYTHIC',
     atk: 6,
     def: 3,
@@ -486,7 +519,7 @@ const RAW_KAEL_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'kael-s3',
-    name: 'Frostplate Warden',
+    name: 'Goldfish Tank Guard',
     rarity: 'RARE',
     atk: 2,
     def: 4,
@@ -494,7 +527,7 @@ const RAW_KAEL_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'kael-m3',
-    name: 'Tactician Sigil',
+    name: 'Static TV Ghost',
     rarity: 'LEGENDARY',
     atk: 4,
     def: 4,
@@ -502,18 +535,59 @@ const RAW_KAEL_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'kael-m4',
-    name: 'Silver Mendicant',
+    name: 'Screaming Teapot Wizard',
     rarity: 'RARE',
     atk: 3,
     def: 3,
     special: 'Heal',
+  },
+  {
+    id: 'kael-w4',
+    name: 'Pocket Cactus Cowboy',
+    rarity: 'RARE',
+    atk: 5,
+    def: 3,
+    special: 'Double Attack',
+  },
+  {
+    id: 'kael-s4',
+    name: 'Traffic-Cone Knight',
+    rarity: 'RARE',
+    atk: 3,
+    def: 5,
+    special: 'Shield',
+  },
+  {
+    id: 'kael-m5',
+    name: 'Bubble Tea Cyclops',
+    rarity: 'MYTHIC',
+    atk: 4,
+    def: 4,
+    special: 'Drain',
+    mythicPenalty: 'Expose -1 DEF',
+  },
+  {
+    id: 'kael-w5',
+    name: 'Paperclip Crab',
+    rarity: 'COMMON',
+    atk: 4,
+    def: 2,
+    special: 'Pierce',
+  },
+  {
+    id: 'kael-s5',
+    name: 'Toilet-Paper Mummy',
+    rarity: 'COMMON',
+    atk: 2,
+    def: 4,
+    special: 'Shield',
   },
 ];
 
 const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   {
     id: 'vex-w1',
-    name: 'Blood-Fang Cerberus',
+    name: 'Fang Wolf in a Tie',
     rarity: 'MYTHIC',
     atk: 5,
     def: 2,
@@ -522,7 +596,7 @@ const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'vex-s1',
-    name: 'Obsidian Ward',
+    name: 'Fridge-Box Paladin',
     rarity: 'RARE',
     atk: 2,
     def: 4,
@@ -530,7 +604,7 @@ const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'vex-m1',
-    name: 'Crimson Leech',
+    name: 'Static TV Ghost',
     rarity: 'MYTHIC',
     atk: 4,
     def: 3,
@@ -539,7 +613,7 @@ const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'vex-w2',
-    name: 'Scarlet Reaver',
+    name: 'Blindfolded Axe Cat',
     rarity: 'RARE',
     atk: 5,
     def: 3,
@@ -547,7 +621,7 @@ const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'vex-s2',
-    name: 'Cinder Bastion',
+    name: 'Sleepy Chain Turtle',
     rarity: 'COMMON',
     atk: 2,
     def: 4,
@@ -555,7 +629,7 @@ const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'vex-m2',
-    name: 'Vex Sovereign Edge',
+    name: 'Hoodie Void Kid',
     rarity: 'LEGENDARY',
     atk: 5,
     def: 3,
@@ -563,7 +637,7 @@ const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'vex-w3',
-    name: 'Hellfire Halberd',
+    name: 'Brick-Back Yama',
     rarity: 'MYTHIC',
     atk: 6,
     def: 3,
@@ -572,7 +646,7 @@ const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'vex-s3',
-    name: 'Abyssal Sentinel',
+    name: 'Two-Headed Door Golem',
     rarity: 'MYTHIC',
     atk: 3,
     def: 4,
@@ -581,7 +655,7 @@ const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'vex-m3',
-    name: 'Blood Altar',
+    name: 'Three-Eyed Jelly',
     rarity: 'RARE',
     atk: 3,
     def: 4,
@@ -589,7 +663,7 @@ const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'vex-w4',
-    name: 'Rift Executioner',
+    name: 'Grinning Ember Imp',
     rarity: 'MYTHIC',
     atk: 5,
     def: 2,
@@ -598,7 +672,7 @@ const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'vex-s4',
-    name: 'Basalt Guardian',
+    name: 'Goldfish Tank Guard',
     rarity: 'RARE',
     atk: 2,
     def: 4,
@@ -606,12 +680,55 @@ const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
   {
     id: 'vex-m4',
-    name: 'Hex Binder',
+    name: 'Mask-Selling Owl',
     rarity: 'MYTHIC',
     atk: 4,
     def: 3,
     special: 'Steal',
     mythicPenalty: 'Recoil -1 Core',
+  },
+  {
+    id: 'vex-w5',
+    name: 'Alarm-Clock Demon',
+    rarity: 'MYTHIC',
+    atk: 6,
+    def: 3,
+    special: 'Double Attack',
+    mythicPenalty: 'Recoil -1 Core',
+  },
+  {
+    id: 'vex-s5',
+    name: 'Vending-Machine Mimic',
+    rarity: 'LEGENDARY',
+    atk: 4,
+    def: 5,
+    special: 'Shield',
+  },
+  {
+    id: 'vex-m5',
+    name: 'Sock Puppet Sorcerer',
+    rarity: 'COMMON',
+    atk: 3,
+    def: 3,
+    special: 'Steal',
+  },
+  {
+    id: 'vex-m6',
+    name: 'Sprinkles Donut Monk',
+    rarity: 'RARE',
+    atk: 3,
+    def: 4,
+    special: 'Heal',
+  },
+  {
+    id: 'vex-sh1',
+    name: 'Rubber Duck Reaper',
+    rarity: 'SHADOW',
+    atk: 5,
+    def: 4,
+    special: 'Drain',
+    penaltyTag: 'FROZEN -20%',
+    artSourceName: 'Rubber Duck Reaper',
   },
 ];
 

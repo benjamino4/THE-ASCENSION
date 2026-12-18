@@ -1,21 +1,34 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  createPackOpener,
+  MESSAGES,
+  type PackOpenerEvent,
+  type PackOpenerInstance,
+} from 'pack-opener-js';
+import {
   CARD_FOIL_CATALOG,
   unsealObsidianPack,
   type OpenedPackResult,
   type PlayerState,
 } from '../gameState';
-import { hasTelegramInitData, isAwsBackendConfigured, openServerPack } from '../apiClient';
+import {
+  MISSING_API_BASE_ERROR,
+  hasTelegramInitData,
+  isAwsBackendConfigured,
+  openServerPack,
+} from '../apiClient';
 import {
   CardBackFoilSvg,
   CardRarityGem,
   CloseRuneIcon,
   CoreCoinIcon,
   LockedRunePadlockIcon,
-  PackFoilSvg,
-  PackPlasmaBurstSvg,
   RarityBurstSvg,
 } from '../icons';
+import {
+  createObsidianCardBackDataUrl,
+  createObsidianPackTextureDataUrl,
+} from './obsidianPackTextures';
 import { RpgCard } from './RpgCard';
 
 type PackStage = 'presentation' | 'tearing' | 'reveal' | 'collect';
@@ -28,19 +41,27 @@ export const PackOpenerView: React.FC<{
   onNotice: (msg: string) => void;
 }> = ({ player, setPlayer, onOpenDeck, onClose, onNotice }) => {
   const [stage, setStage] = useState<PackStage>('presentation');
-  const [tearPhase, setTearPhase] = useState<'shake' | 'split'>('shake');
   const [opened, setOpened] = useState<OpenedPackResult | null>(null);
   const [flipped, setFlipped] = useState<[boolean, boolean]>([false, false]);
   const [burstReady, setBurstReady] = useState<[boolean, boolean]>([false, false]);
   const [collecting, setCollecting] = useState(false);
+  const [engineReady, setEngineReady] = useState(false);
+  const [engineError, setEngineError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
 
+  const packHostRef = useRef<HTMLDivElement | null>(null);
+  const openerRef = useRef<PackOpenerInstance | null>(null);
   const timersRef = useRef<number[]>([]);
+  const stageRef = useRef<PackStage>(stage);
   const openedRef = useRef<OpenedPackResult | null>(null);
+  const pendingOpenPromiseRef = useRef<Promise<OpenedPackResult | null> | null>(null);
+  const autoSliceOnReadyRef = useRef(false);
   const unsealingRef = useRef(false);
   const playerRef = useRef(player);
   const onNoticeRef = useRef(onNotice);
   const setPlayerRef = useRef(setPlayer);
 
+  stageRef.current = stage;
   playerRef.current = player;
   onNoticeRef.current = onNotice;
   setPlayerRef.current = setPlayer;
@@ -56,9 +77,29 @@ export const PackOpenerView: React.FC<{
     timersRef.current.push(id);
   };
 
+  const destroyOpener = () => {
+    const active = openerRef.current;
+    openerRef.current = null;
+    if (active) {
+      try {
+        active.destroy();
+      } catch {
+        // Ignore cleanup failure when WebGL context is already torn down
+      }
+    }
+    if (packHostRef.current) {
+      packHostRef.current.innerHTML = '';
+    }
+    setEngineReady(false);
+  };
+
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        clearTimers();
+        destroyOpener();
+        onClose();
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => {
@@ -69,40 +110,25 @@ export const PackOpenerView: React.FC<{
   useEffect(() => {
     return () => {
       clearTimers();
+      destroyOpener();
     };
   }, []);
 
-  const rollPackAndOpenState = async (): Promise<OpenedPackResult | null> => {
-    const current = playerRef.current;
-    if (current.cores < 40) {
-      onNoticeRef.current('Need 40 Cores to unseal Obsidian Rune Pack.');
-      return null;
+  const rollPackAndOpenState = (): Promise<OpenedPackResult | null> => {
+    if (pendingOpenPromiseRef.current) {
+      return pendingOpenPromiseRef.current;
     }
-    if (isAwsBackendConfigured() && !hasTelegramInitData()) {
-      const { nextState, opened: localOpened, error } = unsealObsidianPack(current, { cost: 40 });
-      if (!localOpened) {
-        onNoticeRef.current(error ?? 'Unable to unseal preview pack.');
+
+    const promise = (async (): Promise<OpenedPackResult | null> => {
+      const current = playerRef.current;
+      if (current.cores < 40) {
+        onNoticeRef.current('Need 40 Cores to unseal Obsidian Rune Pack.');
         return null;
       }
-      onNoticeRef.current('Preview mode outside Telegram — unsealing local preview pack.');
-      setPlayerRef.current(() => nextState);
-      openedRef.current = localOpened;
-      setOpened(localOpened);
-      setFlipped([false, false]);
-      setBurstReady([false, false]);
-      setCollecting(false);
-      return localOpened;
-    }
-    try {
-      const res = await openServerPack('obsidian-rune-pack');
-      setPlayerRef.current(() => res.player);
-      openedRef.current = res.opened;
-      setOpened(res.opened);
-      setFlipped([false, false]);
-      setBurstReady([false, false]);
-      setCollecting(false);
-      return res.opened;
-    } catch (err) {
+      if (!isAwsBackendConfigured()) {
+        onNoticeRef.current(MISSING_API_BASE_ERROR);
+        return null;
+      }
       if (!hasTelegramInitData()) {
         const { nextState, opened: localOpened, error } = unsealObsidianPack(current, { cost: 40 });
         if (!localOpened) {
@@ -118,38 +144,221 @@ export const PackOpenerView: React.FC<{
         setCollecting(false);
         return localOpened;
       }
-      onNoticeRef.current(err instanceof Error ? err.message : 'Unable to unseal pack.');
-      return null;
-    }
+      try {
+        const res = await openServerPack('obsidian-rune-pack');
+        setPlayerRef.current(() => res.player);
+        openedRef.current = res.opened;
+        setOpened(res.opened);
+        setFlipped([false, false]);
+        setBurstReady([false, false]);
+        setCollecting(false);
+        return res.opened;
+      } catch (err) {
+        onNoticeRef.current(err instanceof Error ? err.message : 'Unable to unseal pack.');
+        return null;
+      }
+    })().finally(() => {
+      pendingOpenPromiseRef.current = null;
+    });
+
+    pendingOpenPromiseRef.current = promise;
+    return promise;
   };
 
   const transitionToRevealStage = () => {
     clearTimers();
+    destroyOpener();
     setStage('reveal');
   };
 
-  const runCssTearSequence = () => {
-    clearTimers();
-    setStage('tearing');
-    setTearPhase('shake');
-    scheduleTimer(() => {
-      setTearPhase('split');
-    }, 260);
-    scheduleTimer(() => {
-      transitionToRevealStage();
-    }, 780);
-  };
+  // Mount exactly one pack-opener-js WebGL instance during Stages 1 & 2 (no line-SVG fallback)
+  const mountPackEngine = (stage === 'presentation' || stage === 'tearing') && !engineError;
+
+  useEffect(() => {
+    if (!mountPackEngine) {
+      return;
+    }
+    const host = packHostRef.current;
+    if (!host) {
+      return;
+    }
+
+    let cancelled = false;
+    setEngineReady(false);
+
+    const handleEngineEvent = (event: PackOpenerEvent) => {
+      if (cancelled) return;
+
+      if (event.type === MESSAGES.ERROR) {
+        const msg =
+          typeof event.message === 'string' && event.message.trim()
+            ? event.message
+            : 'Pack shader initialization failed.';
+        destroyOpener();
+        setEngineError(msg);
+        return;
+      }
+
+      if (event.type === MESSAGES.COMMITTED) {
+        if (stageRef.current === 'presentation') {
+          setStage('tearing');
+        }
+        if (!openedRef.current && !pendingOpenPromiseRef.current) {
+          void rollPackAndOpenState().then((res) => {
+            if (!res && !cancelled) {
+              openerRef.current?.reset();
+              setStage('presentation');
+            }
+          });
+        }
+        return;
+      }
+
+      if (event.type === MESSAGES.RETRACTED) {
+        if (!openedRef.current && !pendingOpenPromiseRef.current && stageRef.current !== 'reveal') {
+          setStage('presentation');
+        }
+        return;
+      }
+
+      if (event.type === MESSAGES.OPENED) {
+        const finalizeReveal = async () => {
+          const pending = pendingOpenPromiseRef.current;
+          const result = openedRef.current ?? (pending ? await pending : await rollPackAndOpenState());
+          if (cancelled) return;
+          if (!result) {
+            openerRef.current?.reset();
+            setStage('presentation');
+            return;
+          }
+          scheduleTimer(() => {
+            if (!cancelled) {
+              transitionToRevealStage();
+            }
+          }, 160);
+        };
+        void finalizeReveal();
+      }
+    };
+
+    (async () => {
+      try {
+        const packUrl = createObsidianPackTextureDataUrl();
+        const cardBackUrl = createObsidianCardBackDataUrl();
+        host.innerHTML = '';
+
+        const instance = await createPackOpener(
+          host,
+          {
+            variant: 'slice',
+            preset: 'classic',
+            assets: {
+              pack: { url: packUrl },
+              card: { url: cardBackUrl, timeoutMs: 2000 },
+            },
+            theme: {
+              background: 'transparent',
+              glow: '#9A6BFF',
+              rim: '#FDE68A',
+              bloom: '#FEF3C7',
+              beam: '#C084FC',
+              spark: '#FDE68A',
+              seam: '#F59E0B',
+              hint: '#FDE68A',
+            },
+            layout: {
+              pack: { widthRatio: 0.58, heightRatio: 0.84, offsetY: 0 },
+              card: { heightRatio: 0.74, packWidthRatio: 0.92, aspect: 152 / 214 },
+            },
+            motion: {
+              speed: 1.25,
+              introMs: 220,
+              finishMs: 140,
+              autoSliceMs: 360,
+              open: { ms: 600 },
+              reveal: {
+                badgeWord: false,
+                beamStyle: 'segments',
+              },
+            },
+            performance: {
+              maxFps: 30,
+              idleFps: 20,
+              sleepFps: 1,
+              resolutionCap: 1,
+              antialias: false,
+            },
+            sound: {
+              enabled: false,
+              muted: true,
+              volume: 0,
+            },
+          },
+          { onEvent: handleEngineEvent },
+        );
+
+        if (cancelled) {
+          instance.destroy();
+          return;
+        }
+
+        openerRef.current = instance;
+        instance.setEnabled(playerRef.current.cores >= 40);
+        setEngineReady(true);
+
+        if (autoSliceOnReadyRef.current) {
+          autoSliceOnReadyRef.current = false;
+          setStage('tearing');
+          instance.autoSlice();
+        }
+      } catch (err) {
+        if (cancelled) return;
+        destroyOpener();
+        setEngineError(
+          err instanceof Error ? err.message : 'Unable to initialize WebGL pack opener.',
+        );
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      destroyOpener();
+    };
+  }, [mountPackEngine, retryNonce]);
+
+  useEffect(() => {
+    if (!openerRef.current) return;
+    if (stage === 'presentation') {
+      openerRef.current.setEnabled(player.cores >= 40 && !engineError);
+    }
+  }, [player.cores, stage, engineError]);
 
   const handleUnsealPack = async () => {
-    if (stage === 'tearing' || collecting || unsealingRef.current) return;
+    if (stage === 'tearing' || collecting || unsealingRef.current || engineError) return;
     unsealingRef.current = true;
     try {
       const result = await rollPackAndOpenState();
       if (!result) return;
-      runCssTearSequence();
+
+      if (openerRef.current && stageRef.current === 'presentation') {
+        setStage('tearing');
+        openerRef.current.autoSlice();
+      } else {
+        autoSliceOnReadyRef.current = true;
+        setStage('presentation');
+      }
     } finally {
       unsealingRef.current = false;
     }
+  };
+
+  const handleRetryEngine = () => {
+    clearTimers();
+    destroyOpener();
+    autoSliceOnReadyRef.current = false;
+    setEngineError(null);
+    setStage('presentation');
+    setRetryNonce((n) => n + 1);
   };
 
   const handleFlipCard = (idx: 0 | 1) => {
@@ -189,6 +398,7 @@ export const PackOpenerView: React.FC<{
 
   const handleClose = () => {
     clearTimers();
+    destroyOpener();
     onClose();
   };
 
@@ -205,7 +415,7 @@ export const PackOpenerView: React.FC<{
       aria-modal="true"
       aria-label="Obsidian Rune Pack Opener"
       data-testid="pack-opener-screen"
-      data-engine="css"
+      data-engine="pack-opener-js"
       className="rpg-contain absolute inset-0 bottom-[58px] z-40 flex flex-col justify-between overflow-hidden animate-window-enter select-none"
       style={{
         background:
@@ -265,16 +475,16 @@ export const PackOpenerView: React.FC<{
         </h1>
         <p className="text-[11px] font-bold text-[#C4B5FD]">
           {stage === 'presentation'
-            ? '2 Vessels • Chance of Rare / Mythic / Shadow / Legendary'
+            ? 'Swipe across seal or tap Unseal • 2 Vessels inside'
             : stage === 'tearing'
-              ? 'Breaking obsidian foil seal...'
+              ? 'Slicing obsidian foil seal...'
               : stage === 'reveal'
                 ? 'Reveal both vessels to collect into your Arsenal'
                 : 'Both vessels ready for Arsenal transfer'}
         </p>
       </div>
 
-      {/* Center Pedestal & Interactive Pack / 2-Card Stage (Pure 2D SVG + CSS) */}
+      {/* Center Pedestal & Interactive Pack / 2-Card Stage */}
       <div className="relative flex-1 min-h-0 flex flex-col items-center justify-center px-3 overflow-hidden">
         <svg
           viewBox="0 0 340 72"
@@ -287,65 +497,50 @@ export const PackOpenerView: React.FC<{
           <ellipse cx="170" cy="34" rx="108" ry="10" fill="#090316" stroke="#F59E0B" strokeOpacity="0.32" strokeWidth="1" />
         </svg>
 
-        {/* STAGE 1: Foil Pack Presentation */}
-        {stage === 'presentation' && (
+        {/* STAGE 1 & 2: pack-opener-js Interactive Slice Canvas (NO Line-SVG Fallback) */}
+        {mountPackEngine && (
           <div
-            data-testid="pack-stage-presentation"
-            className="relative z-10 flex flex-col items-center justify-center -mt-3"
+            data-testid={`pack-stage-${stage}`}
+            className="relative z-10 w-full max-w-[330px] h-full max-h-[340px] flex items-center justify-center"
           >
-            <button
-              type="button"
-              onClick={handleUnsealPack}
-              aria-label="Obsidian Rune Pack"
-              className="animate-pack-bob relative cursor-pointer active:scale-[0.98] transition-transform"
-            >
-              <PackFoilSvg splitHalf="full" className="w-[186px] h-[258px]" />
-            </button>
+            <div
+              ref={packHostRef}
+              aria-label="Obsidian Rune Pack Interactive Canvas"
+              className="w-full h-full"
+            />
+            {!engineReady && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <span className="px-3 py-1 rounded-full bg-[#130829]/90 border border-[#F59E0B]/45 text-[10px] font-black tracking-[0.16em] text-[#FDE68A] uppercase">
+                  Summoning Seal...
+                </span>
+              </div>
+            )}
           </div>
         )}
 
-        {/* STAGE 2: Tear / Rip Interaction */}
-        {stage === 'tearing' && (
+        {/* Explicit Error Card if pack-opener-js WebGL fails (NO SVG fallback) */}
+        {(stage === 'presentation' || stage === 'tearing') && engineError && (
           <div
-            data-testid="pack-stage-tearing"
-            className="relative z-10 w-[240px] h-[268px] flex items-center justify-center -mt-3"
+            data-testid="pack-opener-error"
+            className="relative z-10 w-full max-w-[300px] rounded-2xl bg-[#120826] border border-[#EF4444]/60 px-4 py-5 text-center flex flex-col items-center gap-3"
           >
-            {tearPhase === 'shake' ? (
-              <div className="relative animate-pack-shake">
-                <PackFoilSvg splitHalf="full" className="w-[186px] h-[258px]" />
-                <svg
-                  viewBox="0 0 186 258"
-                  fill="none"
-                  className="pointer-events-none absolute inset-0 w-full h-full"
-                  aria-hidden="true"
-                >
-                  <polyline
-                    points="12,126 38,118 64,132 94,116 122,130 150,119 174,126"
-                    stroke="#FDE68A"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <polyline
-                    points="12,126 38,118 64,132 94,116 122,130 150,119 174,126"
-                    stroke="#FFFFFF"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </div>
-            ) : (
-              <div className="relative w-[186px] h-[258px] flex items-center justify-center">
-                <PackPlasmaBurstSvg className="animate-pack-plasma pointer-events-none absolute w-[260px] h-[260px]" />
-                <div className="animate-pack-top-fly absolute inset-0">
-                  <PackFoilSvg splitHalf="top" className="w-[186px] h-[258px]" />
-                </div>
-                <div className="animate-pack-bot-fly absolute inset-0">
-                  <PackFoilSvg splitHalf="bottom" className="w-[186px] h-[258px]" />
-                </div>
-              </div>
-            )}
+            <p className="text-xs font-black tracking-[0.14em] text-[#FCA5A5] uppercase">
+              Pack Renderer Unavailable
+            </p>
+            <p className="text-[11px] font-bold text-[#CBD5E1] leading-snug">
+              {engineError}
+            </p>
+            <button
+              type="button"
+              data-testid="pack-opener-retry-btn"
+              onClick={handleRetryEngine}
+              className="rpg-bevel-cta px-5 h-9 text-[11px] font-black tracking-[0.14em] text-[#1A0D02] uppercase cursor-pointer active:scale-95"
+              style={{
+                background: 'linear-gradient(180deg, #FEF3C7 0%, #F59E0B 50%, #B45309 100%)',
+              }}
+            >
+              Retry
+            </button>
           </div>
         )}
 
@@ -407,6 +602,7 @@ export const PackOpenerView: React.FC<{
 
                       <div className="rpg-backface-hidden rpg-rotate-y-180 absolute inset-0 w-full h-full">
                         <RpgCard
+                          cardId={drop.card.id}
                           name={drop.card.name}
                           rarity={drop.card.rarity}
                           atk={drop.card.atk}
@@ -473,7 +669,7 @@ export const PackOpenerView: React.FC<{
             <button
               type="button"
               data-testid="unseal-pack-btn"
-              disabled={player.cores < 40}
+              disabled={player.cores < 40 || !engineReady || Boolean(engineError)}
               onClick={handleUnsealPack}
               className="rpg-bevel-cta w-full h-12 flex items-center justify-center gap-2 text-xs font-black tracking-[0.16em] text-[#1A0D02] uppercase cursor-pointer disabled:opacity-45 active:scale-[0.98] transition-transform"
               style={{

@@ -1,230 +1,204 @@
 import React, { useId } from 'react';
 import type { CardRarity, CardSpecial } from '../gameState';
+import {
+  ExtendedCardArtLayers,
+  type ExtendedMotifKey,
+} from './CardIllustrationsExtended';
 
-export type CardMotifKey =
-  | 'igris-knight'
-  | 'steel-wolf'
-  | 'stormblade-lancer'
-  | 'phantom-blade'
-  | 'sovereign-ash'
-  | 'rulers-authority'
-  | 'ironclad-sentry'
-  | 'azure-aegis'
-  | 'tower-bastion'
-  | 'umbral-syphon'
-  | 'crimson-channeler'
-  | 'sable-choir'
-  | 'crimson-fang'
-  | 'ashen-cleaver'
-  | 'dusk-halberd'
-  | 'abyssal-aegis'
-  | 'citadel-titan'
-  | 'runed-rampart'
-  | 'soul-siphon'
-  | 'astral-pulse'
-  | 'void-thief'
-  | 'sanguine-vessel'
-  | 'cobalt-stormblade'
-  | 'glacier-bulwark'
-  | 'zephyr-conduit'
-  | 'tempest-twinedge'
-  | 'mirage-siphoner'
-  | 'skybreaker-lance'
-  | 'frostplate-warden'
-  | 'tactician-sigil'
-  | 'silver-mendicant'
-  | 'blood-cerberus'
-  | 'obsidian-ward'
-  | 'crimson-leech'
-  | 'scarlet-reaver'
-  | 'cinder-bastion'
-  | 'vex-edge'
-  | 'hellfire-halberd'
-  | 'abyssal-sentinel'
-  | 'blood-altar'
-  | 'rift-executioner'
-  | 'basalt-guardian'
-  | 'hex-binder';
+export type CoreMotifKey =
+  | 'brick-back-yama'
+  | 'fang-wolf-tie'
+  | 'tin-can-ronin'
+  | 'grinning-ember-imp'
+  | 'blindfolded-axe-cat'
+  | 'fridge-box-paladin'
+  | 'sleepy-chain-turtle'
+  | 'bubble-helm-diver'
+  | 'goldfish-tank-guard'
+  | 'two-headed-door-golem'
+  | 'hoodie-void-kid'
+  | 'mask-selling-owl'
+  | 'screaming-teapot-wizard'
+  | 'three-eyed-jelly'
+  | 'static-tv-ghost'
+  | 'no-color-dog'
+  | 'paper-bag-phantom'
+  | 'inverted-cat'
+  | 'spiral-eye-mask'
+  | 'cracked-statue';
+
+export type CardMotifKey = CoreMotifKey | ExtendedMotifKey;
+
+const EXTENDED_MOTIF_SET = new Set<string>([
+  'sprinkles-donut-monk',
+  'rubber-duck-reaper',
+  'pocket-cactus-cowboy',
+  'sock-puppet-sorcerer',
+  'bubble-tea-cyclops',
+  'paperclip-crab',
+  'vending-machine-mimic',
+  'toilet-paper-mummy',
+  'traffic-cone-knight',
+  'alarm-clock-demon',
+]);
 
 const EXACT_MOTIF_MAP: Record<string, CardMotifKey> = {
-  'igris, blood-red': 'igris-knight',
-  'steel fang wolf': 'steel-wolf',
-  'stormblade lancer': 'stormblade-lancer',
-  'arcane phantom blade': 'phantom-blade',
-  'sovereign of ash': 'sovereign-ash',
-  "ruler's authority": 'rulers-authority',
-  'ironclad sentry': 'ironclad-sentry',
-  'azure ward aegis': 'azure-aegis',
-  'tank, iron wall': 'tower-bastion',
-  'shadow tank, iron wall': 'tower-bastion',
-  'umbral syphon': 'umbral-syphon',
-  'crimson elixir': 'crimson-channeler',
-  'astral crown reaver': 'sable-choir',
-  'crimson fang': 'crimson-fang',
-  'ashen cleaver': 'ashen-cleaver',
-  'dusk halberd': 'dusk-halberd',
-  'abyssal aegis': 'abyssal-aegis',
-  'iron bastion': 'ironclad-sentry',
-  'citadel titan': 'citadel-titan',
-  'runed rampart': 'runed-rampart',
-  'soul siphon': 'soul-siphon',
-  'astral pulse': 'astral-pulse',
-  'void thief': 'void-thief',
-  'sanguine vessel': 'sanguine-vessel',
-  'cobalt stormblade': 'cobalt-stormblade',
-  'glacier bulwark': 'glacier-bulwark',
-  'zephyr conduit': 'zephyr-conduit',
-  'tempest twin-edge': 'tempest-twinedge',
-  'azure tower shield': 'azure-aegis',
-  'mirage siphoner': 'mirage-siphoner',
-  'skybreaker lance': 'skybreaker-lance',
-  'frostplate warden': 'frostplate-warden',
-  'tactician sigil': 'tactician-sigil',
-  'silver mendicant': 'silver-mendicant',
-  'blood-fang cerberus': 'blood-cerberus',
-  'obsidian ward': 'obsidian-ward',
-  'crimson leech': 'crimson-leech',
-  'scarlet reaver': 'scarlet-reaver',
-  'cinder bastion': 'cinder-bastion',
-  'vex sovereign edge': 'vex-edge',
-  'hellfire halberd': 'hellfire-halberd',
-  'abyssal sentinel': 'abyssal-sentinel',
-  'blood altar': 'blood-altar',
-  'rift executioner': 'rift-executioner',
-  'basalt guardian': 'basalt-guardian',
-  'hex binder': 'hex-binder',
+  // Primary 30 weird mascot cards
+  'brick-back yama': 'brick-back-yama',
+  'fang wolf in a tie': 'fang-wolf-tie',
+  'tin-can ronin': 'tin-can-ronin',
+  'grinning ember imp': 'grinning-ember-imp',
+  'blindfolded axe cat': 'blindfolded-axe-cat',
+  'fridge-box paladin': 'fridge-box-paladin',
+  'sleepy chain turtle': 'sleepy-chain-turtle',
+  'bubble-helm diver': 'bubble-helm-diver',
+  'goldfish tank guard': 'goldfish-tank-guard',
+  'two-headed door golem': 'two-headed-door-golem',
+  'hoodie void kid': 'hoodie-void-kid',
+  'mask-selling owl': 'mask-selling-owl',
+  'screaming teapot wizard': 'screaming-teapot-wizard',
+  'three-eyed jelly': 'three-eyed-jelly',
+  'static tv ghost': 'static-tv-ghost',
+  'no-color dog': 'no-color-dog',
+  'paper-bag phantom': 'paper-bag-phantom',
+  'inverted cat': 'inverted-cat',
+  'spiral-eye mask': 'spiral-eye-mask',
+  'cracked statue': 'cracked-statue',
+  'sprinkles donut monk': 'sprinkles-donut-monk',
+  'rubber duck reaper': 'rubber-duck-reaper',
+  'pocket cactus cowboy': 'pocket-cactus-cowboy',
+  'sock puppet sorcerer': 'sock-puppet-sorcerer',
+  'bubble tea cyclops': 'bubble-tea-cyclops',
+  'paperclip crab': 'paperclip-crab',
+  'vending-machine mimic': 'vending-machine-mimic',
+  'toilet-paper mummy': 'toilet-paper-mummy',
+  'traffic-cone knight': 'traffic-cone-knight',
+  'alarm-clock demon': 'alarm-clock-demon',
+
+  // Legacy card name backward compatibility for saved players/decks
+  'igris, blood-red': 'no-color-dog',
+  'steel fang wolf': 'fang-wolf-tie',
+  'stormblade lancer': 'tin-can-ronin',
+  'arcane phantom blade': 'blindfolded-axe-cat',
+  'sovereign of ash': 'grinning-ember-imp',
+  "ruler's authority": 'fridge-box-paladin',
+  'ironclad sentry': 'sleepy-chain-turtle',
+  'azure ward aegis': 'bubble-helm-diver',
+  'tank, iron wall': 'paper-bag-phantom',
+  'shadow tank, iron wall': 'paper-bag-phantom',
+  'umbral syphon': 'hoodie-void-kid',
+  'crimson elixir': 'screaming-teapot-wizard',
+  'astral crown reaver': 'mask-selling-owl',
+  'crimson fang': 'brick-back-yama',
+  'ashen cleaver': 'tin-can-ronin',
+  'dusk halberd': 'grinning-ember-imp',
+  'abyssal aegis': 'goldfish-tank-guard',
+  'iron bastion': 'sleepy-chain-turtle',
+  'citadel titan': 'two-headed-door-golem',
+  'runed rampart': 'bubble-helm-diver',
+  'soul siphon': 'static-tv-ghost',
+  'astral pulse': 'three-eyed-jelly',
+  'void thief': 'mask-selling-owl',
+  'sanguine vessel': 'screaming-teapot-wizard',
+  'cobalt stormblade': 'tin-can-ronin',
+  'glacier bulwark': 'bubble-helm-diver',
+  'zephyr conduit': 'three-eyed-jelly',
+  'tempest twin-edge': 'blindfolded-axe-cat',
+  'azure tower shield': 'two-headed-door-golem',
+  'mirage siphoner': 'mask-selling-owl',
+  'skybreaker lance': 'brick-back-yama',
+  'frostplate warden': 'goldfish-tank-guard',
+  'tactician sigil': 'static-tv-ghost',
+  'silver mendicant': 'screaming-teapot-wizard',
+  'blood-fang cerberus': 'fang-wolf-tie',
+  'obsidian ward': 'fridge-box-paladin',
+  'crimson leech': 'static-tv-ghost',
+  'scarlet reaver': 'blindfolded-axe-cat',
+  'cinder bastion': 'sleepy-chain-turtle',
+  'vex sovereign edge': 'hoodie-void-kid',
+  'hellfire halberd': 'brick-back-yama',
+  'abyssal sentinel': 'two-headed-door-golem',
+  'blood altar': 'three-eyed-jelly',
+  'rift executioner': 'grinning-ember-imp',
+  'basalt guardian': 'goldfish-tank-guard',
+  'hex binder': 'mask-selling-owl',
 };
 
-export function resolveCardMotif(name: string, special: CardSpecial): CardMotifKey {
+const SHADOW_MOTIF_SET = new Set<CardMotifKey>([
+  'no-color-dog',
+  'paper-bag-phantom',
+  'inverted-cat',
+  'spiral-eye-mask',
+  'cracked-statue',
+  'rubber-duck-reaper',
+]);
+
+export function resolveCardMotif(
+  name: string,
+  special: CardSpecial,
+  rarity?: CardRarity,
+): CardMotifKey {
   const clean = name.trim().toLowerCase().replace(/^shadow\s+/, '');
-  if (EXACT_MOTIF_MAP[clean]) return EXACT_MOTIF_MAP[clean];
-  if (clean.includes('wolf')) return 'steel-wolf';
-  if (clean.includes('cerberus') || clean.includes('fang')) return 'blood-cerberus';
-  if (clean.includes('igris')) return 'igris-knight';
-  if (clean.includes('lancer') || clean.includes('lance')) return 'stormblade-lancer';
-  if (clean.includes('sovereign') || clean.includes('ash')) return 'sovereign-ash';
-  if (clean.includes('phantom') || clean.includes('blade')) return 'phantom-blade';
-  if (clean.includes('tank') || clean.includes('wall') || clean.includes('tower')) return 'tower-bastion';
-  if (clean.includes('ruler') || clean.includes('wing')) return 'rulers-authority';
-  if (clean.includes('sentry') || clean.includes('bastion')) return 'ironclad-sentry';
-  if (clean.includes('aegis') || clean.includes('ward')) return 'azure-aegis';
-  if (clean.includes('syphon') || clean.includes('siphon')) return 'umbral-syphon';
-  if (clean.includes('elixir') || clean.includes('vessel')) return 'crimson-channeler';
-  if (clean.includes('choir') || clean.includes('crown') || clean.includes('reaver')) return 'sable-choir';
-  if (special === 'Pierce') return 'stormblade-lancer';
-  if (special === 'Double Attack') return 'igris-knight';
-  if (special === 'Shield') return 'rulers-authority';
-  if (special === 'Heal') return 'crimson-channeler';
-  if (special === 'Drain') return 'umbral-syphon';
-  return 'sable-choir';
+  const exact = EXACT_MOTIF_MAP[clean];
+  if (exact) {
+    if (rarity === 'SHADOW' && !SHADOW_MOTIF_SET.has(exact)) {
+      if (exact === 'brick-back-yama') return 'no-color-dog';
+      if (exact === 'blindfolded-axe-cat') return 'inverted-cat';
+      if (exact === 'mask-selling-owl' || exact === 'hoodie-void-kid') return 'spiral-eye-mask';
+      if (exact === 'two-headed-door-golem' || exact === 'fridge-box-paladin') return 'cracked-statue';
+      if (exact === 'bubble-helm-diver' || exact === 'goldfish-tank-guard') return 'rubber-duck-reaper';
+      return 'paper-bag-phantom';
+    }
+    return exact;
+  }
+
+  if (clean.includes('donut') || clean.includes('sprinkle')) return 'sprinkles-donut-monk';
+  if (clean.includes('duck') || clean.includes('reaper')) return 'rubber-duck-reaper';
+  if (clean.includes('cactus') || clean.includes('cowboy')) return 'pocket-cactus-cowboy';
+  if (clean.includes('sock') || clean.includes('puppet')) return 'sock-puppet-sorcerer';
+  if (clean.includes('boba') || clean.includes('bubble tea') || clean.includes('cyclops')) return 'bubble-tea-cyclops';
+  if (clean.includes('paperclip') || clean.includes('crab')) return 'paperclip-crab';
+  if (clean.includes('vending') || clean.includes('mimic')) return 'vending-machine-mimic';
+  if (clean.includes('toilet') || clean.includes('mummy')) return 'toilet-paper-mummy';
+  if (clean.includes('traffic') || clean.includes('cone')) return 'traffic-cone-knight';
+  if (clean.includes('alarm') || clean.includes('clock')) return 'alarm-clock-demon';
+  if (clean.includes('yama') || clean.includes('brick')) return 'brick-back-yama';
+  if (clean.includes('wolf') || clean.includes('tie')) return 'fang-wolf-tie';
+  if (clean.includes('tin') || clean.includes('ronin')) return 'tin-can-ronin';
+  if (clean.includes('imp') || clean.includes('ember')) return 'grinning-ember-imp';
+  if (clean.includes('blindfold') || clean.includes('axe')) return 'blindfolded-axe-cat';
+  if (clean.includes('fridge')) return 'fridge-box-paladin';
+  if (clean.includes('turtle') || clean.includes('chain')) return 'sleepy-chain-turtle';
+  if (clean.includes('diver') || clean.includes('bubble')) return 'bubble-helm-diver';
+  if (clean.includes('goldfish') || clean.includes('bowl')) return 'goldfish-tank-guard';
+  if (clean.includes('door')) return 'two-headed-door-golem';
+  if (clean.includes('hoodie') || clean.includes('kid')) return 'hoodie-void-kid';
+  if (clean.includes('owl') || clean.includes('mask-selling')) return 'mask-selling-owl';
+  if (clean.includes('teapot')) return 'screaming-teapot-wizard';
+  if (clean.includes('jelly') || clean.includes('three-eyed')) return 'three-eyed-jelly';
+  if (clean.includes('tv') || clean.includes('static')) return 'static-tv-ghost';
+  if (clean.includes('no-color') || clean.includes('dog')) return 'no-color-dog';
+  if (clean.includes('paper') || clean.includes('bag')) return 'paper-bag-phantom';
+  if (clean.includes('inverted') || clean.includes('cat')) return 'inverted-cat';
+  if (clean.includes('spiral')) return 'spiral-eye-mask';
+  if (clean.includes('statue') || clean.includes('cracked')) return 'cracked-statue';
+
+  if (rarity === 'SHADOW') {
+    if (special === 'Shield') return 'paper-bag-phantom';
+    if (special === 'Pierce') return 'inverted-cat';
+    if (special === 'Drain' || special === 'Steal') return 'spiral-eye-mask';
+    if (special === 'Heal') return 'cracked-statue';
+    return 'no-color-dog';
+  }
+  if (special === 'Pierce') return 'tin-can-ronin';
+  if (special === 'Double Attack') return 'grinning-ember-imp';
+  if (special === 'Shield') return 'fridge-box-paladin';
+  if (special === 'Heal') return 'screaming-teapot-wizard';
+  if (special === 'Drain') return 'hoodie-void-kid';
+  return 'mask-selling-owl';
 }
 
-interface Palette {
-  isShadow: boolean;
-  bg0: string;
-  bg1: string;
-  bg2: string;
-  bg3: string;
-  primary: string;
-  primaryDark: string;
-  bright: string;
-  accent: string;
-  rim: string;
-  ink: string;
-  pureWhite: string;
-  voidBlack: string;
-}
-
-function buildPalette(special: CardSpecial, rarity: CardRarity): Palette {
-  const isShadow = rarity === 'SHADOW';
-  if (isShadow) {
-    return {
-      isShadow: true,
-      bg0: '#A1A1AA',
-      bg1: '#3F3F46',
-      bg2: '#141418',
-      bg3: '#030305',
-      primary: '#71717A',
-      primaryDark: '#18181B',
-      bright: '#F4F4F5',
-      accent: '#E4E4E7',
-      rim: '#FFFFFF',
-      ink: '#030305',
-      pureWhite: '#FFFFFF',
-      voidBlack: '#030305',
-    };
-  }
-  if (special === 'Pierce' || special === 'Double Attack') {
-    // WARRIOR: crimson-amber depth + pure white / void black contrast
-    return {
-      isShadow: false,
-      bg0: '#FDBA74',
-      bg1: '#DC2626',
-      bg2: '#450A0A',
-      bg3: '#050206',
-      primary: '#EA580C',
-      primaryDark: '#7F1D1D',
-      bright: '#FEF3C7',
-      accent: '#F59E0B',
-      rim: '#FFF7ED',
-      ink: '#060308',
-      pureWhite: '#FFFFFF',
-      voidBlack: '#030305',
-    };
-  }
-  if (special === 'Shield') {
-    // SENTINEL: royal-blue / jade depth + pure white / void black contrast
-    return {
-      isShadow: false,
-      bg0: '#5EEAD4',
-      bg1: '#0284C7',
-      bg2: '#0F172A',
-      bg3: '#030612',
-      primary: '#1D4ED8',
-      primaryDark: '#0C2D6B',
-      bright: '#CCFBF1',
-      accent: '#10B981',
-      rim: '#ECFEFF',
-      ink: '#030611',
-      pureWhite: '#FFFFFF',
-      voidBlack: '#030305',
-    };
-  }
-  if (special === 'Heal') {
-    // MAGE (Crimson/Jade Channeler): amethyst-violet + crimson-rose/emerald accents
-    return {
-      isShadow: false,
-      bg0: '#FB7185',
-      bg1: '#7C3AED',
-      bg2: '#2E1065',
-      bg3: '#05020C',
-      primary: '#9333EA',
-      primaryDark: '#4C1D95',
-      bright: '#FFE4E6',
-      accent: '#F43F5E',
-      rim: '#FFF1F2',
-      ink: '#05020A',
-      pureWhite: '#FFFFFF',
-      voidBlack: '#030305',
-    };
-  }
-  // MAGE (Drain / Steal): deep amethyst-violet + eerie cyan-white contrast
-  return {
-    isShadow: false,
-    bg0: '#E879F9',
-    bg1: '#6D28D9',
-    bg2: '#240B4B',
-    bg3: '#04020B',
-    primary: '#7C3AED',
-    primaryDark: '#3B0764',
-    bright: '#F3E8FF',
-    accent: '#C084FC',
-    rim: '#FAF5FF',
-    ink: '#040209',
-    pureWhite: '#FFFFFF',
-    voidBlack: '#030305',
-  };
-}
+const INK = '#09060E';
 
 export const CardVectorIllustration: React.FC<{
   name: string;
@@ -232,467 +206,944 @@ export const CardVectorIllustration: React.FC<{
   rarity: CardRarity;
   className?: string;
 }> = ({ name, special, rarity, className = 'w-full h-full' }) => {
-  const motif = resolveCardMotif(name, special);
-  const p = buildPalette(special, rarity);
+  const motif = resolveCardMotif(name, special, rarity);
+  const isShadow = rarity === 'SHADOW';
   const uid = useId().replace(/:/g, '');
 
   return (
-    <svg viewBox="0 0 120 96" fill="none" className={className} aria-hidden="true">
+    <svg viewBox="0 0 160 128" fill="none" className={className} aria-hidden="true">
       <defs>
-        <radialGradient id={`bg-${uid}`} cx="44%" cy="38%" r="72%">
-          <stop offset="0%" stopColor={p.bg0} stopOpacity={p.isShadow ? '0.68' : '0.88'} />
-          <stop offset="38%" stopColor={p.bg1} stopOpacity={p.isShadow ? '0.52' : '0.72'} />
-          <stop offset="72%" stopColor={p.bg2} stopOpacity="0.94" />
-          <stop offset="100%" stopColor={p.bg3} stopOpacity="1" />
-        </radialGradient>
-        <linearGradient id={`metal-${uid}`} x1="12" y1="8" x2="108" y2="90" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={p.pureWhite} />
-          <stop offset="34%" stopColor={p.bright} />
-          <stop offset="72%" stopColor={p.primary} />
-          <stop offset="100%" stopColor={p.voidBlack} />
-        </linearGradient>
-        <linearGradient id={`blade-${uid}`} x1="24" y1="6" x2="96" y2="92" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={p.pureWhite} />
-          <stop offset="45%" stopColor={p.accent} />
-          <stop offset="100%" stopColor={p.primaryDark} />
-        </linearGradient>
-        <linearGradient id={`shadowDeep-${uid}`} x1="0" y1="0" x2="120" y2="96" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={p.voidBlack} stopOpacity="0" />
-          <stop offset="68%" stopColor={p.voidBlack} stopOpacity="0.24" />
-          <stop offset="100%" stopColor={p.voidBlack} stopOpacity="0.62" />
-        </linearGradient>
+        <clipPath id={`clip-${uid}`}>
+          <rect width="160" height="128" />
+        </clipPath>
       </defs>
 
-      {/* 1. Multi-stop 4-layer dramatic backdrop */}
-      <rect width="120" height="96" fill={`url(#bg-${uid})`} />
+      <g clipPath={`url(#clip-${uid})`}>
+        {EXTENDED_MOTIF_SET.has(motif) && (
+          <ExtendedCardArtLayers motif={motif as ExtendedMotifKey} />
+        )}
 
-      {/* 2. Atmospheric background rays / ground horizon */}
-      <polygon points="0,0 54,0 24,42 0,24" fill={p.rim} fillOpacity={p.isShadow ? '0.1' : '0.16'} />
-      <polygon points="60,46 0,10 18,0" fill={p.bright} fillOpacity="0.09" />
-      <polygon points="60,46 120,10 102,0" fill={p.bright} fillOpacity="0.08" />
-      <polygon points="0,96 0,68 24,56 54,70 88,54 120,66 120,96" fill={p.voidBlack} fillOpacity="0.86" />
-      <polygon points="0,96 0,80 34,70 64,82 96,70 120,82 120,96" fill={p.voidBlack} />
+        {/* 1. BRICK-BACK YAMA (WARRIOR) */}
+        {motif === 'brick-back-yama' && (
+          <>
+            {/* 4-Layer Sunburst + Cracked Brick Masonry */}
+            <rect width="160" height="128" fill="#EA580C" />
+            <polygon points="80,52 0,0 38,0" fill="#FDE047" />
+            <polygon points="80,52 66,0 98,0" fill="#FEF08A" />
+            <polygon points="80,52 132,0 160,0 160,24" fill="#FDE047" />
+            <polygon points="80,52 0,36 0,70" fill="#FACC15" />
+            <polygon points="80,52 160,42 160,74" fill="#FACC15" />
+            <circle cx="80" cy="52" r="44" fill="#FEF9C3" fillOpacity="0.18" />
+            <rect x="0" y="70" width="160" height="58" fill="#B91C1C" stroke={INK} strokeWidth="4.2" />
+            <rect x="0" y="106" width="160" height="22" fill="#7F1D1D" fillOpacity="0.45" />
+            <path d="M0 89H160M0 107H160M28 70V89M80 70V89M132 70V89M54 89V107M106 89V107M28 107V128M124 107V128" stroke="#450A0A" strokeWidth="3.2" />
+            {/* Wall Cracks & Moss Tuft + Grounding Shadow */}
+            <polyline points="11,74 19,84 13,95 21,102" stroke="#450A0A" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+            <polyline points="145,76 138,86 144,96" stroke="#450A0A" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+            <path d="M6 126C6 116 14 114 18 122C22 115 28 118 26 126Z" fill="#65A30D" stroke={INK} strokeWidth="2.2" />
+            <ellipse cx="80" cy="122" rx="56" ry="7" fill={INK} fillOpacity="0.58" />
+            {/* Purple Puffer Vest Bust with Folds, Zipper, Pocket & Sticker Patch */}
+            <path d="M26 128L34 74Q80 62 126 74L134 128Z" fill="#7C3AED" stroke={INK} strokeWidth="5.4" strokeLinejoin="round" />
+            <path d="M88 70L126 74L134 128H86Z" fill="#4C1D95" />
+            <path d="M106 72L126 74L134 128H110Z" fill="#2E1065" fillOpacity="0.65" />
+            <path d="M40 86H120M36 104H124" stroke={INK} strokeWidth="3.4" />
+            <path d="M42 78Q58 84 72 80M44 96Q60 100 72 96" stroke="#C4B5FD" strokeWidth="2.6" strokeLinecap="round" fill="none" />
+            <rect x="76" y="74" width="8" height="54" fill="#3B0764" stroke={INK} strokeWidth="2.8" />
+            <circle cx="80" cy="82" r="2.2" fill="#FDE047" />
+            {/* Stitched Pocket + Warning Sticker Patch on Vest */}
+            <polygon points="46,89 60,87 58,100 44,100" fill="#FACC15" stroke={INK} strokeWidth="2.2" />
+            <line x1="48" y1="94" x2="56" y2="93" stroke={INK} strokeWidth="2" />
+            <rect x="94" y="106" width="22" height="16" rx="3" fill="#5B21B6" stroke={INK} strokeWidth="2.4" />
+            {/* Goblin Ears (Notched + Earring) + Head + Deep Cel Shading */}
+            <polygon points="44,44 16,22 28,40 20,45 36,60" fill="#84CC16" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
+            <circle cx="26" cy="50" r="4" fill="none" stroke="#FACC15" strokeWidth="2.4" />
+            <polygon points="116,44 144,22 124,60" fill="#65A30D" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
+            <ellipse cx="80" cy="54" rx="34" ry="27" fill="#A3E635" stroke={INK} strokeWidth="5.4" />
+            <path d="M84 28A34 27 0 0 1 114 54A34 27 0 0 1 82 81Z" fill="#4D7C0F" fillOpacity="0.54" />
+            <path d="M98 34A34 27 0 0 1 114 54A34 27 0 0 1 94 78Z" fill="#365314" fillOpacity="0.46" />
+            <path d="M50 48C50 38 60 32 70 32" stroke="#ECFCCB" strokeWidth="3.2" strokeLinecap="round" fill="none" />
+            {/* Gold Helmet with Rim Highlight, Rivets & Ruby Crest */}
+            <path d="M44 46C46 20 114 20 116 46Z" fill="#FACC15" stroke={INK} strokeWidth="5" strokeLinejoin="round" />
+            <path d="M84 22C104 23 114 33 116 46H84Z" fill="#CA8A04" fillOpacity="0.55" />
+            <path d="M53 36C61 24 80 24 86 28" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" />
+            <circle cx="52" cy="40" r="2.2" fill={INK} />
+            <circle cx="108" cy="40" r="2.2" fill={INK} />
+            <rect x="74" y="13" width="12" height="12" rx="4" fill="#EF4444" stroke={INK} strokeWidth="3.8" />
+            {/* Asymmetrical Wild Eyes + Brow + Snout + Fang Grin */}
+            <circle cx="63" cy="50" r="10" fill="#FFFFFF" stroke={INK} strokeWidth="3.8" />
+            <circle cx="96" cy="50" r="8" fill="#FFFFFF" stroke={INK} strokeWidth="3.8" />
+            <circle cx="66" cy="50" r="3.8" fill={INK} />
+            <circle cx="94" cy="50" r="3" fill={INK} />
+            <circle cx="67.5" cy="48.5" r="1.4" fill="#FFFFFF" />
+            <circle cx="95" cy="48.5" r="1.1" fill="#FFFFFF" />
+            <path d="M52 38L73 44M105 40L88 44" stroke={INK} strokeWidth="3.4" strokeLinecap="round" />
+            <ellipse cx="80" cy="60" rx="8" ry="5" fill="#1E293B" stroke={INK} strokeWidth="3" />
+            <ellipse cx="78" cy="58.5" rx="3" ry="1.5" fill="#94A3B8" />
+            <path d="M60 67Q80 80 100 67" fill="#450A0A" stroke={INK} strokeWidth="3.6" strokeLinecap="round" />
+            <polygon points="66,69 70,76 74,70" fill="#FFFFFF" />
+            <polygon points="86,70 89,76 94,69" fill="#FFFFFF" />
+            <ellipse cx="80" cy="75" rx="6" ry="2.6" fill="#FB7185" />
+            {/* Pointing Forearm + Wrist Wrap + Glowing Energy Spark */}
+            <path d="M108 112L122 82L134 52L144 56L136 90L148 94L138 116Z" fill="#A3E635" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
+            <path d="M118 92L138 98" stroke="#F8FAFC" strokeWidth="5.5" strokeLinecap="round" />
+            <path d="M118 92L138 98" stroke={INK} strokeWidth="2.2" strokeLinecap="round" strokeDasharray="3 3" />
+            <circle cx="139" cy="54" r="5.5" fill="#FEF08A" stroke={INK} strokeWidth="3" />
+            <polygon points="148,38 151,45 157,47 151,50 148,57 146,50 141,47 146,45" fill="#FFFFFF" stroke={INK} strokeWidth="1.5" />
+          </>
+        )}
 
-      {/* 3. Spectral B&W smoky plumes & fracture arcs when SHADOW */}
-      {p.isShadow && (
-        <>
-          <path d="M8 94C6 58 24 44 12 12C28 24 34 48 26 76L44 96H8Z" fill="#030305" fillOpacity="0.82" stroke="#D4D4D8" strokeOpacity="0.4" strokeWidth="1" />
-          <path d="M112 94C114 58 96 44 108 12C92 24 86 48 94 76L76 96H112Z" fill="#030305" fillOpacity="0.82" stroke="#A1A1AA" strokeOpacity="0.35" strokeWidth="1" />
-          <polyline points="6,18 18,24 12,34" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="1" />
-          <polyline points="114,22 102,30 108,40" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="1" />
-        </>
-      )}
+        {/* 2. FANG WOLF IN A TIE (WARRIOR) */}
+        {motif === 'fang-wolf-tie' && (
+          <>
+            {/* 4-Layer Starburst + Ember Sparks Backdrop */}
+            <rect width="160" height="128" fill="#991B1B" />
+            <polygon points="80,4 102,32 136,16 128,50 156,74 126,96 140,128 20,128 34,96 4,74 32,50 24,16 58,32" fill="#EA580C" stroke={INK} strokeWidth="3.5" />
+            <circle cx="80" cy="64" r="46" fill="#FACC15" stroke={INK} strokeWidth="3" />
+            <circle cx="80" cy="64" r="34" fill="#FEF08A" fillOpacity="0.48" />
+            <polygon points="16,24 22,18 20,28" fill="#FEF08A" stroke={INK} strokeWidth="1.8" />
+            <polygon points="142,24 148,20 144,30" fill="#FEF08A" stroke={INK} strokeWidth="1.8" />
+            <ellipse cx="80" cy="123" rx="54" ry="7" fill={INK} fillOpacity="0.6" />
+            {/* Suit Jacket, Pinstripes, Lapel Pocket Square & Crooked Tie */}
+            <path d="M36 128L48 90H112L124 128Z" fill="#1E293B" stroke={INK} strokeWidth="5" />
+            <path d="M84 90H112L124 128H84Z" fill="#0F172A" fillOpacity="0.72" />
+            <path d="M48 90L68 122M112 90L92 122" stroke="#64748B" strokeWidth="2.8" />
+            <line x1="46" y1="106" x2="42" y2="128" stroke="#334155" strokeWidth="2" />
+            <line x1="114" y1="106" x2="118" y2="128" stroke="#334155" strokeWidth="2" />
+            <polygon points="96,108 106,102 108,112 96,112" fill="#F43F5E" stroke={INK} strokeWidth="2" />
+            <polygon points="56,88 80,104 104,88 94,108 66,108" fill="#FFFFFF" stroke={INK} strokeWidth="3.8" />
+            <polygon points="73,94 87,94 94,126 76,128 69,122" fill="#DC2626" stroke={INK} strokeWidth="3.8" strokeLinejoin="round" />
+            <line x1="74" y1="106" x2="88" y2="112" stroke="#FACC15" strokeWidth="4" />
+            <line x1="73" y1="116" x2="90" y2="122" stroke="#FEF08A" strokeWidth="3" />
+            <circle cx="102" cy="116" r="4" fill="#FACC15" stroke={INK} strokeWidth="2.2" />
+            {/* Wolf Ears (Notched + Gold Ear-Ring) & Fur Tufts */}
+            <polygon points="36,54 20,16 58,34" fill="#DC2626" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
+            <polygon points="36,44 28,25 46,35" fill="#7F1D1D" />
+            <polygon points="124,54 140,16 102,34" fill="#991B1B" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
+            <circle cx="132" cy="36" r="3.8" fill="none" stroke="#FACC15" strokeWidth="2.4" />
+            <path d="M34 62L46 28H114L126 62L108 98H52Z" fill="#EF4444" stroke={INK} strokeWidth="5.4" strokeLinejoin="round" />
+            <path d="M84 28H114L126 62L108 98H80Z" fill="#991B1B" fillOpacity="0.56" />
+            <path d="M100 32H114L126 62L108 98H96Z" fill="#7F1D1D" fillOpacity="0.45" />
+            <path d="M46 42L64 34" stroke="#FECACA" strokeWidth="4" strokeLinecap="round" />
+            {/* Scar + Cheek Fur Folds + Crooked Crown */}
+            <line x1="48" y1="36" x2="62" y2="66" stroke="#7F1D1D" strokeWidth="3.2" strokeLinecap="round" />
+            <line x1="51" y1="46" x2="59" y2="45" stroke="#7F1D1D" strokeWidth="2.2" />
+            <polygon points="62,28 60,10 74,19 82,6 90,19 102,10 98,28" fill="#FACC15" stroke={INK} strokeWidth="4.2" strokeLinejoin="round" />
+            <circle cx="82" cy="20" r="2.8" fill="#38BDF8" stroke={INK} strokeWidth="1.6" />
+            {/* Asymmetric Eyes + Wet Nose Specular + Snarling Jaws */}
+            <polygon points="46,45 72,54 49,61" fill="#FFFFFF" stroke={INK} strokeWidth="3.6" strokeLinejoin="round" />
+            <polygon points="114,47 88,54 111,59" fill="#FFFFFF" stroke={INK} strokeWidth="3.6" strokeLinejoin="round" />
+            <circle cx="58" cy="54" r="3.2" fill={INK} />
+            <circle cx="101" cy="54" r="2.8" fill={INK} />
+            <circle cx="59" cy="52.5" r="1.2" fill="#FFFFFF" />
+            <polygon points="72,62 88,62 80,72" fill={INK} />
+            <ellipse cx="77" cy="64.5" rx="3" ry="1.4" fill="#94A3B8" />
+            <path d="M48 73Q80 65 112 73L104 94Q80 100 56 94Z" fill={INK} />
+            <polygon points="54,73 61,88 68,74 75,89 80,73 86,89 93,74 99,88 106,73" fill="#FFFFFF" />
+            <polygon points="62,94 68,83 75,95 85,95 92,83 98,94" fill="#F8FAFC" />
+            {/* Tiny Drool Drop + Collar Pin */}
+            <path d="M62 96C62 102 66 102 66 96Z" fill="#7DD3FC" stroke={INK} strokeWidth="1.8" />
+          </>
+        )}
 
-      {/* 4. Motif-Specific 16-30 Layer Painting */}
-      {motif === 'igris-knight' && (
-        <>
-          {/* Cast shadow + halo eclipse */}
-          <circle cx="62" cy="36" r="27" fill={p.voidBlack} fillOpacity="0.72" />
-          <circle cx="60" cy="34" r="25" fill={p.primaryDark} fillOpacity="0.5" stroke={p.accent} strokeWidth="1.8" />
-          {/* Flowing crimson-stained plume behind helm */}
-          <path d="M60 10C78 2 102 8 112 28C96 20 82 24 72 34L62 24Z" fill={`url(#blade-${uid})`} stroke={p.ink} strokeWidth="2" />
-          <path d="M68 18C82 14 96 17 104 26" stroke={p.pureWhite} strokeOpacity="0.7" strokeWidth="1.1" />
-          {/* Tattered obsidian cape & jagged pauldrons */}
-          <path d="M12 96C12 64 28 52 20 32C32 42 36 58 32 82L48 96H12Z" fill={p.primaryDark} stroke={p.ink} strokeWidth="2" />
-          <path d="M108 96C108 64 92 52 100 32C88 42 84 58 88 82L72 96H108Z" fill={p.voidBlack} stroke={p.ink} strokeWidth="2" />
-          <polygon points="15,68 42,46 49,92 18,96" fill={p.primaryDark} stroke={p.rim} strokeOpacity="0.55" strokeWidth="1.4" />
-          <polygon points="105,68 78,46 71,92 102,96" fill={p.voidBlack} stroke={p.ink} strokeWidth="1.8" />
-          <polygon points="22,63 40,50 37,60 23,71" fill={p.accent} />
-          {/* Twin Curved Knight Horns */}
-          <path d="M47 26C38 18 32 10 35 3C41 9 46 15 51 20Z" fill={p.pureWhite} stroke={p.ink} strokeWidth="1.8" strokeLinejoin="round" />
-          <path d="M73 26C82 18 88 10 85 3C79 9 74 15 69 20Z" fill={p.primary} stroke={p.ink} strokeWidth="1.8" strokeLinejoin="round" />
-          {/* Cracked Obsidian Knight Helm (Top-Left Lit, Bottom-Right Void Shadow) */}
-          <polygon points="60,11 75,24 71,47 60,54 49,47 45,24" fill="#181224" stroke={p.ink} strokeWidth="2.2" />
-          <polygon points="60,11 60,54 49,47 45,24" fill={p.primaryDark} fillOpacity="0.45" />
-          <polygon points="60,11 75,24 71,47 60,54" fill={p.voidBlack} fillOpacity="0.72" />
-          <polyline points="48,26 54,29 52,33" stroke={p.pureWhite} strokeOpacity="0.78" strokeWidth="1.1" />
-          <polyline points="68,38 64,43 67,47" stroke={p.accent} strokeWidth="1.1" />
-          {/* Pure White Glowing Eye Slits + Void Slit Core */}
-          <polygon points="48,29 58,33 58,37 49,35" fill={p.pureWhite} />
-          <polygon points="72,29 62,33 62,37 71,35" fill={p.pureWhite} />
-          <polygon points="51,32 56,33.5 52,34.5" fill={p.voidBlack} />
-          <polygon points="69,32 64,33.5 68,34.5" fill={p.voidBlack} />
-          {/* Jagged Greatsword with Ember Cracks */}
-          <polygon points="60,38 67,48 65,96 55,96 53,48" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="2" />
-          <polygon points="60,38 67,48 65,96 60,96" fill={p.voidBlack} fillOpacity="0.52" />
-          <polyline points="59,56 62,64 58,72 62,82" stroke={p.pureWhite} strokeWidth="1.3" />
-          <polygon points="38,50 82,50 75,56 45,56" fill={p.accent} stroke={p.ink} strokeWidth="1.6" />
-          <polygon points="60,47 64,53 60,59 56,53" fill={p.pureWhite} stroke={p.ink} strokeWidth="1" />
-          {/* Drifting White-Hot Embers */}
-          <polygon points="20,22 23,25 20,28 17,25" fill={p.pureWhite} />
-          <polygon points="96,42 99,45 96,48 93,45" fill={p.bright} />
-          <circle cx="28" cy="40" r="1.4" fill={p.pureWhite} />
-          <circle cx="92" cy="18" r="1.2" fill={p.accent} />
-        </>
-      )}
+        {/* 3. TIN-CAN RONIN (WARRIOR) */}
+        {motif === 'tin-can-ronin' && (
+          <>
+            {/* 4-Layer Diagonal Speed-Stripe Backdrop */}
+            <rect width="160" height="128" fill="#EA580C" />
+            <polygon points="0,0 44,0 24,128 0,128" fill="#C2410C" />
+            <polygon points="74,0 112,0 92,128 54,128" fill="#FACC15" />
+            <polygon points="84,0 98,0 78,128 64,128" fill="#FEF08A" />
+            <polygon points="132,0 160,0 160,128 118,128" fill="#9A3412" />
+            <ellipse cx="80" cy="122" rx="54" ry="7" fill={INK} fillOpacity="0.6" />
+            {/* Twin Katana Blades with Hilt Guards & Clash Sparks */}
+            <path d="M14 26L58 60L70 50L34 8Q20 12 14 26Z" fill="#E2E8F0" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
+            <path d="M22 20L54 48" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
+            <path d="M108 114L146 68Q152 54 140 36L130 48L134 62L96 106Z" fill="#F8FAFC" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
+            <line x1="94" y1="98" x2="108" y2="112" stroke="#FACC15" strokeWidth="4.5" strokeLinecap="round" />
+            {/* Dented Steel Can Body with Bandage, Welds & Rivets */}
+            <rect x="44" y="34" width="72" height="94" rx="10" fill="#94A3B8" stroke={INK} strokeWidth="5.4" />
+            <rect x="82" y="34" width="34" height="94" rx="6" fill="#475569" fillOpacity="0.68" />
+            <rect x="98" y="34" width="18" height="94" rx="4" fill="#1E293B" fillOpacity="0.45" />
+            <line x1="56" y1="36" x2="56" y2="126" stroke="#F1F5F9" strokeWidth="4" />
+            <line x1="68" y1="84" x2="68" y2="126" stroke="#334155" strokeWidth="3.2" />
+            <line x1="92" y1="84" x2="92" y2="126" stroke="#1E293B" strokeWidth="3.2" />
+            {/* Dent + Red Soup Label Band & Cross Band-Aid */}
+            <rect x="45" y="92" width="70" height="20" fill="#DC2626" stroke={INK} strokeWidth="2.8" />
+            <line x1="54" y1="102" x2="106" y2="102" stroke="#FDE047" strokeWidth="2.6" strokeDasharray="8 4" />
+            <rect x="64" y="74" width="28" height="10" rx="3" transform="rotate(-12 64 74)" fill="#FDE68A" stroke={INK} strokeWidth="2.6" />
+            <line x1="74" y1="73" x2="82" y2="81" stroke="#B45309" strokeWidth="1.8" />
+            {/* Pop-Top Can Lid with Pull-Ring & Jagged Teeth */}
+            <ellipse cx="80" cy="36" rx="44" ry="12" fill="#CBD5E1" stroke={INK} strokeWidth="4.8" />
+            <path d="M50 34Q80 41 110 34" stroke="#64748B" strokeWidth="2.4" fill="none" />
+            <path d="M68 24V14H92V24" stroke={INK} strokeWidth="4.6" fill="none" strokeLinecap="round" />
+            <path d="M68 24V14H92V24" stroke="#E2E8F0" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+            {/* Glowing Cyclops Visor with Scan Line & Rivets */}
+            <rect x="52" y="51" width="56" height="16" rx="5" fill={INK} />
+            <polygon points="58,55 102,55 96,63 64,63" fill="#FFFFFF" />
+            <circle cx="80" cy="59" r="4" fill="#FB923C" />
+            <circle cx="79" cy="58" r="1.4" fill="#FEF08A" />
+            <circle cx="49" cy="59" r="1.8" fill="#475569" />
+            <circle cx="111" cy="59" r="1.8" fill="#475569" />
+            {/* Flying Shards + Sparks */}
+            <polygon points="18,88 32,78 30,98" fill="#CBD5E1" stroke={INK} strokeWidth="3.6" />
+            <polygon points="134,20 150,14 146,30" fill="#E2E8F0" stroke={INK} strokeWidth="3.6" />
+            <polygon points="124,96 144,92 138,108" fill="#94A3B8" stroke={INK} strokeWidth="3.6" />
+            <polygon points="22,62 28,58 26,68" fill="#FEF08A" />
+          </>
+        )}
 
-      {motif === 'steel-wolf' && (
-        <>
-          {/* Cast wolf shadow + Ember breath plumes */}
-          <path d="M10 66C24 62 34 68 42 74L28 84C18 80 12 74 10 66Z" fill={p.pureWhite} fillOpacity="0.32" />
-          <path d="M110 66C96 62 86 68 78 74L92 84C102 80 108 74 110 66Z" fill={p.accent} fillOpacity="0.4" />
-          {/* Armored Lupine Mane & Ears */}
-          <path d="M14 42L26 10L44 24L60 6L76 24L94 10L106 42L92 68L60 92L28 68Z" fill={p.primaryDark} stroke={p.ink} strokeWidth="2.2" />
-          <polygon points="26,10 44,24 34,36" fill={p.bright} stroke={p.ink} strokeWidth="1.4" />
-          <polygon points="94,10 76,24 86,36" fill={p.primary} stroke={p.ink} strokeWidth="1.4" />
-          {/* Steel Armored Wolf Skull Plates */}
-          <path d="M26 26L45 14L54 30H66L75 14L94 26L82 60L60 88L38 60Z" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="2.2" />
-          <polygon points="60,18 76,26 82,60 60,88" fill={p.voidBlack} fillOpacity="0.58" />
-          {/* Riveted Steel Muzzle Guard */}
-          <polygon points="48,34 60,28 72,34 68,58 52,58" fill="#1C1924" stroke={p.rim} strokeWidth="1.4" />
-          <circle cx="53" cy="39" r="1.2" fill={p.pureWhite} />
-          <circle cx="67" cy="39" r="1.2" fill={p.accent} />
-          {/* Snarling Amber/White Hollow Eyes */}
-          <polygon points="34,36 52,44 40,51" fill={p.pureWhite} stroke={p.ink} strokeWidth="1.4" />
-          <polygon points="86,36 68,44 80,51" fill={p.pureWhite} stroke={p.ink} strokeWidth="1.4" />
-          <polygon points="39,40 48,44 42,47" fill={p.voidBlack} />
-          <polygon points="81,40 72,44 78,47" fill={p.voidBlack} />
-          {/* Deep Black Maw & Pure White Serrated Fangs */}
-          <polygon points="40,58 80,58 72,82 60,90 48,82" fill={p.voidBlack} stroke={p.rim} strokeOpacity="0.45" strokeWidth="1.2" />
-          <polygon points="42,58 47,76 53,61 60,81 67,61 73,76 78,58 70,64 60,62 50,64" fill={p.pureWhite} stroke={p.ink} strokeWidth="1.3" />
-          <polygon points="48,82 54,71 60,78 66,71 72,82 60,88" fill={p.bright} />
-          {/* Steam & White Ash Sparks */}
-          <polygon points="18,22 22,25 18,28 14,25" fill={p.pureWhite} />
-          <polygon points="102,24 105,27 102,30 99,27" fill={p.accent} />
-        </>
-      )}
+        {/* 4. GRINNING EMBER IMP (WARRIOR) */}
+        {motif === 'grinning-ember-imp' && (
+          <>
+            {/* 4-Layer Comic Sunburst */}
+            <rect width="160" height="128" fill="#B91C1C" />
+            <polygon points="80,64 12,0 44,0" fill="#FACC15" />
+            <polygon points="80,64 70,0 96,0" fill="#FEF08A" />
+            <polygon points="80,64 124,0 156,0" fill="#FACC15" />
+            <polygon points="80,64 160,34 160,64" fill="#F97316" />
+            <polygon points="80,64 160,92 160,122" fill="#FACC15" />
+            <polygon points="80,64 0,44 0,78" fill="#FACC15" />
+            <polygon points="80,64 0,104 0,128 24,128" fill="#F97316" />
+            <circle cx="76" cy="70" r="48" fill="#FDBA74" fillOpacity="0.22" />
+            <ellipse cx="76" cy="122" rx="52" ry="7" fill={INK} fillOpacity="0.6" />
+            {/* Ringed Imp Horns + Bat Ears */}
+            <polygon points="34,66 16,48 36,48" fill="#EA580C" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+            <path d="M52 34C38 18 42 6 52 8C57 17 59 24 63 30Z" fill="#FEF08A" stroke={INK} strokeWidth="4.4" strokeLinejoin="round" />
+            <path d="M48 22L56 20M46 15L54 14" stroke={INK} strokeWidth="2.2" />
+            <path d="M108 34C122 18 118 6 108 8C103 17 101 24 97 30Z" fill="#F59E0B" stroke={INK} strokeWidth="4.4" strokeLinejoin="round" />
+            {/* Round Imp Body + Deep Shading + Collar Bell + Scarf */}
+            <ellipse cx="76" cy="76" rx="44" ry="43" fill="#FB923C" stroke={INK} strokeWidth="5.4" />
+            <path d="M84 34A44 43 0 0 1 120 76A44 43 0 0 1 80 119Z" fill="#C2410C" fillOpacity="0.52" />
+            <path d="M98 44A44 43 0 0 1 120 76A44 43 0 0 1 92 114Z" fill="#7C2D12" fillOpacity="0.4" />
+            <path d="M46 52C52 42 66 38 74 40" stroke="#FFEDD5" strokeWidth="4.5" strokeLinecap="round" />
+            <path d="M44 108Q76 123 108 108" stroke="#7C2D12" strokeWidth="4.6" fill="none" />
+            <circle cx="76" cy="116" r="6" fill="#FACC15" stroke={INK} strokeWidth="2.8" />
+            <line x1="76" y1="116" x2="76" y2="120" stroke={INK} strokeWidth="2.2" />
+            {/* Soot Freckles + Asymmetrical Manic Eyes */}
+            <circle cx="46" cy="70" r="1.8" fill="#7C2D12" />
+            <circle cx="51" cy="73" r="1.5" fill="#7C2D12" />
+            <circle cx="58" cy="57" r="11" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
+            <circle cx="94" cy="58" r="9.5" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
+            <circle cx="60" cy="57" r="4.2" fill={INK} />
+            <circle cx="92" cy="58" r="3.6" fill={INK} />
+            <circle cx="62" cy="55" r="1.5" fill="#FFFFFF" />
+            <circle cx="93.5" cy="56" r="1.2" fill="#FFFFFF" />
+            <path d="M46 43L69 50M105 44L84 50" stroke={INK} strokeWidth="3.8" strokeLinecap="round" />
+            {/* Huge Manic Tooth Grin */}
+            <path d="M42 78Q76 96 110 78Q104 108 76 108Q48 108 42 78Z" fill={INK} stroke={INK} strokeWidth="3.5" />
+            <polygon points="48,80 56,94 64,83 72,96 80,84 88,96 96,83 104,92 108,80" fill="#FFFFFF" />
+            <ellipse cx="76" cy="102" rx="12" ry="4" fill="#F43F5E" />
+            {/* Clawed Hand + Flaming Match/Torch Staff */}
+            <polygon points="116,128 134,54 146,58 130,128" fill="#FDE68A" stroke={INK} strokeWidth="4.4" />
+            <circle cx="121" cy="104" r="9" fill="#FB923C" stroke={INK} strokeWidth="3.8" />
+            <ellipse cx="141" cy="52" rx="11" ry="13" fill="#991B1B" stroke={INK} strokeWidth="4.2" />
+            <path d="M132 42C126 22 142 8 148 2C158 16 158 34 146 44Z" fill="#FACC15" stroke={INK} strokeWidth="4.2" />
+            <path d="M138 38C136 24 144 15 147 10C152 19 152 30 144 39Z" fill="#FFFFFF" />
+            <circle cx="20" cy="28" r="4.5" fill="#FEF08A" stroke={INK} strokeWidth="2.2" />
+            <polygon points="18,86 24,80 26,88 18,92" fill="#FDE047" stroke={INK} strokeWidth="1.8" />
+          </>
+        )}
 
-      {motif === 'stormblade-lancer' && (
-        <>
-          {/* Crackling diagonal lightning aura */}
-          <polyline points="12,14 34,26 24,38 48,50" stroke={p.pureWhite} strokeWidth="2.2" strokeLinejoin="round" />
-          <polyline points="108,80 86,68 96,56 72,44" stroke={p.accent} strokeWidth="2" strokeLinejoin="round" />
-          {/* Lunging Armored Lancer Silhouette */}
-          <polygon points="24,96 38,44 62,34 84,48 94,96" fill={p.voidBlack} stroke={p.rim} strokeOpacity="0.65" strokeWidth="1.6" />
-          {/* Spiked Pauldron + Sallet Visor Helm */}
-          <polygon points="26,58 46,38 52,66 28,74" fill={p.primary} stroke={p.ink} strokeWidth="2" />
-          <polygon points="46,38 58,44 48,58" fill={p.pureWhite} fillOpacity="0.45" />
-          <polygon points="50,20 64,12 78,24 72,42 54,44" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="2" />
-          {/* Single Piercing Visor Eye Slit */}
-          <polygon points="56,28 73,27 70,32 58,33" fill={p.voidBlack} />
-          <polygon points="61,29 70,29 67,31.5 60,31.5" fill={p.pureWhite} />
-          {/* Sweeping Tattered War Pennant */}
-          <path d="M50 18C32 10 18 14 8 28C22 24 34 26 46 32Z" fill={p.primaryDark} stroke={p.accent} strokeWidth="1.2" />
-          {/* Giant Diagonal Storm Lance */}
-          <polygon points="108,6 82,24 22,82 28,88 88,30" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="2.2" />
-          <polygon points="108,6 92,30 82,24" fill={p.pureWhite} />
-          <polygon points="48,54 62,68 54,74 42,60" fill={p.accent} stroke={p.ink} strokeWidth="1.4" />
-          {/* Floating white storm shards */}
-          <polygon points="94,54 102,50 98,59" fill={p.pureWhite} />
-          <polygon points="20,44 26,40 23,48" fill={p.bright} />
-        </>
-      )}
+        {/* 5. BLINDFOLDED AXE CAT (WARRIOR) */}
+        {motif === 'blindfolded-axe-cat' && (
+          <>
+            {/* 4-Layer Radial Comic Burst + Slash Streaks + Halftone Dots */}
+            <rect width="160" height="128" fill="#B91C1C" />
+            <polygon points="72,62 0,0 32,0" fill="#EA580C" />
+            <polygon points="72,62 70,0 104,0" fill="#F97316" />
+            <polygon points="72,62 144,0 160,18 160,48" fill="#FACC15" fillOpacity="0.82" />
+            <polygon points="72,62 0,48 0,88" fill="#F97316" />
+            <polygon points="72,62 160,84 160,120" fill="#EA580C" />
+            <circle cx="22" cy="22" r="9" fill="#FACC15" stroke={INK} strokeWidth="2.4" />
+            <circle cx="140" cy="70" r="10" fill="#FACC15" fillOpacity="0.72" />
+            <line x1="12" y1="98" x2="150" y2="28" stroke="#FEF08A" strokeWidth="3.2" strokeLinecap="round" strokeOpacity="0.55" />
+            <ellipse cx="72" cy="122" rx="54" ry="7" fill={INK} fillOpacity="0.6" />
+            {/* Twin-Blade Battle Axe with Handle Wraps & Edge Notches */}
+            <rect x="114" y="12" width="12" height="116" rx="4" fill="#78350F" stroke={INK} strokeWidth="4.8" />
+            <path d="M114 78L126 82M114 90L126 94M114 102L126 106" stroke="#FDE68A" strokeWidth="3" />
+            <path d="M88 22C104 14 124 22 124 38C124 54 104 62 88 54L96 42L86 36Z" fill="#E2E8F0" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
+            <path d="M92 26C100 22 106 23 110 26" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" />
+            <path d="M152 22C136 14 116 22 116 38C116 54 136 62 152 54L142 40L152 32Z" fill="#94A3B8" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
+            <circle cx="120" cy="38" r="4" fill="#FACC15" stroke={INK} strokeWidth="2.2" />
+            {/* Tabby Cat Ears (One Notched) + Striped Coat + Stitched Patch + Bell */}
+            <polygon points="38,50 32,12 64,34" fill="#F97316" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
+            <polygon points="40,42 38,22 54,34" fill="#FCA5A5" />
+            <polygon points="104,50 110,12 88,28 84,22 78,34" fill="#EA580C" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
+            <path d="M30 128L38 78L104 78L112 128Z" fill="#EA580C" stroke={INK} strokeWidth="5.2" strokeLinejoin="round" />
+            <path d="M82 78L104 78L112 128H82Z" fill="#9A3412" fillOpacity="0.58" />
+            <rect x="44" y="106" width="14" height="12" rx="2" transform="rotate(-10 44 106)" fill="#FDBA74" stroke={INK} strokeWidth="2.4" />
+            <circle cx="71" cy="100" r="7.5" fill="#FACC15" stroke={INK} strokeWidth="3.2" />
+            <line x1="71" y1="100" x2="71" y2="106" stroke={INK} strokeWidth="2.4" />
+            {/* Cat Head + 4-Tier Fur Shading + Stripe Marks */}
+            <ellipse cx="71" cy="62" rx="38" ry="32" fill="#FB923C" stroke={INK} strokeWidth="5.4" />
+            <path d="M74 30A38 32 0 0 1 109 62A38 32 0 0 1 74 94Z" fill="#C2410C" fillOpacity="0.5" />
+            <path d="M90 36A38 32 0 0 1 109 62A38 32 0 0 1 86 91Z" fill="#7C2D12" fillOpacity="0.4" />
+            <path d="M44 40C50 34 58 32 64 32" stroke="#FFEDD5" strokeWidth="3.4" strokeLinecap="round" />
+            <path d="M62 31V42M71 30V44M80 31V42" stroke="#7C2D12" strokeWidth="3.8" strokeLinecap="round" />
+            {/* Tied Frayed Cloth Blindfold + Eye Bulges + Nose + Whiskers */}
+            <rect x="31" y="45" width="80" height="19" rx="5" fill="#FFFFFF" stroke={INK} strokeWidth="4.4" />
+            <path d="M36 49H106" stroke="#CBD5E1" strokeWidth="2.4" />
+            <path d="M34 52L11 42L18 54L12 61Z" fill="#E2E8F0" stroke={INK} strokeWidth="3.8" strokeLinejoin="round" />
+            <circle cx="33" cy="54" r="5" fill="#F8FAFC" stroke={INK} strokeWidth="3.2" />
+            <line x1="46" y1="54" x2="62" y2="54" stroke={INK} strokeWidth="3.2" strokeDasharray="3 3" />
+            <line x1="80" y1="54" x2="96" y2="54" stroke={INK} strokeWidth="3.2" strokeDasharray="3 3" />
+            <polygon points="67,69 75,69 71,75" fill="#F43F5E" stroke={INK} strokeWidth="2.6" />
+            <path d="M58 83Q71 75 84 83" stroke={INK} strokeWidth="4" strokeLinecap="round" />
+            <polygon points="62,82 65,88 68,81" fill="#FFFFFF" />
+            <polygon points="75,81 78,88 81,82" fill="#FFFFFF" />
+            <path d="M22 69L42 71M22 79L42 77M100 71L118 69M100 77L118 79" stroke={INK} strokeWidth="3" strokeLinecap="round" />
+            {/* Tiny Paw Holding Axe Shaft */}
+            <circle cx="112" cy="96" r="9.5" fill="#FB923C" stroke={INK} strokeWidth="4" />
+            <path d="M108 92V100M114 92V100" stroke={INK} strokeWidth="2.4" strokeLinecap="round" />
+          </>
+        )}
 
-      {motif === 'phantom-blade' && (
-        <>
-          {/* Arcane Chains & Abyssal Void Ring */}
-          <circle cx="60" cy="48" r="29" fill={p.voidBlack} stroke={p.accent} strokeOpacity="0.65" strokeWidth="1.8" />
-          <polyline points="16,20 34,36 28,44 46,56" stroke={p.bright} strokeWidth="1.6" strokeDasharray="4 3" />
-          <polyline points="104,20 86,36 92,44 74,56" stroke={p.bright} strokeWidth="1.6" strokeDasharray="4 3" />
-          {/* Twin Crossed Cursed Greatswords */}
-          <polygon points="20,8 34,12 92,76 82,86 24,22" fill={`url(#blade-${uid})`} stroke={p.ink} strokeWidth="2" />
-          <polygon points="100,8 86,12 28,76 38,86 96,22" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="2" />
-          {/* Hollow Phantom Chestplate & Clawed Gauntlets */}
-          <polygon points="44,44 60,36 76,44 70,74 60,82 50,74" fill={p.voidBlack} stroke={p.pureWhite} strokeWidth="1.6" />
-          <polygon points="60,44 67,56 60,68 53,56" fill={p.pureWhite} />
-          <polygon points="60,49 63,56 60,63 57,56" fill={p.voidBlack} />
-          <polygon points="18,62 34,54 38,68 24,74" fill={p.primaryDark} stroke={p.rim} strokeWidth="1.4" />
-          <polygon points="102,62 86,54 82,68 96,74" fill={p.primaryDark} stroke={p.rim} strokeWidth="1.4" />
-          {/* Floating white rune shards */}
-          <polygon points="60,12 64,20 60,28 56,20" fill={p.pureWhite} />
-          <polygon points="60,82 63,88 60,94 57,88" fill={p.accent} />
-        </>
-      )}
+        {/* 6. FRIDGE-BOX PALADIN (SENTINEL) */}
+        {motif === 'fridge-box-paladin' && (
+          <>
+            {/* 4-Layer Arctic Bolt Geometric Backdrop */}
+            <rect width="160" height="128" fill="#172554" />
+            <circle cx="80" cy="64" r="56" fill="#1E3A8A" />
+            <circle cx="80" cy="64" r="40" fill="#1D4ED8" fillOpacity="0.65" />
+            <polygon points="18,0 44,0 26,46 46,46 14,104 24,58 6,58" fill="#38BDF8" stroke={INK} strokeWidth="3.2" />
+            <polygon points="134,0 156,0 138,44 156,44 126,102 136,56 118,56" fill="#7DD3FC" stroke={INK} strokeWidth="3.2" />
+            <ellipse cx="80" cy="123" rx="54" ry="7" fill={INK} fillOpacity="0.65" />
+            {/* Fridge Armor Body + Frost Seam + Icicles + Rivets */}
+            <rect x="44" y="14" width="70" height="98" rx="14" fill="#BAE6FD" stroke={INK} strokeWidth="5.4" />
+            <path d="M84 14H100A14 14 0 0 1 114 28V98A14 14 0 0 1 100 112H84Z" fill="#0284C7" fillOpacity="0.52" />
+            <path d="M98 14H100A14 14 0 0 1 114 28V98A14 14 0 0 1 100 112H98Z" fill="#0C4A6E" fillOpacity="0.48" />
+            <line x1="44" y1="58" x2="114" y2="58" stroke={INK} strokeWidth="4.6" />
+            <polygon points="56,58 60,67 64,58 70,65 74,58" fill="#E0F2FE" stroke={INK} strokeWidth="2" />
+            <path d="M52 22V48" stroke="#FFFFFF" strokeWidth="4.8" strokeLinecap="round" />
+            {/* Magnets + Sticky Note Pad */}
+            <rect x="52" y="68" width="11" height="11" rx="2" fill="#FACC15" stroke={INK} strokeWidth="2.4" />
+            <line x1="54" y1="73" x2="61" y2="73" stroke={INK} strokeWidth="1.8" />
+            <circle cx="71" cy="88" r="5.5" fill="#F43F5E" stroke={INK} strokeWidth="2.4" />
+            <rect x="54" y="96" width="18" height="10" rx="2" fill="#E0F2FE" stroke={INK} strokeWidth="2.2" />
+            <rect x="98" y="30" width="7" height="20" rx="3" fill="#FACC15" stroke={INK} strokeWidth="3.4" />
+            <rect x="98" y="68" width="7" height="24" rx="3" fill="#FACC15" stroke={INK} strokeWidth="3.4" />
+            {/* Grumpy Paladin Eyes + Steel Brow + Ice-Cream Mace */}
+            <circle cx="64" cy="36" r="9.5" fill="#FFFFFF" stroke={INK} strokeWidth="3.6" />
+            <circle cx="84" cy="36" r="8.5" fill="#FFFFFF" stroke={INK} strokeWidth="3.6" />
+            <circle cx="65" cy="37" r="3.4" fill={INK} />
+            <circle cx="83" cy="37" r="3.2" fill={INK} />
+            <circle cx="66" cy="35.5" r="1.2" fill="#FFFFFF" />
+            <path d="M53 24L72 30M95 25L76 30" stroke={INK} strokeWidth="4.4" strokeLinecap="round" />
+            <rect x="56" y="112" width="12" height="16" fill="#0F172A" stroke={INK} strokeWidth="4" />
+            <rect x="90" y="112" width="12" height="16" fill="#0F172A" stroke={INK} strokeWidth="4" />
+            {/* Heavy Frying-Pan Lid Buckler with Rivets */}
+            <path d="M16 118L36 98" stroke="#64748B" strokeWidth="7.5" strokeLinecap="round" />
+            <path d="M16 118L36 98" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+            <ellipse cx="44" cy="84" rx="22" ry="20" fill="#475569" stroke={INK} strokeWidth="5" />
+            <ellipse cx="42" cy="82" rx="14" ry="12" fill="#94A3B8" stroke={INK} strokeWidth="3.4" />
+            <path d="M33 74L44 70" stroke="#FFFFFF" strokeWidth="3.6" strokeLinecap="round" />
+            <circle cx="30" cy="84" r="1.8" fill="#E2E8F0" />
+            <circle cx="56" cy="84" r="1.8" fill="#E2E8F0" />
+          </>
+        )}
 
-      {motif === 'sovereign-ash' && (
-        <>
-          {/* Broken Obsidian Throne Spires */}
-          <polygon points="24,96 30,22 42,36 44,96" fill={p.voidBlack} stroke={p.primary} strokeWidth="1.5" />
-          <polygon points="96,96 90,14 76,34 74,96" fill={p.voidBlack} stroke={p.primaryDark} strokeWidth="1.5" />
-          <polygon points="46,96 48,30 60,18 72,30 74,96" fill="#120810" stroke={p.ink} strokeWidth="2" />
-          {/* Floating Jagged Iron Crown */}
-          <polygon points="39,24 46,6 54,18 60,4 66,18 74,6 81,24 72,29 48,29" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="1.8" />
-          {/* Pure White Hollow Crown Eye */}
-          <polygon points="60,12 64,19 60,26 56,19" fill={p.pureWhite} />
-          <polygon points="60,15 62,19 60,23 58,19" fill={p.voidBlack} />
-          {/* Bowed Void-Cloaked Regent Silhouette */}
-          <path d="M22 96C26 62 40 40 60 36C80 40 94 62 98 96Z" fill={p.voidBlack} stroke={p.rim} strokeOpacity="0.55" strokeWidth="1.6" />
-          <polygon points="47,36 60,28 73,36 67,56 53,56" fill="#08050C" stroke={p.accent} strokeWidth="1.4" />
-          <polygon points="51,42 58,44 52,46" fill={p.pureWhite} />
-          <polygon points="69,42 62,44 68,46" fill={p.pureWhite} />
-          {/* Shattered Blade Planted Downward */}
-          <polygon points="57,54 63,54 62,92 58,92" fill={p.bright} stroke={p.ink} strokeWidth="1.5" />
-          <polygon points="44,58 76,58 70,63 50,63" fill={p.accent} stroke={p.ink} strokeWidth="1.3" />
-          <polygon points="55,74 66,70 61,79" fill={p.voidBlack} />
-          {/* Falling Pure White Ash Flakes */}
-          <circle cx="18" cy="24" r="1.5" fill={p.pureWhite} />
-          <circle cx="28" cy="54" r="1.2" fill={p.pureWhite} />
-          <circle cx="96" cy="36" r="1.6" fill={p.pureWhite} />
-          <circle cx="86" cy="68" r="1.3" fill={p.bright} />
-          <polygon points="104,54 107,57 104,60 101,57" fill={p.pureWhite} />
-        </>
-      )}
+        {/* 7. SLEEPY CHAIN TURTLE (SENTINEL) */}
+        {motif === 'sleepy-chain-turtle' && (
+          <>
+            {/* 4-Layer Deep Ocean Ripple + Bubble Backdrop */}
+            <rect width="160" height="128" fill="#0369A1" />
+            <circle cx="80" cy="64" r="58" fill="#0284C7" />
+            <circle cx="80" cy="64" r="44" fill="#06B6D4" />
+            <circle cx="80" cy="64" r="30" fill="#A5F3FC" fillOpacity="0.4" />
+            <path d="M0 106Q40 96 80 106Q120 116 160 106V128H0Z" fill="#082F49" fillOpacity="0.55" />
+            <ellipse cx="80" cy="120" rx="60" ry="7" fill={INK} fillOpacity="0.62" />
+            {/* Dome Shell with Hexagonal Scutes & Moss Patch */}
+            <path d="M22 104C22 38 138 38 138 104Z" fill="#2563EB" stroke={INK} strokeWidth="5.4" strokeLinejoin="round" />
+            <path d="M84 40C116 44 138 68 138 104H84Z" fill="#1E3A8A" fillOpacity="0.62" />
+            <path d="M104 48C124 58 138 78 138 104H106Z" fill="#0F172A" fillOpacity="0.38" />
+            <polygon points="62,56 78,48 94,56 90,72 66,72" fill="#1D4ED8" stroke={INK} strokeWidth="2.8" />
+            <path d="M108 58C118 58 124 66 118 74C112 78 104 70 108 58Z" fill="#65A30D" stroke={INK} strokeWidth="2.4" />
+            <path d="M40 70C50 54 66 48 76 48" stroke="#BAE6FD" strokeWidth="4.5" strokeLinecap="round" />
+            {/* Heavy Chains + Brass Padlock */}
+            <path d="M36 74L124 94M38 92L122 72" stroke="#E2E8F0" strokeWidth="9.5" strokeLinecap="round" />
+            <path d="M36 74L124 94M38 92L122 72" stroke={INK} strokeWidth="4" strokeDasharray="8 6" strokeLinecap="round" />
+            <path d="M70 72V59A10 10 0 0 1 90 59V72" stroke="#FDE047" strokeWidth="5.2" fill="none" />
+            <rect x="64" y="70" width="32" height="26" rx="5" fill="#FACC15" stroke={INK} strokeWidth="4.6" />
+            <rect x="84" y="70" width="12" height="26" rx="3" fill="#B45309" fillOpacity="0.45" />
+            <circle cx="80" cy="81" r="4" fill={INK} />
+            <polygon points="78,84 82,84 83,90 77,90" fill={INK} />
+            {/* Sleepy Turtle Head + Half-Shut Eyelids + Drool Bubble */}
+            <ellipse cx="42" cy="58" rx="24" ry="20" fill="#38BDF8" stroke={INK} strokeWidth="5.2" />
+            <path d="M46 38A24 20 0 0 1 66 58A24 20 0 0 1 46 78Z" fill="#0284C7" fillOpacity="0.45" />
+            <circle cx="34" cy="55" r="7.5" fill="#FFFFFF" stroke={INK} strokeWidth="3.4" />
+            <circle cx="52" cy="55" r="7.5" fill="#FFFFFF" stroke={INK} strokeWidth="3.4" />
+            <rect x="26" y="47" width="16" height="8.5" fill="#0284C7" stroke={INK} strokeWidth="3" />
+            <rect x="44" y="47" width="16" height="8.5" fill="#0284C7" stroke={INK} strokeWidth="3" />
+            <circle cx="35" cy="57" r="2.6" fill={INK} />
+            <circle cx="51" cy="57" r="2.6" fill={INK} />
+            <line x1="30" y1="68" x2="52" y2="68" stroke={INK} strokeWidth="3.6" strokeLinecap="round" />
+            <circle cx="18" cy="36" r="4.5" fill="#E0F2FE" stroke={INK} strokeWidth="2.4" />
+            <circle cx="28" cy="24" r="6" fill="#FFFFFF" stroke={INK} strokeWidth="2.4" />
+            <circle cx="14" cy="68" r="5.5" fill="#CFFAFE" fillOpacity="0.85" stroke={INK} strokeWidth="2.4" />
+            {/* Cuffed Flipper Feet */}
+            <rect x="26" y="102" width="24" height="20" rx="6" fill="#38BDF8" stroke={INK} strokeWidth="4.4" />
+            <rect x="108" y="102" width="24" height="20" rx="6" fill="#0284C7" stroke={INK} strokeWidth="4.4" />
+            <rect x="106" y="104" width="28" height="6" rx="2" fill="#94A3B8" stroke={INK} strokeWidth="2.4" />
+          </>
+        )}
 
-      {motif === 'rulers-authority' && (
-        <>
-          {/* Dark Stone Sanctuary Pillars */}
-          <rect x="12" y="10" width="16" height="86" fill={p.voidBlack} stroke={p.primaryDark} strokeWidth="1.4" />
-          <rect x="92" y="10" width="16" height="86" fill={p.voidBlack} stroke={p.primaryDark} strokeWidth="1.4" />
-          {/* Layered Angular Steel-Feather Wings */}
-          <polygon points="34,34 4,14 14,44 34,48" fill={p.bright} stroke={p.ink} strokeWidth="1.8" />
-          <polygon points="32,48 8,44 18,68 36,64" fill={p.primary} stroke={p.ink} strokeWidth="1.8" />
-          <polygon points="86,34 116,14 106,44 86,48" fill={p.primary} stroke={p.ink} strokeWidth="1.8" />
-          <polygon points="88,48 112,44 102,68 84,64" fill={p.primaryDark} stroke={p.ink} strokeWidth="1.8" />
-          {/* Cast Shadow + Royal Heater Shield */}
-          <path d="M62 18C47 25 34 26 26 23L29 58C32 76 44 87 62 94C80 87 92 76 95 58L98 23C90 26 77 25 62 18Z" fill={p.voidBlack} fillOpacity="0.9" />
-          <path d="M60 15C45 22 32 23 24 20L27 55C30 73 42 84 60 91C78 84 90 73 93 55L96 20C88 23 75 22 60 15Z" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="2.2" />
-          <path d="M60 22C48 27 37 28 31 26L33.5 54C36 69 46 78 60 84C74 78 84 69 86.5 54L89 26C83 28 72 27 60 22Z" fill={p.primaryDark} stroke={p.rim} strokeWidth="1.4" />
-          {/* Glowing Jade/White Authority Star Core */}
-          <polygon points="60,31 66,46 80,52 66,58 60,73 54,58 40,52 54,46" fill={p.accent} stroke={p.pureWhite} strokeWidth="1.2" />
-          <polygon points="60,42 65,52 60,62 55,52" fill={p.pureWhite} />
-          <circle cx="60" cy="52" r="2.6" fill={p.voidBlack} />
-        </>
-      )}
+        {/* 8. BUBBLE-HELM DIVER (SENTINEL) */}
+        {motif === 'bubble-helm-diver' && (
+          <>
+            {/* 4-Layer Deep Trench & Kelp Silhouette Backdrop */}
+            <rect width="160" height="128" fill="#0F172A" />
+            <rect x="0" y="18" width="160" height="28" fill="#1E3A8A" />
+            <rect x="0" y="64" width="160" height="32" fill="#1D4ED8" fillOpacity="0.72" />
+            <path d="M10 128Q18 96 10 68Q20 84 18 128Z" fill="#065F46" />
+            <circle cx="24" cy="26" r="9" fill="#67E8F9" stroke={INK} strokeWidth="3.2" />
+            <circle cx="136" cy="30" r="11" fill="#67E8F9" stroke={INK} strokeWidth="3.2" />
+            <circle cx="144" cy="56" r="6" fill="#E0F2FE" stroke={INK} strokeWidth="2.8" />
+            <ellipse cx="80" cy="123" rx="56" ry="7" fill={INK} fillOpacity="0.62" />
+            {/* Diver Suit + Air Hose + Brass Collar */}
+            <path d="M16 112C8 94 20 80 34 86" stroke="#F59E0B" strokeWidth="6" fill="none" strokeLinecap="round" />
+            <path d="M16 112C8 94 20 80 34 86" stroke={INK} strokeWidth="2.4" strokeDasharray="4 4" fill="none" />
+            <path d="M24 128L34 84H126L136 128Z" fill="#0EA5E9" stroke={INK} strokeWidth="5.2" />
+            <path d="M84 84H126L136 128H84Z" fill="#0369A1" fillOpacity="0.58" />
+            <rect x="44" y="78" width="72" height="18" rx="8" fill="#D97706" stroke={INK} strokeWidth="4.4" />
+            <circle cx="52" cy="87" r="2.4" fill="#FEF3C7" />
+            <circle cx="80" cy="87" r="2.4" fill="#FEF3C7" />
+            <circle cx="108" cy="87" r="2.4" fill="#FEF3C7" />
+            {/* Brass Dive Helmet + Barnacles + Condensation & Giant Eyes */}
+            <circle cx="80" cy="48" r="36" fill="#F59E0B" stroke={INK} strokeWidth="5.4" />
+            <path d="M84 12A36 36 0 0 1 116 48A36 36 0 0 1 84 84Z" fill="#B45309" fillOpacity="0.62" />
+            <path d="M56 24C64 16 78 16 84 18" stroke="#FEF3C7" strokeWidth="4.2" strokeLinecap="round" />
+            <polygon points="104,16 114,22 108,28" fill="#E2E8F0" stroke={INK} strokeWidth="2.4" />
+            <circle cx="80" cy="48" r="24" fill="#082F49" stroke={INK} strokeWidth="4.6" />
+            <ellipse cx="71" cy="48" rx="7.5" ry="10.5" fill="#FFFFFF" stroke={INK} strokeWidth="3" />
+            <ellipse cx="89" cy="48" rx="7.5" ry="10.5" fill="#FFFFFF" stroke={INK} strokeWidth="3" />
+            <circle cx="72" cy="49" r="3.4" fill={INK} />
+            <circle cx="88" cy="49" r="3.4" fill={INK} />
+            <circle cx="73" cy="47" r="1.2" fill="#FFFFFF" />
+            <path d="M62 34L72 28" stroke="#67E8F9" strokeWidth="3.5" strokeLinecap="round" />
+            {/* Anchor-Crest Tower Shield + Tentacle */}
+            <path d="M98 76H142L138 112L120 126L102 112Z" fill="#22D3EE" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
+            <path d="M120 76H142L138 112L120 126Z" fill="#0891B2" fillOpacity="0.52" />
+            <path d="M120 84V112M110 92H130M108 106Q120 118 132 106" stroke="#083344" strokeWidth="4" strokeLinecap="round" />
+            <path d="M142 104C152 100 156 114 146 122" stroke="#EC4899" strokeWidth="6" strokeLinecap="round" fill="none" />
+          </>
+        )}
 
-      {motif === 'ironclad-sentry' && (
-        <>
-          {/* Crenellated Iron Battlement Wall */}
-          <polygon points="0,96 0,56 16,56 16,66 34,66 34,56 86,56 86,66 104,66 104,56 120,56 120,96" fill={p.voidBlack} stroke={p.bright} strokeOpacity="0.45" strokeWidth="1.6" />
-          <path d="M18 76H102M42 58V94M78 58V94" stroke={p.accent} strokeOpacity="0.45" strokeWidth="1.2" />
-          {/* Riveted Iron Sentry Bust & Bolted Kite Shield */}
-          <polygon points="24,84 36,36 60,26 84,36 96,84" fill={p.primaryDark} stroke={p.ink} strokeWidth="2.2" />
-          <polygon points="44,12 60,6 76,12 78,40 60,46 42,40" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="2.2" />
-          <polygon points="60,6 76,12 78,40 60,46" fill={p.voidBlack} fillOpacity="0.58" />
-          {/* Narrow T-Visor with Pure White Eye Slit */}
-          <polygon points="46,21 74,21 74,26 63,26 63,39 57,39 57,26 46,26" fill={p.voidBlack} />
-          <rect x="49" y="22.5" width="22" height="2.4" fill={p.pureWhite} />
-          {/* Riveted Kite Shield Front */}
-          <polygon points="36,44 84,44 80,76 60,92 40,76" fill={p.primary} stroke={p.rim} strokeWidth="1.8" />
-          <polygon points="60,44 84,44 80,76 60,92" fill={p.voidBlack} fillOpacity="0.52" />
-          <polygon points="60,52 68,66 60,80 52,66" fill={p.pureWhite} />
-          <circle cx="42" cy="50" r="1.4" fill={p.pureWhite} />
-          <circle cx="78" cy="50" r="1.4" fill={p.accent} />
-        </>
-      )}
+        {/* 9. GOLDFISH TANK GUARD (SENTINEL) */}
+        {motif === 'goldfish-tank-guard' && (
+          <>
+            {/* 4-Layer Sunbeam Aqua Ripple Backdrop */}
+            <rect width="160" height="128" fill="#075985" />
+            <circle cx="80" cy="64" r="58" fill="#0284C7" stroke="#67E8F9" strokeWidth="4" />
+            <circle cx="80" cy="64" r="42" fill="#0EA5E9" stroke="#CFFAFE" strokeWidth="3" />
+            <polygon points="20,0 56,0 92,128 60,128" fill="#E0F2FE" fillOpacity="0.14" />
+            <ellipse cx="80" cy="120" rx="52" ry="7" fill={INK} fillOpacity="0.58" />
+            {/* Glass Bowl + Brass Collar Base + Water Line + Mini Castle + Pebbles */}
+            <rect x="52" y="102" width="56" height="16" rx="5" fill="#D97706" stroke={INK} strokeWidth="4.2" />
+            <circle cx="80" cy="68" r="40" fill="#E0F2FE" fillOpacity="0.34" stroke={INK} strokeWidth="5.4" />
+            <path d="M44 72Q80 82 116 72A38 38 0 0 1 80 106A38 38 0 0 1 44 72Z" fill="#22D3EE" stroke={INK} strokeWidth="3.4" />
+            <path d="M58 104Q54 90 62 82" stroke="#10B981" strokeWidth="4" strokeLinecap="round" fill="none" />
+            <rect x="92" y="88" width="12" height="16" fill="#94A3B8" stroke={INK} strokeWidth="2.4" />
+            <polygon points="90,88 98,80 106,88" fill="#EF4444" stroke={INK} strokeWidth="2.2" />
+            <circle cx="72" cy="101" r="3" fill="#FDE68A" />
+            <circle cx="82" cy="102" r="2.5" fill="#FB923C" />
+            {/* Glass Crack + Duct Tape Patch */}
+            <polyline points="46,56 54,62 50,70" stroke="#FFFFFF" strokeWidth="2.2" fill="none" />
+            <rect x="42" y="54" width="14" height="6" rx="2" transform="rotate(-25 42 54)" fill="#FDE68A" stroke={INK} strokeWidth="2" />
+            {/* Knight Helmet Crest */}
+            <path d="M58 32C60 12 100 12 102 32Z" fill="#2563EB" stroke={INK} strokeWidth="4.8" />
+            <path d="M84 15C96 17 101 24 102 32H84Z" fill="#1E3A8A" fillOpacity="0.6" />
+            <polygon points="74,14 80,2 86,14" fill="#67E8F9" stroke={INK} strokeWidth="3.4" />
+            {/* Angry Boss Goldfish Inside */}
+            <polygon points="48,70 58,76 48,84" fill="#F97316" stroke={INK} strokeWidth="3.6" />
+            <ellipse cx="78" cy="76" rx="22" ry="15" fill="#FB923C" stroke={INK} strokeWidth="4.6" />
+            <path d="M78 61A22 15 0 0 1 100 76A22 15 0 0 1 78 91Z" fill="#EA580C" fillOpacity="0.5" />
+            <circle cx="88" cy="72" r="6" fill="#FFFFFF" stroke={INK} strokeWidth="3" />
+            <circle cx="89" cy="72" r="2.5" fill={INK} />
+            <line x1="82" y1="64" x2="96" y2="67" stroke={INK} strokeWidth="3.6" strokeLinecap="round" />
+            <path d="M84 84Q92 80 96 84" stroke={INK} strokeWidth="3.2" strokeLinecap="round" />
+            <path d="M52 48A30 30 0 0 1 70 36" stroke="#FFFFFF" strokeWidth="4.5" strokeLinecap="round" />
+            {/* Right Shield */}
+            <path d="M98 82H134L130 112L116 122L102 112Z" fill="#2563EB" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
+            <polygon points="116,90 123,101 116,112 109,101" fill="#BAE6FD" />
+          </>
+        )}
 
-      {motif === 'azure-aegis' && (
-        <>
-          {/* Swirling Jade-Cyan Mist Ribbons */}
-          <path d="M8 74C16 40 38 22 72 16C48 32 32 52 24 82Z" fill={p.accent} fillOpacity="0.6" />
-          <path d="M112 74C104 40 82 22 48 16C72 32 88 52 96 82Z" fill={p.bright} fillOpacity="0.45" />
-          {/* Massive Cracked Abyssal Dome Shield */}
-          <ellipse cx="62" cy="50" rx="38" ry="38" fill={p.voidBlack} />
-          <ellipse cx="60" cy="48" rx="36" ry="36" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="2.4" />
-          <ellipse cx="60" cy="48" rx="28" ry="28" fill={p.voidBlack} stroke={p.rim} strokeWidth="1.4" />
-          {/* Pale White Rune Fractures radiating from Core Eye */}
-          <polyline points="60,48 40,30 32,26" stroke={p.pureWhite} strokeWidth="1.8" />
-          <polyline points="60,48 82,32 90,26" stroke={p.pureWhite} strokeWidth="1.5" />
-          <polyline points="60,48 38,68 28,74" stroke={p.accent} strokeWidth="1.8" />
-          <polyline points="60,48 80,66 88,76" stroke={p.pureWhite} strokeWidth="1.4" />
-          {/* Abyssal Jade Eye Core */}
-          <polygon points="60,33 74,48 60,63 46,48" fill={p.accent} stroke={p.pureWhite} strokeWidth="1.5" />
-          <polygon points="60,39 66,48 60,57 54,48" fill={p.voidBlack} />
-          <circle cx="60" cy="48" r="2.4" fill={p.pureWhite} />
-        </>
-      )}
+        {/* 10. TWO-HEADED DOOR GOLEM (SENTINEL) */}
+        {motif === 'two-headed-door-golem' && (
+          <>
+            {/* 4-Layer Stone Brick Dungeon + Archway Frame + Ivy Vines */}
+            <rect width="160" height="128" fill="#0369A1" />
+            <path d="M0 32H160M0 64H160M0 96H160M30 0V32M90 0V32M140 0V32M60 32V64M120 32V64M30 64V96M130 64V96" stroke="#082F49" strokeWidth="3.8" />
+            <path d="M22 128V32Q80 0 138 32V128" stroke="#1E293B" strokeWidth="10" fill="none" />
+            <path d="M12 12C22 24 18 42 30 56" stroke="#22C55E" strokeWidth="4" strokeLinecap="round" fill="none" />
+            <circle cx="24" cy="36" r="4" fill="#4ADE80" stroke={INK} strokeWidth="2" />
+            <ellipse cx="80" cy="123" rx="54" ry="7" fill={INK} fillOpacity="0.65" />
+            {/* Heavy Double-Door Wood/Iron Body + Plank Seams & Rivet Studs */}
+            <path d="M32 128V36Q80 6 128 36V128Z" fill="#2563EB" stroke={INK} strokeWidth="5.4" strokeLinejoin="round" />
+            <path d="M80 20Q106 20 128 36V128H80Z" fill="#1E3A8A" fillOpacity="0.66" />
+            <path d="M104 26Q118 30 128 36V128H104Z" fill="#0F172A" fillOpacity="0.45" />
+            <path d="M40 42Q54 30 68 27" stroke="#93C5FD" strokeWidth="3.8" strokeLinecap="round" fill="none" />
+            <line x1="62" y1="24" x2="62" y2="128" stroke={INK} strokeWidth="3.4" />
+            <line x1="80" y1="20" x2="80" y2="128" stroke={INK} strokeWidth="2.4" strokeDasharray="6 4" />
+            <line x1="98" y1="24" x2="98" y2="128" stroke={INK} strokeWidth="3.4" />
+            {/* Iron Hinge Straps + Brass Studs */}
+            <rect x="30" y="70" width="24" height="11" fill="#64748B" stroke={INK} strokeWidth="3.4" />
+            <rect x="106" y="70" width="24" height="11" fill="#475569" stroke={INK} strokeWidth="3.4" />
+            <circle cx="38" cy="75.5" r="2" fill="#E2E8F0" />
+            <circle cx="122" cy="75.5" r="2" fill="#CBD5E1" />
+            {/* Left Sleepy Door Head + Right Angry Door Head + Gold Tooth */}
+            <circle cx="54" cy="48" r="8.5" fill="#FFFFFF" stroke={INK} strokeWidth="3.4" />
+            <rect x="45" y="40" width="18" height="7" fill="#1E40AF" stroke={INK} strokeWidth="2.8" />
+            <circle cx="54" cy="50" r="2.6" fill={INK} />
+            <path d="M46 62Q54 60 60 64" stroke={INK} strokeWidth="3.4" strokeLinecap="round" />
+            <circle cx="106" cy="48" r="9" fill="#FFFFFF" stroke={INK} strokeWidth="3.4" />
+            <circle cx="105" cy="48" r="3" fill={INK} />
+            <line x1="96" y1="36" x2="116" y2="43" stroke={INK} strokeWidth="4.2" strokeLinecap="round" />
+            <ellipse cx="106" cy="64" rx="7.5" ry="6.5" fill={INK} />
+            <polygon points="103,60 107,60 105,65" fill="#FACC15" />
+            {/* Center Ornate Keyhole & Hanging Brass Knocker Ring */}
+            <circle cx="80" cy="86" r="12" fill="#FACC15" stroke={INK} strokeWidth="4.2" />
+            <polygon points="75,92 85,92 88,116 72,116" fill="#FACC15" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+            <circle cx="80" cy="86" r="4.5" fill={INK} />
+            <circle cx="80" cy="108" r="10" fill="none" stroke="#FEF08A" strokeWidth="4.5" />
+            {/* Hidden Keyhole Moth Companion */}
+            <ellipse cx="140" cy="24" rx="5" ry="3.5" fill="#FEF08A" stroke={INK} strokeWidth="2" />
+          </>
+        )}
 
-      {motif === 'tower-bastion' && (
-        <>
-          {/* Towering Stone/Iron Bastion Wall with Arched Gate & Solid Cast Shadow */}
-          <polygon points="24,96 24,14 38,8 88,8 102,14 102,96" fill={p.voidBlack} fillOpacity="0.92" />
-          <polygon points="18,96 18,12 32,12 32,20 46,20 46,8 74,8 74,20 88,20 88,12 102,12 102,96" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="2.2" />
-          {/* Deep Vertical Shadow Side */}
-          <polygon points="66,8 74,8 74,20 88,20 88,12 102,12 102,96 66,96" fill={p.voidBlack} fillOpacity="0.64" />
-          {/* Glowing White/Cyan Mortar Cracks */}
-          <polyline points="24,28 38,34 32,48 46,54" stroke={p.pureWhite} strokeWidth="1.6" />
-          <polyline points="94,30 80,38 86,52 74,58" stroke={p.accent} strokeWidth="1.5" />
-          <path d="M22 44H98M22 68H98M44 20V44M76 20V44" stroke={p.pureWhite} strokeOpacity="0.32" strokeWidth="1" />
-          {/* Armored Arched Gate Well */}
-          <path d="M44 96V64C44 52 76 52 76 64V96Z" fill={p.voidBlack} stroke={p.pureWhite} strokeWidth="1.8" />
-          <path d="M52 96V66M60 56V96M68 96V66" stroke={p.bright} strokeOpacity="0.55" strokeWidth="1.4" />
-          {/* Glowing Bastion Crest & Hollow Eyes on Keep */}
-          <polygon points="60,16 68,26 60,36 52,26" fill={p.pureWhite} stroke={p.ink} strokeWidth="1.4" />
-          <polygon points="60,20 64,26 60,32 56,26" fill={p.voidBlack} />
-          <polygon points="48,36 55,39 49,41" fill={p.pureWhite} />
-          <polygon points="72,36 65,39 71,41" fill={p.pureWhite} />
-        </>
-      )}
+        {/* 11. HOODIE VOID KID (MAGE) */}
+        {motif === 'hoodie-void-kid' && (
+          <>
+            {/* 4-Layer Checkerboard + Arcane Halo Ring + Floating Star Shards */}
+            <rect width="160" height="128" fill="#4C1D95" />
+            <rect x="0" y="0" width="40" height="32" fill="#7C3AED" />
+            <rect x="80" y="0" width="40" height="32" fill="#7C3AED" />
+            <rect x="40" y="32" width="40" height="32" fill="#7C3AED" />
+            <rect x="120" y="32" width="40" height="32" fill="#7C3AED" />
+            <rect x="0" y="64" width="40" height="32" fill="#6D28D9" />
+            <rect x="80" y="64" width="40" height="32" fill="#6D28D9" />
+            <circle cx="80" cy="54" r="52" fill="none" stroke="#C084FC" strokeWidth="2.5" strokeDasharray="8 6" strokeOpacity="0.6" />
+            <polygon points="22,42 26,50 18,54" fill="#FDE047" stroke={INK} strokeWidth="2" />
+            <polygon points="140,40 144,48 136,52" fill="#67E8F9" stroke={INK} strokeWidth="2" />
+            <ellipse cx="80" cy="123" rx="54" ry="7" fill={INK} fillOpacity="0.62" />
+            {/* Oversized Hoodie Sleeves, Kangaroo Pocket, Drawstrings & Skull Patch */}
+            <path d="M22 128L34 74L126 74L138 128Z" fill="#7C3AED" stroke={INK} strokeWidth="5.4" strokeLinejoin="round" />
+            <path d="M84 74H126L138 128H84Z" fill="#4C1D95" fillOpacity="0.55" />
+            <path d="M36 96L48 118M124 96L112 118" stroke="#5B21B6" strokeWidth="3.5" strokeLinecap="round" />
+            <path d="M62 84V104M98 84V104" stroke="#E9D5FF" strokeWidth="3.8" strokeLinecap="round" />
+            <circle cx="62" cy="106" r="3" fill="#FACC15" stroke={INK} strokeWidth="1.6" />
+            <circle cx="98" cy="106" r="3" fill="#FACC15" stroke={INK} strokeWidth="1.6" />
+            <circle cx="46" cy="94" r="6" fill="#FFFFFF" stroke={INK} strokeWidth="2.2" />
+            <circle cx="44" cy="93" r="1.5" fill={INK} />
+            <circle cx="48" cy="93" r="1.5" fill={INK} />
+            {/* Deep Hood + Interior Void + Asymmetric Hollow Eyes + Stitched Grin */}
+            <path d="M38 66C38 14 122 14 122 66L114 86H46Z" fill="#9333EA" stroke={INK} strokeWidth="5.4" strokeLinejoin="round" />
+            <path d="M84 18C108 22 122 40 122 66L114 86H84Z" fill="#581C87" fillOpacity="0.62" />
+            <path d="M48 34C58 22 72 20 80 22" stroke="#F5D0FE" strokeWidth="4.2" strokeLinecap="round" />
+            <ellipse cx="80" cy="54" rx="26" ry="24" fill={INK} />
+            <ellipse cx="69" cy="48" rx="7" ry="9" fill="#FFFFFF" />
+            <ellipse cx="91" cy="49" rx="6" ry="7.5" fill="#FFFFFF" />
+            <path d="M64 64Q80 74 96 64" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" />
+            <line x1="72" y1="66" x2="72" y2="70" stroke="#FFFFFF" strokeWidth="2.6" />
+            <line x1="80" y1="67" x2="80" y2="71" stroke="#FFFFFF" strokeWidth="2.6" />
+            <line x1="88" y1="66" x2="88" y2="70" stroke="#FFFFFF" strokeWidth="2.6" />
+            {/* Orbiting Void Pearl + Arcane Eye Orb */}
+            <circle cx="80" cy="102" r="20" fill="#C084FC" stroke={INK} strokeWidth="4.8" />
+            <circle cx="80" cy="102" r="12" fill="#F5D0FE" />
+            <path d="M68 102Q80 90 92 102Q80 114 68 102Z" fill="#6D28D9" />
+            <circle cx="80" cy="102" r="4.2" fill="#FFFFFF" />
+            <circle cx="114" cy="96" r="4.5" fill="#67E8F9" stroke={INK} strokeWidth="2.2" />
+          </>
+        )}
 
-      {motif === 'umbral-syphon' && (
-        <>
-          {/* Starry Dark Void Anchors */}
-          <circle cx="16" cy="18" r="1.4" fill={p.pureWhite} />
-          <circle cx="102" cy="22" r="1.6" fill={p.pureWhite} />
-          <circle cx="24" cy="48" r="1.1" fill={p.bright} />
-          <circle cx="96" cy="52" r="1.2" fill={p.accent} />
-          {/* Hooded Shadow Mage Silhouette */}
-          <polygon points="60,6 88,32 98,96 22,96 32,32" fill={p.primaryDark} stroke={p.ink} strokeWidth="2.2" />
-          <polygon points="60,6 88,32 98,96 60,96" fill={p.voidBlack} fillOpacity="0.6" />
-          {/* Deep Hood Void + Pure White Hollow Eye Slits */}
-          <polygon points="42,32 60,14 78,32 70,56 50,56" fill={p.voidBlack} stroke={p.rim} strokeOpacity="0.7" strokeWidth="1.4" />
-          <polygon points="48,34 58,38 50,40" fill={p.pureWhite} />
-          <polygon points="72,34 62,38 70,40" fill={p.pureWhite} />
-          <circle cx="52" cy="37.5" r="1.1" fill={p.voidBlack} />
-          <circle cx="68" cy="37.5" r="1.1" fill={p.voidBlack} />
-          {/* Raised Shadowed Hands Cradling Swirling Violet-Black Siphon Orb */}
-          <polygon points="24,78 40,60 48,70 36,88" fill={p.voidBlack} stroke={p.pureWhite} strokeWidth="1.4" />
-          <polygon points="96,78 80,60 72,70 84,88" fill={p.voidBlack} stroke={p.accent} strokeWidth="1.4" />
-          <circle cx="60" cy="69" r="16" fill={p.accent} fillOpacity="0.4" stroke={p.pureWhite} strokeWidth="1.6" />
-          <circle cx="60" cy="69" r="10.5" fill={p.voidBlack} stroke={p.bright} strokeWidth="1.4" />
-          {/* Crackling White-Violet Tendrils */}
-          <polyline points="60,53 46,44 36,52" stroke={p.pureWhite} strokeWidth="1.5" />
-          <polyline points="60,53 74,44 84,52" stroke={p.bright} strokeWidth="1.5" />
-          <polygon points="60,61 65,69 60,77 55,69" fill={p.pureWhite} />
-        </>
-      )}
+        {/* 12. MASK-SELLING OWL (MAGE) */}
+        {motif === 'mask-selling-owl' && (
+          <>
+            {/* 4-Layer Swirling Hypnotic Shop Backdrop + Hanging Lanterns */}
+            <rect width="160" height="128" fill="#581C87" />
+            <circle cx="80" cy="64" r="56" fill="#A21CAF" />
+            <path d="M80 64C106 38 138 48 136 82C134 112 96 122 62 110C30 98 22 58 48 34C70 14 106 20 116 48" stroke="#F0ABFC" strokeWidth="8" fill="none" strokeLinecap="round" />
+            <path d="M16 0V24M144 0V24" stroke={INK} strokeWidth="3" />
+            <circle cx="16" cy="30" r="8" fill="#FDE047" stroke={INK} strokeWidth="3" />
+            <circle cx="144" cy="30" r="8" fill="#67E8F9" stroke={INK} strokeWidth="3" />
+            <ellipse cx="80" cy="123" rx="52" ry="7" fill={INK} fillOpacity="0.62" />
+            {/* Merchant Feather Cloak + Strap Bandolier + Feather Folds */}
+            <path d="M36 128L46 66H114L124 128Z" fill="#6B21A8" stroke={INK} strokeWidth="5.2" />
+            <path d="M84 66H114L124 128H84Z" fill="#3B0764" fillOpacity="0.65" />
+            <path d="M44 78L116 118" stroke="#B45309" strokeWidth="7" strokeLinecap="round" />
+            <path d="M44 78L116 118" stroke="#FDE68A" strokeWidth="2.4" strokeDasharray="5 5" strokeLinecap="round" />
+            {/* Top Stacked Theater Mask */}
+            <ellipse cx="80" cy="24" rx="22" ry="15" fill="#FDE68A" stroke={INK} strokeWidth="4.2" />
+            <circle cx="72" cy="22" r="3" fill={INK} />
+            <circle cx="88" cy="22" r="3" fill={INK} />
+            <path d="M72 30Q80 26 88 30" stroke={INK} strokeWidth="3" strokeLinecap="round" />
+            {/* Middle Owl Face + Gold Rim Monocle + Beak */}
+            <ellipse cx="80" cy="52" rx="29" ry="20" fill="#F3E8FF" stroke={INK} strokeWidth="4.8" />
+            <path d="M56 36Q80 42 104 36" stroke="#C084FC" strokeWidth="3" fill="none" />
+            <circle cx="68" cy="50" r="8" fill={INK} />
+            <circle cx="92" cy="50" r="8" fill={INK} />
+            <circle cx="68" cy="50" r="4.2" fill="#FACC15" />
+            <circle cx="92" cy="50" r="4.2" fill="#FACC15" />
+            <circle cx="68" cy="50" r="9.5" fill="none" stroke="#FDE047" strokeWidth="2" />
+            <polygon points="76,56 84,56 80,66" fill="#F59E0B" stroke={INK} strokeWidth="3" />
+            {/* Lower Held Laughing Mask + Right Hanging Mask + Mini Price Tag */}
+            <ellipse cx="80" cy="82" rx="24" ry="16" fill="#F0ABFC" stroke={INK} strokeWidth="4.4" />
+            <circle cx="71" cy="79" r="3" fill={INK} />
+            <circle cx="89" cy="79" r="3" fill={INK} />
+            <path d="M70 84Q80 94 90 84" stroke={INK} strokeWidth="3.6" fill="none" />
+            <circle cx="130" cy="96" r="16" fill="#E879F9" stroke={INK} strokeWidth="4.2" />
+            <circle cx="126" cy="92" r="6" fill="#FFFFFF" stroke={INK} strokeWidth="2" />
+            <polygon points="22,86 38,84 40,98 24,100" fill="#FEF08A" stroke={INK} strokeWidth="2.8" />
+            <circle cx="31" cy="92" r="2.2" fill={INK} />
+          </>
+        )}
 
-      {motif === 'crimson-channeler' && (
-        <>
-          {/* Inverted Chalice & Pale Flowing Mist */}
-          <path d="M22 96C26 56 38 30 56 22C74 28 84 52 90 96Z" fill={p.voidBlack} stroke={p.rim} strokeOpacity="0.65" strokeWidth="2" />
-          {/* Gaunt Hooded Profile & Bone Fingers */}
-          <polygon points="36,24 54,10 68,26 62,48 42,48" fill={p.primaryDark} stroke={p.ink} strokeWidth="2" />
-          <polygon points="52,27 64,29 54,32" fill={p.pureWhite} />
-          <circle cx="57" cy="29.5" r="1.1" fill={p.voidBlack} />
-          {/* Inverted Ornate Goblet */}
-          <polygon points="74,14 96,20 82,42 66,34" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="1.8" />
-          <polygon points="84,12 96,16 92,22 80,18" fill={p.pureWhite} />
-          {/* Pouring Crimson/White Mist Stream into Crystal Phials */}
-          <path d="M74 36C66 48 70 60 58 76C68 72 78 58 80 38Z" fill={p.accent} fillOpacity="0.88" stroke={p.pureWhite} strokeWidth="1.2" />
-          <path d="M72 40C68 50 70 60 63 72" stroke={p.pureWhite} strokeWidth="1.4" />
-          {/* Glowing Elixir Chalice Vessel at Bottom */}
-          <polygon points="48,74 72,74 66,92 54,92" fill={p.voidBlack} stroke={p.pureWhite} strokeWidth="1.6" />
-          <polygon points="53,78 67,78 64,89 56,89" fill={p.pureWhite} fillOpacity="0.88" />
-          {/* Floating white bone sparks */}
-          <circle cx="42" cy="64" r="1.6" fill={p.pureWhite} />
-          <circle cx="88" cy="56" r="1.4" fill={p.bright} />
-        </>
-      )}
+        {/* 13. SCREAMING TEAPOT WIZARD (MAGE) */}
+        {motif === 'screaming-teapot-wizard' && (
+          <>
+            {/* 4-Layer Neon Magic Burst */}
+            <rect width="160" height="128" fill="#7E22CE" />
+            <polygon points="80,64 16,0 56,0" fill="#EC4899" />
+            <polygon points="80,64 104,0 144,0" fill="#EC4899" />
+            <polygon points="80,64 160,36 160,78" fill="#F472B6" />
+            <polygon points="80,64 0,40 0,82" fill="#F472B6" />
+            <circle cx="72" cy="78" r="46" fill="#F5D0FE" fillOpacity="0.22" />
+            <ellipse cx="72" cy="114" rx="46" ry="7" fill={INK} fillOpacity="0.58" />
+            {/* Dense Layered Magic Steam Cloud + Star Runes */}
+            <polygon points="104,68 160,40 160,96" fill="#F5D0FE" stroke={INK} strokeWidth="4" />
+            <polygon points="108,72 160,54 160,84" fill="#FFFFFF" />
+            <circle cx="144" cy="64" r="4" fill="#FACC15" />
+            <circle cx="130" cy="74" r="3" fill="#67E8F9" />
+            {/* Ceramic Handle + Saucer Collar + Kintsugi Gold Cracks */}
+            <path d="M40 58C18 54 18 96 42 94" stroke={INK} strokeWidth="10.5" fill="none" strokeLinecap="round" />
+            <path d="M40 58C20 55 20 94 42 92" stroke="#C084FC" strokeWidth="4.8" fill="none" strokeLinecap="round" />
+            <polygon points="94,64 120,56 122,74 96,86" fill="#A855F7" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
+            <ellipse cx="72" cy="108" rx="42" ry="8" fill="#6B21A8" stroke={INK} strokeWidth="4" />
+            <ellipse cx="72" cy="78" rx="34" ry="30" fill="#A855F7" stroke={INK} strokeWidth="5.4" />
+            <path d="M74 48A34 30 0 0 1 106 78A34 30 0 0 1 74 108Z" fill="#6B21A8" fillOpacity="0.58" />
+            <polyline points="92,56 86,66 96,74 90,86" stroke="#FDE047" strokeWidth="2.4" fill="none" />
+            <path d="M48 64C54 54 64 52 70 54" stroke="#FFFFFF" strokeWidth="4.8" strokeLinecap="round" />
+            {/* Wide Screaming Eyes + Open Mouth */}
+            <circle cx="58" cy="68" r="8" fill="#FFFFFF" stroke={INK} strokeWidth="3.4" />
+            <circle cx="80" cy="68" r="8" fill="#FFFFFF" stroke={INK} strokeWidth="3.4" />
+            <circle cx="59" cy="68" r="2.8" fill={INK} />
+            <circle cx="81" cy="68" r="2.8" fill={INK} />
+            <ellipse cx="70" cy="88" rx="14" ry="12" fill={INK} />
+            <ellipse cx="70" cy="94" rx="8.5" ry="4.5" fill="#F43F5E" />
+            {/* Wizard Hat Lid with Star Emblem */}
+            <ellipse cx="72" cy="46" rx="23" ry="6" fill="#4C1D95" stroke={INK} strokeWidth="4.2" />
+            <polygon points="54,44 74,7 90,44" fill="#6D28D9" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
+            <polygon points="73,22 76,28 82,28 77,32 79,38 73,34 67,38 69,32 64,28 70,28" fill="#FACC15" />
+          </>
+        )}
 
-      {motif === 'sable-choir' && (
-        <>
-          {/* Fractured Astral Halo */}
-          <circle cx="60" cy="40" r="31" stroke={p.pureWhite} strokeOpacity="0.45" strokeWidth="1.6" strokeDasharray="10 5" />
-          {/* Three Overlapping Spectral Choir Masks & Robes */}
-          {/* Left Mask */}
-          <polygon points="10,96 20,44 36,36 48,54 44,96" fill={p.voidBlack} stroke={p.accent} strokeWidth="1.4" />
-          <polygon points="22,36 34,26 44,38 40,56 26,56" fill={p.bright} stroke={p.ink} strokeWidth="1.8" />
-          <polygon points="27,39 32,42 28,45" fill={p.voidBlack} />
-          <polygon points="39,39 34,42 38,45" fill={p.voidBlack} />
-          {/* Right Mask */}
-          <polygon points="110,96 100,44 84,36 72,54 76,96" fill={p.voidBlack} stroke={p.accent} strokeWidth="1.4" />
-          <polygon points="98,36 86,26 76,38 80,56 94,56" fill={p.primary} stroke={p.ink} strokeWidth="1.8" />
-          <polygon points="93,39 88,42 92,45" fill={p.pureWhite} />
-          <polygon points="81,39 86,42 82,45" fill={p.pureWhite} />
-          {/* Center Elevated Sovereign Choir Mask */}
-          <polygon points="34,96 44,44 60,34 76,44 86,96" fill={p.primaryDark} stroke={p.pureWhite} strokeWidth="1.8" />
-          <polygon points="46,24 60,10 74,24 70,50 60,57 50,50" fill={p.pureWhite} stroke={p.ink} strokeWidth="2.2" />
-          <polygon points="60,10 74,24 70,50 60,57" fill={p.bright} fillOpacity="0.6" />
-          {/* Piercing Hollow Eye Sigils */}
-          <polygon points="50,30 58,34 51,37" fill={p.voidBlack} />
-          <polygon points="70,30 62,34 69,37" fill={p.voidBlack} />
-          <polygon points="60,39 63.5,46 60,53 56.5,46" fill={p.voidBlack} />
-          <circle cx="60" cy="46" r="1.4" fill={p.pureWhite} />
-        </>
-      )}
+        {/* 14. THREE-EYED JELLY (MAGE) */}
+        {motif === 'three-eyed-jelly' && (
+          <>
+            {/* 4-Layer Cosmic Spore Cavern Backdrop */}
+            <rect width="160" height="128" fill="#2E1065" />
+            <circle cx="80" cy="64" r="56" fill="#4C1D95" fillOpacity="0.6" />
+            <circle cx="24" cy="28" r="12" fill="#7C3AED" stroke="#E879F9" strokeWidth="3.2" />
+            <circle cx="136" cy="28" r="10" fill="#7C3AED" stroke="#67E8F9" strokeWidth="3.2" />
+            <circle cx="138" cy="86" r="14" fill="#6D28D9" stroke="#F0ABFC" strokeWidth="3.2" />
+            <circle cx="22" cy="92" r="9" fill="#6D28D9" stroke="#67E8F9" strokeWidth="3" />
+            <ellipse cx="80" cy="122" rx="54" ry="7" fill={INK} fillOpacity="0.6" />
+            {/* Wriggling Side Tentacles + Floating Wand Prop */}
+            <path d="M30 96C14 96 10 112 22 122" stroke="#A855F7" strokeWidth="7" strokeLinecap="round" fill="none" />
+            <path d="M130 96C146 96 150 112 138 122" stroke="#9333EA" strokeWidth="7" strokeLinecap="round" fill="none" />
+            <line x1="138" y1="38" x2="128" y2="96" stroke="#FDE047" strokeWidth="4.5" strokeLinecap="round" />
+            <circle cx="138" cy="36" r="7" fill="#67E8F9" stroke={INK} strokeWidth="2.8" />
+            {/* Translucent Blob Body + Deep Cel Shading + Tiny Bone Floating Inside */}
+            <path
+              d="M30 116C22 90 30 46 56 38C68 34 92 34 104 38C130 46 138 90 130 116C116 126 100 114 84 120C68 126 48 124 30 116Z"
+              fill="#C084FC"
+              stroke={INK}
+              strokeWidth="5.4"
+              strokeLinejoin="round"
+            />
+            <path d="M84 36C114 38 134 74 128 114C116 122 100 114 84 120Z" fill="#7E22CE" fillOpacity="0.6" />
+            <circle cx="42" cy="100" r="4" fill="#F0ABFC" fillOpacity="0.7" />
+            <circle cx="116" cy="98" r="5" fill="#581C87" fillOpacity="0.75" />
+            <path d="M44 62C46 48 58 44 66 44" stroke="#FFFFFF" strokeWidth="5" strokeLinecap="round" />
+            {/* Gold Crown + 3 Giant Eyes + Wavy Mouth */}
+            <polygon points="62,38 58,18 72,28 80,14 88,28 102,18 98,38" fill="#FACC15" stroke={INK} strokeWidth="4.2" strokeLinejoin="round" />
+            <circle cx="80" cy="56" r="11" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
+            <circle cx="54" cy="74" r="11" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
+            <circle cx="106" cy="74" r="11" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
+            <circle cx="80" cy="57" r="4.2" fill="#6D28D9" />
+            <circle cx="55" cy="74" r="4.2" fill="#6D28D9" />
+            <circle cx="105" cy="74" r="4.2" fill="#6D28D9" />
+            <circle cx="81.5" cy="55" r="1.4" fill="#FFFFFF" />
+            <circle cx="56" cy="72" r="1.4" fill="#FFFFFF" />
+            <path d="M64 96Q72 104 80 96Q88 104 96 96" stroke={INK} strokeWidth="4" strokeLinecap="round" fill="none" />
+          </>
+        )}
 
-      {/* Remaining Unique Arena / Pack Motifs — zero shared composition */}
-      {(motif === 'crimson-fang' || motif === 'blood-cerberus') && (
-        <>
-          <circle cx="60" cy="46" r="30" fill={p.voidBlack} stroke={p.accent} strokeWidth="1.6" />
-          {motif === 'blood-cerberus' ? (
-            <>
-              {/* Three-Headed Shadow Hound Triad */}
-              <polygon points="16,44 26,18 42,32 34,64 16,58" fill={p.primaryDark} stroke={p.ink} strokeWidth="1.8" />
-              <polygon points="104,44 94,18 78,32 86,64 104,58" fill={p.primaryDark} stroke={p.ink} strokeWidth="1.8" />
-              <polygon points="24,42 32,45 27,49" fill={p.pureWhite} />
-              <polygon points="96,42 88,45 93,49" fill={p.pureWhite} />
-              <polygon points="36,30 50,12 60,26 70,12 84,30 74,78 60,90 46,78" fill={p.voidBlack} stroke={p.pureWhite} strokeWidth="2" />
-              <polygon points="46,42 56,47 48,51" fill={p.pureWhite} />
-              <polygon points="74,42 64,47 72,51" fill={p.pureWhite} />
-              <polygon points="48,64 54,78 60,66 66,78 72,64" fill={p.pureWhite} />
-            </>
-          ) : (
-            <>
-              {/* Saber-Toothed Chimera Skull Mask */}
-              <polygon points="34,18 60,8 86,18 82,58 60,76 38,58" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="2.2" />
-              <polygon points="42,34 56,40 44,46" fill={p.voidBlack} />
-              <polygon points="78,34 64,40 76,46" fill={p.voidBlack} />
-              <circle cx="48" cy="40" r="2" fill={p.pureWhite} />
-              <circle cx="72" cy="40" r="2" fill={p.pureWhite} />
-              <path d="M40 52L34 86L48 64Z" fill={p.pureWhite} stroke={p.ink} strokeWidth="1.6" />
-              <path d="M80 52L86 86L72 64Z" fill={p.pureWhite} stroke={p.ink} strokeWidth="1.6" />
-            </>
-          )}
-        </>
-      )}
+        {/* 15. STATIC TV GHOST (MAGE) */}
+        {motif === 'static-tv-ghost' && (
+          <>
+            {/* 4-Layer Neon Glitch Burst Backdrop */}
+            <rect width="160" height="128" fill="#701A75" />
+            <polygon points="0,0 38,0 74,58 0,40" fill="#D946EF" />
+            <polygon points="160,0 122,0 86,58 160,40" fill="#A855F7" />
+            <polygon points="0,128 0,88 74,70 36,128" fill="#A855F7" />
+            <polygon points="160,128 160,88 86,70 124,128" fill="#D946EF" />
+            <ellipse cx="80" cy="123" rx="56" ry="6" fill={INK} fillOpacity="0.62" />
+            {/* Whipping Coiled Power Cord & Plug */}
+            <path d="M24 96C10 92 8 68 20 62" stroke={INK} strokeWidth="4.5" fill="none" strokeLinecap="round" />
+            <rect x="14" y="54" width="10" height="10" rx="2" fill="#E2E8F0" stroke={INK} strokeWidth="2.4" />
+            {/* Twin Rabbit-Ear Antennas + Zap Bolts */}
+            <line x1="68" y1="36" x2="42" y2="12" stroke={INK} strokeWidth="5.2" strokeLinecap="round" />
+            <line x1="92" y1="36" x2="118" y2="12" stroke={INK} strokeWidth="5.2" strokeLinecap="round" />
+            <polygon points="32,8 46,6 40,18" fill="#FDE047" stroke={INK} strokeWidth="2.8" />
+            <polygon points="128,8 114,6 120,18" fill="#67E8F9" stroke={INK} strokeWidth="2.8" />
+            {/* Retro CRT TV Set + Dials & Speaker Slats */}
+            <rect x="24" y="34" width="112" height="82" rx="14" fill="#7E22CE" stroke={INK} strokeWidth="5.4" />
+            <rect x="108" y="34" width="28" height="82" rx="10" fill="#4C1D95" />
+            <circle cx="122" cy="54" r="7.5" fill="#F0ABFC" stroke={INK} strokeWidth="3.2" />
+            <line x1="122" y1="54" x2="126" y2="49" stroke={INK} strokeWidth="2.2" />
+            <circle cx="122" cy="74" r="7.5" fill="#F0ABFC" stroke={INK} strokeWidth="3.2" />
+            <line x1="122" y1="74" x2="117" y2="70" stroke={INK} strokeWidth="2.2" />
+            <line x1="115" y1="92" x2="129" y2="92" stroke={INK} strokeWidth="3.5" />
+            <line x1="115" y1="100" x2="129" y2="100" stroke={INK} strokeWidth="3.5" />
+            {/* CRT Screen + Scanlines + Reaching Spectral Sheet Ghost */}
+            <rect x="34" y="44" width="68" height="62" rx="9" fill="#F3E8FF" stroke={INK} strokeWidth="4.4" />
+            <line x1="36" y1="54" x2="100" y2="54" stroke="#D8B4FE" strokeWidth="3" />
+            <line x1="36" y1="94" x2="100" y2="94" stroke="#67E8F9" strokeWidth="3" />
+            <rect x="40" y="50" width="6" height="4" fill="#E879F9" />
+            <rect x="88" y="56" width="8" height="4" fill="#22D3EE" />
+            <path d="M46 104V72A22 22 0 0 1 90 72V104L82 96L74 104L68 96L60 104L54 96Z" fill="#FFFFFF" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
+            <circle cx="60" cy="72" r="5" fill={INK} />
+            <circle cx="76" cy="72" r="5" fill={INK} />
+            <circle cx="61" cy="70.5" r="1.4" fill="#FFFFFF" />
+            <ellipse cx="68" cy="85" rx="5.5" ry="6.5" fill={INK} />
+            <line x1="46" y1="116" x2="38" y2="128" stroke={INK} strokeWidth="5.5" strokeLinecap="round" />
+            <line x1="114" y1="116" x2="122" y2="128" stroke={INK} strokeWidth="5.5" strokeLinecap="round" />
+          </>
+        )}
 
-      {(motif === 'ashen-cleaver' || motif === 'rift-executioner' || motif === 'dusk-halberd' || motif === 'hellfire-halberd') && (
-        <>
-          <circle cx="60" cy="44" r="28" fill={p.primaryDark} fillOpacity="0.45" stroke={p.pureWhite} strokeOpacity="0.5" strokeWidth="1.6" />
-          <path d="M24 96C26 52 42 26 60 20C78 26 94 52 96 96Z" fill={p.voidBlack} stroke={p.rim} strokeOpacity="0.65" strokeWidth="1.8" />
-          <polygon points="48,26 60,16 72,26 66,46 54,46" fill="#0A060E" stroke={p.accent} strokeWidth="1.4" />
-          <polygon points="52,32 58,34 53,36" fill={p.pureWhite} />
-          <polygon points="68,32 62,34 67,36" fill={p.pureWhite} />
-          {motif === 'rift-executioner' || motif === 'ashen-cleaver' ? (
-            <>
-              <polygon points="18,16 84,12 94,42 38,50" fill={`url(#blade-${uid})`} stroke={p.ink} strokeWidth="2.2" />
-              <polygon points="54,32 62,32 60,94 56,94" fill={p.bright} stroke={p.ink} strokeWidth="1.6" />
-            </>
-          ) : (
-            <>
-              <path d="M60 8C86 14 96 34 86 54L60 40Z" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="2" />
-              <rect x="57" y="10" width="6" height="84" fill={p.accent} stroke={p.ink} strokeWidth="1.6" />
-            </>
-          )}
-          <circle cx="24" cy="30" r="1.4" fill={p.pureWhite} />
-          <circle cx="96" cy="24" r="1.5" fill={p.pureWhite} />
-        </>
-      )}
+        {/* 16. NO-COLOR DOG (SHADOW — PURE MONOCHROME B&W ULTRA-DETAILED) */}
+        {motif === 'no-color-dog' && (
+          <>
+            {/* 4-Layer Monochrome Brick Alley + Sunburst Beams */}
+            <rect width="160" height="128" fill="#18181B" />
+            <polygon points="80,52 0,0 42,0" fill="#3F3F46" />
+            <polygon points="80,52 118,0 160,0" fill="#3F3F46" />
+            <polygon points="80,52 70,0 90,0" fill="#52525B" />
+            <rect x="0" y="72" width="160" height="56" fill="#27272A" stroke="#FFFFFF" strokeWidth="3.6" />
+            <path d="M0 90H160M0 108H160M28 72V90M80 72V90M132 72V90M54 90V108M106 90V108" stroke="#09090B" strokeWidth="3.6" />
+            <polyline points="12,76 20,86 14,96" stroke="#FFFFFF" strokeOpacity="0.35" strokeWidth="2" fill="none" />
+            <ellipse cx="80" cy="122" rx="56" ry="7" fill="#000000" />
+            {/* Ash Motes */}
+            <polygon points="16,32 22,28 20,38" fill="#D4D4D8" />
+            <polygon points="146,38 152,32 150,44" fill="#FFFFFF" />
+            {/* Stitched Black Puffer Coat + Spiked Dog Collar + Skull Patch */}
+            <path d="M24 128L34 74Q80 62 126 74L136 128Z" fill="#09090B" stroke="#FFFFFF" strokeWidth="4.8" strokeLinejoin="round" />
+            <path d="M84 70L126 74L136 128H84Z" fill="#27272A" fillOpacity="0.85" />
+            <path d="M38 88H122M34 106H126" stroke="#71717A" strokeWidth="3.2" />
+            <rect x="48" y="92" width="14" height="10" rx="2" fill="#E4E4E7" stroke="#09090B" strokeWidth="2.4" />
+            <path d="M52 72L60 80L68 74L80 82L92 74L100 80L108 72" stroke="#FFFFFF" strokeWidth="3.2" fill="none" />
+            {/* Torn Dog Ears + Heavy Hound Head + Steel Helmet with Rivets */}
+            <polygon points="44,46 16,22 28,42 20,48 36,60" fill="#27272A" stroke="#FFFFFF" strokeWidth="4.4" strokeLinejoin="round" />
+            <polygon points="116,46 142,22 124,60" fill="#09090B" stroke="#FFFFFF" strokeWidth="4.4" strokeLinejoin="round" />
+            <ellipse cx="80" cy="54" rx="34" ry="27" fill="#18181B" stroke="#FFFFFF" strokeWidth="4.8" />
+            <path d="M84 28A34 27 0 0 1 114 54A34 27 0 0 1 82 81Z" fill="#3F3F46" fillOpacity="0.55" />
+            {/* Cracked White Steel Helmet + Chin Strap + Specular Highlight */}
+            <path d="M44 46C46 19 114 19 116 46Z" fill="#D4D4D8" stroke="#09090B" strokeWidth="4.4" />
+            <path d="M84 22C102 24 114 34 116 46H84Z" fill="#71717A" fillOpacity="0.65" />
+            <path d="M54 34C64 24 78 24 84 27" stroke="#FFFFFF" strokeWidth="3.8" strokeLinecap="round" />
+            <circle cx="52" cy="40" r="2.2" fill="#09090B" />
+            <circle cx="108" cy="40" r="2.2" fill="#09090B" />
+            {/* Asymmetric Hollow Eyes + Dog Snout + Snarling Fangs */}
+            <circle cx="63" cy="50" r="9.5" fill="#FFFFFF" stroke="#09090B" strokeWidth="3" />
+            <circle cx="96" cy="50" r="8" fill="#FFFFFF" stroke="#09090B" strokeWidth="3" />
+            <circle cx="65" cy="50" r="3.4" fill="#09090B" />
+            <circle cx="95" cy="50" r="2.8" fill="#09090B" />
+            <path d="M52 38L72 44M106 40L88 44" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" />
+            <ellipse cx="80" cy="60" rx="8.5" ry="5" fill="#FFFFFF" stroke="#09090B" strokeWidth="2.8" />
+            <path d="M60 67Q80 80 100 67" fill="#000000" stroke="#FFFFFF" strokeWidth="3.4" strokeLinecap="round" />
+            <polygon points="65,69 69,76 73,70" fill="#FFFFFF" />
+            <polygon points="87,70 91,76 95,69" fill="#FFFFFF" />
+            {/* Clawed Arm Gripping Bone-Club Prop */}
+            <path d="M108 112L122 82L134 52L144 56L136 90L148 94L138 116Z" fill="#27272A" stroke="#FFFFFF" strokeWidth="4.2" strokeLinejoin="round" />
+            <path d="M126 16L138 56L146 54L134 14Z" fill="#FFFFFF" stroke="#09090B" strokeWidth="3.4" />
+            <circle cx="126" cy="14" r="5" fill="#E4E4E7" stroke="#09090B" strokeWidth="2.4" />
+            <circle cx="134" cy="12" r="5" fill="#E4E4E7" stroke="#09090B" strokeWidth="2.4" />
+          </>
+        )}
 
-      {(motif === 'cobalt-stormblade' || motif === 'tempest-twinedge' || motif === 'skybreaker-lance' || motif === 'scarlet-reaver') && (
-        <>
-          <polygon points="60,10 100,48 60,86 20,48" fill={p.voidBlack} stroke={p.accent} strokeWidth="1.8" />
-          <polygon points="18,18 36,12 88,78 76,88" fill={`url(#blade-${uid})`} stroke={p.ink} strokeWidth="2" />
-          <polygon points="102,18 84,12 32,78 44,88" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="2" />
-          <polygon points="60,24 72,48 60,72 48,48" fill={p.pureWhite} stroke={p.ink} strokeWidth="1.6" />
-          <polygon points="60,34 65,48 60,62 55,48" fill={p.voidBlack} />
-          <polyline points="20,46 44,46 50,38" stroke={p.pureWhite} strokeWidth="1.4" />
-          <polyline points="100,46 76,46 70,56" stroke={p.accent} strokeWidth="1.4" />
-        </>
-      )}
+        {/* 17. PAPER-BAG PHANTOM (SHADOW — PURE MONOCHROME B&W ULTRA-DETAILED) */}
+        {motif === 'paper-bag-phantom' && (
+          <>
+            {/* 4-Layer Monochrome Checkerboard + Spectral Wisp Tendrils */}
+            <rect width="160" height="128" fill="#09090B" />
+            <rect x="0" y="0" width="40" height="32" fill="#27272A" />
+            <rect x="80" y="0" width="40" height="32" fill="#27272A" />
+            <rect x="40" y="32" width="40" height="32" fill="#27272A" />
+            <rect x="120" y="32" width="40" height="32" fill="#27272A" />
+            <rect x="0" y="64" width="40" height="32" fill="#3F3F46" />
+            <rect x="80" y="64" width="40" height="32" fill="#3F3F46" />
+            <path d="M18 98C8 72 26 56 18 32C32 48 36 70 28 98Z" fill="#71717A" stroke="#FFFFFF" strokeWidth="2.8" />
+            <path d="M142 98C152 72 134 56 142 32C128 48 124 70 132 98Z" fill="#52525B" stroke="#FFFFFF" strokeWidth="2.8" />
+            <circle cx="24" cy="22" r="3" fill="#FFFFFF" />
+            <circle cx="136" cy="22" r="3" fill="#D4D4D8" />
+            <ellipse cx="80" cy="123" rx="52" ry="7" fill="#000000" />
+            {/* Tattered Cloak + Hanging Chain Lantern Prop */}
+            <path d="M30 128L42 74H118L130 128Z" fill="#050507" stroke="#FFFFFF" strokeWidth="4.8" />
+            <path d="M44 84L58 120M114 84L102 120" stroke="#52525B" strokeWidth="2.6" strokeLinecap="round" />
+            <line x1="22" y1="88" x2="22" y2="112" stroke="#D4D4D8" strokeWidth="3" strokeDasharray="3 2" />
+            <rect x="14" y="108" width="16" height="16" rx="3" fill="#FFFFFF" stroke="#09090B" strokeWidth="3" />
+            <rect x="18" y="112" width="8" height="8" fill="#09090B" />
+            {/* Crinkled Paper-Bag Head + Jagged Top + Duct-Tape Patch & Creases */}
+            <polygon points="48,14 60,24 72,14 84,24 96,14 110,22 114,82 46,82" fill="#F4F4F5" stroke="#09090B" strokeWidth="4.8" strokeLinejoin="round" />
+            <polygon points="86,18 110,22 114,82 86,82" fill="#D4D4D8" />
+            <polygon points="98,20 110,22 114,82 100,82" fill="#A1A1AA" fillOpacity="0.65" />
+            <polyline points="50,36 62,32 56,22" stroke="#71717A" strokeWidth="2.4" fill="none" />
+            <rect x="92" y="26" width="16" height="6" transform="rotate(24 92 26)" fill="#52525B" stroke="#09090B" strokeWidth="2" />
+            {/* Ripped Eye Holes + Hollow Glowing Eyes + Stitched Bag Smile */}
+            <circle cx="64" cy="50" r="9" fill="#09090B" />
+            <circle cx="96" cy="50" r="8" fill="#09090B" />
+            <circle cx="64" cy="50" r="3.4" fill="#FFFFFF" />
+            <circle cx="96" cy="50" r="2.8" fill="#FFFFFF" />
+            <path d="M62 68Q80 76 98 68" stroke="#09090B" strokeWidth="3.2" fill="none" strokeLinecap="round" />
+            <line x1="68" y1="65" x2="68" y2="73" stroke="#09090B" strokeWidth="2.4" />
+            <line x1="80" y1="67" x2="80" y2="75" stroke="#09090B" strokeWidth="2.4" />
+            <line x1="92" y1="65" x2="92" y2="73" stroke="#09090B" strokeWidth="2.4" />
+            {/* Skeletal Clawed Hands */}
+            <path d="M120 116L134 94L142 104L130 122Z" fill="#E4E4E7" stroke="#09090B" strokeWidth="3" />
+          </>
+        )}
 
-      {(motif === 'abyssal-aegis' || motif === 'citadel-titan' || motif === 'runed-rampart' || motif === 'glacier-bulwark' || motif === 'frostplate-warden' || motif === 'obsidian-ward' || motif === 'cinder-bastion' || motif === 'abyssal-sentinel' || motif === 'basalt-guardian') && (
-        <>
-          {/* Distinct Monolith / Hexagonal Prism / Crystal Rampart Shield */}
-          <polygon points="60,8 96,26 96,68 60,88 24,68 24,26" fill={p.voidBlack} stroke={p.pureWhite} strokeWidth="2" />
-          <polygon points="60,16 86,30 86,64 60,78 34,64 34,30" fill={`url(#metal-${uid})`} stroke={p.ink} strokeWidth="1.8" />
-          <polygon points="60,16 86,30 86,64 60,78" fill={p.voidBlack} fillOpacity="0.6" />
-          <polyline points="34,34 52,44 46,60" stroke={p.pureWhite} strokeWidth="1.5" />
-          <polyline points="86,36 68,48 76,62" stroke={p.accent} strokeWidth="1.5" />
-          <polygon points="60,28 70,48 60,68 50,48" fill={p.pureWhite} stroke={p.ink} strokeWidth="1.4" />
-          <polygon points="60,36 64,48 60,60 56,48" fill={p.voidBlack} />
-        </>
-      )}
+        {/* 18. INVERTED CAT (SHADOW — PURE MONOCHROME B&W ULTRA-DETAILED) */}
+        {motif === 'inverted-cat' && (
+          <>
+            {/* 4-Layer Concentric Starry Void Ring Backdrop */}
+            <rect width="160" height="128" fill="#050507" />
+            <circle cx="80" cy="64" r="56" fill="#18181B" stroke="#52525B" strokeWidth="3.2" />
+            <circle cx="80" cy="64" r="42" fill="none" stroke="#3F3F46" strokeDasharray="7 5" strokeWidth="2.6" />
+            <circle cx="22" cy="24" r="8" fill="#3F3F46" stroke="#FFFFFF" strokeOpacity="0.3" strokeWidth="1.5" />
+            <circle cx="138" cy="24" r="8" fill="#3F3F46" stroke="#FFFFFF" strokeOpacity="0.3" strokeWidth="1.5" />
+            <polygon points="18,98 28,88 26,104" fill="#FFFFFF" />
+            <ellipse cx="80" cy="123" rx="52" ry="7" fill="#000000" />
+            {/* Slashed Cat Scarf + Collar Bell + Shoulders */}
+            <path d="M34 128L42 84H118L126 128Z" fill="#09090B" stroke="#FFFFFF" strokeWidth="4.8" />
+            <path d="M84 84H118L126 128H84Z" fill="#27272A" />
+            <path d="M40 94Q80 108 120 94" stroke="#E4E4E7" strokeWidth="5" fill="none" />
+            <circle cx="80" cy="108" r="7" fill="#FFFFFF" stroke="#09090B" strokeWidth="2.8" />
+            <line x1="80" y1="108" x2="80" y2="114" stroke="#09090B" strokeWidth="2.2" />
+            {/* Notched Ears + Inverted Void Cat Head + Fur Highlights */}
+            <polygon points="42,48 34,12 66,34" fill="#09090B" stroke="#FFFFFF" strokeWidth="4.8" strokeLinejoin="round" />
+            <polygon points="118,48 126,12 94,34" fill="#09090B" stroke="#FFFFFF" strokeWidth="4.8" strokeLinejoin="round" />
+            <ellipse cx="80" cy="62" rx="40" ry="33" fill="#09090B" stroke="#FFFFFF" strokeWidth="5.2" />
+            <path d="M84 30A40 33 0 0 1 120 62A40 33 0 0 1 84 95Z" fill="#27272A" fillOpacity="0.65" />
+            <path d="M52 38C60 32 70 31 76 32" stroke="#D4D4D8" strokeWidth="3.2" strokeLinecap="round" />
+            {/* Asymmetrical Glowing Eyes + Cheshire Tooth Grin + Bent Whiskers */}
+            <polygon points="48,47 71,56 53,64" fill="#FFFFFF" />
+            <polygon points="112,49 90,56 107,63" fill="#FFFFFF" />
+            <circle cx="58" cy="56" r="2.8" fill="#09090B" />
+            <circle cx="102" cy="56" r="2.6" fill="#09090B" />
+            <path d="M48 74Q80 94 112 74L104 88Q80 96 56 88Z" fill="#FFFFFF" />
+            <polygon points="56,77 62,86 68,78 74,88 80,79 86,88 92,78 98,86 104,77" fill="#09090B" />
+            <path d="M22 66L44 70M20 78L44 76M116 70L138 64M116 76L136 80" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
+            {/* Fishbone Scythe Prop + Slash Arcs */}
+            <line x1="142" y1="22" x2="128" y2="124" stroke="#FFFFFF" strokeWidth="5" strokeLinecap="round" />
+            <path d="M142 22C116 14 102 22 96 34C116 30 130 34 140 42Z" fill="#E4E4E7" stroke="#09090B" strokeWidth="3.4" />
+            <polygon points="146,72 132,64 136,86" fill="#A1A1AA" stroke="#FFFFFF" strokeWidth="2.8" />
+          </>
+        )}
 
-      {(motif === 'soul-siphon' || motif === 'astral-pulse' || motif === 'void-thief' || motif === 'sanguine-vessel' || motif === 'zephyr-conduit' || motif === 'mirage-siphoner' || motif === 'tactician-sigil' || motif === 'silver-mendicant' || motif === 'crimson-leech' || motif === 'vex-edge' || motif === 'blood-altar' || motif === 'hex-binder') && (
-        <>
-          {/* Arcane Astrolabe Eye & Floating Ritual Relic */}
-          <polygon points="60,6 98,48 60,90 22,48" stroke={p.pureWhite} strokeOpacity="0.65" strokeWidth="1.6" fill={p.voidBlack} />
-          <circle cx="60" cy="48" r="24" fill={p.primaryDark} stroke={p.accent} strokeWidth="1.8" />
-          <path d="M26 48C38 30 49 24 60 24C71 24 82 30 94 48C82 66 71 72 60 72C49 72 38 66 26 48Z" fill={p.voidBlack} stroke={p.pureWhite} strokeWidth="1.6" />
-          <circle cx="60" cy="48" r="10" fill={p.accent} stroke={p.pureWhite} strokeWidth="1.2" />
-          <polygon points="60,36 64,48 60,60 56,48" fill={p.voidBlack} />
-          <circle cx="60" cy="48" r="2.2" fill={p.pureWhite} />
-          <polygon points="18,22 24,28 18,34 12,28" fill={p.pureWhite} />
-          <polygon points="102,64 108,70 102,76 96,70" fill={p.bright} />
-        </>
-      )}
+        {/* 19. SPIRAL-EYE MASK (SHADOW — PURE MONOCHROME B&W ULTRA-DETAILED) */}
+        {motif === 'spiral-eye-mask' && (
+          <>
+            {/* 4-Layer Spotlight Beams + Marionette Puppet Strings */}
+            <rect width="160" height="128" fill="#18181B" />
+            <polygon points="80,64 0,0 32,0" fill="#52525B" />
+            <polygon points="80,64 66,0 94,0" fill="#D4D4D8" fillOpacity="0.35" />
+            <polygon points="80,64 128,0 160,0" fill="#52525B" />
+            <polygon points="80,64 0,58 0,88" fill="#3F3F46" />
+            <polygon points="80,64 160,58 160,88" fill="#3F3F46" />
+            <line x1="34" y1="0" x2="46" y2="90" stroke="#FFFFFF" strokeOpacity="0.48" strokeWidth="1.8" />
+            <line x1="126" y1="0" x2="114" y2="90" stroke="#FFFFFF" strokeOpacity="0.48" strokeWidth="1.8" />
+            <ellipse cx="80" cy="123" rx="54" ry="7" fill="#000000" />
+            {/* Draped Void Cloak + Gnarled Marionette Claws */}
+            <path d="M26 128L42 22Q80 6 118 22L134 128Z" fill="#09090B" stroke="#FFFFFF" strokeWidth="5" strokeLinejoin="round" />
+            <path d="M84 16Q108 20 118 22L134 128H84Z" fill="#27272A" fillOpacity="0.62" />
+            <path d="M40 86L58 124M120 86L102 124" stroke="#52525B" strokeWidth="2.8" />
+            {/* Asymmetric Broken Crown Horns + Hanging Tassels */}
+            <polygon points="56,30 48,10 68,24" fill="#E4E4E7" stroke="#09090B" strokeWidth="3.2" />
+            <polygon points="94,24 106,14 102,32" fill="#A1A1AA" stroke="#09090B" strokeWidth="3.2" />
+            {/* Cracked Porcelain Theater Mask + Giant Spiral Eye & Crescent Slit */}
+            <ellipse cx="80" cy="60" rx="28" ry="34" fill="#FFFFFF" stroke="#09090B" strokeWidth="4.8" />
+            <path d="M84 26A28 34 0 0 1 108 60A28 34 0 0 1 84 94Z" fill="#D4D4D8" fillOpacity="0.55" />
+            <polyline points="96,34 88,46 98,54 90,68" stroke="#09090B" strokeWidth="2.6" fill="none" />
+            <path
+              d="M72 52C72 44 88 44 88 54C88 66 64 66 64 52C64 34 98 34 98 54C98 74 58 76 56 54"
+              stroke="#09090B"
+              strokeWidth="4.2"
+              fill="none"
+              strokeLinecap="round"
+            />
+            <circle cx="80" cy="52" r="3.6" fill="#09090B" />
+            <line x1="72" y1="80" x2="88" y2="80" stroke="#09090B" strokeWidth="3.6" strokeLinecap="round" />
+            {/* Puppeteer Clawed Hands & Floating Shard */}
+            <path d="M18 96L38 86L44 98L28 108Z" fill="#F4F4F5" stroke="#09090B" strokeWidth="3" />
+            <path d="M142 96L122 86L116 98L132 108Z" fill="#D4D4D8" stroke="#09090B" strokeWidth="3" />
+          </>
+        )}
 
-      {/* 5. Top-left rim light, bottom-right deep shadow & diagonal solid gloss polygon */}
-      <polygon points="0,28 74,0 98,6 10,56" fill={p.pureWhite} fillOpacity={p.isShadow ? '0.09' : '0.11'} />
-      <polyline points="2,90 2,2 114,2" stroke={p.pureWhite} strokeOpacity="0.34" strokeWidth="1.2" />
-      <rect width="120" height="96" fill={`url(#shadowDeep-${uid})`} />
+        {/* 20. CRACKED STATUE (SHADOW — PURE MONOCHROME B&W ULTRA-DETAILED) */}
+        {motif === 'cracked-statue' && (
+          <>
+            {/* 4-Layer Ruined Temple Pillars + Floating Marble Dust Shards */}
+            <rect width="160" height="128" fill="#09090B" />
+            <rect x="8" y="0" width="22" height="128" fill="#18181B" stroke="#3F3F46" strokeWidth="2.6" />
+            <rect x="130" y="0" width="22" height="128" fill="#18181B" stroke="#3F3F46" strokeWidth="2.6" />
+            <path d="M10 110C6 64 32 46 22 14C42 32 46 66 36 114Z" fill="#3F3F46" />
+            <path d="M150 110C154 64 128 46 138 14C118 32 114 66 124 114Z" fill="#52525B" />
+            <polygon points="28,26 36,20 34,32" fill="#E4E4E7" />
+            <ellipse cx="80" cy="123" rx="52" ry="7" fill="#000000" />
+            {/* Draped Marble Toga Shoulders + Broken Stone Tablet Sword */}
+            <path d="M36 128L46 86H114L124 128Z" fill="#71717A" stroke="#09090B" strokeWidth="5.2" />
+            <path d="M84 86H114L124 128H84Z" fill="#3F3F46" />
+            <path d="M46 92L78 124M56 88L92 124" stroke="#E4E4E7" strokeWidth="3" strokeLinecap="round" />
+            <polygon points="118,54 134,50 130,118 114,116" fill="#D4D4D8" stroke="#09090B" strokeWidth="4" strokeLinejoin="round" />
+            {/* Chiseled Statue Head + Multi-Tier Marble Shading + Half-Snapped Crown */}
+            <path d="M54 34H106L102 86H58Z" fill="#A1A1AA" stroke="#09090B" strokeWidth="5.2" strokeLinejoin="round" />
+            <path d="M84 34H106L102 86H84Z" fill="#52525B" />
+            <path d="M96 34H106L102 86H94Z" fill="#27272A" fillOpacity="0.65" />
+            <path d="M60 44V74" stroke="#F4F4F5" strokeWidth="4" strokeLinecap="round" />
+            <polygon points="52,36 52,14 68,26 78,12 86,28 108,22 106,36" fill="#D4D4D8" stroke="#09090B" strokeWidth="4.4" strokeLinejoin="round" />
+            {/* Hollow Shadow Eye + Glowing Right Eye + Deep Fissure Cracks */}
+            <polygon points="60,54 74,56 64,62" fill="#09090B" />
+            <ellipse cx="92" cy="56" rx="8" ry="6" fill="#09090B" />
+            <circle cx="92" cy="56" r="3.8" fill="#FFFFFF" />
+            <polyline points="80,36 74,50 82,62 72,78 82,98" stroke="#09090B" strokeWidth="4.2" fill="none" strokeLinecap="round" />
+            <polyline points="102,48 90,64 102,76" stroke="#09090B" strokeWidth="3.2" fill="none" strokeLinecap="round" />
+            <line x1="70" y1="74" x2="88" y2="74" stroke="#09090B" strokeWidth="3.6" strokeLinecap="round" />
+          </>
+        )}
+      </g>
+
+      {/* Top-Left Rim Highlight & Subtle Bottom AO */}
+      <polygon
+        points="0,34 94,0 124,8 12,68"
+        fill="#FFFFFF"
+        fillOpacity={isShadow ? '0.07' : '0.1'}
+      />
+      <polyline
+        points="2,122 2,2 154,2"
+        stroke="#FFFFFF"
+        strokeOpacity="0.32"
+        strokeWidth="1.5"
+      />
+      <rect
+        x="0"
+        y="112"
+        width="160"
+        height="16"
+        fill="#030208"
+        fillOpacity={isShadow ? '0.26' : '0.18'}
+      />
     </svg>
   );
 };
@@ -704,30 +1155,27 @@ export const CardMiniCrestSvg: React.FC<{
   rarity: CardRarity;
   className?: string;
 }> = ({ name, special, rarity, className = 'w-5 h-5' }) => {
-  const motif = resolveCardMotif(name, special);
-  const p = buildPalette(special, rarity);
+  const isShadow = rarity === 'SHADOW';
+  const accent = isShadow
+    ? '#E4E4E7'
+    : special === 'Shield'
+      ? '#38BDF8'
+      : special === 'Pierce' || special === 'Double Attack'
+        ? '#F97316'
+        : '#A855F7';
 
   return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <polygon points="12,1.5 22,12 12,22.5 2,12" fill={p.voidBlack} fillOpacity="0.88" stroke={p.rim} strokeOpacity="0.72" strokeWidth="1.1" />
-      {special === 'Shield' || motif === 'rulers-authority' || motif === 'tower-bastion' ? (
-        <>
-          <path d="M12 4.5C9.2 5.8 6.5 6 4.8 5.4L5.5 12.8C6.3 16.5 8.8 18.8 12 20.5C15.2 18.8 17.7 16.5 18.5 12.8L19.2 5.4C17.5 6 14.8 5.8 12 4.5Z" fill={p.primary} stroke={p.pureWhite} strokeWidth="1" />
-          <polygon points="12,7.5 14.5,12 12,16.5 9.5,12" fill={p.pureWhite} />
-        </>
-      ) : special === 'Pierce' || special === 'Double Attack' ? (
-        <>
-          <polygon points="12,3.5 15.5,8.5 14,19.5 10,19.5 8.5,8.5" fill={p.pureWhite} stroke={p.ink} strokeWidth="0.9" />
-          <polygon points="6.5,13 17.5,13 15.5,15.2 8.5,15.2" fill={p.accent} />
-          <circle cx="12" cy="10" r="1.4" fill={p.voidBlack} />
-        </>
-      ) : (
-        <>
-          <path d="M5 12C7.8 8 10 6.8 12 6.8C14 6.8 16.2 8 19 12C16.2 16 14 17.2 12 17.2C10 17.2 7.8 16 5 12Z" fill={p.primary} stroke={p.pureWhite} strokeWidth="1.1" />
-          <circle cx="12" cy="12" r="2.6" fill={p.pureWhite} />
-          <circle cx="12" cy="12" r="1.1" fill={p.voidBlack} />
-        </>
-      )}
-    </svg>
+    <div
+      className={`rounded-md overflow-hidden border border-[#09060E] shrink-0 ${className}`}
+      style={{ backgroundColor: accent }}
+      aria-hidden="true"
+    >
+      <CardVectorIllustration
+        name={name}
+        special={special}
+        rarity={rarity}
+        className="w-full h-full"
+      />
+    </div>
   );
 };

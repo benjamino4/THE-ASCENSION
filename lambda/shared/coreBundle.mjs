@@ -1,5 +1,3 @@
-// Auto-generated ESM bundle from src/*.ts + server/*.ts via scripts/build-lambdas.mjs
-
 // src/gameState.ts
 var MAX_DECK_SLOTS = 5;
 var CARD_FOIL_CATALOG = [
@@ -100,7 +98,7 @@ function getCardDisplayHp(card) {
 var INITIAL_DECK = [
   {
     id: "c1",
-    name: "Igris, Blood-Red",
+    name: "No-Color Dog",
     rarity: "SHADOW",
     cost: 4,
     power: "ATK 18",
@@ -109,13 +107,13 @@ var INITIAL_DECK = [
     hp: 13,
     special: "Double Attack",
     penaltyTag: "FROZEN -20%",
-    artSourceName: "Igris, Blood-Red",
+    artSourceName: "No-Color Dog",
     upgradeLevel: 0,
     equipped: true
   },
   {
     id: "c2",
-    name: "Umbral Syphon",
+    name: "Hoodie Void Kid",
     rarity: "MYTHIC",
     cost: 3,
     power: "DRAIN",
@@ -129,7 +127,7 @@ var INITIAL_DECK = [
   },
   {
     id: "c3",
-    name: "Ruler's Authority",
+    name: "Fridge-Box Paladin",
     rarity: "RARE",
     cost: 3,
     power: "GUARD",
@@ -142,7 +140,7 @@ var INITIAL_DECK = [
   },
   {
     id: "c4",
-    name: "Steel Fang Wolf",
+    name: "Fang Wolf in a Tie",
     rarity: "COMMON",
     cost: 1,
     power: "ATK 7",
@@ -155,7 +153,7 @@ var INITIAL_DECK = [
   },
   {
     id: "c5",
-    name: "Crimson Elixir",
+    name: "Screaming Teapot Wizard",
     rarity: "RARE",
     cost: 2,
     power: "BASE",
@@ -468,7 +466,7 @@ function getCardStatCaps(card) {
 var PACK_CARD_POOL = [
   {
     id: "c4",
-    name: "Steel Fang Wolf",
+    name: "Fang Wolf in a Tie",
     rarity: "COMMON",
     cost: 1,
     power: "ATK 7",
@@ -479,7 +477,7 @@ var PACK_CARD_POOL = [
   },
   {
     id: "pack-common-sentinel",
-    name: "Ironclad Sentry",
+    name: "Sleepy Chain Turtle",
     rarity: "COMMON",
     cost: 1,
     power: "DEF 6",
@@ -490,7 +488,7 @@ var PACK_CARD_POOL = [
   },
   {
     id: "pack-rare-lancer",
-    name: "Stormblade Lancer",
+    name: "Tin-Can Ronin",
     rarity: "RARE",
     cost: 2,
     power: "ATK 12",
@@ -501,7 +499,7 @@ var PACK_CARD_POOL = [
   },
   {
     id: "pack-rare-oracle",
-    name: "Azure Ward Aegis",
+    name: "Bubble-Helm Diver",
     rarity: "RARE",
     cost: 2,
     power: "CTRL",
@@ -512,7 +510,7 @@ var PACK_CARD_POOL = [
   },
   {
     id: "pack-mythic-blade",
-    name: "Arcane Phantom Blade",
+    name: "Blindfolded Axe Cat",
     rarity: "MYTHIC",
     cost: 3,
     power: "ATK 17",
@@ -524,7 +522,7 @@ var PACK_CARD_POOL = [
   },
   {
     id: "pack-mythic-syphon",
-    name: "Astral Crown Reaver",
+    name: "Mask-Selling Owl",
     rarity: "MYTHIC",
     cost: 3,
     power: "DRAIN",
@@ -536,7 +534,7 @@ var PACK_CARD_POOL = [
   },
   {
     id: "pack-shadow-tank",
-    name: "Shadow Tank, Iron Wall",
+    name: "Paper-Bag Phantom",
     rarity: "SHADOW",
     cost: 4,
     power: "DEF 18",
@@ -545,11 +543,11 @@ var PACK_CARD_POOL = [
     hp: 16,
     special: "Shield",
     penaltyTag: "FROZEN -20%",
-    artSourceName: "Tank, Iron Wall"
+    artSourceName: "Paper-Bag Phantom"
   },
   {
     id: "pack-legendary-monarch",
-    name: "Sovereign of Ash",
+    name: "Grinning Ember Imp",
     rarity: "LEGENDARY",
     cost: 4,
     power: "ATK 20",
@@ -557,6 +555,216 @@ var PACK_CARD_POOL = [
     def: 5,
     hp: 15,
     special: "Double Attack"
+  },
+  {
+    id: "pack-warrior-yama",
+    name: "Brick-Back Yama",
+    rarity: "RARE",
+    cost: 2,
+    power: "ATK 11",
+    atk: 5,
+    def: 3,
+    hp: 12,
+    special: "Pierce"
+  },
+  {
+    id: "pack-sentinel-goldfish",
+    name: "Goldfish Tank Guard",
+    rarity: "RARE",
+    cost: 2,
+    power: "DEF 10",
+    atk: 3,
+    def: 4,
+    hp: 12,
+    special: "Shield"
+  },
+  {
+    id: "pack-sentinel-door",
+    name: "Two-Headed Door Golem",
+    rarity: "MYTHIC",
+    cost: 3,
+    power: "DEF 15",
+    atk: 3,
+    def: 5,
+    hp: 14,
+    special: "Shield",
+    mythicPenalty: "Recoil -1 Core"
+  },
+  {
+    id: "pack-mage-jelly",
+    name: "Three-Eyed Jelly",
+    rarity: "LEGENDARY",
+    cost: 4,
+    power: "HEAL",
+    atk: 4,
+    def: 4,
+    hp: 14,
+    special: "Heal"
+  },
+  {
+    id: "pack-mage-tv",
+    name: "Static TV Ghost",
+    rarity: "MYTHIC",
+    cost: 3,
+    power: "STEAL",
+    atk: 4,
+    def: 3,
+    hp: 13,
+    special: "Steal",
+    mythicPenalty: "Expose -1 DEF"
+  },
+  {
+    id: "pack-shadow-cat",
+    name: "Inverted Cat",
+    rarity: "SHADOW",
+    cost: 4,
+    power: "ATK 16",
+    atk: 6,
+    def: 3,
+    hp: 13,
+    special: "Pierce",
+    penaltyTag: "FROZEN -20%",
+    artSourceName: "Inverted Cat"
+  },
+  {
+    id: "pack-shadow-spiral",
+    name: "Spiral-Eye Mask",
+    rarity: "SHADOW",
+    cost: 4,
+    power: "DRAIN",
+    atk: 5,
+    def: 4,
+    hp: 14,
+    special: "Drain",
+    penaltyTag: "FROZEN -20%",
+    artSourceName: "Spiral-Eye Mask"
+  },
+  {
+    id: "pack-shadow-statue",
+    name: "Cracked Statue",
+    rarity: "SHADOW",
+    cost: 4,
+    power: "HEAL",
+    atk: 4,
+    def: 5,
+    hp: 15,
+    special: "Heal",
+    penaltyTag: "FROZEN -20%",
+    artSourceName: "Cracked Statue"
+  },
+  {
+    id: "pack-donut-monk",
+    name: "Sprinkles Donut Monk",
+    rarity: "RARE",
+    cost: 2,
+    power: "HEAL",
+    atk: 3,
+    def: 4,
+    hp: 13,
+    special: "Heal"
+  },
+  {
+    id: "pack-duck-reaper",
+    name: "Rubber Duck Reaper",
+    rarity: "SHADOW",
+    cost: 4,
+    power: "DRAIN",
+    atk: 5,
+    def: 4,
+    hp: 14,
+    special: "Drain",
+    penaltyTag: "FROZEN -20%",
+    artSourceName: "Rubber Duck Reaper"
+  },
+  {
+    id: "pack-cactus-cowboy",
+    name: "Pocket Cactus Cowboy",
+    rarity: "RARE",
+    cost: 2,
+    power: "ATK 12",
+    atk: 5,
+    def: 3,
+    hp: 12,
+    special: "Double Attack"
+  },
+  {
+    id: "pack-sock-sorcerer",
+    name: "Sock Puppet Sorcerer",
+    rarity: "COMMON",
+    cost: 1,
+    power: "STEAL",
+    atk: 3,
+    def: 3,
+    hp: 11,
+    special: "Steal"
+  },
+  {
+    id: "pack-boba-cyclops",
+    name: "Bubble Tea Cyclops",
+    rarity: "MYTHIC",
+    cost: 3,
+    power: "DRAIN",
+    atk: 4,
+    def: 4,
+    hp: 14,
+    special: "Drain",
+    mythicPenalty: "Expose -1 DEF"
+  },
+  {
+    id: "pack-paperclip-crab",
+    name: "Paperclip Crab",
+    rarity: "COMMON",
+    cost: 1,
+    power: "PIERCE",
+    atk: 4,
+    def: 2,
+    hp: 10,
+    special: "Pierce"
+  },
+  {
+    id: "pack-vending-mimic",
+    name: "Vending-Machine Mimic",
+    rarity: "LEGENDARY",
+    cost: 4,
+    power: "DEF 18",
+    atk: 4,
+    def: 6,
+    hp: 15,
+    special: "Shield"
+  },
+  {
+    id: "pack-tp-mummy",
+    name: "Toilet-Paper Mummy",
+    rarity: "COMMON",
+    cost: 1,
+    power: "DEF 7",
+    atk: 2,
+    def: 4,
+    hp: 11,
+    special: "Shield"
+  },
+  {
+    id: "pack-cone-knight",
+    name: "Traffic-Cone Knight",
+    rarity: "RARE",
+    cost: 2,
+    power: "DEF 11",
+    atk: 3,
+    def: 5,
+    hp: 13,
+    special: "Shield"
+  },
+  {
+    id: "pack-clock-demon",
+    name: "Alarm-Clock Demon",
+    rarity: "MYTHIC",
+    cost: 3,
+    power: "ATK 18",
+    atk: 6,
+    def: 3,
+    hp: 13,
+    special: "Double Attack",
+    mythicPenalty: "Recoil -1 Core"
   }
 ];
 var DEFAULT_PACK_CONFIG = {
@@ -725,17 +933,17 @@ var ROLE_SLOTS = ["WARRIOR", "SENTINEL", "MAGE"];
 var RAW_FALLBACK_CARDS = [
   {
     id: "h-igris",
-    name: "Igris, Blood-Red",
+    name: "No-Color Dog",
     rarity: "SHADOW",
     atk: 6,
     def: 3,
     special: "Double Attack",
     penaltyTag: "FROZEN -20%",
-    artSourceName: "Igris, Blood-Red"
+    artSourceName: "No-Color Dog"
   },
   {
     id: "h-fang",
-    name: "Crimson Fang",
+    name: "Brick-Back Yama",
     rarity: "MYTHIC",
     atk: 6,
     def: 2,
@@ -744,7 +952,7 @@ var RAW_FALLBACK_CARDS = [
   },
   {
     id: "h-aegis",
-    name: "Abyssal Aegis",
+    name: "Goldfish Tank Guard",
     rarity: "RARE",
     atk: 2,
     def: 4,
@@ -752,7 +960,7 @@ var RAW_FALLBACK_CARDS = [
   },
   {
     id: "h-bulwark",
-    name: "Iron Bastion",
+    name: "Sleepy Chain Turtle",
     rarity: "COMMON",
     atk: 2,
     def: 4,
@@ -760,7 +968,7 @@ var RAW_FALLBACK_CARDS = [
   },
   {
     id: "h-siphon",
-    name: "Soul Siphon",
+    name: "Static TV Ghost",
     rarity: "MYTHIC",
     atk: 4,
     def: 3,
@@ -769,7 +977,7 @@ var RAW_FALLBACK_CARDS = [
   },
   {
     id: "h-remedy",
-    name: "Astral Pulse",
+    name: "Three-Eyed Jelly",
     rarity: "LEGENDARY",
     atk: 3,
     def: 4,
@@ -777,7 +985,7 @@ var RAW_FALLBACK_CARDS = [
   },
   {
     id: "h-vanguard",
-    name: "Ashen Cleaver",
+    name: "Tin-Can Ronin",
     rarity: "RARE",
     atk: 5,
     def: 3,
@@ -785,7 +993,7 @@ var RAW_FALLBACK_CARDS = [
   },
   {
     id: "h-ward",
-    name: "Citadel Titan",
+    name: "Two-Headed Door Golem",
     rarity: "MYTHIC",
     atk: 3,
     def: 5,
@@ -794,7 +1002,7 @@ var RAW_FALLBACK_CARDS = [
   },
   {
     id: "h-eclipse",
-    name: "Void Thief",
+    name: "Mask-Selling Owl",
     rarity: "MYTHIC",
     atk: 4,
     def: 3,
@@ -803,7 +1011,7 @@ var RAW_FALLBACK_CARDS = [
   },
   {
     id: "h-glaive",
-    name: "Dusk Halberd",
+    name: "Grinning Ember Imp",
     rarity: "RARE",
     atk: 5,
     def: 2,
@@ -811,7 +1019,7 @@ var RAW_FALLBACK_CARDS = [
   },
   {
     id: "h-wall",
-    name: "Runed Rampart",
+    name: "Bubble-Helm Diver",
     rarity: "COMMON",
     atk: 2,
     def: 4,
@@ -819,18 +1027,51 @@ var RAW_FALLBACK_CARDS = [
   },
   {
     id: "h-oracle",
-    name: "Sanguine Vessel",
+    name: "Screaming Teapot Wizard",
     rarity: "MYTHIC",
     atk: 3,
     def: 4,
     special: "Heal",
+    mythicPenalty: "Recoil -1 Core"
+  },
+  {
+    id: "h-donut-monk",
+    name: "Sprinkles Donut Monk",
+    rarity: "RARE",
+    atk: 3,
+    def: 4,
+    special: "Heal"
+  },
+  {
+    id: "h-cactus-cowboy",
+    name: "Pocket Cactus Cowboy",
+    rarity: "RARE",
+    atk: 5,
+    def: 3,
+    special: "Double Attack"
+  },
+  {
+    id: "h-vending-mimic",
+    name: "Vending-Machine Mimic",
+    rarity: "LEGENDARY",
+    atk: 4,
+    def: 5,
+    special: "Shield"
+  },
+  {
+    id: "h-clock-demon",
+    name: "Alarm-Clock Demon",
+    rarity: "MYTHIC",
+    atk: 6,
+    def: 3,
+    special: "Double Attack",
     mythicPenalty: "Recoil -1 Core"
   }
 ];
 var RAW_KAEL_POOL = [
   {
     id: "kael-w1",
-    name: "Cobalt Stormblade",
+    name: "Tin-Can Ronin",
     rarity: "MYTHIC",
     atk: 6,
     def: 3,
@@ -839,7 +1080,7 @@ var RAW_KAEL_POOL = [
   },
   {
     id: "kael-s1",
-    name: "Glacier Bulwark",
+    name: "Bubble-Helm Diver",
     rarity: "RARE",
     atk: 2,
     def: 5,
@@ -847,7 +1088,7 @@ var RAW_KAEL_POOL = [
   },
   {
     id: "kael-m1",
-    name: "Zephyr Conduit",
+    name: "Three-Eyed Jelly",
     rarity: "MYTHIC",
     atk: 4,
     def: 3,
@@ -856,7 +1097,7 @@ var RAW_KAEL_POOL = [
   },
   {
     id: "kael-w2",
-    name: "Tempest Twin-Edge",
+    name: "Blindfolded Axe Cat",
     rarity: "RARE",
     atk: 5,
     def: 2,
@@ -864,7 +1105,7 @@ var RAW_KAEL_POOL = [
   },
   {
     id: "kael-s2",
-    name: "Azure Tower Shield",
+    name: "Two-Headed Door Golem",
     rarity: "MYTHIC",
     atk: 3,
     def: 4,
@@ -873,7 +1114,7 @@ var RAW_KAEL_POOL = [
   },
   {
     id: "kael-m2",
-    name: "Mirage Siphoner",
+    name: "Mask-Selling Owl",
     rarity: "MYTHIC",
     atk: 4,
     def: 3,
@@ -882,7 +1123,7 @@ var RAW_KAEL_POOL = [
   },
   {
     id: "kael-w3",
-    name: "Skybreaker Lance",
+    name: "Brick-Back Yama",
     rarity: "MYTHIC",
     atk: 6,
     def: 3,
@@ -891,7 +1132,7 @@ var RAW_KAEL_POOL = [
   },
   {
     id: "kael-s3",
-    name: "Frostplate Warden",
+    name: "Goldfish Tank Guard",
     rarity: "RARE",
     atk: 2,
     def: 4,
@@ -899,7 +1140,7 @@ var RAW_KAEL_POOL = [
   },
   {
     id: "kael-m3",
-    name: "Tactician Sigil",
+    name: "Static TV Ghost",
     rarity: "LEGENDARY",
     atk: 4,
     def: 4,
@@ -907,17 +1148,58 @@ var RAW_KAEL_POOL = [
   },
   {
     id: "kael-m4",
-    name: "Silver Mendicant",
+    name: "Screaming Teapot Wizard",
     rarity: "RARE",
     atk: 3,
     def: 3,
     special: "Heal"
+  },
+  {
+    id: "kael-w4",
+    name: "Pocket Cactus Cowboy",
+    rarity: "RARE",
+    atk: 5,
+    def: 3,
+    special: "Double Attack"
+  },
+  {
+    id: "kael-s4",
+    name: "Traffic-Cone Knight",
+    rarity: "RARE",
+    atk: 3,
+    def: 5,
+    special: "Shield"
+  },
+  {
+    id: "kael-m5",
+    name: "Bubble Tea Cyclops",
+    rarity: "MYTHIC",
+    atk: 4,
+    def: 4,
+    special: "Drain",
+    mythicPenalty: "Expose -1 DEF"
+  },
+  {
+    id: "kael-w5",
+    name: "Paperclip Crab",
+    rarity: "COMMON",
+    atk: 4,
+    def: 2,
+    special: "Pierce"
+  },
+  {
+    id: "kael-s5",
+    name: "Toilet-Paper Mummy",
+    rarity: "COMMON",
+    atk: 2,
+    def: 4,
+    special: "Shield"
   }
 ];
 var RAW_VEX_POOL = [
   {
     id: "vex-w1",
-    name: "Blood-Fang Cerberus",
+    name: "Fang Wolf in a Tie",
     rarity: "MYTHIC",
     atk: 5,
     def: 2,
@@ -926,7 +1208,7 @@ var RAW_VEX_POOL = [
   },
   {
     id: "vex-s1",
-    name: "Obsidian Ward",
+    name: "Fridge-Box Paladin",
     rarity: "RARE",
     atk: 2,
     def: 4,
@@ -934,7 +1216,7 @@ var RAW_VEX_POOL = [
   },
   {
     id: "vex-m1",
-    name: "Crimson Leech",
+    name: "Static TV Ghost",
     rarity: "MYTHIC",
     atk: 4,
     def: 3,
@@ -943,7 +1225,7 @@ var RAW_VEX_POOL = [
   },
   {
     id: "vex-w2",
-    name: "Scarlet Reaver",
+    name: "Blindfolded Axe Cat",
     rarity: "RARE",
     atk: 5,
     def: 3,
@@ -951,7 +1233,7 @@ var RAW_VEX_POOL = [
   },
   {
     id: "vex-s2",
-    name: "Cinder Bastion",
+    name: "Sleepy Chain Turtle",
     rarity: "COMMON",
     atk: 2,
     def: 4,
@@ -959,7 +1241,7 @@ var RAW_VEX_POOL = [
   },
   {
     id: "vex-m2",
-    name: "Vex Sovereign Edge",
+    name: "Hoodie Void Kid",
     rarity: "LEGENDARY",
     atk: 5,
     def: 3,
@@ -967,7 +1249,7 @@ var RAW_VEX_POOL = [
   },
   {
     id: "vex-w3",
-    name: "Hellfire Halberd",
+    name: "Brick-Back Yama",
     rarity: "MYTHIC",
     atk: 6,
     def: 3,
@@ -976,7 +1258,7 @@ var RAW_VEX_POOL = [
   },
   {
     id: "vex-s3",
-    name: "Abyssal Sentinel",
+    name: "Two-Headed Door Golem",
     rarity: "MYTHIC",
     atk: 3,
     def: 4,
@@ -985,7 +1267,7 @@ var RAW_VEX_POOL = [
   },
   {
     id: "vex-m3",
-    name: "Blood Altar",
+    name: "Three-Eyed Jelly",
     rarity: "RARE",
     atk: 3,
     def: 4,
@@ -993,7 +1275,7 @@ var RAW_VEX_POOL = [
   },
   {
     id: "vex-w4",
-    name: "Rift Executioner",
+    name: "Grinning Ember Imp",
     rarity: "MYTHIC",
     atk: 5,
     def: 2,
@@ -1002,7 +1284,7 @@ var RAW_VEX_POOL = [
   },
   {
     id: "vex-s4",
-    name: "Basalt Guardian",
+    name: "Goldfish Tank Guard",
     rarity: "RARE",
     atk: 2,
     def: 4,
@@ -1010,12 +1292,55 @@ var RAW_VEX_POOL = [
   },
   {
     id: "vex-m4",
-    name: "Hex Binder",
+    name: "Mask-Selling Owl",
     rarity: "MYTHIC",
     atk: 4,
     def: 3,
     special: "Steal",
     mythicPenalty: "Recoil -1 Core"
+  },
+  {
+    id: "vex-w5",
+    name: "Alarm-Clock Demon",
+    rarity: "MYTHIC",
+    atk: 6,
+    def: 3,
+    special: "Double Attack",
+    mythicPenalty: "Recoil -1 Core"
+  },
+  {
+    id: "vex-s5",
+    name: "Vending-Machine Mimic",
+    rarity: "LEGENDARY",
+    atk: 4,
+    def: 5,
+    special: "Shield"
+  },
+  {
+    id: "vex-m5",
+    name: "Sock Puppet Sorcerer",
+    rarity: "COMMON",
+    atk: 3,
+    def: 3,
+    special: "Steal"
+  },
+  {
+    id: "vex-m6",
+    name: "Sprinkles Donut Monk",
+    rarity: "RARE",
+    atk: 3,
+    def: 4,
+    special: "Heal"
+  },
+  {
+    id: "vex-sh1",
+    name: "Rubber Duck Reaper",
+    rarity: "SHADOW",
+    atk: 5,
+    def: 4,
+    special: "Drain",
+    penaltyTag: "FROZEN -20%",
+    artSourceName: "Rubber Duck Reaper"
   }
 ];
 function computeArenaCardHp(raw) {

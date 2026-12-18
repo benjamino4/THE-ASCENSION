@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { ClashSummary } from '../arenaEngine';
+import { PixelSpellFxOverlay, type PixelSpellKind } from './PixelSpellFxOverlay';
 
 interface ArenaBoardProps {
   turn?: number;
@@ -8,6 +9,7 @@ interface ArenaBoardProps {
   escalationActive: boolean;
   playerAwakened: boolean;
   opponentAwakened: boolean;
+  chainDoubleActive?: boolean;
   shattering: boolean;
   revealing: boolean;
   resolving: boolean;
@@ -18,6 +20,7 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
   escalationActive,
   playerAwakened,
   opponentAwakened,
+  chainDoubleActive = false,
   shattering,
   revealing,
   resolving,
@@ -26,232 +29,103 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
   return (
     <div
       data-testid="arena-playmat"
-      className={`rpg-contain relative w-full h-full flex flex-col items-center justify-between overflow-hidden rounded-[20px] border-t-[1.5px] border-l border-r border-b-2 border-t-[#FFFFFF]/25 border-l-[#FFB84D]/25 border-r-[#2DD4BF]/25 border-b-[#010102] ${
+      className={`rpg-contain relative w-full h-full flex flex-col items-center justify-between overflow-hidden ${
         shattering ? 'animate-arena-shatter' : ''
       }`}
-      style={{
-        backgroundColor: '#040406',
-        backgroundImage: [
-          'radial-gradient(circle at 50% 50%, transparent 46%, rgba(3, 3, 5, 0.88) 100%)',
-          'radial-gradient(ellipse 92% 38% at 50% 8%, rgba(138, 75, 20, 0.56), transparent 74%)',
-          'radial-gradient(ellipse 84% 42% at 50% 50%, rgba(109, 40, 217, 0.44), transparent 74%)',
-          'radial-gradient(ellipse 92% 38% at 50% 92%, rgba(15, 76, 92, 0.62), rgba(30, 27, 75, 0.34) 48%, transparent 76%)',
-          'linear-gradient(180deg, #060507 0%, #09070E 50%, #05080B 100%)',
-        ].join(', '),
-        boxShadow:
-          'inset 2px 3px 0 rgba(0, 0, 0, 0.9), inset -1px -2px 0 rgba(45, 212, 191, 0.14)',
-      }}
     >
-      {/* Full-bleed Carved Stone Playmat SVG: Solid Cracked Plates, 8-10px Beveled Inlaid Channels, Heavy Octagonal Clash Medallion */}
+      {/* Full-bleed Subtle Etched Stone-Grain & Concentric Ring Watermark (0.08-0.12 opacity, zero grid, zero dashed lines) */}
       <svg
         viewBox="0 0 390 440"
         fill="none"
-        preserveAspectRatio="none"
+        preserveAspectRatio="xMidYMid slice"
         className="pointer-events-none absolute inset-0 w-full h-full"
         aria-hidden="true"
       >
         <defs>
-          {/* Dark granite & carved obsidian stone grain pattern (solid shapes, zero wireframe grids) */}
-          <pattern id="graniteStoneGrain" width="44" height="44" patternUnits="userSpaceOnUse">
-            <polygon points="0,0 20,4 16,22 0,18" fill="#0B0B11" fillOpacity="0.45" />
-            <polygon points="22,6 44,2 40,26 20,24" fill="#07070B" fillOpacity="0.52" />
-            <polygon points="2,24 22,26 18,44 0,40" fill="#060609" fillOpacity="0.48" />
-            <polygon points="24,28 44,28 42,44 22,42" fill="#0C0C13" fillOpacity="0.38" />
-            <path d="M5 10L12 12L10 17" stroke="#FFFFFF" strokeOpacity="0.035" strokeWidth="0.9" />
-            <path d="M26 32L35 29L37 36" stroke="#000000" strokeOpacity="0.45" strokeWidth="1.1" />
+          <pattern id="subtleStoneGrain" width="56" height="56" patternUnits="userSpaceOnUse">
+            <polygon points="0,0 28,6 22,28 0,24" fill="#FFFFFF" fillOpacity="0.018" />
+            <polygon points="30,8 56,2 50,30 26,28" fill="#000000" fillOpacity="0.06" />
+            <polygon points="4,30 28,32 22,56 0,50" fill="#000000" fillOpacity="0.05" />
+            <polygon points="30,34 56,34 52,56 26,52" fill="#FFFFFF" fillOpacity="0.014" />
           </pattern>
-
-          <linearGradient id="bronzeInlayChannel" x1="16" y1="220" x2="374" y2="220" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#6D3D0A" stopOpacity="0.35" />
-            <stop offset="22%" stopColor="#C97A16" stopOpacity="0.9" />
-            <stop offset="50%" stopColor="#FFE08A" />
-            <stop offset="78%" stopColor="#C97A16" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="#6D3D0A" stopOpacity="0.35" />
-          </linearGradient>
-
-          <linearGradient id="warriorInlayGrad" x1="90" y1="68" x2="90" y2="372" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#9E1B0E" stopOpacity="0.6" />
-            <stop offset="50%" stopColor="#FF5A36" stopOpacity={resolving ? '1' : '0.88'} />
-            <stop offset="100%" stopColor="#C97A16" stopOpacity="0.68" />
-          </linearGradient>
-
-          <linearGradient id="mageInlayGrad" x1="195" y1="36" x2="195" y2="404" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#4C1D95" stopOpacity="0.65" />
-            <stop offset="50%" stopColor="#C026D3" stopOpacity={resolving ? '1' : '0.9'} />
-            <stop offset="100%" stopColor="#7C3AED" stopOpacity="0.65" />
-          </linearGradient>
-
-          <linearGradient id="sentinelInlayGrad" x1="300" y1="68" x2="300" y2="372" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#1D4ED8" stopOpacity="0.65" />
-            <stop offset="50%" stopColor="#2DD4BF" stopOpacity={resolving ? '1' : '0.88'} />
-            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.68" />
-          </linearGradient>
-
-          <linearGradient id="medallionMoltenGold" x1="148" y1="176" x2="242" y2="266" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="0.22" stopColor="#FFE08A" />
-            <stop offset="0.58" stopColor="#C97A16" />
-            <stop offset="100%" stopColor="#5C3106" />
-          </linearGradient>
-
-          <radialGradient id="clashVioletCore" cx="44%" cy="38%" r="62%">
-            <stop offset="0%" stopColor="#F0ABFC" />
-            <stop offset="0.38" stopColor="#C026D3" />
-            <stop offset="0.72" stopColor="#4C1D95" />
-            <stop offset="100%" stopColor="#07050C" />
-          </radialGradient>
         </defs>
 
-        {/* Granite Tile Base */}
-        <rect x="0" y="0" width="390" height="440" fill="url(#graniteStoneGrain)" />
+        {/* Faint Solid Etched Stone-Grain Texture */}
+        <rect x="0" y="0" width="390" height="440" fill="url(#subtleStoneGrain)" opacity="0.9" />
 
-        {/* Subtle Solid Cracked-Stone Plates (Carved Bevel Relief) */}
-        <polygon points="10,12 128,12 104,76 10,92" fill="#0B0B10" fillOpacity="0.75" stroke="#020204" strokeWidth="2.5" />
-        <polyline points="12,88 12,14 124,14" stroke="#FFFFFF" strokeOpacity="0.09" strokeWidth="1.2" />
+        {/* Soft Concentric Ring Watermark (opacity 0.08-0.11, solid lines only) */}
+        <circle cx="195" cy="220" r="176" stroke="#A78BFA" strokeOpacity="0.08" strokeWidth="1" />
+        <circle cx="195" cy="220" r="134" stroke="#E0A24A" strokeOpacity="0.09" strokeWidth="1" />
+        <circle cx="195" cy="220" r="94" stroke="#67E8F9" strokeOpacity="0.08" strokeWidth="1" />
 
-        <polygon points="380,12 262,12 286,76 380,92" fill="#0A0A0F" fillOpacity="0.75" stroke="#020204" strokeWidth="2.5" />
-        <polyline points="264,14 378,14 378,88" stroke="#FFB84D" strokeOpacity="0.1" strokeWidth="1.2" />
-
-        <polygon points="10,428 128,428 104,364 10,348" fill="#080B0F" fillOpacity="0.78" stroke="#020204" strokeWidth="2.5" />
-        <polyline points="12,352 12,426 124,426" stroke="#2DD4BF" strokeOpacity="0.12" strokeWidth="1.2" />
-
-        <polygon points="380,428 262,428 286,364 380,348" fill="#080A0F" fillOpacity="0.78" stroke="#020204" strokeWidth="2.5" />
-        <polyline points="264,426 378,426 378,352" stroke="#38BDF8" strokeOpacity="0.1" strokeWidth="1.2" />
-
-        {/* Outer Forged Stone Frame Trench */}
-        <rect x="8" y="8" width="374" height="424" rx="16" stroke="#020203" strokeWidth="7" />
-        <rect x="9" y="9" width="372" height="422" rx="15" stroke="#1B1A24" strokeWidth="1.5" />
-
-        {/* Thick Carved Stone Formation Slabs (Upper Opponent & Lower Player) */}
-        {/* Opponent Carved Stone Triangle Slab */}
-        <polygon
-          points="195,44 52,142 338,142"
-          fill="#050407"
-          fillOpacity="0.62"
-          stroke="#020203"
-          strokeWidth="10"
-          strokeLinejoin="round"
-        />
-        <polygon
-          points="195,44 52,142 338,142"
-          stroke="#C97A16"
-          strokeOpacity="0.54"
-          strokeWidth="5"
-          strokeLinejoin="round"
-        />
-        <polyline points="52,142 195,44" stroke="#FFE08A" strokeOpacity="0.48" strokeWidth="1.4" />
-
-        {/* Player Carved Stone Triangle Slab */}
-        <polygon
-          points="195,396 52,298 338,298"
-          fill="#040709"
-          fillOpacity="0.62"
-          stroke="#020203"
-          strokeWidth="10"
-          strokeLinejoin="round"
-        />
-        <polygon
-          points="195,396 52,298 338,298"
-          stroke="#0F766E"
-          strokeOpacity="0.68"
-          strokeWidth="5"
-          strokeLinejoin="round"
-        />
-        <polyline points="52,298 338,298" stroke="#2DD4BF" strokeOpacity="0.5" strokeWidth="1.4" />
-
-        {/* 3 Thick Solid Beveled Inlaid Channels (8-10px wide, AO Trench + Metallic Inlay + White/Amber Specular Edge) */}
-        {/* WARRIOR Lane (Left: Crimson-Amber) */}
-        <path d="M52 88L52 352" stroke="#020203" strokeWidth="11" strokeLinecap="round" />
-        <path d="M52 88L52 352" stroke="url(#warriorInlayGrad)" strokeWidth="6.5" strokeLinecap="round" />
-        <path d="M49.5 90L49.5 350" stroke="#FFFFFF" strokeOpacity="0.38" strokeWidth="1.2" strokeLinecap="round" />
-        <path d="M55 90L55 350" stroke="#020203" strokeOpacity="0.88" strokeWidth="1.5" strokeLinecap="round" />
-
-        {/* MAGE Lane (Center: Amethyst-Violet) */}
-        <path d="M195 44L195 396" stroke="#020203" strokeWidth="12" strokeLinecap="round" />
-        <path d="M195 44L195 396" stroke="url(#mageInlayGrad)" strokeWidth="7" strokeLinecap="round" />
-        <path d="M192.2 46L192.2 394" stroke="#FFFFFF" strokeOpacity="0.42" strokeWidth="1.2" strokeLinecap="round" />
-        <path d="M198.2 46L198.2 394" stroke="#020203" strokeOpacity="0.9" strokeWidth="1.5" strokeLinecap="round" />
-
-        {/* SENTINEL Lane (Right: Cobalt-Jade) */}
-        <path d="M338 88L338 352" stroke="#020203" strokeWidth="11" strokeLinecap="round" />
-        <path d="M338 88L338 352" stroke="url(#sentinelInlayGrad)" strokeWidth="6.5" strokeLinecap="round" />
-        <path d="M335.5 90L335.5 350" stroke="#FFFFFF" strokeOpacity="0.38" strokeWidth="1.2" strokeLinecap="round" />
-        <path d="M341 90L341 350" stroke="#020203" strokeOpacity="0.88" strokeWidth="1.5" strokeLinecap="round" />
-
-        {/* Thick Beveled Center Clash Trench (Horizontal Seam) */}
-        <path d="M14 220L376 220" stroke="#020203" strokeWidth="12" strokeLinecap="round" />
-        <path d="M14 220L376 220" stroke="url(#bronzeInlayChannel)" strokeWidth="6.5" strokeLinecap="round" />
-        <path d="M16 217.2L374 217.2" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="1.2" strokeLinecap="round" />
-        <path d="M16 223.2L374 223.2" stroke="#020203" strokeOpacity="0.92" strokeWidth="1.6" strokeLinecap="round" />
-
-        {/* Lane Intersection Bronze/Jade Anchor Wedges */}
-        <polygon points="52,209 62,220 52,231 42,220" fill="#030305" stroke="#FF5A36" strokeWidth="2.2" />
-        <polygon points="52,214 57,220 52,226 47,220" fill="#FFE08A" />
-        <polygon points="338,209 348,220 338,231 328,220" fill="#030305" stroke="#2DD4BF" strokeWidth="2.2" />
-        <polygon points="338,214 343,220 338,226 333,220" fill="#FFFFFF" />
-
-        {/* Heavy Raised Carved Black-Stone Octagonal Center Clash Medallion + Solid Cast Shadow */}
-        <g>
-          {/* Solid Down-Right Cast Shadow Polygon */}
-          <polygon
-            points="178,180 220,180 245,205 245,247 220,272 178,272 153,247 153,205"
-            fill="#010102"
-            fillOpacity="0.92"
-          />
-
-          {/* Outer Raised Carved Black-Stone Octagon with Molten Gold Rim */}
-          <polygon
-            points="174,175 216,175 241,200 241,240 216,265 174,265 149,240 149,200"
-            fill="#09080E"
-            stroke="url(#medallionMoltenGold)"
-            strokeWidth="3.2"
-            strokeLinejoin="round"
-          />
-
-          {/* Top-Left Ivory-White Specular Rim & Bottom-Right Shadow Bevel */}
-          <polyline points="151,238 151,201 175,177 215,177" stroke="#FFFFFF" strokeOpacity="0.86" strokeWidth="1.4" strokeLinecap="round" />
-          <polyline points="239,202 239,239 215,263 175,263" stroke="#020203" strokeOpacity="0.95" strokeWidth="2" strokeLinecap="round" />
-
-          {/* Thick Solid Rune Wedges Anchored in Outer Stone Ring */}
-          <polygon points="195,179 201,187 189,187" fill="#FFE08A" />
-          <polygon points="195,261 201,253 189,253" fill="#C026D3" />
-          <polygon points="153,220 161,214 161,226" fill="#FF5A36" />
-          <polygon points="237,220 229,214 229,226" fill="#2DD4BF" />
-
-          {/* Recessed Dark AO Ring + Royal Magenta-Violet Energy Core */}
-          <circle cx="195" cy="220" r="28" fill="#030305" stroke="#C026D3" strokeOpacity="0.72" strokeWidth="2" />
-          <circle cx="195" cy="220" r="21" fill="url(#clashVioletCore)" stroke="#FFE08A" strokeWidth="1.8" />
-          <polygon points="195,204 207,220 195,236 183,220" fill="#1E083D" stroke="#FFFFFF" strokeWidth="1.3" />
-          <polygon points="195,209 202,220 195,231 188,220" fill="#FFE08A" />
-          <circle cx="195" cy="220" r="3" fill="#FFFFFF" />
-        </g>
-
-        {/* Escalation / Awakened Playmat Aura Plates */}
+        {/* Subtle Awakened / Escalation Tints */}
         {(opponentAwakened || escalationActive) && (
-          <ellipse cx="195" cy="56" rx="142" ry="44" fill="#FF4D5A" fillOpacity="0.16" />
+          <ellipse cx="195" cy="54" rx="150" ry="42" fill="#DC2626" fillOpacity="0.11" />
         )}
         {playerAwakened && (
-          <ellipse cx="195" cy="384" rx="142" ry="44" fill="#2DD4BF" fillOpacity="0.16" />
+          <ellipse cx="195" cy="386" rx="150" ry="42" fill="#10B981" fillOpacity="0.11" />
         )}
       </svg>
 
-      {/* Center Reveal Shockwave Ring (only during REVEAL so CLASH_RESOLVE stays <= 8 animations) */}
+      {/* CENTRAL ENGRAVED CLASH RUNE SEAM */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[6] w-[66px] h-[66px] flex items-center justify-center"
+      >
+        <div
+          className={`absolute inset-[4px] rounded-full border ${
+            chainDoubleActive ? 'border-[#FDE047] animate-clash-ring-pulse' : 'border-[#A855F7]/55 opacity-85'
+          }`}
+          style={{
+            background: chainDoubleActive
+              ? 'radial-gradient(circle, rgba(250, 204, 21, 0.28) 0%, rgba(124, 58, 237, 0.34) 58%, transparent 78%)'
+              : 'radial-gradient(circle, rgba(109, 40, 217, 0.24) 0%, rgba(154, 85, 24, 0.14) 55%, transparent 76%)',
+          }}
+        />
+        <svg viewBox="0 0 68 68" fill="none" className="relative z-10 w-full h-full">
+          <circle
+            cx="34"
+            cy="34"
+            r="30"
+            stroke={chainDoubleActive ? '#FDE047' : '#E0A24A'}
+            strokeOpacity={chainDoubleActive ? '0.92' : '0.48'}
+            strokeWidth={chainDoubleActive ? '1.8' : '1.2'}
+          />
+          <circle
+            cx="34"
+            cy="34"
+            r="24.5"
+            fill="#07050E"
+            fillOpacity="0.74"
+            stroke={chainDoubleActive ? '#C084FC' : '#A855F7'}
+            strokeOpacity={chainDoubleActive ? '0.92' : '0.62'}
+            strokeWidth="1.2"
+          />
+          {/* Four Subtle Rune Ticks on Seam Rim */}
+          <path d="M34 4V8 M34 60V64 M4 34H8 M60 34H64" stroke="#FFE08A" strokeOpacity="0.55" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
+        <span
+          className="rpg-display-font absolute z-20 text-[12px] font-black tracking-[0.08em] text-[#FFE49E]"
+          style={{ textShadow: '0 1.5px 3px rgba(0, 0, 0, 0.92)' }}
+        >
+          VS
+        </span>
+      </div>
+
+      {/* Expanding Solid Shockwave Ripple on Reveal */}
       {revealing && (
         <div
           aria-hidden="true"
-          className="animate-shockwave pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[18] w-36 h-36 flex items-center justify-center"
+          className="animate-shockwave pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[18] w-32 h-32 flex items-center justify-center"
         >
           <svg viewBox="0 0 120 120" fill="none" className="w-full h-full">
-            <path
-              d="M60 8A52 52 0 1 0 60 112A52 52 0 1 0 60 8ZM60 20A40 40 0 1 1 60 100A40 40 0 1 1 60 20Z"
-              fill={resolving ? '#FFE08A' : '#C026D3'}
-              fillOpacity="0.78"
-            />
+            <circle cx="60" cy="60" r="46" stroke="#FFE08A" strokeWidth="3.5" strokeOpacity="0.82" />
+            <circle cx="60" cy="60" r="34" stroke="#A855F7" strokeWidth="2.2" strokeOpacity="0.76" />
           </svg>
         </div>
       )}
 
-      <div className="relative z-10 flex-1 min-h-0 w-full flex flex-col items-center justify-between py-1.5 px-2">
+      <div className="relative z-10 flex-1 min-h-0 w-full flex flex-col items-center justify-between py-1 px-2">
         {children}
       </div>
     </div>
@@ -265,7 +139,12 @@ interface HpArcProps {
   shield: number;
   awakened: boolean;
   hitFlash?: boolean;
+  coreDelta?: number;
+  healFlash?: boolean;
+  compactWidthClass?: string;
 }
+
+const CONDUIT_NOTCHES = Array.from({ length: 11 }, (_, idx) => ((idx + 1) / 12) * 100);
 
 export const HpArcGauge: React.FC<HpArcProps> = ({
   hp,
@@ -274,21 +153,43 @@ export const HpArcGauge: React.FC<HpArcProps> = ({
   shield,
   awakened,
   hitFlash = false,
+  coreDelta = 0,
+  healFlash = false,
+  compactWidthClass = 'w-[126px]',
 }) => {
   const pct = Math.max(0, Math.min(1, hp / maxHp));
   const isOpp = side === 'opponent';
+  const tipLeft = Math.min(97, Math.max(4, Math.round(pct * 100)));
 
   return (
-    <div className={`relative flex flex-col items-end w-[100px] ${hitFlash ? 'animate-hit-flash' : ''}`}>
+    <div
+      data-testid={isOpp ? 'opp-core-conduit' : 'player-core-conduit'}
+      className={`relative flex flex-col ${compactWidthClass} ${hitFlash ? 'animate-hit-flash' : ''}`}
+    >
+      {/* Floating -X CORE / +X CORE Delta */}
+      {hitFlash && coreDelta > 0 && (
+        <span className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-40 rounded-full px-1.5 py-[1px] bg-[#7F1D1D] border border-[#FCA5A5] text-[8px] font-black text-white whitespace-nowrap tabular-nums animate-float-dmg">
+          -{coreDelta} CORE
+        </span>
+      )}
+      {healFlash && (
+        <span className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-40 rounded-full px-1.5 py-[1px] bg-[#064E3B] border border-[#6EE7B7] text-[8px] font-black text-[#A7F3D0] whitespace-nowrap tabular-nums animate-float-dmg">
+          +CORE HP
+        </span>
+      )}
+
+      {/* Thick Carved Conduit Well with 12 Rune Tick Notches */}
       <div
-        className={`arena-ao-well relative w-full h-[8.5px] rounded-full overflow-hidden p-[1px] ${
+        className={`arena-ao-well relative w-full h-[14px] rounded-full overflow-hidden p-[2px] border ${
           hitFlash
             ? 'border-[#FFFFFF]'
-            : awakened
-              ? 'border-[#FF4D5A]'
-              : isOpp
-                ? 'border-[#FFB84D]/70'
-                : 'border-[#2DD4BF]/70'
+            : healFlash
+              ? 'border-[#34D399]'
+              : awakened
+                ? 'border-[#FF4D5A]'
+                : isOpp
+                  ? 'border-[#F59E0B]/65'
+                  : 'border-[#2DD4BF]/65'
         }`}
       >
         <div
@@ -297,28 +198,71 @@ export const HpArcGauge: React.FC<HpArcProps> = ({
             transform: `scaleX(${pct})`,
             background: hitFlash
               ? 'linear-gradient(90deg, #DC2626 0%, #FF4D5A 55%, #FFFFFF 100%)'
-              : awakened
-                ? 'linear-gradient(90deg, #8A1220 0%, #FF4D5A 58%, #FFB84D 100%)'
-                : isOpp
-                  ? 'linear-gradient(90deg, #8A4B14 0%, #C97A16 48%, #FFB84D 84%, #FFFFFF 100%)'
-                  : 'linear-gradient(90deg, #0F766E 0%, #2DD4BF 54%, #38BDF8 86%, #FFFFFF 100%)',
+              : healFlash
+                ? 'linear-gradient(90deg, #059669 0%, #34D399 65%, #ECFEFF 100%)'
+                : awakened
+                  ? 'linear-gradient(90deg, #7F1D1D 0%, #EF4444 58%, #C084FC 100%)'
+                  : isOpp
+                    ? 'linear-gradient(90deg, #9A3412 0%, #EA580C 48%, #FBBF24 88%, #FFFBEB 100%)'
+                    : 'linear-gradient(90deg, #0F766E 0%, #10B981 48%, #22D3EE 86%, #ECFEFF 100%)',
           }}
         />
+
+        {/* 12-Segment Carved Rune Tick Notches */}
+        {CONDUIT_NOTCHES.map((leftPct) => (
+          <span
+            key={leftPct}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[2px] bottom-[2px] w-[1px] bg-[#030208]/65"
+            style={{ left: `${leftPct.toFixed(2)}%` }}
+          />
+        ))}
+
+        {/* Glowing Tip Indicator */}
+        {pct > 0.04 && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[2px] bottom-[2px] w-[3px] -translate-x-1/2 rounded-full bg-[#FFFFFF]"
+            style={{ left: `${tipLeft}%` }}
+          />
+        )}
+
+        {/* Awakening Crackle SVG at <= 3 HP */}
+        {awakened && (
+          <svg
+            viewBox="0 0 120 14"
+            fill="none"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-0 w-full h-full"
+            aria-hidden="true"
+          >
+            <path d="M8 12 L16 3 L23 11 L32 2" stroke="#F43F5E" strokeWidth="1.4" />
+            <path d="M84 12 L94 2 L101 11 L112 3" stroke="#C084FC" strokeWidth="1.4" />
+          </svg>
+        )}
+
+        {/* Centered Crisp Bold Numeral Inside Conduit */}
+        <span
+          className="pointer-events-none absolute inset-0 flex items-center justify-center text-[8px] font-black text-[#FFFFFF] tabular-nums leading-none"
+          style={{ textShadow: '0 1px 2px #020105' }}
+        >
+          {hp}/{maxHp}
+        </span>
       </div>
 
-      <div className="mt-[2px] flex items-center gap-1 text-[8px] font-black tabular-nums leading-none whitespace-nowrap">
-        <span className={awakened ? 'text-[#FF4D5A]' : isOpp ? 'text-[#FFB84D]' : 'text-[#2DD4BF]'}>
-          Core <span className="text-[#FFFFFF]">{hp}/{maxHp}</span>
-        </span>
-        {shield > 0 && <span className="text-[#38BDF8] text-[7.5px]">+{shield}</span>}
-        {awakened && <span className="text-[#FF4D5A] text-[7.5px]">·AWAKE</span>}
-      </div>
+      {/* Tiny Shield / Awake Status Caption */}
+      {(shield > 0 || awakened) && (
+        <div className="mt-[1px] flex items-center justify-end gap-1 text-[6.8px] font-black tabular-nums leading-none whitespace-nowrap">
+          {shield > 0 && <span className="text-[#38BDF8]">WARD +{shield}</span>}
+          {awakened && <span className="text-[#FF4D5A]">AWAKENED</span>}
+        </div>
+      )}
     </div>
   );
 };
 
 /* -------------------------------------------------------------------------- */
-/* 5-STAGE PURE-2D VISUAL CLASH SEQUENCE OVERLAYS (ZERO BLUR, <= 6 ANIMATED)  */
+/* DRAMATIC MAGE CAST DARKENING OVERLAY & CLASS-SPECIFIC SOLID 2D CLASH FX    */
 /* -------------------------------------------------------------------------- */
 
 export type ClashSubPhase =
@@ -337,20 +281,20 @@ export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clas
   const playerTarget = clash.playerMageBuff.targetRole;
   const playerKind = clash.playerMageBuff.buffKind;
 
-  const oppTargetX = oppTarget === 'WARRIOR' ? 60 : 330;
-  const oppTargetY = 112;
-  const oppTargetLeftPct = oppTarget === 'WARRIOR' ? '3.5%' : undefined;
-  const oppTargetRightPct = oppTarget === 'SENTINEL' ? '3.5%' : undefined;
+  const oppTargetX = oppTarget === 'WARRIOR' ? 62 : 328;
+  const oppTargetY = 116;
+  const oppTargetLeftPct = oppTarget === 'WARRIOR' ? '3%' : undefined;
+  const oppTargetRightPct = oppTarget === 'SENTINEL' ? '3%' : undefined;
 
-  const playerTargetX = playerTarget === 'WARRIOR' ? 60 : 330;
-  const playerTargetY = 326;
-  const playerTargetLeftPct = playerTarget === 'WARRIOR' ? '3.5%' : undefined;
-  const playerTargetRightPct = playerTarget === 'SENTINEL' ? '3.5%' : undefined;
+  const playerTargetX = playerTarget === 'WARRIOR' ? 62 : 328;
+  const playerTargetY = 324;
+  const playerTargetLeftPct = playerTarget === 'WARRIOR' ? '3%' : undefined;
+  const playerTargetRightPct = playerTarget === 'SENTINEL' ? '3%' : undefined;
 
-  const oppColorPrimary = oppKind === 'EMPOWER' ? '#FF5A36' : '#38BDF8';
-  const oppColorLight = oppKind === 'EMPOWER' ? '#FFE08A' : '#2DD4BF';
-  const playerColorPrimary = playerKind === 'EMPOWER' ? '#FF5A36' : '#38BDF8';
-  const playerColorLight = playerKind === 'EMPOWER' ? '#FFE08A' : '#2DD4BF';
+  const oppColorPrimary = oppKind === 'EMPOWER' ? '#F97316' : '#38BDF8';
+  const oppColorLight = oppKind === 'EMPOWER' ? '#FDE68A' : '#2DD4BF';
+  const playerColorPrimary = playerKind === 'EMPOWER' ? '#F97316' : '#38BDF8';
+  const playerColorLight = playerKind === 'EMPOWER' ? '#FDE68A' : '#2DD4BF';
 
   return (
     <div
@@ -358,16 +302,22 @@ export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clas
       data-testid="clash-mage-channel-fx"
       className="pointer-events-none absolute inset-0 z-25 overflow-hidden"
     >
-      {/* Solid Glowing Tapered Energy Ribbons from Back-Center Mages to Targets (Zero blur) */}
+      {/* Dramatic Low-Opacity Black-Violet Playmat Darkening Cast Scrim (opacity: 0 -> 0.56 -> 0) */}
+      <div
+        data-testid="mage-cast-darken-overlay"
+        className="animate-mage-darken absolute inset-0 bg-[#05020E]"
+      />
+
+      {/* Solid Glowing Tapered Energy Ribbons + Orbiting Rune Motes */}
       <svg
         viewBox="0 0 390 440"
         fill="none"
         preserveAspectRatio="none"
-        className="absolute inset-0 w-full h-full"
+        className="relative z-10 w-full h-full"
       >
         <defs>
           <linearGradient id="oppMageRibbonGrad" x1="195" y1="62" x2={oppTargetX} y2={oppTargetY} gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#C026D3" />
+            <stop offset="0%" stopColor="#A855F7" />
             <stop offset="52%" stopColor={oppColorPrimary} />
             <stop offset="100%" stopColor={oppColorLight} />
           </linearGradient>
@@ -378,84 +328,85 @@ export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clas
           </linearGradient>
         </defs>
 
-        {/* Opponent Mage Tapered Ribbon */}
+        {/* Opponent Arcane Ribbon & Rune Diamonds */}
         <path
           d={`M 192 54 Q ${(195 + oppTargetX) / 2} 66 ${oppTargetX - 2} ${oppTargetY - 4} L ${oppTargetX + 2} ${oppTargetY + 4} Q ${(195 + oppTargetX) / 2} 76 198 66 Z`}
           fill="url(#oppMageRibbonGrad)"
-          fillOpacity="0.58"
+          fillOpacity="0.72"
         />
         <path
           d={`M 195 60 Q ${(195 + oppTargetX) / 2} 71 ${oppTargetX} ${oppTargetY}`}
-          stroke={oppColorLight}
-          strokeWidth="2.4"
+          stroke="#FFFFFF"
+          strokeWidth="2.2"
           strokeLinecap="round"
         />
-        <polygon
-          points={`${oppTargetX},${oppTargetY - 6} ${oppTargetX + 6},${oppTargetY} ${oppTargetX},${oppTargetY + 6} ${oppTargetX - 6},${oppTargetY}`}
-          fill="#FFFFFF"
-          stroke={oppColorPrimary}
-          strokeWidth="1.4"
-        />
+        <polygon points={`${(195 + oppTargetX) / 2},63 ${(195 + oppTargetX) / 2 + 5},68 ${(195 + oppTargetX) / 2},73 ${(195 + oppTargetX) / 2 - 5},68`} fill="#E9D5FF" />
+        <circle cx={oppTargetX} cy={oppTargetY} r="5" fill="#FFFFFF" stroke={oppColorPrimary} strokeWidth="2" />
 
-        {/* Player Mage Tapered Ribbon */}
+        {/* Player Arcane Ribbon & Rune Diamonds */}
         <path
           d={`M 192 386 Q ${(195 + playerTargetX) / 2} 374 ${playerTargetX - 2} ${playerTargetY + 4} L ${playerTargetX + 2} ${playerTargetY - 4} Q ${(195 + playerTargetX) / 2} 364 198 374 Z`}
           fill="url(#playerMageRibbonGrad)"
-          fillOpacity="0.62"
+          fillOpacity="0.78"
         />
         <path
           d={`M 195 380 Q ${(195 + playerTargetX) / 2} 369 ${playerTargetX} ${playerTargetY}`}
-          stroke={playerColorLight}
-          strokeWidth="2.4"
+          stroke="#FFFFFF"
+          strokeWidth="2.2"
           strokeLinecap="round"
         />
-        <polygon
-          points={`${playerTargetX},${playerTargetY - 6} ${playerTargetX + 6},${playerTargetY} ${playerTargetX},${playerTargetY + 6} ${playerTargetX - 6},${playerTargetY}`}
-          fill="#FFFFFF"
-          stroke={playerColorPrimary}
-          strokeWidth="1.4"
-        />
+        <polygon points={`${(195 + playerTargetX) / 2},364 ${(195 + playerTargetX) / 2 + 5},369 ${(195 + playerTargetX) / 2},374 ${(195 + playerTargetX) / 2 - 5},369`} fill="#E9D5FF" />
+        <circle cx={playerTargetX} cy={playerTargetY} r="5" fill="#FFFFFF" stroke={playerColorPrimary} strokeWidth="2" />
       </svg>
+
+      {/* One-Shot 48x48 Pixel-FX Arcane Cast Burst at Player Mage */}
+      <div className="absolute bottom-[30px] left-1/2 -translate-x-1/2 z-30">
+        <PixelSpellFxOverlay
+          kind="arcane"
+          triggerKey={`mage-${clash.turn}`}
+          className="w-16 h-16"
+        />
+      </div>
 
       {/* Target Pulsing Aura Rings (2 animated elements) */}
       <div
-        className="animate-buff-aura absolute top-[54px] w-[76px] h-[98px] rounded-[12px] border-[2.5px]"
+        className="animate-buff-aura absolute top-[48px] w-[96px] h-[100px] rounded-[14px] border-2"
         style={{
           left: oppTargetLeftPct,
           right: oppTargetRightPct,
           borderColor: oppColorLight,
-          boxShadow: `inset 0 0 0 1.5px ${oppColorPrimary}`,
         }}
       />
       <div
-        className="animate-buff-aura absolute bottom-[54px] w-[76px] h-[98px] rounded-[12px] border-[2.5px]"
+        className="animate-buff-aura absolute bottom-[48px] w-[96px] h-[100px] rounded-[14px] border-2"
         style={{
           left: playerTargetLeftPct,
           right: playerTargetRightPct,
           borderColor: playerColorLight,
-          boxShadow: `inset 0 0 0 1.5px ${playerColorPrimary}`,
         }}
       />
 
       {/* Floating Buff Plaques Above Targets (2 animated elements) */}
       <div
-        className="animate-buff-plaque absolute top-[40px] z-35 rounded-full px-2 py-[2px] bg-[#07070C] border text-[7.5px] font-black tracking-wider text-[#FFFFFF] uppercase whitespace-nowrap"
+        data-testid="opp-mage-buff-plaque"
+        className="animate-buff-plaque absolute top-[32px] z-35 rounded-full px-2.5 py-[2.5px] bg-[#070512] border text-[7.5px] font-black tracking-wider text-[#FFFFFF] uppercase whitespace-nowrap"
         style={{
           left: oppTarget === 'WARRIOR' ? '2.5%' : undefined,
           right: oppTarget === 'SENTINEL' ? '2.5%' : undefined,
           borderColor: oppColorLight,
-          boxShadow: '1.5px 2px 0 #020204',
+          boxShadow: '0 3px 8px rgba(0,0,0,0.85)',
         }}
       >
         {clash.opponentMageBuff.plaqueText}
       </div>
       <div
-        className="animate-buff-plaque absolute bottom-[148px] z-35 rounded-full px-2 py-[2px] bg-[#07070C] border text-[7.5px] font-black tracking-wider text-[#FFFFFF] uppercase whitespace-nowrap"
+        data-testid="player-mage-buff-plaque"
+        className="animate-buff-plaque absolute bottom-[152px] z-35 rounded-full px-2.5 py-[2.5px] bg-[#070512] border text-[8px] font-black tracking-wider text-[#FFFFFF] uppercase whitespace-nowrap"
         style={{
           left: playerTarget === 'WARRIOR' ? '2.5%' : undefined,
           right: playerTarget === 'SENTINEL' ? '2.5%' : undefined,
           borderColor: playerColorLight,
-          boxShadow: '1.5px 2px 0 #020204',
+          boxShadow: '0 3px 8px rgba(0,0,0,0.85)',
         }}
       >
         {clash.playerMageBuff.plaqueText}
@@ -466,13 +417,39 @@ export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clas
 
 export const ImpactIndicatorOverlay: React.FC<{
   clash: ClashSummary;
-  showImpactRing: boolean;
+  subPhase: ClashSubPhase;
   fadeMathPlaque: boolean;
-}> = ({ clash, showImpactRing, fadeMathPlaque }) => {
+}> = ({ clash, subPhase, fadeMathPlaque }) => {
   const pStrike = clash.playerWarriorVsOppSentinel;
   const oStrike = clash.oppWarriorVsPlayerSentinel;
   const pDmg = pStrike.damageToSentinel;
   const oDmg = oStrike.damageToSentinel;
+  const showImpactRing = subPhase === 'IMPACT';
+  const showBreakthrough =
+    subPhase === 'DRAIN_CORE' &&
+    (pStrike.sentinelShattered || oStrike.sentinelShattered || clash.totalCoreDamageToOpponent > 0 || clash.totalCoreDamageToPlayer > 0);
+
+  const pWarSpecial = clash.prePlayerFormation.WARRIOR.special;
+  const pMageSpecial = clash.prePlayerFormation.MAGE.special;
+  const hasPierce = pStrike.pierceIgnoredDef > 0 || pWarSpecial === 'Pierce';
+  const hasDoubleStrike = clash.warriorEmpowered || pWarSpecial === 'Double Attack';
+  const hasHeal = clash.playerHeal > 0 || pMageSpecial === 'Heal';
+  const hasDrain = pMageSpecial === 'Drain';
+  const hasSteal = clash.enemyShieldStolen || pMageSpecial === 'Steal';
+
+  const pixelFxKind: PixelSpellKind | null = showImpactRing
+    ? hasPierce
+      ? 'pierce'
+      : clash.playerShieldGranted > 0
+        ? 'shield'
+        : hasHeal
+          ? 'heal'
+          : hasDrain
+            ? 'drain'
+            : 'slash'
+    : showBreakthrough
+      ? 'breakthrough'
+      : null;
 
   return (
     <div
@@ -480,41 +457,200 @@ export const ImpactIndicatorOverlay: React.FC<{
       data-testid="clash-impact-fx"
       className="pointer-events-none absolute inset-0 z-35 overflow-hidden"
     >
-      {/* Expanding Solid 2D Shockwave Circle from Clash Medallion Center */}
+      {/* Warrior Tapered Crimson Crescent Slash + Star Impact + Sparks (During IMPACT) */}
       {showImpactRing && (
-        <div className="animate-clash-shockwave-ring absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[128px] h-[128px] flex items-center justify-center">
+        <svg
+          viewBox="0 0 390 440"
+          fill="none"
+          preserveAspectRatio="none"
+          className="animate-slash-sweep absolute inset-0 w-full h-full"
+        >
+          {/* Main Crimson Crescent Slash Across Center Clash Rune Seam */}
+          <path
+            d="M 105 268 Q 195 162 292 178 Q 206 196 126 278 Z"
+            fill="#DC2626"
+            stroke="#09060E"
+            strokeWidth="2.5"
+          />
+          <path
+            d="M 118 264 Q 196 174 282 184 Q 204 196 132 272 Z"
+            fill="#FB7185"
+          />
+          <path
+            d="M 140 250 Q 198 186 266 190"
+            stroke="#FFFFFF"
+            strokeWidth="3.2"
+            strokeLinecap="round"
+          />
+
+          {/* Doubled Golden-Crimson Slash for 2x / Empower */}
+          {hasDoubleStrike && (
+            <path
+              d="M 96 244 Q 192 138 282 152 Q 202 168 118 252 Z"
+              fill="#FBBF24"
+              fillOpacity="0.88"
+              stroke="#09060E"
+              strokeWidth="2"
+            />
+          )}
+
+          {/* White-Hot Impact 4-Point Star Polygon */}
+          <polygon
+            points="195,186 205,210 229,220 205,230 195,254 185,230 161,220 185,210"
+            fill="#FFFFFF"
+            stroke="#F97316"
+            strokeWidth="2.5"
+          />
+
+          {/* Stone Dust & Ember Spark Polygons */}
+          <polygon points="142,190 152,184 148,198" fill="#FDE047" />
+          <polygon points="246,246 258,240 252,254" fill="#FB7185" />
+          <polygon points="154,254 162,248 164,260" fill="#94A3B8" />
+          <polygon points="234,186 244,180 240,192" fill="#F97316" />
+
+          {/* PIERCE: Focused Crimson Lance + Breach Polygon */}
+          {hasPierce && (
+            <g>
+              <polygon
+                points="116,274 282,148 290,158 124,282"
+                fill="#FDE047"
+                stroke="#DC2626"
+                strokeWidth="2"
+              />
+              <polygon
+                points="276,144 304,132 292,162"
+                fill="#EF4444"
+                stroke="#FFFFFF"
+                strokeWidth="1.8"
+              />
+            </g>
+          )}
+
+          {/* SENTINEL GUARD: Cyan-Jade Hex Shield Dome on Sentinels */}
+          <g>
+            <path
+              d="M 278 134 Q 326 104 374 134"
+              stroke="#22D3EE"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 278 306 Q 326 276 374 306"
+              stroke="#38BDF8"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+            />
+          </g>
+
+          {/* HEAL: Emerald-Cyan Spiral Ribbons */}
+          {hasHeal && (
+            <path
+              d="M 195 372 Q 160 330 195 292 Q 225 256 195 224"
+              stroke="#34D399"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+            />
+          )}
+
+          {/* DRAIN: Violet Siphon Tendril */}
+          {hasDrain && (
+            <path
+              d="M 195 72 Q 230 154 195 220 Q 162 296 195 366"
+              stroke="#C084FC"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+            />
+          )}
+
+          {/* STEAL: Violet-Gold Hook Ripping Shield Rune */}
+          {hasSteal && (
+            <path
+              d="M 326 126 Q 270 218 324 308"
+              stroke="#FBBF24"
+              strokeWidth="3.2"
+              strokeLinecap="round"
+            />
+          )}
+        </svg>
+      )}
+
+      {/* Breakthrough Overflow Arc Jumping Sentinel -> Warrior -> Mage -> Core */}
+      {showBreakthrough && (
+        <svg
+          viewBox="0 0 390 440"
+          fill="none"
+          preserveAspectRatio="none"
+          className="absolute inset-0 w-full h-full"
+        >
+          {pStrike.sentinelShattered && (
+            <path
+              d="M 322 126 L 245 104 L 195 62 L 195 14"
+              stroke="#F97316"
+              strokeWidth="4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+          {oStrike.sentinelShattered && (
+            <path
+              d="M 322 314 L 245 336 L 195 378 L 195 426"
+              stroke="#EF4444"
+              strokeWidth="4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          )}
+        </svg>
+      )}
+
+      {/* Single Active One-Shot 48x48 Pixel-Art Sprite Burst (Destroyed on finish) */}
+      {pixelFxKind && (
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40">
+          <PixelSpellFxOverlay
+            kind={pixelFxKind}
+            triggerKey={`${clash.turn}-${subPhase}-${pixelFxKind}`}
+            className="w-20 h-20"
+          />
+        </div>
+      )}
+
+      {/* Expanding Solid 2D Shockwave Ripple from Center Clash Ring */}
+      {showImpactRing && (
+        <div className="animate-clash-shockwave-ring absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[132px] h-[132px] flex items-center justify-center">
           <svg viewBox="0 0 128 128" fill="none" className="w-full h-full">
             <circle
               cx="64"
               cy="64"
               r="52"
-              stroke={pDmg > 0 || oDmg > 0 ? '#FF4D5A' : '#CBD5E1'}
-              strokeWidth="4.5"
+              stroke={pDmg > 0 || oDmg > 0 ? '#F97316' : '#CBD5E1'}
+              strokeWidth="4"
             />
-            <circle cx="64" cy="64" r="38" stroke="#FFE08A" strokeWidth="2.5" />
+            <circle cx="64" cy="64" r="38" stroke="#FFE08A" strokeWidth="2.2" />
           </svg>
         </div>
       )}
 
-      {/* Floating Bold Damage Numbers Rising from Impact (1 animated group) */}
+      {/* Giant Embossed Floating -Z DMG Rising from Clash Rune Seam */}
       {showImpactRing && (
-        <div className="animate-float-dmg absolute inset-x-0 top-[42%] flex items-center justify-center gap-12">
+        <div className="animate-float-dmg absolute inset-x-0 top-[42%] flex items-center justify-center gap-10">
           <span
-            className="rounded-md px-2 py-0.5 bg-[#030305] border text-[15px] font-black tabular-nums leading-none"
+            data-testid="clash-dmg-float-player"
+            className="rounded-lg px-2.5 py-0.5 bg-[#05050A] border-2 text-[16px] font-black tabular-nums leading-none"
             style={{
-              borderColor: pDmg > 0 ? '#FF4D5A' : '#94A3B8',
-              color: pDmg > 0 ? '#FF4D5A' : '#CBD5E1',
-              boxShadow: '2px 2px 0 #000000',
+              borderColor: pDmg > 0 ? '#EF4444' : '#94A3B8',
+              color: pDmg > 0 ? '#FECACA' : '#CBD5E1',
+              boxShadow: '0 3px 10px rgba(0,0,0,0.9)',
             }}
           >
-            -{pDmg}
+            -{pDmg} DMG
           </span>
           <span
-            className="rounded-md px-2 py-0.5 bg-[#030305] border text-[13px] font-black tabular-nums leading-none"
+            data-testid="clash-dmg-float-opp"
+            className="rounded-lg px-2 py-0.5 bg-[#05050A] border text-[13px] font-black tabular-nums leading-none"
             style={{
-              borderColor: oDmg > 0 ? '#FFB84D' : '#94A3B8',
-              color: oDmg > 0 ? '#FF4D5A' : '#CBD5E1',
-              boxShadow: '2px 2px 0 #000000',
+              borderColor: oDmg > 0 ? '#F59E0B' : '#94A3B8',
+              color: oDmg > 0 ? '#FDE68A' : '#CBD5E1',
+              boxShadow: '0 3px 10px rgba(0,0,0,0.9)',
             }}
           >
             -{oDmg}
@@ -522,18 +658,27 @@ export const ImpactIndicatorOverlay: React.FC<{
         </div>
       )}
 
-      {/* Combat Math Plaque Above Medallion (fades cleanly after ~1.2s) */}
+      {/* CHAIN x2 Resonance Banner When Active */}
+      {clash.resonanceTriggered && showImpactRing && (
+        <div className="absolute top-[56%] left-1/2 -translate-x-1/2 rounded-full px-2.5 py-[2px] bg-[#2E1065] border border-[#FDE047] text-[8px] font-black tracking-wider text-[#FEF08A] uppercase whitespace-nowrap">
+          CHAIN ×2 (+2 ATK)
+        </div>
+      )}
+
+      {/* Bold Embossed "ATK X vs DEF Y" Plaque Above Center Clash Ring */}
       <div
         data-testid="clash-calculation-plaque"
-        className="absolute top-[25%] left-1/2 -translate-x-1/2 rounded-full px-2.5 py-[3px] bg-[#07070C] border border-[#FFB84D] text-[8.5px] font-black text-[#FFFFFF] whitespace-nowrap tabular-nums transition-opacity duration-300"
+        className="absolute top-[25%] left-1/2 -translate-x-1/2 rounded-full px-3 py-[3px] bg-[#070512] border border-[#E0A24A]/85 text-[9.5px] font-black text-[#FFFFFF] whitespace-nowrap tabular-nums transition-opacity duration-300"
         style={{
           opacity: fadeMathPlaque ? 0 : 1,
-          boxShadow: '2px 3px 0 #010102',
+          boxShadow: '0 4px 12px rgba(0,0,0,0.88)',
         }}
       >
-        ATK {pStrike.finalAtk} vs DEF {pStrike.effectiveDef} →{' '}
-        <span className={pDmg > 0 ? 'text-[#FF4D5A]' : 'text-[#CBD5E1]'}>
-          {pDmg} DMG
+        <span className="text-[#FDBA74]">ATK {pStrike.finalAtk}</span>{' '}
+        <span className="text-white/55">vs</span>{' '}
+        <span className="text-[#7DD3FC]">DEF {pStrike.effectiveDef}</span> →{' '}
+        <span className={pDmg > 0 ? 'text-[#FCA5A5]' : 'text-[#CBD5E1]'}>
+          -{pDmg} DMG
         </span>
       </div>
     </div>
@@ -552,27 +697,30 @@ export const ShatterShardsBurstSvg: React.FC<{ className?: string }> = ({
     <polygon points="18,14 34,24 22,36" fill="#FF4D5A" stroke="#FFFFFF" strokeWidth="1" />
     <polygon points="78,16 64,28 84,36" fill="#FFE08A" stroke="#030305" strokeWidth="1" />
     <polygon points="10,60 28,54 20,74" fill="#94A3B8" stroke="#030305" strokeWidth="1" />
-    <polygon points="88,62 70,56 80,78" fill="#FF5A36" stroke="#FFFFFF" strokeWidth="1" />
+    <polygon points="88,62 70,56 80,78" fill="#F97316" stroke="#FFFFFF" strokeWidth="1" />
     <polygon points="28,96 42,78 46,102" fill="#DC2626" stroke="#FFE08A" strokeWidth="1" />
     <polygon points="72,96 58,80 62,104" fill="#FFFFFF" stroke="#030305" strokeWidth="1" />
     <polygon points="50,8 56,22 44,22" fill="#FFE08A" />
+    <polygon points="36,48 48,40 42,58" fill="#C084FC" stroke="#030305" strokeWidth="1" />
+    <polygon points="62,48 52,58 66,64" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="1" />
   </svg>
 );
 
-export const CrackedEmptySocket: React.FC<{ roleLabel?: string }> = ({ roleLabel }) => (
-  <div
-    data-testid="cracked-empty-socket"
-    className="relative w-[68px] h-[90px]"
-  >
+export const CrackedEmptySocket: React.FC<{ roleLabel?: string }> = ({ roleLabel }) => {
+  const pillColor =
+    roleLabel === 'WARRIOR'
+      ? 'bg-[#7F1D1D]/90 border-[#EF4444]/60 text-[#FECACA]'
+      : roleLabel === 'SENTINEL'
+        ? 'bg-[#1E3A8A]/90 border-[#3B82F6]/60 text-[#DBEAFE]'
+        : 'bg-[#4C1D95]/90 border-[#8B5CF6]/60 text-[#EDE9FE]';
+
+  return (
     <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 translate-x-[2px] translate-y-[3px] rounded-[10px] bg-[#010102]"
-    />
-    <div
-      className="relative w-full h-full rounded-[10px] flex flex-col items-center justify-between p-1.5 overflow-hidden border-t border-white/25 border-l border-[#64748B]/45 border-r border-[#020203] border-b-2 border-[#010102]"
+      data-testid="cracked-empty-socket"
+      className="relative w-[96px] h-[84px] rounded-[12px] flex flex-col items-center justify-between p-1.5 overflow-hidden border border-white/10"
       style={{
-        background: 'linear-gradient(162deg, #101017 0%, #07070C 60%, #030305 100%)',
-        boxShadow: 'inset 2px 3px 0 rgba(0,0,0,0.92)',
+        background: 'linear-gradient(165deg, rgba(16, 14, 24, 0.72) 0%, rgba(6, 5, 11, 0.86) 100%)',
+        boxShadow: 'inset 0 2px 6px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
       }}
     >
       <svg
@@ -581,55 +729,38 @@ export const CrackedEmptySocket: React.FC<{ roleLabel?: string }> = ({ roleLabel
         className="pointer-events-none absolute inset-0 w-full h-full"
         aria-hidden="true"
       >
-        {/* Jagged Carved Stone Cracks */}
         <path
-          d="M14 4L24 22L18 38L31 54L26 76"
-          stroke="#020204"
-          strokeWidth="3.2"
+          d="M16 8L25 26L19 41L31 55L27 72"
+          stroke="#EF4444"
+          strokeOpacity="0.28"
+          strokeWidth="1.1"
           strokeLinecap="round"
-          strokeLinejoin="round"
         />
         <path
-          d="M14 4L24 22L18 38L31 54L26 76"
+          d="M44 12L34 29L41 42L31 55"
           stroke="#94A3B8"
-          strokeOpacity="0.38"
+          strokeOpacity="0.24"
           strokeWidth="1"
           strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M48 10L36 28L44 42L31 54"
-          stroke="#020204"
-          strokeWidth="2.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M48 10L36 28L44 42L31 54"
-          stroke="#FF4D5A"
-          strokeOpacity="0.35"
-          strokeWidth="0.9"
-          strokeLinecap="round"
-          strokeLinejoin="round"
         />
       </svg>
 
-      <span className="relative z-10 text-[5.5px] font-black tracking-wider text-[#94A3B8] uppercase">
-        {roleLabel ?? 'SLOT'}
-      </span>
-
-      <div className="relative z-10 rounded px-2 py-[2px] bg-[#040407] border border-[#94A3B8]/55">
-        <span className="block text-[7px] font-black tracking-widest text-[#CBD5E1] uppercase leading-none">
-          EMPTY
-        </span>
-      </div>
-
-      <span className="relative z-10 text-[5px] font-bold tracking-wider text-[#64748B] uppercase">
+      <span className="relative z-10 text-[5.5px] font-bold tracking-wider text-[#94A3B8] uppercase">
         SHATTERED
       </span>
+
+      <span className="relative z-10 rounded-full px-2 py-[2px] bg-[#040407]/90 border border-white/15 text-[6.5px] font-black tracking-widest text-[#CBD5E1] uppercase leading-none">
+        EMPTY
+      </span>
+
+      <span
+        className={`relative z-10 rounded-full px-2 py-[1.5px] border text-[5.8px] font-black tracking-wider uppercase leading-none ${pillColor}`}
+      >
+        {roleLabel ?? 'SLOT'}
+      </span>
     </div>
-  </div>
-);
+  );
+};
 
 export const RoleClashFxOverlay: React.FC<{ clash: ClashSummary }> = ({ clash }) => (
   <MageBuffChannelOverlay clash={clash} />
@@ -662,11 +793,9 @@ export const GateRuneCoinSvg: React.FC<{
       </radialGradient>
     </defs>
 
-    {/* Thick Metallic Beveled Outer Rim */}
     <circle cx="48" cy="48" r="45" fill={`url(#gateCoinRim-${face})`} stroke="#030305" strokeWidth="2.2" />
     <circle cx="48" cy="48" r="39.5" stroke="#FFFFFF" strokeOpacity="0.52" strokeWidth="1.2" />
 
-    {/* 24 Milled Edge Notches Around Circumference */}
     {MILLED_NOTCH_ANGLES.map((deg) => {
       const rad = (deg * Math.PI) / 180;
       const x1 = 48 + Math.cos(rad) * 40.5;
@@ -689,7 +818,6 @@ export const GateRuneCoinSvg: React.FC<{
       );
     })}
 
-    {/* Recessed Inner Engraved Obsidian Face + Bottom-Right Violet Bounce */}
     <circle
       cx="48"
       cy="48"
@@ -703,7 +831,6 @@ export const GateRuneCoinSvg: React.FC<{
 
     {face === 'HEADS' ? (
       <>
-        {/* HEADS: Embossed Monarch Gate Crest */}
         <polygon points="48,16 73,48 48,80 23,48" fill="#07070C" stroke="#FFE08A" strokeWidth="1.8" />
         <polygon points="48,24 48,48 30,48" fill="#2DD4BF" />
         <polygon points="48,24 66,48 48,48" fill="#FFE08A" />
@@ -713,7 +840,6 @@ export const GateRuneCoinSvg: React.FC<{
       </>
     ) : (
       <>
-        {/* TAILS: Reverse Astral Eye & Twin Crescent Sigil */}
         <polygon points="48,17 69,36 61,73 35,73 27,36" fill="#07070C" stroke="#F0ABFC" strokeWidth="1.7" />
         <path
           d="M26 48C32 35 40 31 48 31C56 31 64 35 70 48C64 61 56 65 48 65C40 65 32 61 26 48Z"
@@ -727,7 +853,6 @@ export const GateRuneCoinSvg: React.FC<{
       </>
     )}
 
-    {/* Top-Left Warm Specular Glint */}
     <path d="M17 31C23 19 34 13 48 13C34 18 24 25 19 35Z" fill="#FFFFFF" fillOpacity="0.62" />
   </svg>
 );
@@ -772,7 +897,6 @@ export const GateRuneCoin3D: React.FC<{
       data-coin-face={targetFace}
       className={`relative flex flex-col items-center justify-center ${className}`}
     >
-      {/* Solid Moving Oval Pedestal Shadow positioned cleanly beneath the hovering coin */}
       <div
         aria-hidden="true"
         className={`pointer-events-none absolute -bottom-5 z-0 w-[104px] h-[14px] rounded-full bg-[#020106]/90 ${
@@ -780,7 +904,6 @@ export const GateRuneCoin3D: React.FC<{
         }`}
       />
 
-      {/* Metallic Landing Impact Ring */}
       {phase === 'LANDED' && (
         <svg
           aria-hidden="true"
@@ -793,7 +916,6 @@ export const GateRuneCoin3D: React.FC<{
         </svg>
       )}
 
-      {/* Real Two-Sided 3D CSS Coin Scene (~140px, perspective: 600px) */}
       <div className="coin-scene relative z-10">
         <div className={`w-full h-full ${phase === 'FLIPPING' ? 'animate-coin-arc' : ''}`}>
           <div
@@ -803,7 +925,6 @@ export const GateRuneCoin3D: React.FC<{
               transition: phase === 'IDLE' ? 'none' : 'transform 2.2s ease-out',
             }}
           >
-            {/* Milled Metallic Edge Thickness Stack */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-[2px] rounded-full bg-[#7A450A] border border-[#FFB84D]/70"
@@ -815,12 +936,10 @@ export const GateRuneCoin3D: React.FC<{
               style={{ transform: 'translateZ(-4px)' }}
             />
 
-            {/* HEADS (Front Face) */}
             <div className="coin-face coin-heads" style={{ transform: 'translateZ(2px)' }}>
               <GateRuneCoinSvg face="HEADS" />
             </div>
 
-            {/* TAILS (Back Face) */}
             <div
               className="coin-face coin-tails"
               style={{ transform: 'rotateY(180deg) translateZ(2px)' }}
@@ -838,7 +957,7 @@ export const PartnerTransferRibbonSvg: React.FC<{
   targetRole: 'WARRIOR' | 'SENTINEL' | 'MAGE';
   className?: string;
 }> = ({ targetRole, className = 'w-full h-full' }) => {
-  const targetX = targetRole === 'WARRIOR' ? 52 : targetRole === 'SENTINEL' ? 338 : 195;
+  const targetX = targetRole === 'WARRIOR' ? 62 : targetRole === 'SENTINEL' ? 328 : 195;
   const targetY = targetRole === 'MAGE' ? 380 : 298;
   const originY = 276;
 
@@ -857,7 +976,6 @@ export const PartnerTransferRibbonSvg: React.FC<{
           <stop offset="100%" stopColor="#FFE08A" />
         </linearGradient>
       </defs>
-      {/* Solid glowing energy ribbon path from center-docked Partner Offer CTA into target role socket */}
       <path
         d={`M 186 ${originY} C 186 ${originY + 18}, ${targetX - 16} ${targetY - 22}, ${targetX - 4} ${targetY} L ${targetX + 4} ${targetY} C ${targetX + 16} ${targetY - 22}, 204 ${originY + 18}, 204 ${originY} Z`}
         fill="url(#partnerTransferGrad)"
@@ -869,12 +987,7 @@ export const PartnerTransferRibbonSvg: React.FC<{
         strokeWidth="3"
         strokeLinecap="round"
       />
-      <polygon
-        points={`${targetX},${targetY + 10} ${targetX + 7},${targetY - 2} ${targetX},${targetY - 7} ${targetX - 7},${targetY - 2}`}
-        fill="#FFFFFF"
-        stroke="#2DD4BF"
-        strokeWidth="1.5"
-      />
+      <circle cx={targetX} cy={targetY} r="5" fill="#FFFFFF" stroke="#2DD4BF" strokeWidth="1.5" />
     </svg>
   );
 };

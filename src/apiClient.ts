@@ -1,5 +1,4 @@
-import { computePlanChecksum, deterministicDigestHex } from './gameCore';
-import type { ArenaCard, ClashSummary, CoinFace, ColiseumDuelState, RoleSlot, StrategyPingId } from './arenaEngine';
+import { computePlanChecksum } from './gameCore';
 import {
   INITIAL_PLAYER_STATE,
   acceptAscension,
@@ -25,12 +24,17 @@ import {
   type ShadowCard,
   type TelegramWebApp,
 } from './gameState';
+import type { ArenaCard, ClashSummary, ColiseumDuelState, RoleSlot } from './arenaEngine';
 
-// Security: Session token lives strictly in JS memory — NEVER persisted to localStorage/sessionStorage.
-let memorySessionToken: string | null = null;
-let cachedDeviceFingerprint: string | null = null;
+export const PLACEHOLDER_API_BASE_URL = 'https://your-api-id.execute-api.eu-north-1.amazonaws.com';
+const PLACEHOLDER_API_BASE_URLS = new Set([
+  PLACEHOLDER_API_BASE_URL,
+  'https://your-api-id.execute-api.us-east-1.amazonaws.com',
+]);
 
-export const PLACEHOLDER_API_BASE_URL = 'https://your-api-id.execute-api.us-east-1.amazonaws.com';
+export const MISSING_API_BASE_ERROR =
+  'Missing VITE_API_BASE_URL. Configure your AWS API Gateway URL to connect.';
+
 let testApiBaseUrlOverride: string | null = null;
 
 export function setTestApiBaseUrl(url: string | null): void {
@@ -38,13 +42,17 @@ export function setTestApiBaseUrl(url: string | null): void {
 }
 
 export function normalizeApiBaseUrl(raw?: string): string {
-  return (raw ?? '').trim().replace(/\/+$/, '');
+  const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
+  if (!trimmed || trimmed === 'undefined' || trimmed === 'null') {
+    return '';
+  }
+  return trimmed;
 }
 
 export function getApiBaseUrl(override?: string): string {
   const rawEnv = import.meta.env?.VITE_API_BASE_URL;
   const normalized = normalizeApiBaseUrl(override ?? testApiBaseUrlOverride ?? rawEnv);
-  if (!normalized || normalized === PLACEHOLDER_API_BASE_URL) {
+  if (!normalized || PLACEHOLDER_API_BASE_URLS.has(normalized)) {
     return '';
   }
   return normalized;
@@ -57,12 +65,16 @@ export function isAwsBackendConfigured(override?: string): boolean {
 export function buildApiUrl(path: string, override?: string): string {
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
   const base = getApiBaseUrl(override);
-  return base ? `${base}${cleanPath}` : cleanPath;
+  if (!base) {
+    throw new Error(MISSING_API_BASE_ERROR);
+  }
+  return `${base}${cleanPath}`;
 }
 
 export function getRawTelegramInitData(): string {
   if (typeof window === 'undefined') return '';
-  const wa = (window as { Telegram?: { WebApp?: TelegramWebApp & { initData?: string } } }).Telegram?.WebApp;
+  const wa = (window as { Telegram?: { WebApp?: TelegramWebApp & { initData?: string } } }).Telegram
+    ?.WebApp;
   const raw = wa?.initData;
   return typeof raw === 'string' && raw.trim().length > 0 ? raw.trim() : '';
 }
@@ -71,57 +83,28 @@ export function hasTelegramInitData(): boolean {
   return getRawTelegramInitData().length > 0;
 }
 
-export function getDeviceFingerprint(): string {
-  if (cachedDeviceFingerprint) return cachedDeviceFingerprint;
-  if (typeof window === 'undefined') {
-    cachedDeviceFingerprint = 'fp-server';
-    return cachedDeviceFingerprint;
-  }
-  const nav = window.navigator;
-  const scr = window.screen;
-  const raw = [
-    nav.userAgent || 'ua',
-    nav.language || 'en',
-    `${scr?.width ?? 0}x${scr?.height ?? 0}`,
-    String(nav.hardwareConcurrency ?? 0),
-  ].join('|');
-  cachedDeviceFingerprint = `fp-${deterministicDigestHex(raw).slice(0, 16)}`;
-  return cachedDeviceFingerprint;
-}
-
-export function setMemorySessionToken(token: string | null): void {
-  memorySessionToken = token;
-}
-
-export function getMemorySessionToken(): string | null {
-  return memorySessionToken;
-}
-
 async function apiRequest<T>(
   path: string,
   opts: {
-    method?: 'GET' | 'POST';
+    method?: 'POST';
     body?: unknown;
-    skipAuth?: boolean;
     baseUrlOverride?: string;
   } = {},
 ): Promise<T> {
+  const url = buildApiUrl(path, opts.baseUrlOverride);
   const method = opts.method ?? 'POST';
-  const rawInitData = getRawTelegramInitData();
-  const headers: Record<string, string> = {
-    'X-Telegram-Init-Data': rawInitData,
-  };
-  if (!isAwsBackendConfigured(opts.baseUrlOverride)) {
-    headers['X-Device-Fingerprint'] = getDeviceFingerprint();
-  }
-  if (method === 'POST' || opts.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
-  if (!opts.skipAuth && memorySessionToken) {
-    headers['Authorization'] = `Bearer ${memorySessionToken}`;
-  }
+  const initData =
+    typeof window !== 'undefined'
+      ? (window as { Telegram?: { WebApp?: TelegramWebApp & { initData?: string } } }).Telegram
+          ?.WebApp?.initData || ''
+      : '';
 
-  const res = await fetch(buildApiUrl(path, opts.baseUrlOverride), {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Telegram-Init-Data': initData,
+  };
+
+  const res = await fetch(url, {
     method,
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
@@ -135,60 +118,23 @@ async function apiRequest<T>(
 }
 
 export interface AuthSessionResponse {
-  sessionToken: string;
   authMode: 'telegram' | 'preview';
   player: PlayerState;
-  flaggedReview: boolean;
-  flagReason: string | null;
 }
 
-export async function authenticateSession(previewId?: string): Promise<AuthSessionResponse> {
+export async function authenticateSession(): Promise<AuthSessionResponse> {
   const initData = getRawTelegramInitData();
-  if (isAwsBackendConfigured()) {
-    const waUser =
-      typeof window !== 'undefined'
-        ? (window as { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp?.initDataUnsafe?.user
-        : undefined;
-    const username = waUser?.username
-      ? `@${waUser.username}`
-      : waUser?.first_name || INITIAL_PLAYER_STATE.username;
-    return {
-      sessionToken: '',
-      authMode: initData ? 'telegram' : 'preview',
-      player: { ...INITIAL_PLAYER_STATE, username },
-      flaggedReview: false,
-      flagReason: null,
-    };
-  }
-
-  const payload = initData
-    ? { initData }
-    : { previewMode: true, previewId: previewId ?? 'sungjin-preview' };
-
-  const res = await apiRequest<AuthSessionResponse>('/api/auth/telegram', {
-    method: 'POST',
-    body: payload,
-    skipAuth: true,
-  });
-  setMemorySessionToken(res.sessionToken);
-  return res;
-}
-
-export async function fetchPlayerMe(): Promise<{
-  player: PlayerState;
-  leaderboardPosition: number;
-  flaggedReview: boolean;
-  flagReason: string | null;
-}> {
-  if (isAwsBackendConfigured()) {
-    return {
-      player: INITIAL_PLAYER_STATE,
-      leaderboardPosition: 8912,
-      flaggedReview: false,
-      flagReason: null,
-    };
-  }
-  return apiRequest('/api/player/me', { method: 'GET' });
+  const waUser =
+    typeof window !== 'undefined'
+      ? (window as { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp?.initDataUnsafe?.user
+      : undefined;
+  const username = waUser?.username
+    ? `@${waUser.username}`
+    : waUser?.first_name || INITIAL_PLAYER_STATE.username;
+  return {
+    authMode: initData ? 'telegram' : 'preview',
+    player: { ...INITIAL_PLAYER_STATE, username },
+  };
 }
 
 export interface BattleSessionResponse {
@@ -204,20 +150,14 @@ export async function startServerBattle(params: {
   fromScenario?: boolean;
   isFinalTrial?: boolean;
 }): Promise<BattleSessionResponse> {
-  if (isAwsBackendConfigured()) {
-    return apiRequest('/battle-engine', {
-      method: 'POST',
-      body: {
-        action: 'start',
-        mode: params.mode,
-        fromScenario: Boolean(params.fromScenario),
-        isFinalTrial: Boolean(params.isFinalTrial),
-      },
-    });
-  }
-  return apiRequest('/api/battle/start', {
+  return apiRequest('/battle-engine', {
     method: 'POST',
-    body: params,
+    body: {
+      action: 'start',
+      mode: params.mode,
+      fromScenario: Boolean(params.fromScenario),
+      isFinalTrial: Boolean(params.isFinalTrial),
+    },
   });
 }
 
@@ -225,19 +165,13 @@ export async function assignServerBattleSlots(params: {
   battleId: string;
   slots: Partial<Record<RoleSlot, string | null>>;
 }): Promise<{ battleId: string; duel: ColiseumDuelState }> {
-  if (isAwsBackendConfigured()) {
-    return apiRequest('/battle-engine', {
-      method: 'POST',
-      body: {
-        action: 'assign',
-        battleId: params.battleId,
-        slots: params.slots,
-      },
-    });
-  }
-  return apiRequest('/api/battle/assign', {
+  return apiRequest('/battle-engine', {
     method: 'POST',
-    body: params,
+    body: {
+      action: 'assign',
+      battleId: params.battleId,
+      slots: params.slots,
+    },
   });
 }
 
@@ -272,22 +206,10 @@ export async function endServerBattlePhase(params: {
         nonce: params.nonce,
       });
 
-  if (isAwsBackendConfigured()) {
-    return apiRequest('/battle-engine', {
-      method: 'POST',
-      body: {
-        action: 'end-phase',
-        battleId: params.battleId,
-        slots: params.slots,
-        timeoutAutoAssign: Boolean(params.timeoutAutoAssign),
-        clientChecksum,
-      },
-    });
-  }
-
-  return apiRequest('/api/battle/end-phase', {
+  return apiRequest('/battle-engine', {
     method: 'POST',
     body: {
+      action: 'end-phase',
       battleId: params.battleId,
       slots: params.slots,
       timeoutAutoAssign: Boolean(params.timeoutAutoAssign),
@@ -366,63 +288,14 @@ export async function fetchAiMove(params: {
 export async function createServer2v2Lobby(params: {
   fromScenario?: boolean;
 }): Promise<BattleSessionResponse> {
-  if (isAwsBackendConfigured()) {
-    return startServerBattle({ mode: '2v2', fromScenario: params.fromScenario });
-  }
-  return apiRequest('/api/2v2/create', {
-    method: 'POST',
-    body: params,
-  });
-}
-
-export async function joinServer2v2Lobby(params: {
-  lobbyId: string;
-}): Promise<BattleSessionResponse> {
-  return apiRequest('/api/2v2/join', {
-    method: 'POST',
-    body: params,
-  });
-}
-
-export async function resolveServer2v2LeaderCoin(params: {
-  battleId: string;
-  method: 'COIN_FLIP' | 'AUTO_CHOOSE' | 'CLAIM_CLASH';
-  call?: CoinFace;
-}): Promise<{
-  battleId: string;
-  leaderDecision: ColiseumDuelState['leaderDecision'];
-  duel: ColiseumDuelState;
-}> {
-  return apiRequest('/api/2v2/leader-coin', {
-    method: 'POST',
-    body: params,
-  });
-}
-
-export async function sendServer2v2Action(params: {
-  battleId: string;
-  action: 'PING' | 'OFFER' | 'ACCEPT_OFFER' | 'SWAP_LEADER';
-  pingId?: StrategyPingId;
-  cardId?: string;
-  targetRole?: RoleSlot;
-}): Promise<{ battleId: string; duel: ColiseumDuelState }> {
-  return apiRequest('/api/2v2/action', {
-    method: 'POST',
-    body: params,
-  });
+  return startServerBattle({ mode: '2v2', fromScenario: params.fromScenario });
 }
 
 export async function openServerPack(packId = 'obsidian-rune-pack'): Promise<{
   opened: OpenedPackResult;
   player: PlayerState;
 }> {
-  if (isAwsBackendConfigured()) {
-    return apiRequest('/pack-open', {
-      method: 'POST',
-      body: { packId },
-    });
-  }
-  return apiRequest('/api/packs/open', {
+  return apiRequest('/pack-open', {
     method: 'POST',
     body: { packId },
   });
@@ -470,24 +343,19 @@ export async function burnServerCard(
   gainHp: number;
   player: PlayerState;
 }> {
-  if (isAwsBackendConfigured() && currentPlayer) {
-    const res = burnCardToUpgrade(currentPlayer, targetCardId, fodderCardId);
-    if (!res.burnedCard || !res.updatedCard) {
-      throw new Error(res.error ?? 'Cannot burn selected card.');
-    }
-    return {
-      burnedCard: res.burnedCard,
-      updatedCard: res.updatedCard,
-      gainAtk: res.gainAtk,
-      gainDef: res.gainDef,
-      gainHp: res.gainHp,
-      player: res.nextState,
-    };
+  const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
+  const res = burnCardToUpgrade(basePlayer, targetCardId, fodderCardId);
+  if (!res.burnedCard || !res.updatedCard) {
+    throw new Error(res.error ?? 'Cannot burn selected card.');
   }
-  return apiRequest('/api/cards/burn', {
-    method: 'POST',
-    body: { targetCardId, fodderCardId },
-  });
+  return {
+    burnedCard: res.burnedCard,
+    updatedCard: res.updatedCard,
+    gainAtk: res.gainAtk,
+    gainDef: res.gainDef,
+    gainHp: res.gainHp,
+    player: res.nextState,
+  };
 }
 
 export async function equipOrUpgradeServerSkill(params: {
@@ -503,33 +371,24 @@ export async function equipOrUpgradeServerSkill(params: {
   message: string;
   player: PlayerState;
 }> {
-  if (isAwsBackendConfigured() && params.currentPlayer) {
-    if (params.action === 'equip') {
-      const r = equipPassiveSkill(params.currentPlayer, params.skillId, params.replaceSlotIdx);
-      return { action: r.action, slotIndex: r.slotIndex, message: r.message, player: r.nextState };
-    }
-    if (params.action === 'unequip') {
-      const r = unequipPassiveSkill(params.currentPlayer, params.skillId);
-      return { action: 'unequipped', message: r.message, player: r.nextState };
-    }
-    const r = upgradePassiveSkill(params.currentPlayer, params.skillId);
-    if (!r.upgraded) throw new Error(r.error ?? 'Cannot upgrade skill.');
-    return {
-      action: 'upgraded',
-      newLevel: r.newLevel,
-      cost: r.cost,
-      message: `Upgraded skill to Tier ${r.newLevel}!`,
-      player: r.nextState,
-    };
+  const basePlayer = params.currentPlayer ?? INITIAL_PLAYER_STATE;
+  if (params.action === 'equip') {
+    const r = equipPassiveSkill(basePlayer, params.skillId, params.replaceSlotIdx);
+    return { action: r.action, slotIndex: r.slotIndex, message: r.message, player: r.nextState };
   }
-  return apiRequest('/api/skills/equip', {
-    method: 'POST',
-    body: {
-      action: params.action,
-      skillId: params.skillId,
-      replaceSlotIdx: params.replaceSlotIdx,
-    },
-  });
+  if (params.action === 'unequip') {
+    const r = unequipPassiveSkill(basePlayer, params.skillId);
+    return { action: 'unequipped', message: r.message, player: r.nextState };
+  }
+  const r = upgradePassiveSkill(basePlayer, params.skillId);
+  if (!r.upgraded) throw new Error(r.error ?? 'Cannot upgrade skill.');
+  return {
+    action: 'upgraded',
+    newLevel: r.newLevel,
+    cost: r.cost,
+    message: `Upgraded skill to Tier ${r.newLevel}!`,
+    player: r.nextState,
+  };
 }
 
 export async function fetchServerSRankLeaderboard(
@@ -543,21 +402,18 @@ export async function fetchServerSRankLeaderboard(
   position: number;
   ascensionEligible: boolean;
 }> {
-  if (isAwsBackendConfigured()) {
-    const p = currentPlayer ?? INITIAL_PLAYER_STATE;
-    const entries = getS_RankLeaderboard(p);
-    const idx = entries.findIndex((e) => e.isPlayer);
-    return {
-      seasonId: p.seasonNumber,
-      seasonDay: p.seasonDay,
-      seasonTotalDays: p.seasonTotalDays,
-      seasonNewGodsAscended: p.seasonNewGodsAscended ?? 0,
-      entries,
-      position: idx >= 0 ? idx + 1 : 8912,
-      ascensionEligible: false,
-    };
-  }
-  return apiRequest('/api/leaderboard/s-rank', { method: 'GET' });
+  const p = currentPlayer ?? INITIAL_PLAYER_STATE;
+  const entries = getS_RankLeaderboard(p);
+  const idx = entries.findIndex((e) => e.isPlayer);
+  return {
+    seasonId: p.seasonNumber,
+    seasonDay: p.seasonDay,
+    seasonTotalDays: p.seasonTotalDays,
+    seasonNewGodsAscended: p.seasonNewGodsAscended ?? 0,
+    entries,
+    position: idx >= 0 ? idx + 1 : 8912,
+    ascensionEligible: false,
+  };
 }
 
 export async function updateServerDeckSlot(params: {
@@ -573,28 +429,19 @@ export async function updateServerDeckSlot(params: {
   message?: string;
   player: PlayerState;
 }> {
-  if (isAwsBackendConfigured() && params.currentPlayer) {
-    if (params.action === 'sacrifice') {
-      const r = sacrificeDeckCard(params.currentPlayer, params.cardId);
-      if (!r.sacrificed) throw new Error('Cannot sacrifice last card.');
-      return {
-        action: 'sacrificed',
-        coresGained: r.coresGained,
-        sacrificedName: r.sacrificed.name,
-        player: r.nextState,
-      };
-    }
-    const r = toggleDeckCardSlot(params.currentPlayer, params.cardId, params.preferredSlotIdx);
-    return { action: r.action, slotIndex: r.slotIndex, message: r.message, player: r.nextState };
+  const basePlayer = params.currentPlayer ?? INITIAL_PLAYER_STATE;
+  if (params.action === 'sacrifice') {
+    const r = sacrificeDeckCard(basePlayer, params.cardId);
+    if (!r.sacrificed) throw new Error('Cannot sacrifice last card.');
+    return {
+      action: 'sacrificed',
+      coresGained: r.coresGained,
+      sacrificedName: r.sacrificed.name,
+      player: r.nextState,
+    };
   }
-  return apiRequest('/api/player/deck-slot', {
-    method: 'POST',
-    body: {
-      action: params.action,
-      cardId: params.cardId,
-      preferredSlotIdx: params.preferredSlotIdx,
-    },
-  });
+  const r = toggleDeckCardSlot(basePlayer, params.cardId, params.preferredSlotIdx);
+  return { action: r.action, slotIndex: r.slotIndex, message: r.message, player: r.nextState };
 }
 
 export async function unlockOrEquipServerFoil(
@@ -604,14 +451,8 @@ export async function unlockOrEquipServerFoil(
   unlockedNow: boolean;
   player: PlayerState;
 }> {
-  if (isAwsBackendConfigured() && currentPlayer) {
-    const r = unlockOrEquipFoil(currentPlayer, foilId);
-    return { unlockedNow: r.unlockedNow, player: r.nextState };
-  }
-  return apiRequest('/api/player/foil', {
-    method: 'POST',
-    body: { foilId },
-  });
+  const r = unlockOrEquipFoil(currentPlayer ?? INITIAL_PLAYER_STATE, foilId);
+  return { unlockedNow: r.unlockedNow, player: r.nextState };
 }
 
 export async function runServerScenarioAction(
@@ -620,31 +461,21 @@ export async function runServerScenarioAction(
 ): Promise<{
   player: PlayerState;
 }> {
-  if (isAwsBackendConfigured() && currentPlayer) {
-    return {
-      player: action === 'reveal' ? revealHiddenRule(currentPlayer) : advanceScenarioDay(currentPlayer),
-    };
-  }
-  return apiRequest('/api/player/scenario', {
-    method: 'POST',
-    body: { action },
-  });
+  const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
+  return {
+    player: action === 'reveal' ? revealHiddenRule(basePlayer) : advanceScenarioDay(basePlayer),
+  };
 }
 
 export async function runServerAscensionAction(
   action: 'accept' | 'decline' | 'new-season' | 'dismiss-transition',
   currentPlayer?: PlayerState,
 ): Promise<{ player: PlayerState }> {
-  if (isAwsBackendConfigured() && currentPlayer) {
-    if (action === 'accept') return { player: acceptAscension(currentPlayer) };
-    if (action === 'decline') return { player: declineAscension(currentPlayer) };
-    if (action === 'new-season') return { player: startNewSeason(currentPlayer) };
-    return { player: dismissRankTransition(currentPlayer) };
-  }
-  return apiRequest('/api/player/ascension', {
-    method: 'POST',
-    body: { action },
-  });
+  const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
+  if (action === 'accept') return { player: acceptAscension(basePlayer) };
+  if (action === 'decline') return { player: declineAscension(basePlayer) };
+  if (action === 'new-season') return { player: startNewSeason(basePlayer) };
+  return { player: dismissRankTransition(basePlayer) };
 }
 
 export async function updateServerSettings(
@@ -654,17 +485,12 @@ export async function updateServerSettings(
   },
   currentPlayer?: PlayerState,
 ): Promise<{ player: PlayerState }> {
-  if (isAwsBackendConfigured() && currentPlayer) {
-    return {
-      player: {
-        ...currentPlayer,
-        scanlinesEnabled: params.scanlinesEnabled ?? currentPlayer.scanlinesEnabled,
-        particlesEnabled: params.particlesEnabled ?? currentPlayer.particlesEnabled,
-      },
-    };
-  }
-  return apiRequest('/api/player/settings', {
-    method: 'POST',
-    body: params,
-  });
+  const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
+  return {
+    player: {
+      ...basePlayer,
+      scanlinesEnabled: params.scanlinesEnabled ?? basePlayer.scanlinesEnabled,
+      particlesEnabled: params.particlesEnabled ?? basePlayer.particlesEnabled,
+    },
+  };
 }

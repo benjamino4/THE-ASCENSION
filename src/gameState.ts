@@ -355,6 +355,7 @@ export interface PlayerState {
 }
 
 export interface TelegramWebApp {
+  initData?: string;
   ready: () => void;
   expand: () => void;
   disableVerticalSwipes?: () => void;
@@ -423,7 +424,7 @@ export function getCardDisplayHp(card: { atk: number; def: number; hp?: number }
 export const INITIAL_DECK: ShadowCard[] = [
   {
     id: 'c1',
-    name: 'Igris, Blood-Red',
+    name: 'No-Color Dog',
     rarity: 'SHADOW',
     cost: 4,
     power: 'ATK 18',
@@ -432,13 +433,13 @@ export const INITIAL_DECK: ShadowCard[] = [
     hp: 13,
     special: 'Double Attack',
     penaltyTag: 'FROZEN -20%',
-    artSourceName: 'Igris, Blood-Red',
+    artSourceName: 'No-Color Dog',
     upgradeLevel: 0,
     equipped: true,
   },
   {
     id: 'c2',
-    name: 'Umbral Syphon',
+    name: 'Hoodie Void Kid',
     rarity: 'MYTHIC',
     cost: 3,
     power: 'DRAIN',
@@ -452,7 +453,7 @@ export const INITIAL_DECK: ShadowCard[] = [
   },
   {
     id: 'c3',
-    name: "Ruler's Authority",
+    name: 'Fridge-Box Paladin',
     rarity: 'RARE',
     cost: 3,
     power: 'GUARD',
@@ -465,7 +466,7 @@ export const INITIAL_DECK: ShadowCard[] = [
   },
   {
     id: 'c4',
-    name: 'Steel Fang Wolf',
+    name: 'Fang Wolf in a Tie',
     rarity: 'COMMON',
     cost: 1,
     power: 'ATK 7',
@@ -478,7 +479,7 @@ export const INITIAL_DECK: ShadowCard[] = [
   },
   {
     id: 'c5',
-    name: 'Crimson Elixir',
+    name: 'Screaming Teapot Wizard',
     rarity: 'RARE',
     cost: 2,
     power: 'BASE',
@@ -629,15 +630,56 @@ export function getCappedDevicePixelRatio(rawDpr = 1, deviceMemoryGb?: number): 
   return Math.min(1, rawDpr);
 }
 
+export function safeParseTelegramPayload<T = unknown>(raw: unknown): T | null {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith('!')) {
+      return null;
+    }
+    try {
+      return JSON.parse(trimmed) as T;
+    } catch {
+      return null;
+    }
+  }
+  if (raw && typeof raw === 'object') {
+    return raw as T;
+  }
+  return null;
+}
+
+export function installTelegramWebViewGuard(): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {};
+  }
+  const onMessageGuard = (ev: MessageEvent) => {
+    if (typeof ev.data === 'string' && ev.data.trimStart().startsWith('!')) {
+      try {
+        JSON.parse(ev.data);
+      } catch {
+        ev.stopImmediatePropagation?.();
+      }
+    }
+  };
+  window.addEventListener('message', onMessageGuard, true);
+  return () => {
+    window.removeEventListener?.('message', onMessageGuard, true);
+  };
+}
+
 export function initTelegramMiniApp(tg?: TelegramWebApp): string | null {
   if (!tg) return null;
-  tg.ready();
-  tg.expand();
-  if (tg.disableVerticalSwipes) {
-    tg.disableVerticalSwipes();
+  try {
+    tg.ready();
+    tg.expand();
+    if (tg.disableVerticalSwipes) {
+      tg.disableVerticalSwipes();
+    }
+    tg.setHeaderColor?.('#080516');
+    tg.setBackgroundColor?.('#080516');
+  } catch {
+    // Ignore malformed WebView bridge calls
   }
-  tg.setHeaderColor?.('#080516');
-  tg.setBackgroundColor?.('#080516');
   const user = tg.initDataUnsafe?.user;
   if (user?.username) return `@${user.username}`;
   if (user?.first_name) return user.first_name;
@@ -1491,7 +1533,7 @@ export function unlockOrEquipFoil(
 export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
   {
     id: 'c4',
-    name: 'Steel Fang Wolf',
+    name: 'Fang Wolf in a Tie',
     rarity: 'COMMON',
     cost: 1,
     power: 'ATK 7',
@@ -1502,7 +1544,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
   },
   {
     id: 'pack-common-sentinel',
-    name: 'Ironclad Sentry',
+    name: 'Sleepy Chain Turtle',
     rarity: 'COMMON',
     cost: 1,
     power: 'DEF 6',
@@ -1513,7 +1555,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
   },
   {
     id: 'pack-rare-lancer',
-    name: 'Stormblade Lancer',
+    name: 'Tin-Can Ronin',
     rarity: 'RARE',
     cost: 2,
     power: 'ATK 12',
@@ -1524,7 +1566,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
   },
   {
     id: 'pack-rare-oracle',
-    name: 'Azure Ward Aegis',
+    name: 'Bubble-Helm Diver',
     rarity: 'RARE',
     cost: 2,
     power: 'CTRL',
@@ -1535,7 +1577,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
   },
   {
     id: 'pack-mythic-blade',
-    name: 'Arcane Phantom Blade',
+    name: 'Blindfolded Axe Cat',
     rarity: 'MYTHIC',
     cost: 3,
     power: 'ATK 17',
@@ -1547,7 +1589,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
   },
   {
     id: 'pack-mythic-syphon',
-    name: 'Astral Crown Reaver',
+    name: 'Mask-Selling Owl',
     rarity: 'MYTHIC',
     cost: 3,
     power: 'DRAIN',
@@ -1559,7 +1601,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
   },
   {
     id: 'pack-shadow-tank',
-    name: 'Shadow Tank, Iron Wall',
+    name: 'Paper-Bag Phantom',
     rarity: 'SHADOW',
     cost: 4,
     power: 'DEF 18',
@@ -1568,11 +1610,11 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     hp: 16,
     special: 'Shield',
     penaltyTag: 'FROZEN -20%',
-    artSourceName: 'Tank, Iron Wall',
+    artSourceName: 'Paper-Bag Phantom',
   },
   {
     id: 'pack-legendary-monarch',
-    name: 'Sovereign of Ash',
+    name: 'Grinning Ember Imp',
     rarity: 'LEGENDARY',
     cost: 4,
     power: 'ATK 20',
@@ -1580,6 +1622,216 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 5,
     hp: 15,
     special: 'Double Attack',
+  },
+  {
+    id: 'pack-warrior-yama',
+    name: 'Brick-Back Yama',
+    rarity: 'RARE',
+    cost: 2,
+    power: 'ATK 11',
+    atk: 5,
+    def: 3,
+    hp: 12,
+    special: 'Pierce',
+  },
+  {
+    id: 'pack-sentinel-goldfish',
+    name: 'Goldfish Tank Guard',
+    rarity: 'RARE',
+    cost: 2,
+    power: 'DEF 10',
+    atk: 3,
+    def: 4,
+    hp: 12,
+    special: 'Shield',
+  },
+  {
+    id: 'pack-sentinel-door',
+    name: 'Two-Headed Door Golem',
+    rarity: 'MYTHIC',
+    cost: 3,
+    power: 'DEF 15',
+    atk: 3,
+    def: 5,
+    hp: 14,
+    special: 'Shield',
+    mythicPenalty: 'Recoil -1 Core',
+  },
+  {
+    id: 'pack-mage-jelly',
+    name: 'Three-Eyed Jelly',
+    rarity: 'LEGENDARY',
+    cost: 4,
+    power: 'HEAL',
+    atk: 4,
+    def: 4,
+    hp: 14,
+    special: 'Heal',
+  },
+  {
+    id: 'pack-mage-tv',
+    name: 'Static TV Ghost',
+    rarity: 'MYTHIC',
+    cost: 3,
+    power: 'STEAL',
+    atk: 4,
+    def: 3,
+    hp: 13,
+    special: 'Steal',
+    mythicPenalty: 'Expose -1 DEF',
+  },
+  {
+    id: 'pack-shadow-cat',
+    name: 'Inverted Cat',
+    rarity: 'SHADOW',
+    cost: 4,
+    power: 'ATK 16',
+    atk: 6,
+    def: 3,
+    hp: 13,
+    special: 'Pierce',
+    penaltyTag: 'FROZEN -20%',
+    artSourceName: 'Inverted Cat',
+  },
+  {
+    id: 'pack-shadow-spiral',
+    name: 'Spiral-Eye Mask',
+    rarity: 'SHADOW',
+    cost: 4,
+    power: 'DRAIN',
+    atk: 5,
+    def: 4,
+    hp: 14,
+    special: 'Drain',
+    penaltyTag: 'FROZEN -20%',
+    artSourceName: 'Spiral-Eye Mask',
+  },
+  {
+    id: 'pack-shadow-statue',
+    name: 'Cracked Statue',
+    rarity: 'SHADOW',
+    cost: 4,
+    power: 'HEAL',
+    atk: 4,
+    def: 5,
+    hp: 15,
+    special: 'Heal',
+    penaltyTag: 'FROZEN -20%',
+    artSourceName: 'Cracked Statue',
+  },
+  {
+    id: 'pack-donut-monk',
+    name: 'Sprinkles Donut Monk',
+    rarity: 'RARE',
+    cost: 2,
+    power: 'HEAL',
+    atk: 3,
+    def: 4,
+    hp: 13,
+    special: 'Heal',
+  },
+  {
+    id: 'pack-duck-reaper',
+    name: 'Rubber Duck Reaper',
+    rarity: 'SHADOW',
+    cost: 4,
+    power: 'DRAIN',
+    atk: 5,
+    def: 4,
+    hp: 14,
+    special: 'Drain',
+    penaltyTag: 'FROZEN -20%',
+    artSourceName: 'Rubber Duck Reaper',
+  },
+  {
+    id: 'pack-cactus-cowboy',
+    name: 'Pocket Cactus Cowboy',
+    rarity: 'RARE',
+    cost: 2,
+    power: 'ATK 12',
+    atk: 5,
+    def: 3,
+    hp: 12,
+    special: 'Double Attack',
+  },
+  {
+    id: 'pack-sock-sorcerer',
+    name: 'Sock Puppet Sorcerer',
+    rarity: 'COMMON',
+    cost: 1,
+    power: 'STEAL',
+    atk: 3,
+    def: 3,
+    hp: 11,
+    special: 'Steal',
+  },
+  {
+    id: 'pack-boba-cyclops',
+    name: 'Bubble Tea Cyclops',
+    rarity: 'MYTHIC',
+    cost: 3,
+    power: 'DRAIN',
+    atk: 4,
+    def: 4,
+    hp: 14,
+    special: 'Drain',
+    mythicPenalty: 'Expose -1 DEF',
+  },
+  {
+    id: 'pack-paperclip-crab',
+    name: 'Paperclip Crab',
+    rarity: 'COMMON',
+    cost: 1,
+    power: 'PIERCE',
+    atk: 4,
+    def: 2,
+    hp: 10,
+    special: 'Pierce',
+  },
+  {
+    id: 'pack-vending-mimic',
+    name: 'Vending-Machine Mimic',
+    rarity: 'LEGENDARY',
+    cost: 4,
+    power: 'DEF 18',
+    atk: 4,
+    def: 6,
+    hp: 15,
+    special: 'Shield',
+  },
+  {
+    id: 'pack-tp-mummy',
+    name: 'Toilet-Paper Mummy',
+    rarity: 'COMMON',
+    cost: 1,
+    power: 'DEF 7',
+    atk: 2,
+    def: 4,
+    hp: 11,
+    special: 'Shield',
+  },
+  {
+    id: 'pack-cone-knight',
+    name: 'Traffic-Cone Knight',
+    rarity: 'RARE',
+    cost: 2,
+    power: 'DEF 11',
+    atk: 3,
+    def: 5,
+    hp: 13,
+    special: 'Shield',
+  },
+  {
+    id: 'pack-clock-demon',
+    name: 'Alarm-Clock Demon',
+    rarity: 'MYTHIC',
+    cost: 3,
+    power: 'ATK 18',
+    atk: 6,
+    def: 3,
+    hp: 13,
+    special: 'Double Attack',
+    mythicPenalty: 'Recoil -1 Core',
   },
 ];
 

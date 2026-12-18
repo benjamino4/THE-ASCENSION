@@ -41,6 +41,7 @@ import {
   previewCardBurnUpgrade,
   revealHiddenRule,
   sacrificeDeckCard,
+  safeParseTelegramPayload,
   startNewSeason,
   toggleDeckCardSlot,
   unequipPassiveSkill,
@@ -207,6 +208,9 @@ test('initTelegramMiniApp invokes Telegram WebApp lock methods', () => {
     'header:#080516',
     'bg:#080516',
   ]);
+  assert.equal(safeParseTelegramPayload('!internal_telegram_ping'), null);
+  assert.equal(safeParseTelegramPayload('not valid json'), null);
+  assert.deepEqual(safeParseTelegramPayload<{ ok: boolean }>('{"ok":true}'), { ok: true });
 });
 
 test('revealHiddenRule and advanceScenarioDay update state properly', () => {

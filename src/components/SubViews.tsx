@@ -58,8 +58,6 @@ import { PassiveSkillsView } from './PassiveSkillsView';
 import { RARITY_THEME, ROLE_BODY_THEME, RpgCard } from './RpgCard';
 import { SystemWindow } from './SystemWindow';
 import { TornPaperRip } from './TornPaperRip';
-import { useFirebase } from './FirebaseProvider';
-import { syncPlayerProfileToFirestore } from '../services/firebaseSync';
 
 /* ------------------------------------------------------------------ */
 /* SCREEN 3: FULL-VIEWPORT DECK / SHADOW ARSENAL                      */
@@ -528,12 +526,17 @@ const DeckScreenView: React.FC<{
 
         {/* 3) FLOATING HORIZONTAL SWIPEABLE CARD CAROUSEL + 2D LIQUID-GLASS PEDESTAL */}
         <div className="relative shrink-0 h-[340px] flex flex-col items-center justify-center overflow-hidden">
-          {/* Sculpted 2D Liquid-Glass Pedestal Tray underneath Center Card */}
+          {/* Sculpted 2D Liquid-Glass Pedestal Tray + Solid Cast Shadow underneath Center Card */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute bottom-0 inset-x-0 flex flex-col items-center justify-end"
           >
-            <div className="df-liquid-pedestal relative w-[256px] h-[28px]">
+            <div
+              className="df-liquid-pedestal relative w-[256px] h-[30px]"
+              style={{
+                boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.22), 0 4px 0 rgba(2,1,8,0.92)',
+              }}
+            >
               <span
                 className="df-caustic-blob-a block absolute -top-3 left-5 w-28 h-10"
                 style={{ background: pedestalCausticA }}
@@ -543,8 +546,9 @@ const DeckScreenView: React.FC<{
                 style={{ background: pedestalCausticB }}
               />
             </div>
-            <svg viewBox="0 0 260 14" preserveAspectRatio="none" fill="none" className="w-[242px] h-[10px] -mt-0.5">
-              <ellipse cx="130" cy="7" rx="112" ry="5" fill="#030109" fillOpacity="0.92" />
+            <svg viewBox="0 0 260 16" preserveAspectRatio="none" fill="none" className="w-[248px] h-[12px] -mt-0.5">
+              <ellipse cx="130" cy="8" rx="116" ry="6" fill="#020107" fillOpacity="0.95" />
+              <ellipse cx="130" cy="7.5" rx="82" ry="3.2" fill="#0B0518" fillOpacity="0.88" />
             </svg>
           </div>
 
@@ -611,6 +615,7 @@ const DeckScreenView: React.FC<{
                       }}
                       fromSlot={
                         <RpgCard
+                          cardId={card.id}
                           name={card.name}
                           rarity={card.rarity}
                           atk={card.atk}
@@ -627,6 +632,7 @@ const DeckScreenView: React.FC<{
                       }
                       toSlot={
                         <RpgCard
+                          cardId={nextCardAfterTear.id}
                           name={nextCardAfterTear.name}
                           rarity={nextCardAfterTear.rarity}
                           atk={nextCardAfterTear.atk}
@@ -645,6 +651,7 @@ const DeckScreenView: React.FC<{
                   ) : (
                     <div className={`relative ${pulsedUpgradeCardId === card.id ? 'animate-upgrade-pulse' : ''}`}>
                       <RpgCard
+                        cardId={card.id}
                         name={card.name}
                         rarity={card.rarity}
                         atk={card.atk}
@@ -656,6 +663,7 @@ const DeckScreenView: React.FC<{
                         upgradeLevel={card.upgradeLevel}
                         artSourceName={card.artSourceName}
                         foil={player.equippedFoil}
+                        selected={isCenter}
                         suppressHalo={!isCenter}
                         size="carousel"
                       />
@@ -860,7 +868,10 @@ const DeckScreenView: React.FC<{
                     borderTop: `1.5px solid ${inDeck ? '#99F6E4' : isShadow ? 'rgba(244,244,245,0.62)' : 'rgba(254,243,199,0.58)'}`,
                     borderLeft: `1px solid ${inDeck ? '#67E8F9' : isShadow ? 'rgba(212,212,216,0.38)' : roleTheme.borderTop}`,
                     borderRight: `1px solid ${isShadow ? 'rgba(82,82,91,0.48)' : 'rgba(139,92,246,0.52)'}`,
-                    borderBottom: `2px solid ${inDeck ? '#22D3EE' : isShadow ? '#09090B' : roleTheme.borderBot}`,
+                    borderBottom: `2.5px solid ${inDeck ? '#22D3EE' : isShadow ? '#09090B' : roleTheme.borderBot}`,
+                    boxShadow: inDeck
+                      ? 'inset 0 1px 0 rgba(165, 243, 252, 0.25), 0 3px 0 rgba(2, 1, 8, 0.92)'
+                      : 'inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2.5px 0 rgba(2, 1, 8, 0.88)',
                   }}
                 >
                   <div className="min-w-0 flex-1 flex items-center gap-2">
@@ -1139,6 +1150,7 @@ const DeckScreenView: React.FC<{
           >
             <div className={`shrink-0 ${pulsedUpgradeCardId === burnerTargetCard.id ? 'animate-upgrade-pulse' : ''}`}>
               <RpgCard
+                cardId={burnerTargetCard.id}
                 name={burnerTargetCard.name}
                 rarity={burnerTargetCard.rarity}
                 atk={burnerTargetCard.atk}
@@ -1964,10 +1976,7 @@ const SystemDisplaySettingsWindow: React.FC<{
   setPlayer: React.Dispatch<React.SetStateAction<PlayerState>>;
   onClose: () => void;
   onNotice: (msg: string) => void;
-}> = ({ player, setPlayer, onClose, onNotice }) => {
-  const { user, authReady, isSigningIn, authError, signInWithGoogle, signOutUser } = useFirebase();
-  const [syncingNow, setSyncingNow] = useState(false);
-
+}> = ({ player, setPlayer, onClose }) => {
   return (
     <SystemWindow title="SYSTEM DISPLAY" theme="system" onClose={onClose}>
       <div className="flex items-center justify-between py-1">
@@ -1981,7 +1990,7 @@ const SystemDisplaySettingsWindow: React.FC<{
               const res = await updateServerSettings({ scanlinesEnabled: nextVal }, player);
               setPlayer(res.player);
             } catch {
-              // Ignore transient network failure
+              // Ignore transient failure
             }
           }}
           className="rounded-xl rpg-reliquary-tablet px-3 py-1.5 text-xs font-black text-[#67E8F9] cursor-pointer"
@@ -2000,78 +2009,13 @@ const SystemDisplaySettingsWindow: React.FC<{
               const res = await updateServerSettings({ particlesEnabled: nextVal }, player);
               setPlayer(res.player);
             } catch {
-              // Ignore transient network failure
+              // Ignore transient failure
             }
           }}
           className="rounded-xl rpg-reliquary-tablet px-3 py-1.5 text-xs font-black text-[#67E8F9] cursor-pointer"
         >
           {player.particlesEnabled ? 'ON' : 'OFF'}
         </button>
-      </div>
-
-      <div className="rpg-energy-divider my-1" aria-hidden="true" />
-
-      <div className="flex flex-col gap-2 py-1">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[11px] font-black tracking-[0.12em] text-[#FDE68A] uppercase">
-              Cloud Save (Firebase)
-            </p>
-            <p className="text-[11px] text-[#94A3B8] truncate">
-              {!authReady
-                ? 'Checking cloud link...'
-                : user
-                  ? user.email || user.displayName || 'Connected'
-                  : 'Link Google account to back up profile'}
-            </p>
-          </div>
-          {user ? (
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                disabled={syncingNow}
-                onClick={async () => {
-                  setSyncingNow(true);
-                  try {
-                    await syncPlayerProfileToFirestore(user, player);
-                    onNotice('Cloud profile synced to Firestore.');
-                  } catch {
-                    onNotice('Cloud sync failed. Check permissions.');
-                  } finally {
-                    setSyncingNow(false);
-                  }
-                }}
-                className="rounded-xl rpg-reliquary-tablet px-2.5 py-1.5 text-[11px] font-black text-[#67E8F9] cursor-pointer disabled:opacity-50"
-              >
-                {syncingNow ? 'SYNCING' : 'SYNC'}
-              </button>
-              <button
-                type="button"
-                onClick={() => void signOutUser()}
-                className="rounded-xl rpg-reliquary-tablet px-2.5 py-1.5 text-[11px] font-black text-[#FCA5A5] cursor-pointer"
-              >
-                OUT
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              disabled={!authReady || isSigningIn}
-              onClick={async () => {
-                const signedUser = await signInWithGoogle();
-                if (signedUser) {
-                  onNotice(`Linked Google account ${signedUser.email ?? ''}`.trim());
-                }
-              }}
-              className="rounded-xl bg-gradient-to-r from-[#6D28D9] to-[#8B5CF6] px-3 py-1.5 text-[11px] font-black text-white uppercase tracking-wider cursor-pointer disabled:opacity-50 shrink-0"
-            >
-              {isSigningIn ? 'LINKING...' : 'SIGN IN'}
-            </button>
-          )}
-        </div>
-        {authError && (
-          <p className="text-[10px] font-semibold text-[#FCA5A5] break-words">{authError}</p>
-        )}
       </div>
     </SystemWindow>
   );
