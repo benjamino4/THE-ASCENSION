@@ -205,10 +205,15 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
         <button
           type="button"
           aria-label="Close Matchmaking"
-          onClick={onClose}
-          className="w-8 h-8 rounded-lg bg-[#0D0A16] border-t border-l border-[#FFE08A]/35 border-r border-b border-[#020105] flex items-center justify-center text-[#E2E8F0] cursor-pointer active:scale-95"
+          onClick={() => {
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+              navigator.vibrate(10);
+            }
+            onClose();
+          }}
+          className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer hover:scale-105 active:scale-90 transition-transform"
         >
-          <CloseRuneIcon className="w-4.5 h-4.5" />
+          <CloseRuneIcon className="w-6.5 h-6.5" />
         </button>
       </header>
 

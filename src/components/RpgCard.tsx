@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   getCardDisplayHp,
   getCardEffectText,
@@ -232,11 +232,29 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const displayHp = getCardDisplayHp({ atk, def, hp });
   const effectiveMaxHp = typeof maxHp === 'number' && maxHp > 0 ? maxHp : displayHp;
   const hpPct = Math.max(0, Math.min(1, displayHp / Math.max(1, effectiveMaxHp)));
-  const isWounded = displayHp > 0 && displayHp <= 3;
+  const isLowHp = !drained && displayHp > 0 && hpPct <= 0.3;
+  const isWounded = isLowHp || (displayHp > 0 && displayHp <= 3);
   const isShattered = drained || displayHp <= 0;
   const shortName = name.split(',')[0] ?? name;
   const clampedUpgrade = Math.max(0, Math.min(5, upgradeLevel));
   const serialCode = formatOnchainSerial(artSourceName ?? name, cardId);
+
+  const prevHpRef = useRef(displayHp);
+  const [dropBurst, setDropBurst] = useState<{ delta: number; key: number; tipPct: number } | null>(null);
+
+  useEffect(() => {
+    const prevHp = prevHpRef.current;
+    if (displayHp < prevHp) {
+      const delta = prevHp - displayHp;
+      const tipPct = Math.min(96, Math.max(6, Math.round((displayHp / Math.max(1, effectiveMaxHp)) * 100)));
+      setDropBurst({ delta, key: Date.now() + delta, tipPct });
+      const timer = window.setTimeout(() => setDropBurst(null), 650);
+      prevHpRef.current = displayHp;
+      return () => window.clearTimeout(timer);
+    }
+    prevHpRef.current = displayHp;
+    return undefined;
+  }, [displayHp, effectiveMaxHp]);
 
   const isSlot = size === 'slot';
   const isHand6 = size === 'hand6';
@@ -611,20 +629,20 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             <div
               className={`relative w-full overflow-hidden flex items-center justify-center bg-[#06040D] shrink-0 border border-[#030208] ${
                 isSlot
-                  ? 'h-[48px] rounded-[6px]'
+                  ? 'h-[43px] rounded-[6px]'
                   : isHand6
-                    ? 'h-[53px] rounded-[6px]'
+                    ? 'h-[49px] rounded-[6px]'
                     : isHand
-                      ? 'h-[69px] rounded-[7px]'
+                      ? 'h-[64px] rounded-[7px]'
                       : isProjection
-                        ? 'h-[65px] rounded-[7px]'
+                        ? 'h-[60px] rounded-[7px]'
                         : isClash
-                          ? 'h-[82px] rounded-[8px]'
+                          ? 'h-[78px] rounded-[8px]'
                           : isPack
-                            ? 'h-[106px] rounded-[9px]'
+                            ? 'h-[102px] rounded-[9px]'
                             : isCarousel
-                              ? 'h-[134px] rounded-[10px]'
-                              : 'h-[154px] rounded-[11px]'
+                              ? 'h-[130px] rounded-[10px]'
+                              : 'h-[150px] rounded-[11px]'
               }`}
               style={{
                 boxShadow:
@@ -822,22 +840,24 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             </div>
           </div>
 
-          {/* 4) BOTTOM HP CONDUIT BAR + ENGRAVED ONCHAIN SERIAL */}
+          {/* 4) LIQUID PILL HP BAR + CLEAN NON-OVERLAPPING FOOTER */}
           <div
-            className={`relative z-10 w-full shrink-0 bg-[#05030C]/92 border-t border-black/80 ${
+            className={`relative z-10 w-full shrink-0 bg-[#05030D]/95 border-t border-black/85 ${
               showFooterBarMeta
                 ? isLarge
-                  ? 'px-2 pt-[3px] pb-[4px] flex flex-col gap-[2px]'
+                  ? 'px-2 pt-[4px] pb-[5px] flex flex-col gap-[3px]'
                   : isPack
-                    ? 'px-1.5 pt-[2.5px] pb-[3px] flex flex-col gap-[1.5px]'
-                    : 'px-1.5 pt-[2px] pb-[2.5px] flex flex-col gap-[1.5px]'
-                : ''
+                    ? 'px-1.5 pt-[3px] pb-[4px] flex flex-col gap-[2px]'
+                    : 'px-1.5 pt-[2.5px] pb-[3.5px] flex flex-col gap-[2px]'
+                : isSlot
+                  ? 'px-1 py-[2px]'
+                  : 'px-1.5 py-[2.5px]'
             }`}
           >
             {showFooterBarMeta && (
               <div className="flex items-center justify-between leading-none tabular-nums">
                 <span
-                  className={`font-extrabold tracking-[0.14em] uppercase text-white/50 ${
+                  className={`font-extrabold tracking-[0.14em] uppercase text-white/55 ${
                     isLarge ? 'text-[6.2px]' : isPack ? 'text-[5.4px]' : 'text-[4.6px]'
                   }`}
                 >
@@ -845,33 +865,130 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                 </span>
                 <span
                   className={`font-black ${
-                    isWounded ? 'text-[#FCA5A5]' : isShadow ? 'text-[#E4E4E7]' : 'text-[#A7F3D0]'
+                    isLowHp || isWounded
+                      ? 'text-[#FCA5A5]'
+                      : isShadow
+                        ? 'text-[#E4E4E7]'
+                        : role === 'STRIKE'
+                          ? 'text-[#FED7AA]'
+                          : role === 'GUARD'
+                            ? 'text-[#BAE6FD]'
+                            : 'text-[#E9D5FF]'
                   } ${isLarge ? 'text-[6.8px]' : isPack ? 'text-[5.8px]' : 'text-[5px]'}`}
                 >
                   HP {displayHp}/{effectiveMaxHp}
                 </span>
               </div>
             )}
+
+            {/* Liquid Pill Capsule Well */}
             <div
               aria-label={`Card HP ${displayHp} of ${effectiveMaxHp}`}
-              className={`w-full bg-[#020107] overflow-hidden ${
-                showFooterBarMeta ? 'rounded-full' : ''
-              } ${isLarge ? 'h-[4px]' : isPack || isClash ? 'h-[3.5px]' : 'h-[3px]'}`}
+              className={`relative w-full rounded-full bg-[#030108] overflow-hidden p-[1px] ${
+                isLarge
+                  ? 'h-[9px]'
+                  : isPack || isClash
+                    ? 'h-[8px]'
+                    : isSlot
+                      ? 'h-[6px]'
+                      : 'h-[7px]'
+              }`}
+              style={{
+                boxShadow:
+                  'inset 0 1.5px 2px rgba(0, 0, 0, 0.94), inset 0 -0.5px 0 rgba(255, 255, 255, 0.12)',
+              }}
             >
+              {/* Liquid Fill Gradient */}
               <div
-                className="rpg-bar-fill h-full w-full"
+                className={`relative h-full w-full rounded-full overflow-hidden ${
+                  isLowHp ? 'animate-liquid-warn' : ''
+                }`}
                 style={{
                   transform: `scaleX(${hpPct})`,
-                  background: isShadow
-                    ? '#E4E4E7'
-                    : isShattered || isWounded
-                      ? '#EF4444'
-                      : displayHp < effectiveMaxHp
-                        ? '#F59E0B'
-                        : '#34D399',
+                  transformOrigin: 'left center',
+                  transition: 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  background: isShattered
+                    ? '#450A0A'
+                    : isLowHp
+                      ? 'linear-gradient(90deg, #450A0A 0%, #B91C1C 45%, #EF4444 82%, #FCA5A5 100%)'
+                      : isShadow
+                        ? 'linear-gradient(90deg, #27272A 0%, #71717A 52%, #D4D4D8 86%, #FFFFFF 100%)'
+                        : role === 'STRIKE'
+                          ? 'linear-gradient(90deg, #7C2D12 0%, #EA580C 48%, #F97316 82%, #FDBA74 100%)'
+                          : role === 'GUARD'
+                            ? 'linear-gradient(90deg, #0C4A6E 0%, #0284C7 48%, #22D3EE 84%, #BAE6FD 100%)'
+                            : 'linear-gradient(90deg, #4C1D95 0%, #7C3AED 48%, #A855F7 84%, #E9D5FF 100%)',
+                }}
+              >
+                {/* Tiny Solid Liquid Bubbles / Ripple Highlights */}
+                {hpPct > 0.18 && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-[20%] left-[22%] w-[2px] h-[2px] rounded-full bg-white/60"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-[45%] left-[54%] w-[2.5px] h-[1.5px] rounded-full bg-white/45"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-[24%] left-[78%] w-[2px] h-[2px] rounded-full bg-white/55"
+                    />
+                  </>
+                )}
+              </div>
+
+              {/* Bright Meniscus / Fill Tip */}
+              {hpPct > 0.04 && !isShattered && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[1px] bottom-[1px] w-[2px] -translate-x-1/2 rounded-full bg-[#FFFFFF]"
+                  style={{
+                    left: `${Math.min(97, Math.max(4, Math.round(hpPct * 100)))}%`,
+                    opacity: 0.92,
+                  }}
+                />
+              )}
+
+              {/* Top-Left Specular Glint */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-[1px] left-[4%] w-[62%] h-[36%] rounded-full"
+                style={{
+                  background:
+                    hpPct >= 0.99
+                      ? 'linear-gradient(180deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.04) 100%)'
+                      : 'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, transparent 100%)',
                 }}
               />
             </div>
+
+            {/* Transient Draining Splash Micro-Burst & Floating -X HP */}
+            {dropBurst && (
+              <div
+                key={dropBurst.key}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 -top-2 z-30 h-4"
+              >
+                <svg
+                  viewBox="0 0 24 20"
+                  fill="none"
+                  className="animate-liquid-splash absolute top-1.5 w-4 h-3.5"
+                  style={{ left: `${dropBurst.tipPct}%` }}
+                >
+                  <circle cx="6" cy="11" r="2" fill="#FCA5A5" />
+                  <circle cx="12" cy="5" r="2.2" fill="#FFFFFF" />
+                  <circle cx="18" cy="10" r="1.8" fill="#EF4444" />
+                </svg>
+                <span
+                  className="animate-liquid-drop absolute -top-2 rounded-full px-1 py-[0.5px] bg-[#7F1D1D] border border-[#FCA5A5] text-[6.5px] font-black text-white tabular-nums leading-none whitespace-nowrap"
+                  style={{ left: `${dropBurst.tipPct}%` }}
+                >
+                  -{dropBurst.delta} HP
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </div>

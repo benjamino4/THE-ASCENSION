@@ -316,40 +316,121 @@ export function createObsidianCardBackDataUrl(): string {
 
   const { canvas, ctx } = createCanvas2d();
 
+  // Deep obsidian-indigo card body with radial nebula gradient
   const bgGrad = ctx.createLinearGradient(0, 0, TEX_W, TEX_H);
-  bgGrad.addColorStop(0, '#1C0D3F');
-  bgGrad.addColorStop(0.5, '#0D0520');
-  bgGrad.addColorStop(1, '#04010C');
+  bgGrad.addColorStop(0, '#17143A');
+  bgGrad.addColorStop(0.5, '#0B0920');
+  bgGrad.addColorStop(1, '#050411');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, TEX_W, TEX_H);
 
-  ctx.strokeStyle = '#7C3AED';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(8, 8, TEX_W - 16, TEX_H - 16);
+  const nebula = ctx.createRadialGradient(TEX_W * 0.48, TEX_H * 0.46, 8, TEX_W * 0.48, TEX_H * 0.46, 140);
+  nebula.addColorStop(0, 'rgba(76, 29, 149, 0.52)');
+  nebula.addColorStop(0.55, 'rgba(30, 13, 66, 0.25)');
+  nebula.addColorStop(1, 'rgba(5, 4, 17, 0)');
+  ctx.fillStyle = nebula;
+  ctx.fillRect(0, 0, TEX_W, TEX_H);
 
-  ctx.strokeStyle = '#F59E0B';
-  ctx.lineWidth = 1.6;
-  ctx.strokeRect(15, 15, TEX_W - 30, TEX_H - 30);
+  // Fine paper/grain weave micro-pattern
+  ctx.fillStyle = 'rgba(199, 210, 254, 0.04)';
+  for (let y = 0; y < TEX_H; y += 6) {
+    ctx.fillRect(0, y, TEX_W, 1);
+  }
+  for (let x = 0; x < TEX_W; x += 6) {
+    ctx.fillRect(x, 0, 1, TEX_H);
+  }
 
   const cx = TEX_W / 2;
   const cy = TEX_H / 2;
-  ctx.strokeStyle = 'rgba(253, 230, 138, 0.55)';
-  ctx.lineWidth = 2;
+
+  // Faint arcane watermark rings
+  ctx.strokeStyle = 'rgba(192, 132, 252, 0.16)';
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.arc(cx, cy, 48, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 88, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.setLineDash([4, 5]);
+  ctx.strokeStyle = 'rgba(253, 230, 138, 0.18)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 74, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Thin corner filigree ornaments + tiny bronze-gold rivets (no thick border frames)
+  const drawCornerFiligree = (x: number, y: number, dx: number, dy: number) => {
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.72)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y + dy * 24);
+    ctx.lineTo(x, y + dy * 4);
+    ctx.quadraticCurveTo(x, y, x + dx * 4, y);
+    ctx.lineTo(x + dx * 24, y);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFBEB';
+    ctx.beginPath();
+    ctx.arc(x + dx * 7, y + dy * 7, 2, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  drawCornerFiligree(14, 14, 1, 1);
+  drawCornerFiligree(TEX_W - 14, 14, -1, 1);
+  drawCornerFiligree(14, TEX_H - 14, 1, -1);
+  drawCornerFiligree(TEX_W - 14, TEX_H - 14, -1, -1);
+
+  // Sculpted central Monarch/Gate sigil with bottom-right cast shadow
+  ctx.fillStyle = 'rgba(2, 1, 8, 0.88)';
+  ctx.beginPath();
+  ctx.arc(cx + 3, cy + 4, 58, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#0B071B';
+  ctx.strokeStyle = '#FDE68A';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+  ctx.fill();
   ctx.stroke();
 
   drawPolygonPath(ctx, [
-    [cx, cy - 34],
-    [cx + 26, cy],
-    [cx, cy + 34],
-    [cx - 26, cy],
+    [cx, cy - 68],
+    [cx + 50, cy],
+    [cx, cy + 68],
+    [cx - 50, cy],
   ]);
-  ctx.fillStyle = '#4C1D95';
+  ctx.fillStyle = '#120C29';
   ctx.fill();
-  ctx.strokeStyle = '#FDE68A';
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = 'rgba(253, 230, 138, 0.72)';
+  ctx.lineWidth = 1.8;
   ctx.stroke();
+
+  // Core gem inside Gate Eye
+  ctx.fillStyle = '#4C1D95';
+  ctx.strokeStyle = '#C084FC';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  drawPolygonPath(ctx, [
+    [cx, cy - 12],
+    [cx + 6, cy],
+    [cx, cy + 12],
+    [cx - 6, cy],
+  ]);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+
+  // Diagonal curved glossy sheen polygon across upper half
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(TEX_W, 0);
+  ctx.lineTo(TEX_W, 42);
+  ctx.quadraticCurveTo(TEX_W * 0.45, 76, 0, 128);
+  ctx.closePath();
+  ctx.fill();
 
   cachedCardBackDataUrl = canvas.toDataURL('image/png');
   return cachedCardBackDataUrl;

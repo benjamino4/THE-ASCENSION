@@ -120,10 +120,14 @@ export function createNightlyLearningHandler(store = createLambdaStore()) {
             const pForm = turnRes.clashedState.pendingPlayerFormation;
             const oForm = turnRes.clashedState.pendingOpponentFormation ?? aiPick.formation;
             if (pForm) {
-              for (const role of ROLE_SLOTS) playedPlayerCards.set(pForm[role].id, pForm[role]);
+              for (const role of ROLE_SLOTS) {
+                if (pForm[role]) playedPlayerCards.set(pForm[role].id, pForm[role]);
+              }
             }
             if (oForm) {
-              for (const role of ROLE_SLOTS) playedOppCards.set(oForm[role].id, oForm[role]);
+              for (const role of ROLE_SLOTS) {
+                if (oForm[role]) playedOppCards.set(oForm[role].id, oForm[role]);
+              }
             }
 
             duel = turnRes.finalState;

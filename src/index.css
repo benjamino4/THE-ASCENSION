@@ -2214,6 +2214,58 @@
   }
 }
 
+@keyframes liquidDropFloat {
+  0% {
+    transform: translate3d(-50%, 2px, 0) scale(0.84);
+    opacity: 0;
+  }
+  20% {
+    transform: translate3d(-50%, -6px, 0) scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-50%, -18px, 0) scale(0.95);
+    opacity: 0;
+  }
+}
+
+@keyframes liquidSplashBurst {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(0.55);
+    opacity: 1;
+  }
+  45% {
+    transform: translate3d(-50%, -65%, 0) scale(1.12);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(-50%, -95%, 0) scale(1.36);
+    opacity: 0;
+  }
+}
+
+@keyframes liquidWarnPulse {
+  0%, 100% {
+    opacity: 0.88;
+    transform: scaleY(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.04);
+  }
+}
+
+@keyframes graveShockwave {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.78);
+    opacity: 0;
+  }
+}
+
 .animate-art-breathe {
   will-change: transform;
   transform-origin: center 44%;
@@ -2223,6 +2275,26 @@
 .animate-art-hit-flash {
   will-change: opacity;
   animation: artHitFlash 360ms ease-out 1 forwards;
+}
+
+.animate-liquid-drop {
+  will-change: transform, opacity;
+  animation: liquidDropFloat 640ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-liquid-splash {
+  will-change: transform, opacity;
+  animation: liquidSplashBurst 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-liquid-warn {
+  will-change: transform, opacity;
+  animation: liquidWarnPulse 1.3s ease-in-out infinite;
+}
+
+.animate-grave-shockwave {
+  will-change: transform, opacity;
+  animation: graveShockwave 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .df-caustic-blob-b {
@@ -2314,7 +2386,11 @@
   .animate-grave-bounce,
   .animate-end-turn-ready,
   .animate-art-breathe,
-  .animate-art-hit-flash {
+  .animate-art-hit-flash,
+  .animate-liquid-drop,
+  .animate-liquid-splash,
+  .animate-liquid-warn,
+  .animate-grave-shockwave {
     animation: none;
   }
 }

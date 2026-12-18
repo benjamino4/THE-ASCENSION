@@ -1,3 +1,5 @@
+// Auto-generated ESM bundle from src/*.ts + server/*.ts via scripts/build-lambdas.mjs
+
 // src/gameState.ts
 var MAX_DECK_SLOTS = 5;
 var CARD_FOIL_CATALOG = [
@@ -1486,6 +1488,8 @@ function createInitialColiseumState(deck, opts) {
     turn: 1,
     maxTurns: opts?.unlimitedTurns ? opts.maxTurns ?? 999 : opts?.maxTurns ?? 4,
     unlimitedTurns: Boolean(opts?.unlimitedTurns),
+    playerShadowPerfectFitUsed: false,
+    opponentShadowPerfectFitUsed: false,
     phase: is2v2 ? "PRE_MATCH" : "PLANNING",
     playerName,
     playerRank,
@@ -1525,7 +1529,7 @@ function createInitialColiseumState(deck, opts) {
       `PRE-MATCH (15s) \xB7 Flip Gate Rune Coin (Heads/Tails) or Auto-Choose Leader!`,
       `${playerName} & @Kael face B-Rank @Vex & @Riven (Shared 12 HP).`
     ] : [
-      `Turn 1/4 \xB7 Assign 3 cards face-down into WARRIOR, SENTINEL & MAGE.`,
+      `${opts?.unlimitedTurns ? "Turn 1" : "Turn 1/4"} \xB7 Place cards into WARRIOR, SENTINEL & MAGE (class match = Perfect Fit).`,
       `${isFinalTrial ? "@FirstShadow" : "@Vex"} is planning a hidden 3-card formation.`
     ],
     winner: null,
@@ -1691,21 +1695,9 @@ function isCardAssignedToSlot(slots, cardId) {
   }
   return null;
 }
-function getUnassignedHandCards(state) {
-  return state.playerHand.filter((card) => isCardAssignedToSlot(state.playerSlots, card.id) === null);
-}
 function assignCardToRole(state, cardId, role) {
   if (state.phase !== "PLANNING") return state;
   const isLockedSurvivor = state.playerSlotsLocked[role];
-  if (isLockedSurvivor && state.mode !== "2v2") {
-    return {
-      ...state,
-      combatLog: [
-        `${role} survivor is locked on the field until destroyed or duel ends.`,
-        state.combatLog[1]
-      ]
-    };
-  }
   const card = state.playerHand.find((c) => c.id === cardId) ?? (state.mode === "2v2" ? state.partnerHand.find((c) => c.id === cardId) : void 0);
   if (!card) return state;
   if (card.rarity === "SHADOW") {
@@ -1725,20 +1717,6 @@ function assignCardToRole(state, cardId, role) {
         ]
       };
     }
-  }
-  const unassigned = getUnassignedHandCards(state);
-  const hasMatchingAvailable = unassigned.some(
-    (c) => c.rarity !== "SHADOW" && getNativeRoleSlot(c) === role
-  );
-  if (!doesCardMatchRole(card, role) && hasMatchingAvailable && !isLockedSurvivor) {
-    return {
-      ...state,
-      selectedHandCardId: card.id,
-      combatLog: [
-        `${card.name} is ${getNativeRoleSlot(card)}. Tap matching socket or unassign first.`,
-        state.combatLog[1]
-      ]
-    };
   }
   let nextPlayerReserve = state.playerReserve;
   let nextPartnerReserve = state.partnerReserve;
@@ -1764,6 +1742,9 @@ function assignCardToRole(state, cardId, role) {
     statusTags: Array.from(/* @__PURE__ */ new Set([...card.statusTags ?? [], "RESONANCE +1"]))
   } : card;
   nextSlots[role] = placedCard;
+  const isNativeFit = getNativeRoleSlot(card) === role;
+  const isShadowFit = card.rarity === "SHADOW" && !state.playerShadowPerfectFitUsed;
+  const fitLabel = isNativeFit || isShadowFit ? "Perfect Fit" : card.rarity === "SHADOW" ? "Wildcard" : "Off-Role";
   return {
     ...state,
     playerSlots: nextSlots,
@@ -1773,8 +1754,43 @@ function assignCardToRole(state, cardId, role) {
     resonanceSlotsThisTurn: isPartnerCard ? { ...state.resonanceSlotsThisTurn, [role]: true } : state.resonanceSlotsThisTurn,
     selectedHandCardId: null,
     combatLog: [
-      isLockedSurvivor ? `Replaced wounded ${role} with ${card.name} face-down.` : `Placed ${card.name} face-down in ${role}.`,
-      ROLE_SLOTS.every((r) => nextSlots[r] !== null) ? "All 3 sockets armed \u2014 tap LOCK & CLASH!" : `Assign remaining ${ROLE_SLOTS.filter((r) => nextSlots[r] === null).join(" & ")}.`
+      isLockedSurvivor ? `Replaced ${role} with ${card.name} (${fitLabel}) face-down.` : `Placed ${card.name} in ${role} (${fitLabel}) face-down.`,
+      ROLE_SLOTS.every((r) => nextSlots[r] !== null) ? "All 3 sockets armed \u2014 tap END TURN to clash!" : `Place remaining sockets or press END TURN anytime.`
+    ]
+  };
+}
+function unassignRoleSlot(state, role) {
+  if (state.phase !== "PLANNING") return state;
+  const existing = state.playerSlots[role];
+  if (!existing) return state;
+  const wasLockedSurvivor = Boolean(state.playerSlotsLocked[role]);
+  const nextSlots = {
+    ...state.playerSlots,
+    [role]: null
+  };
+  const nextLocks = {
+    ...state.playerSlotsLocked,
+    [role]: false
+  };
+  let nextPlayerReserve = state.playerReserve;
+  let nextPartnerReserve = state.partnerReserve;
+  if (wasLockedSurvivor) {
+    if (existing.ownerSide === "PARTNER") {
+      nextPartnerReserve = [...nextPartnerReserve, existing];
+    } else {
+      nextPlayerReserve = [...nextPlayerReserve, existing];
+    }
+  }
+  return {
+    ...state,
+    playerSlots: nextSlots,
+    playerSlotsLocked: nextLocks,
+    playerReserve: nextPlayerReserve,
+    partnerReserve: nextPartnerReserve,
+    selectedHandCardId: wasLockedSurvivor ? null : existing.id,
+    combatLog: [
+      wasLockedSurvivor ? `Retreated ${existing.name} from ${role} slot to reserve.` : `Removed ${existing.name} from ${role} slot.`,
+      "Select another card or press END TURN anytime."
     ]
   };
 }
@@ -1799,14 +1815,41 @@ function resolveFormationClash(state, opts) {
   const playerAwakened = state.playerHp <= 3;
   const opponentAwakened = state.opponentHp <= 3;
   const mageEscBonus = escalationActive ? 1 : 0;
-  const warResonance = state.mode === "2v2" && Boolean(state.resonanceSlotsThisTurn.WARRIOR || pForm.WARRIOR.resonanceBonus) ? 1 : 0;
-  const senResonance = state.mode === "2v2" && Boolean(state.resonanceSlotsThisTurn.SENTINEL || pForm.SENTINEL.resonanceBonus) ? 1 : 0;
-  const mageResonance = state.mode === "2v2" && Boolean(state.resonanceSlotsThisTurn.MAGE || pForm.MAGE.resonanceBonus) ? 1 : 0;
+  let nextPShadowFitUsed = Boolean(state.playerShadowPerfectFitUsed);
+  let nextOShadowFitUsed = Boolean(state.opponentShadowPerfectFitUsed);
+  const evalSlotFit = (card, role, shadowUsed) => {
+    if (!card) return { perfectFit: false, offRole: false, consumedShadowFit: false };
+    if (getNativeRoleSlot(card) === role) {
+      return { perfectFit: true, offRole: false, consumedShadowFit: false };
+    }
+    if (card.rarity === "SHADOW") {
+      if (!shadowUsed) {
+        return { perfectFit: true, offRole: false, consumedShadowFit: true };
+      }
+      return { perfectFit: false, offRole: false, consumedShadowFit: false };
+    }
+    return { perfectFit: false, offRole: true, consumedShadowFit: false };
+  };
+  const pWarFit = evalSlotFit(pForm.WARRIOR, "WARRIOR", nextPShadowFitUsed);
+  if (pWarFit.consumedShadowFit) nextPShadowFitUsed = true;
+  const pSenFit = evalSlotFit(pForm.SENTINEL, "SENTINEL", nextPShadowFitUsed);
+  if (pSenFit.consumedShadowFit) nextPShadowFitUsed = true;
+  const pMageFit = evalSlotFit(pForm.MAGE, "MAGE", nextPShadowFitUsed);
+  if (pMageFit.consumedShadowFit) nextPShadowFitUsed = true;
+  const oWarFit = evalSlotFit(oForm.WARRIOR, "WARRIOR", nextOShadowFitUsed);
+  if (oWarFit.consumedShadowFit) nextOShadowFitUsed = true;
+  const oSenFit = evalSlotFit(oForm.SENTINEL, "SENTINEL", nextOShadowFitUsed);
+  if (oSenFit.consumedShadowFit) nextOShadowFitUsed = true;
+  const oMageFit = evalSlotFit(oForm.MAGE, "MAGE", nextOShadowFitUsed);
+  if (oMageFit.consumedShadowFit) nextOShadowFitUsed = true;
+  const warResonance = state.mode === "2v2" && Boolean(state.resonanceSlotsThisTurn.WARRIOR || pForm.WARRIOR?.resonanceBonus) ? 1 : 0;
+  const senResonance = state.mode === "2v2" && Boolean(state.resonanceSlotsThisTurn.SENTINEL || pForm.SENTINEL?.resonanceBonus) ? 1 : 0;
+  const mageResonance = state.mode === "2v2" && Boolean(state.resonanceSlotsThisTurn.MAGE || pForm.MAGE?.resonanceBonus) ? 1 : 0;
   const resonanceTriggered = warResonance > 0 || senResonance > 0 || mageResonance > 0;
   const pMage = pForm.MAGE;
   const oMage = oForm.MAGE;
-  const pMageMatch = doesCardMatchRole(pMage, "MAGE");
-  const oMageMatch = doesCardMatchRole(oMage, "MAGE");
+  const pMageFitBonus = pMageFit.perfectFit ? 1 : 0;
+  const oMageFitBonus = oMageFit.perfectFit ? 1 : 0;
   let pHeal = 0;
   let oHeal = 0;
   let pShieldGrant = 0;
@@ -1828,18 +1871,18 @@ function resolveFormationClash(state, opts) {
       tone: "cyan"
     });
   }
-  if (cardHasActiveEffect(pMage)) {
+  if (pMage && cardHasActiveEffect(pMage)) {
     if (pMage.special === "Heal") {
-      pHeal += 2 + mageEscBonus + mageResonance;
+      pHeal += 2 + mageEscBonus + mageResonance + pMageFitBonus;
       triggeredEffects.push({
         side: "PLAYER",
         badge: "HEAL",
-        text: `+${pHeal} Core HP & +${2 + mageResonance} Card HP`,
+        text: `+${pHeal} Core HP & +${2 + mageResonance + pMageFitBonus} Card HP`,
         tone: "emerald"
       });
     } else if (pMage.special === "Shield") {
-      pSentinelBuff += 2 + mageEscBonus + mageResonance;
-      pShieldGrant += 2 + mageResonance;
+      pSentinelBuff += 2 + mageEscBonus + mageResonance + pMageFitBonus;
+      pShieldGrant += 2 + mageResonance + pMageFitBonus;
       triggeredEffects.push({
         side: "PLAYER",
         badge: "SHIELD",
@@ -1847,38 +1890,38 @@ function resolveFormationClash(state, opts) {
         tone: "cyan"
       });
     } else if (pMage.special === "Drain") {
-      pWarriorBuff += 1 + mageEscBonus + mageResonance;
+      pWarriorBuff += 1 + mageEscBonus + mageResonance + pMageFitBonus;
       oWarriorBuff -= 1;
-      pHeal += 1 + mageResonance;
+      pHeal += 1 + mageResonance + pMageFitBonus;
       triggeredEffects.push({
         side: "PLAYER",
         badge: "DRAIN",
-        text: `+${1 + mageEscBonus + mageResonance} ATK, -1 foe ATK, +${1 + mageResonance} HP`,
+        text: `+${1 + mageEscBonus + mageResonance + pMageFitBonus} ATK, -1 foe ATK, +${1 + mageResonance + pMageFitBonus} HP`,
         tone: "violet"
       });
     } else if (pMage.special === "Steal") {
       enemyGuardStolen = true;
-      pWarriorBuff += 1 + mageEscBonus + mageResonance;
+      pWarriorBuff += 1 + mageEscBonus + mageResonance + pMageFitBonus;
       triggeredEffects.push({
         side: "PLAYER",
         badge: "STEAL",
-        text: `Stole enemy Guard DEF bonus (+${1 + mageEscBonus + mageResonance} ATK)`,
+        text: `Stole enemy Guard DEF bonus (+${1 + mageEscBonus + mageResonance + pMageFitBonus} ATK)`,
         tone: "amber"
       });
     } else {
       pWarriorEmpowered = true;
-      pWarriorBuff += 2 + mageEscBonus + mageResonance;
+      pWarriorBuff += 2 + mageEscBonus + mageResonance + pMageFitBonus;
       triggeredEffects.push({
         side: "PLAYER",
         badge: "EMPOWER",
-        text: `+${2 + mageEscBonus + mageResonance} Warrior ATK surge`,
+        text: `+${2 + mageEscBonus + mageResonance + pMageFitBonus} Warrior ATK surge`,
         tone: "crimson"
       });
     }
   }
-  if (cardHasActiveEffect(oMage)) {
+  if (oMage && cardHasActiveEffect(oMage)) {
     if (oMage.special === "Heal") {
-      oHeal += 2 + mageEscBonus;
+      oHeal += 2 + mageEscBonus + oMageFitBonus;
       triggeredEffects.push({
         side: "OPPONENT",
         badge: "FOE HEAL",
@@ -1886,8 +1929,8 @@ function resolveFormationClash(state, opts) {
         tone: "emerald"
       });
     } else if (oMage.special === "Shield") {
-      oSentinelBuff += 2 + mageEscBonus;
-      oShieldGrant += 2;
+      oSentinelBuff += 2 + mageEscBonus + oMageFitBonus;
+      oShieldGrant += 2 + oMageFitBonus;
       triggeredEffects.push({
         side: "OPPONENT",
         badge: "FOE SHIELD",
@@ -1895,18 +1938,18 @@ function resolveFormationClash(state, opts) {
         tone: "cyan"
       });
     } else if (oMage.special === "Drain") {
-      oWarriorBuff += 1 + mageEscBonus;
+      oWarriorBuff += 1 + mageEscBonus + oMageFitBonus;
       pWarriorBuff -= 1;
-      oHeal += 1;
+      oHeal += 1 + oMageFitBonus;
       triggeredEffects.push({
         side: "OPPONENT",
         badge: "FOE DRAIN",
-        text: `Siphoned -1 ATK & +1 HP`,
+        text: `Siphoned -1 ATK & +${1 + oMageFitBonus} HP`,
         tone: "violet"
       });
     } else if (oMage.special === "Steal") {
       playerGuardStolen = true;
-      oWarriorBuff += 1 + mageEscBonus;
+      oWarriorBuff += 1 + mageEscBonus + oMageFitBonus;
       triggeredEffects.push({
         side: "OPPONENT",
         badge: "FOE STEAL",
@@ -1915,11 +1958,11 @@ function resolveFormationClash(state, opts) {
       });
     } else {
       oWarriorEmpowered = true;
-      oWarriorBuff += 2 + mageEscBonus;
+      oWarriorBuff += 2 + mageEscBonus + oMageFitBonus;
       triggeredEffects.push({
         side: "OPPONENT",
         badge: "FOE EMPOWER",
-        text: `+${2 + mageEscBonus} foe Warrior ATK`,
+        text: `+${2 + mageEscBonus + oMageFitBonus} foe Warrior ATK`,
         tone: "crimson"
       });
     }
@@ -1945,7 +1988,7 @@ function resolveFormationClash(state, opts) {
       pSentinelBuff = Math.round(pSentinelBuff * mult);
       pHeal = Math.round(pHeal * mult);
     }
-    if (scenarioMod.shadowEscalationDelta && (escalationActive || [pForm.WARRIOR, pForm.SENTINEL, pForm.MAGE].some((c) => c.rarity === "SHADOW"))) {
+    if (scenarioMod.shadowEscalationDelta && (escalationActive || [pForm.WARRIOR, pForm.SENTINEL, pForm.MAGE].some((c) => c?.rarity === "SHADOW"))) {
       pWarriorBuff += scenarioMod.shadowEscalationDelta;
     }
     triggeredEffects.push({
@@ -2050,13 +2093,13 @@ function resolveFormationClash(state, opts) {
     });
   };
   for (const card of [pForm.WARRIOR, pForm.SENTINEL, pForm.MAGE]) {
-    applyRegistryEffectForSide(card, "PLAYER");
+    if (card) applyRegistryEffectForSide(card, "PLAYER");
   }
   for (const card of [oForm.WARRIOR, oForm.SENTINEL, oForm.MAGE]) {
-    applyRegistryEffectForSide(card, "OPPONENT");
+    if (card) applyRegistryEffectForSide(card, "OPPONENT");
   }
   for (const card of [pForm.WARRIOR, pForm.SENTINEL, pForm.MAGE]) {
-    if (card.rarity === "MYTHIC" || card.rarity === "EPIC") {
+    if (card && (card.rarity === "MYTHIC" || card.rarity === "EPIC")) {
       const pen = card.mythicPenalty ?? "Recoil -1 Core";
       if (pen.includes("Expose")) {
         pSentinelBuff -= 1;
@@ -2072,7 +2115,7 @@ function resolveFormationClash(state, opts) {
     }
   }
   for (const card of [oForm.WARRIOR, oForm.SENTINEL, oForm.MAGE]) {
-    if (card.rarity === "MYTHIC" || card.rarity === "EPIC") {
+    if (card && (card.rarity === "MYTHIC" || card.rarity === "EPIC")) {
       const pen = card.mythicPenalty ?? "Recoil -1 Core";
       if (pen.includes("Expose")) {
         oSentinelBuff -= 1;
@@ -2091,81 +2134,75 @@ function resolveFormationClash(state, opts) {
   const oWar = oForm.WARRIOR;
   const pSen = pForm.SENTINEL;
   const oSen = oForm.SENTINEL;
-  const pWarFrozenDelta = pWar.penaltyTag ? getEffectiveCardAtk(pWar) - pWar.atk : 0;
-  const pWarRoleDelta = doesCardMatchRole(pWar, "WARRIOR") ? 2 : 0;
-  const pWarEscDelta = escalationActive ? 2 : 0;
-  const pWarAwakeDelta = playerAwakened ? 2 : 0;
-  const pWarDoubleDelta = (cardHasActiveEffect(pWar) && pWar.special === "Double Attack" ? 2 : 0) + warResonance;
-  const pWarEmpowerDelta = pWarriorEmpowered ? 2 : 0;
-  const pWarMods = [
+  const pWarFrozenDelta = pWar?.penaltyTag ? getEffectiveCardAtk(pWar) - pWar.atk : 0;
+  const pWarRoleDelta = pWarFit.perfectFit ? 1 : 0;
+  const pWarEscDelta = pWar && escalationActive ? 2 : 0;
+  const pWarAwakeDelta = pWar && playerAwakened ? 2 : 0;
+  const pWarDoubleDelta = pWar ? (cardHasActiveEffect(pWar) && pWar.special === "Double Attack" ? 2 : 0) + warResonance : 0;
+  const pWarEmpowerDelta = pWar && pWarriorEmpowered ? 2 : 0;
+  const pWarMods = pWar ? [
     ...pWarFrozenDelta !== 0 ? [{ label: "Frozen", delta: pWarFrozenDelta }] : [],
-    ...pWarRoleDelta !== 0 ? [{ label: "Role", delta: pWarRoleDelta }] : [],
+    ...pWarRoleDelta !== 0 ? [{ label: "Perfect Fit", delta: pWarRoleDelta }] : [],
     ...pWarDoubleDelta !== 0 ? [{ label: cardHasActiveEffect(pWar) && pWar.special === "Double Attack" ? "2x Strike" : "Resonance", delta: pWarDoubleDelta }] : [],
     ...pWarriorBuff !== 0 ? [{ label: "Mage", delta: pWarriorBuff }] : [],
     ...pWarEmpowerDelta !== 0 ? [{ label: "Empower", delta: pWarEmpowerDelta }] : [],
     ...pWarEscDelta !== 0 ? [{ label: "T3 Esc", delta: pWarEscDelta }] : [],
     ...pWarAwakeDelta !== 0 ? [{ label: "Awake", delta: pWarAwakeDelta }] : []
-  ];
-  const pWarAtk = Math.max(
-    1,
-    pWar.atk + pWarMods.reduce((sum, m) => sum + m.delta, 0)
-  );
-  const oWarFrozenDelta = oWar.penaltyTag ? getEffectiveCardAtk(oWar) - oWar.atk : 0;
-  const oWarRoleDelta = doesCardMatchRole(oWar, "WARRIOR") ? 2 : 0;
-  const oWarEscDelta = escalationActive ? 2 : 0;
-  const oWarAwakeDelta = opponentAwakened ? 2 : 0;
-  const oWarDoubleDelta = cardHasActiveEffect(oWar) && oWar.special === "Double Attack" ? 2 : 0;
-  const oWarEmpowerDelta = oWarriorEmpowered ? 2 : 0;
-  const oWarMods = [
+  ] : [];
+  const pWarAtk = pWar ? Math.max(1, pWar.atk + pWarMods.reduce((sum, m) => sum + m.delta, 0)) : 0;
+  const oWarFrozenDelta = oWar?.penaltyTag ? getEffectiveCardAtk(oWar) - oWar.atk : 0;
+  const oWarRoleDelta = oWarFit.perfectFit ? 1 : 0;
+  const oWarEscDelta = oWar && escalationActive ? 2 : 0;
+  const oWarAwakeDelta = oWar && opponentAwakened ? 2 : 0;
+  const oWarDoubleDelta = oWar && cardHasActiveEffect(oWar) && oWar.special === "Double Attack" ? 2 : 0;
+  const oWarEmpowerDelta = oWar && oWarriorEmpowered ? 2 : 0;
+  const oWarMods = oWar ? [
     ...oWarFrozenDelta !== 0 ? [{ label: "Frozen", delta: oWarFrozenDelta }] : [],
-    ...oWarRoleDelta !== 0 ? [{ label: "Role", delta: oWarRoleDelta }] : [],
+    ...oWarRoleDelta !== 0 ? [{ label: "Perfect Fit", delta: oWarRoleDelta }] : [],
     ...oWarDoubleDelta !== 0 ? [{ label: "2x Strike", delta: oWarDoubleDelta }] : [],
     ...oWarriorBuff !== 0 ? [{ label: "Mage", delta: oWarriorBuff }] : [],
     ...oWarEmpowerDelta !== 0 ? [{ label: "Empower", delta: oWarEmpowerDelta }] : [],
     ...oWarEscDelta !== 0 ? [{ label: "T3 Esc", delta: oWarEscDelta }] : [],
     ...oWarAwakeDelta !== 0 ? [{ label: "Awake", delta: oWarAwakeDelta }] : []
-  ];
-  const oWarAtk = Math.max(
-    1,
-    oWar.atk + oWarMods.reduce((sum, m) => sum + m.delta, 0)
-  );
-  const pSenFrozenDelta = pSen.penaltyTag ? getEffectiveCardDef(pSen) - pSen.def : 0;
-  const pSenGuardDelta = !playerGuardStolen && doesCardMatchRole(pSen, "SENTINEL") ? 2 : 0;
-  const pSenEscDelta = escalationActive ? 2 : 0;
-  const pSenAwakeDelta = playerAwakened ? 2 : 0;
-  const pSenResDelta = cardHasActiveEffect(pSen) && pSen.special === "Shield" ? senResonance : 0;
-  const pSenMods = [
+  ] : [];
+  const oWarAtk = oWar ? Math.max(1, oWar.atk + oWarMods.reduce((sum, m) => sum + m.delta, 0)) : 0;
+  const pSenFrozenDelta = pSen?.penaltyTag ? getEffectiveCardDef(pSen) - pSen.def : 0;
+  const pSenGuardDelta = !playerGuardStolen && pSenFit.perfectFit ? 1 : 0;
+  const pSenEscDelta = pSen && escalationActive ? 2 : 0;
+  const pSenAwakeDelta = pSen && playerAwakened ? 2 : 0;
+  const pSenResDelta = pSen && cardHasActiveEffect(pSen) && pSen.special === "Shield" ? senResonance : 0;
+  const pSenMods = pSen ? [
     ...pSenFrozenDelta !== 0 ? [{ label: "Frozen", delta: pSenFrozenDelta }] : [],
-    ...pSenGuardDelta !== 0 ? [{ label: "Guard", delta: pSenGuardDelta }] : [],
+    ...pSenGuardDelta !== 0 ? [{ label: "Perfect Fit", delta: pSenGuardDelta }] : [],
     ...pSentinelBuff !== 0 ? [{ label: "Shield", delta: pSentinelBuff }] : [],
     ...pSenResDelta !== 0 ? [{ label: "Resonance", delta: pSenResDelta }] : [],
     ...state.playerShield !== 0 ? [{ label: "Ward", delta: state.playerShield }] : [],
     ...pSenEscDelta !== 0 ? [{ label: "T3 Esc", delta: pSenEscDelta }] : [],
     ...pSenAwakeDelta !== 0 ? [{ label: "Awake", delta: pSenAwakeDelta }] : []
-  ];
-  const pSenDef = Math.max(1, pSen.def + pSenMods.reduce((sum, m) => sum + m.delta, 0));
-  const oSenFrozenDelta = oSen.penaltyTag ? getEffectiveCardDef(oSen) - oSen.def : 0;
-  const oSenGuardDelta = !enemyGuardStolen && doesCardMatchRole(oSen, "SENTINEL") ? 2 : 0;
-  const oSenEscDelta = escalationActive ? 2 : 0;
-  const oSenAwakeDelta = opponentAwakened ? 2 : 0;
-  const oSenMods = [
+  ] : [];
+  const pSenDef = pSen ? Math.max(1, pSen.def + pSenMods.reduce((sum, m) => sum + m.delta, 0)) : 0;
+  const oSenFrozenDelta = oSen?.penaltyTag ? getEffectiveCardDef(oSen) - oSen.def : 0;
+  const oSenGuardDelta = !enemyGuardStolen && oSenFit.perfectFit ? 1 : 0;
+  const oSenEscDelta = oSen && escalationActive ? 2 : 0;
+  const oSenAwakeDelta = oSen && opponentAwakened ? 2 : 0;
+  const oSenMods = oSen ? [
     ...oSenFrozenDelta !== 0 ? [{ label: "Frozen", delta: oSenFrozenDelta }] : [],
-    ...oSenGuardDelta !== 0 ? [{ label: "Guard", delta: oSenGuardDelta }] : [],
+    ...oSenGuardDelta !== 0 ? [{ label: "Perfect Fit", delta: oSenGuardDelta }] : [],
     ...oSentinelBuff !== 0 ? [{ label: "Shield", delta: oSentinelBuff }] : [],
     ...state.opponentShield !== 0 ? [{ label: "Ward", delta: state.opponentShield }] : [],
     ...oSenEscDelta !== 0 ? [{ label: "T3 Esc", delta: oSenEscDelta }] : [],
     ...oSenAwakeDelta !== 0 ? [{ label: "Awake", delta: oSenAwakeDelta }] : []
-  ];
-  const oSenDef = Math.max(1, oSen.def + oSenMods.reduce((sum, m) => sum + m.delta, 0));
-  const pWarPierces = cardHasActiveEffect(pWar) && pWar.special === "Pierce" || pCustomPiercePct !== null;
-  const oWarPierces = cardHasActiveEffect(oWar) && oWar.special === "Pierce" || oCustomPiercePct !== null;
+  ] : [];
+  const oSenDef = oSen ? Math.max(1, oSen.def + oSenMods.reduce((sum, m) => sum + m.delta, 0)) : 0;
+  const pWarPierces = Boolean(pWar && (cardHasActiveEffect(pWar) && pWar.special === "Pierce" || pCustomPiercePct !== null));
+  const oWarPierces = Boolean(oWar && (cardHasActiveEffect(oWar) && oWar.special === "Pierce" || oCustomPiercePct !== null));
   const pPierceKeepRatio = pCustomPiercePct !== null ? Math.max(0.25, 1 - pCustomPiercePct / 100) : 0.4;
   const oPierceKeepRatio = oCustomPiercePct !== null ? Math.max(0.25, 1 - oCustomPiercePct / 100) : 0.4;
-  const effectiveOSenDef = pWarPierces ? Math.floor(oSenDef * pPierceKeepRatio) : oSenDef;
-  const effectivePSenDef = oWarPierces ? Math.floor(pSenDef * oPierceKeepRatio) : pSenDef;
-  const pPierceIgnored = pWarPierces ? oSenDef - effectiveOSenDef : 0;
-  const oPierceIgnored = oWarPierces ? pSenDef - effectivePSenDef : 0;
-  if (pWarPierces) {
+  const effectiveOSenDef = oSen ? pWarPierces ? Math.floor(oSenDef * pPierceKeepRatio) : oSenDef : 0;
+  const effectivePSenDef = pSen ? oWarPierces ? Math.floor(pSenDef * oPierceKeepRatio) : pSenDef : 0;
+  const pPierceIgnored = pWarPierces && oSen ? oSenDef - effectiveOSenDef : 0;
+  const oPierceIgnored = oWarPierces && pSen ? pSenDef - effectivePSenDef : 0;
+  if (pWarPierces && oSen) {
     triggeredEffects.push({
       side: "PLAYER",
       badge: "PIERCE",
@@ -2173,7 +2210,7 @@ function resolveFormationClash(state, opts) {
       tone: "crimson"
     });
   }
-  if (oWarPierces) {
+  if (oWarPierces && pSen) {
     triggeredEffects.push({
       side: "OPPONENT",
       badge: "FOE PIERCE",
@@ -2181,15 +2218,15 @@ function resolveFormationClash(state, opts) {
       tone: "amber"
     });
   }
-  const dmgToOppSentinelCard = Math.max(0, pWarAtk - effectiveOSenDef);
-  const dmgToPlayerSentinelCard = Math.max(0, oWarAtk - effectivePSenDef);
-  const oSenAfterHp = Math.max(0, oSen.currentHp - dmgToOppSentinelCard);
-  const pSenAfterHp = Math.max(0, pSen.currentHp - dmgToPlayerSentinelCard);
-  const oSenFell = oSenAfterHp <= 0;
-  const pSenFell = pSenAfterHp <= 0;
+  const dmgToOppSentinelCard = pWar && oSen ? Math.max(0, pWarAtk - effectiveOSenDef) : 0;
+  const dmgToPlayerSentinelCard = oWar && pSen ? Math.max(0, oWarAtk - effectivePSenDef) : 0;
+  const oSenAfterHp = oSen ? Math.max(0, oSen.currentHp - dmgToOppSentinelCard) : 0;
+  const pSenAfterHp = pSen ? Math.max(0, pSen.currentHp - dmgToPlayerSentinelCard) : 0;
+  const oSenFell = oSen ? oSenAfterHp <= 0 : true;
+  const pSenFell = pSen ? pSenAfterHp <= 0 : true;
   let pOnDeathCoreBonus = 0;
   let oOnDeathCoreBonus = 0;
-  if (pSenFell && pOnDeathAtkShard > 0) {
+  if (pSen && pSenFell && pOnDeathAtkShard > 0) {
     pOnDeathCoreBonus = pOnDeathAtkShard;
     triggeredEffects.push({
       side: "PLAYER",
@@ -2198,7 +2235,7 @@ function resolveFormationClash(state, opts) {
       tone: "crimson"
     });
   }
-  if (oSenFell && oOnDeathAtkShard > 0) {
+  if (oSen && oSenFell && oOnDeathAtkShard > 0) {
     oOnDeathCoreBonus = oOnDeathAtkShard;
     triggeredEffects.push({
       side: "OPPONENT",
@@ -2207,32 +2244,35 @@ function resolveFormationClash(state, opts) {
       tone: "amber"
     });
   }
-  const pBreakthroughAmount = oSenFell ? Math.floor(pWarAtk / 2) : 0;
-  const oBreakthroughAmount = pSenFell ? Math.floor(oWarAtk / 2) : 0;
+  const pBreakthroughAmount = pWar && oSenFell ? Math.floor(pWarAtk / 2) : 0;
+  const oBreakthroughAmount = oWar && pSenFell ? Math.floor(oWarAtk / 2) : 0;
   const pBreakthroughToMage = pBreakthroughAmount;
   const oBreakthroughToMage = oBreakthroughAmount;
-  const pCoreBreakthrough = oSenFell ? Math.max(1, Math.floor(pWarAtk / 2)) : dmgToOppSentinelCard >= 4 ? 1 : 0;
-  const oCoreBreakthrough = pSenFell ? Math.max(1, Math.floor(oWarAtk / 2)) : dmgToPlayerSentinelCard >= 4 ? 1 : 0;
-  const pWarTakesDmg = Math.max(1, Math.floor(oWarAtk * 0.5) - Math.floor(getEffectiveCardDef(pWar) * 0.5));
-  const oWarTakesDmg = Math.max(1, Math.floor(pWarAtk * 0.5) - Math.floor(getEffectiveCardDef(oWar) * 0.5));
-  const pWarAfterHp = Math.max(0, pWar.currentHp - pWarTakesDmg);
-  const oWarAfterHp = Math.max(0, oWar.currentHp - oWarTakesDmg);
-  const pMagePower = getEffectiveCardAtk(pMage) + getEffectiveCardDef(pMage) + (pMageMatch ? 2 : 0) + mageEscBonus + mageResonance;
-  const oMagePower = getEffectiveCardAtk(oMage) + getEffectiveCardDef(oMage) + (oMageMatch ? 2 : 0) + mageEscBonus;
-  const dmgToOppMageCard = Math.max(1, Math.floor(pMagePower * 0.35)) + pBreakthroughToMage;
-  const dmgToPlayerMageCard = Math.max(1, Math.floor(oMagePower * 0.35)) + oBreakthroughToMage;
-  const oMageAfterHp = Math.max(0, oMage.currentHp - dmgToOppMageCard);
-  const pMageAfterHp = Math.max(0, pMage.currentHp - dmgToPlayerMageCard);
+  const pCoreBreakthrough = pWar ? oSenFell ? Math.max(1, Math.floor(pWarAtk / 2)) : dmgToOppSentinelCard >= 4 ? 1 : 0 : 0;
+  const oCoreBreakthrough = oWar ? pSenFell ? Math.max(1, Math.floor(oWarAtk / 2)) : dmgToPlayerSentinelCard >= 4 ? 1 : 0 : 0;
+  const pWarTakesDmg = pWar && oWar ? Math.max(1, Math.floor(oWarAtk * 0.5) - Math.floor(getEffectiveCardDef(pWar) * 0.5)) : 0;
+  const oWarTakesDmg = oWar && pWar ? Math.max(1, Math.floor(pWarAtk * 0.5) - Math.floor(getEffectiveCardDef(oWar) * 0.5)) : 0;
+  const pWarAfterHp = pWar ? Math.max(0, pWar.currentHp - pWarTakesDmg) : 0;
+  const oWarAfterHp = oWar ? Math.max(0, oWar.currentHp - oWarTakesDmg) : 0;
+  const pMagePower = pMage ? getEffectiveCardAtk(pMage) + getEffectiveCardDef(pMage) + pMageFitBonus + mageEscBonus + mageResonance : 0;
+  const oMagePower = oMage ? getEffectiveCardAtk(oMage) + getEffectiveCardDef(oMage) + oMageFitBonus + mageEscBonus : 0;
+  const dmgToOppMageCard = oMage ? (pMage ? Math.max(1, Math.floor(pMagePower * 0.35)) : 0) + pBreakthroughToMage : 0;
+  const dmgToPlayerMageCard = pMage ? (oMage ? Math.max(1, Math.floor(oMagePower * 0.35)) : 0) + oBreakthroughToMage : 0;
+  const oMageAfterHp = oMage ? Math.max(0, oMage.currentHp - dmgToOppMageCard) : 0;
+  const pMageAfterHp = pMage ? Math.max(0, pMage.currentHp - dmgToPlayerMageCard) : 0;
   const pMageCoreDmg = pMagePower > oMagePower ? 1 : 0;
   const oMageCoreDmg = oMagePower > pMagePower ? 1 : 0;
-  const totalCoreDamageToOpponent = pCoreBreakthrough + pMageCoreDmg + oMythicRecoil + pOnDeathCoreBonus;
-  const totalCoreDamageToPlayer = oCoreBreakthrough + oMageCoreDmg + pMythicRecoil + oOnDeathCoreBonus;
+  const pUnabsorbedMageOverflow = !oMage && pBreakthroughToMage > 0 ? Math.max(1, Math.floor(pBreakthroughToMage / 2)) : 0;
+  const oUnabsorbedMageOverflow = !pMage && oBreakthroughToMage > 0 ? Math.max(1, Math.floor(oBreakthroughToMage / 2)) : 0;
+  const totalCoreDamageToOpponent = pCoreBreakthrough + pMageCoreDmg + pUnabsorbedMageOverflow + oMythicRecoil + pOnDeathCoreBonus;
+  const totalCoreDamageToPlayer = oCoreBreakthrough + oMageCoreDmg + oUnabsorbedMageOverflow + pMythicRecoil + oOnDeathCoreBonus;
   const playerRemainingScore = pWarAfterHp + pSenAfterHp + pMageAfterHp + totalCoreDamageToOpponent * 4;
   const opponentRemainingScore = oWarAfterHp + oSenAfterHp + oMageAfterHp + totalCoreDamageToPlayer * 4;
   const clashWinner = playerRemainingScore > opponentRemainingScore ? "PLAYER" : opponentRemainingScore > playerRemainingScore ? "OPPONENT" : "DRAW";
-  const pHealCardBonus = (cardHasActiveEffect(pMage) && pMage.special === "Heal" ? 2 + mageResonance : 0) + pCustomCardHeal;
-  const oHealCardBonus = (cardHasActiveEffect(oMage) && oMage.special === "Heal" ? 2 : 0) + oCustomCardHeal;
+  const pHealCardBonus = (pMage && cardHasActiveEffect(pMage) && pMage.special === "Heal" ? 2 + mageResonance + pMageFitBonus : 0) + pCustomCardHeal;
+  const oHealCardBonus = (oMage && cardHasActiveEffect(oMage) && oMage.special === "Heal" ? 2 + oMageFitBonus : 0) + oCustomCardHeal;
   const buildPostClashCard = (card, role, rawAfterHp, healBonus, side, isExposed) => {
+    if (!card) return null;
     const healedHp = rawAfterHp <= 0 ? 0 : Math.min(card.maxHp, rawAfterHp + healBonus);
     const defeated = healedHp <= 0;
     const tags = [];
@@ -2245,7 +2285,7 @@ function resolveFormationClash(state, opts) {
         if (side === "PLAYER" && pWarriorEmpowered || side === "OPPONENT" && oWarriorEmpowered) {
           tags.push("EMPOWER +2");
         }
-        if (side === "PLAYER" && pMage.special === "Drain" || side === "OPPONENT" && oMage.special === "Drain") {
+        if (side === "PLAYER" && pMage?.special === "Drain" || side === "OPPONENT" && oMage?.special === "Drain") {
           tags.push("DRAIN +1");
         }
       }
@@ -2271,17 +2311,17 @@ function resolveFormationClash(state, opts) {
     SENTINEL: buildPostClashCard(oSen, "SENTINEL", oSenAfterHp, oHealCardBonus, "OPPONENT", false),
     MAGE: buildPostClashCard(oMage, "MAGE", oMageAfterHp, oHealCardBonus, "OPPONENT", oSenFell)
   };
-  const playerDefeatedIds = ROLE_SLOTS.filter((r) => updatedPlayerCards[r].defeated).map(
+  const playerDefeatedIds = ROLE_SLOTS.filter((r) => Boolean(updatedPlayerCards[r]?.defeated)).map(
     (r) => updatedPlayerCards[r].id
   );
-  const opponentDefeatedIds = ROLE_SLOTS.filter((r) => updatedOpponentCards[r].defeated).map(
+  const opponentDefeatedIds = ROLE_SLOTS.filter((r) => Boolean(updatedOpponentCards[r]?.defeated)).map(
     (r) => updatedOpponentCards[r].id
   );
   const newPlayerGraveEntries = [];
   for (const role of ROLE_SLOTS) {
     const c = updatedPlayerCards[role];
-    if (!c.defeated) continue;
-    const killer = role === "SENTINEL" ? `${oWar.name} (${dmgToPlayerSentinelCard} DMG)` : role === "WARRIOR" ? `${oWar.name} (${pWarTakesDmg} DMG)` : pSenFell ? `${oMage.name} + Breakthrough (${dmgToPlayerMageCard} DMG)` : `${oMage.name} (${dmgToPlayerMageCard} DMG)`;
+    if (!c || !c.defeated) continue;
+    const killer = role === "SENTINEL" ? `${oWar?.name ?? "Foe Vanguard"} (${dmgToPlayerSentinelCard} DMG)` : role === "WARRIOR" ? `${oWar?.name ?? "Foe Vanguard"} (${pWarTakesDmg} DMG)` : pSenFell ? `${oMage?.name ?? oWar?.name ?? "Breakthrough"} + Breakthrough (${dmgToPlayerMageCard} DMG)` : `${oMage?.name ?? "Foe Mage"} (${dmgToPlayerMageCard} DMG)`;
     newPlayerGraveEntries.push({
       card: c,
       role,
@@ -2292,8 +2332,8 @@ function resolveFormationClash(state, opts) {
   const newOppGraveEntries = [];
   for (const role of ROLE_SLOTS) {
     const c = updatedOpponentCards[role];
-    if (!c.defeated) continue;
-    const killer = role === "SENTINEL" ? `${pWar.name} (${dmgToOppSentinelCard} DMG)` : role === "WARRIOR" ? `${pWar.name} (${oWarTakesDmg} DMG)` : oSenFell ? `${pMage.name} + Breakthrough (${dmgToOppMageCard} DMG)` : `${pMage.name} (${dmgToOppMageCard} DMG)`;
+    if (!c || !c.defeated) continue;
+    const killer = role === "SENTINEL" ? `${pWar?.name ?? "Player Vanguard"} (${dmgToOppSentinelCard} DMG)` : role === "WARRIOR" ? `${pWar?.name ?? "Player Vanguard"} (${oWarTakesDmg} DMG)` : oSenFell ? `${pMage?.name ?? pWar?.name ?? "Breakthrough"} + Breakthrough (${dmgToOppMageCard} DMG)` : `${pMage?.name ?? "Player Mage"} (${dmgToOppMageCard} DMG)`;
     newOppGraveEntries.push({
       card: c,
       role,
@@ -2302,14 +2342,14 @@ function resolveFormationClash(state, opts) {
     });
   }
   const nextPlayerSlots = {
-    WARRIOR: updatedPlayerCards.WARRIOR.defeated ? null : updatedPlayerCards.WARRIOR,
-    SENTINEL: updatedPlayerCards.SENTINEL.defeated ? null : updatedPlayerCards.SENTINEL,
-    MAGE: updatedPlayerCards.MAGE.defeated ? null : updatedPlayerCards.MAGE
+    WARRIOR: updatedPlayerCards.WARRIOR && !updatedPlayerCards.WARRIOR.defeated ? updatedPlayerCards.WARRIOR : null,
+    SENTINEL: updatedPlayerCards.SENTINEL && !updatedPlayerCards.SENTINEL.defeated ? updatedPlayerCards.SENTINEL : null,
+    MAGE: updatedPlayerCards.MAGE && !updatedPlayerCards.MAGE.defeated ? updatedPlayerCards.MAGE : null
   };
   const nextOppSlots = {
-    WARRIOR: updatedOpponentCards.WARRIOR.defeated ? null : updatedOpponentCards.WARRIOR,
-    SENTINEL: updatedOpponentCards.SENTINEL.defeated ? null : updatedOpponentCards.SENTINEL,
-    MAGE: updatedOpponentCards.MAGE.defeated ? null : updatedOpponentCards.MAGE
+    WARRIOR: updatedOpponentCards.WARRIOR && !updatedOpponentCards.WARRIOR.defeated ? updatedOpponentCards.WARRIOR : null,
+    SENTINEL: updatedOpponentCards.SENTINEL && !updatedOpponentCards.SENTINEL.defeated ? updatedOpponentCards.SENTINEL : null,
+    MAGE: updatedOpponentCards.MAGE && !updatedOpponentCards.MAGE.defeated ? updatedOpponentCards.MAGE : null
   };
   const nextPlayerHp = Math.min(
     state.playerMaxHp,
@@ -2321,60 +2361,60 @@ function resolveFormationClash(state, opts) {
   );
   const pWarModStr = formatModList(pWarMods);
   const oSenModStr = formatModList(oSenMods);
-  const pFormulaLine = `WARRIOR: ${pWar.atk} Base${pWarModStr ? ` (${pWarModStr})` : ""} = ${pWarAtk} ATK vs SENTINEL: ${oSen.def} Base${oSenModStr ? ` (${oSenModStr})` : ""} = ${oSenDef}${pPierceIgnored > 0 ? ` [Pierce Eff ${effectiveOSenDef}]` : ""} \u2192 ${dmgToOppSentinelCard} DMG${pCoreBreakthrough > 0 ? ` \xB7 -${pCoreBreakthrough} Core` : ""}`;
+  const pFormulaLine = pWar ? oSen ? `WARRIOR: ${pWar.atk} Base${pWarModStr ? ` (${pWarModStr})` : ""} = ${pWarAtk} ATK vs SENTINEL: ${oSen.def} Base${oSenModStr ? ` (${oSenModStr})` : ""} = ${oSenDef}${pPierceIgnored > 0 ? ` [Pierce Eff ${effectiveOSenDef}]` : ""} \u2192 ${dmgToOppSentinelCard} DMG${pCoreBreakthrough > 0 ? ` \xB7 -${pCoreBreakthrough} Core` : ""}` : `WARRIOR: ${pWarAtk} ATK vs OPEN GUARD \u2192 Direct Breakthrough -${pCoreBreakthrough} Core` : "WARRIOR: Empty Slot (0 ATK)";
   const oWarModStr = formatModList(oWarMods);
   const pSenModStr = formatModList(pSenMods);
-  const oFormulaLine = `FOE WARRIOR: ${oWar.atk} Base${oWarModStr ? ` (${oWarModStr})` : ""} = ${oWarAtk} ATK vs SENTINEL: ${pSen.def} Base${pSenModStr ? ` (${pSenModStr})` : ""} = ${pSenDef}${oPierceIgnored > 0 ? ` [Pierce Eff ${effectivePSenDef}]` : ""} \u2192 ${dmgToPlayerSentinelCard} DMG${oCoreBreakthrough > 0 ? ` \xB7 -${oCoreBreakthrough} Core` : ""}`;
+  const oFormulaLine = oWar ? pSen ? `FOE WARRIOR: ${oWar.atk} Base${oWarModStr ? ` (${oWarModStr})` : ""} = ${oWarAtk} ATK vs SENTINEL: ${pSen.def} Base${pSenModStr ? ` (${pSenModStr})` : ""} = ${pSenDef}${oPierceIgnored > 0 ? ` [Pierce Eff ${effectivePSenDef}]` : ""} \u2192 ${dmgToPlayerSentinelCard} DMG${oCoreBreakthrough > 0 ? ` \xB7 -${oCoreBreakthrough} Core` : ""}` : `FOE WARRIOR: ${oWarAtk} ATK vs OPEN GUARD \u2192 Direct Breakthrough -${oCoreBreakthrough} Core` : "FOE WARRIOR: Empty Slot (0 ATK)";
   const playerWarriorVsOppSentinel = {
     attackerSide: "PLAYER",
-    attackerName: pWar.name,
-    baseAtk: pWar.atk,
+    attackerName: pWar?.name ?? "Open Slot",
+    baseAtk: pWar?.atk ?? 0,
     atkModifiers: pWarMods,
     finalAtk: pWarAtk,
-    defenderName: oSen.name,
-    baseDef: oSen.def,
+    defenderName: oSen?.name ?? "Open Slot",
+    baseDef: oSen?.def ?? 0,
     defModifiers: oSenMods,
     finalDef: oSenDef,
     effectiveDef: effectiveOSenDef,
     pierceIgnoredDef: pPierceIgnored,
     damageToSentinel: dmgToOppSentinelCard,
-    sentinelHpBefore: oSen.currentHp,
-    sentinelHpAfter: updatedOpponentCards.SENTINEL.currentHp,
-    sentinelShattered: oSenFell,
+    sentinelHpBefore: oSen?.currentHp ?? 0,
+    sentinelHpAfter: updatedOpponentCards.SENTINEL?.currentHp ?? 0,
+    sentinelShattered: Boolean(oSen && oSenFell),
     breakthroughToMage: pBreakthroughToMage,
     breakthroughToCore: pCoreBreakthrough,
     formulaLine: pFormulaLine
   };
   const oppWarriorVsPlayerSentinel = {
     attackerSide: "OPPONENT",
-    attackerName: oWar.name,
-    baseAtk: oWar.atk,
+    attackerName: oWar?.name ?? "Open Slot",
+    baseAtk: oWar?.atk ?? 0,
     atkModifiers: oWarMods,
     finalAtk: oWarAtk,
-    defenderName: pSen.name,
-    baseDef: pSen.def,
+    defenderName: pSen?.name ?? "Open Slot",
+    baseDef: pSen?.def ?? 0,
     defModifiers: pSenMods,
     finalDef: pSenDef,
     effectiveDef: effectivePSenDef,
     pierceIgnoredDef: oPierceIgnored,
     damageToSentinel: dmgToPlayerSentinelCard,
-    sentinelHpBefore: pSen.currentHp,
-    sentinelHpAfter: updatedPlayerCards.SENTINEL.currentHp,
-    sentinelShattered: pSenFell,
+    sentinelHpBefore: pSen?.currentHp ?? 0,
+    sentinelHpAfter: updatedPlayerCards.SENTINEL?.currentHp ?? 0,
+    sentinelShattered: Boolean(pSen && pSenFell),
     breakthroughToMage: oBreakthroughToMage,
     breakthroughToCore: oCoreBreakthrough,
     formulaLine: oFormulaLine
   };
   const mageBreakdown = {
-    playerMageName: pMage.name,
-    playerSpecial: pMage.special,
+    playerMageName: pMage?.name ?? "Open Slot",
+    playerSpecial: pMage?.special ?? "Heal",
     playerPower: pMagePower,
-    oppMageName: oMage.name,
-    oppSpecial: oMage.special,
+    oppMageName: oMage?.name ?? "Open Slot",
+    oppSpecial: oMage?.special ?? "Heal",
     oppPower: oMagePower,
     damageToOppMage: dmgToOppMageCard,
     damageToPlayerMage: dmgToPlayerMageCard,
-    summaryLine: `MAGE: ${pMage.special.toUpperCase()} (${pMagePower} PWR) vs ${oMage.special.toUpperCase()} (${oMagePower} PWR) \u2192 -${dmgToOppMageCard} / -${dmgToPlayerMageCard} HP`
+    summaryLine: `MAGE: ${pMage ? pMage.special.toUpperCase() : "EMPTY"} (${pMagePower} PWR) vs ${oMage ? oMage.special.toUpperCase() : "EMPTY"} (${oMagePower} PWR) \u2192 -${dmgToOppMageCard} / -${dmgToPlayerMageCard} HP`
   };
   const roles = {
     WARRIOR: {
@@ -2385,11 +2425,11 @@ function resolveFormationClash(state, opts) {
       opponentPower: oWarAtk,
       damageToOpponentCard: dmgToOppSentinelCard,
       damageToPlayerCard: dmgToPlayerSentinelCard,
-      opponentCardDefeated: Boolean(updatedOpponentCards.WARRIOR.defeated),
-      playerCardDefeated: Boolean(updatedPlayerCards.WARRIOR.defeated),
+      opponentCardDefeated: Boolean(updatedOpponentCards.WARRIOR?.defeated),
+      playerCardDefeated: Boolean(updatedPlayerCards.WARRIOR?.defeated),
       coreDamageToOpponent: pCoreBreakthrough,
       coreDamageToPlayer: oCoreBreakthrough,
-      effectLabel: pWar.special === "Pierce" ? "PIERCE STRIKE" : `${pWarAtk} ATK CLASH`
+      effectLabel: !pWar ? "OPEN SLOT" : pWar.special === "Pierce" ? "PIERCE STRIKE" : `${pWarAtk} ATK CLASH`
     },
     SENTINEL: {
       role: "SENTINEL",
@@ -2399,11 +2439,11 @@ function resolveFormationClash(state, opts) {
       opponentPower: oSenDef,
       damageToOpponentCard: dmgToOppSentinelCard,
       damageToPlayerCard: dmgToPlayerSentinelCard,
-      opponentCardDefeated: oSenFell,
-      playerCardDefeated: pSenFell,
+      opponentCardDefeated: Boolean(oSen && oSenFell),
+      playerCardDefeated: Boolean(pSen && pSenFell),
       coreDamageToOpponent: 0,
       coreDamageToPlayer: 0,
-      effectLabel: enemyGuardStolen ? "GUARD SIPHONED" : pSenFell ? "WARD SHATTERED" : `${pSenDef} GUARD`
+      effectLabel: !pSen ? "OPEN GUARD" : enemyGuardStolen ? "GUARD SIPHONED" : pSenFell ? "WARD SHATTERED" : `${pSenDef} GUARD`
     },
     MAGE: {
       role: "MAGE",
@@ -2413,11 +2453,11 @@ function resolveFormationClash(state, opts) {
       opponentPower: oMagePower,
       damageToOpponentCard: dmgToOppMageCard,
       damageToPlayerCard: dmgToPlayerMageCard,
-      opponentCardDefeated: Boolean(updatedOpponentCards.MAGE.defeated),
-      playerCardDefeated: Boolean(updatedPlayerCards.MAGE.defeated),
-      coreDamageToOpponent: pMageCoreDmg,
-      coreDamageToPlayer: oMageCoreDmg,
-      effectLabel: pMage.special === "Heal" ? `+${pHeal} HEAL` : pMage.special === "Steal" ? "STEAL GUARD" : pWarriorEmpowered ? "2x EMPOWER" : `${pMage.special.toUpperCase()}`
+      opponentCardDefeated: Boolean(updatedOpponentCards.MAGE?.defeated),
+      playerCardDefeated: Boolean(updatedPlayerCards.MAGE?.defeated),
+      coreDamageToOpponent: pMageCoreDmg + pUnabsorbedMageOverflow,
+      coreDamageToPlayer: oMageCoreDmg + oUnabsorbedMageOverflow,
+      effectLabel: !pMage ? "OPEN SLOT" : pMage.special === "Heal" ? `+${pHeal} HEAL` : pMage.special === "Steal" ? "STEAL GUARD" : pWarriorEmpowered ? "2x EMPOWER" : `${pMage.special.toUpperCase()}`
     }
   };
   const newlyLost = newPlayerGraveEntries.map((g) => g.card);
@@ -2425,7 +2465,7 @@ function resolveFormationClash(state, opts) {
     updatedPlayerCards.WARRIOR,
     updatedPlayerCards.SENTINEL,
     updatedPlayerCards.MAGE
-  ];
+  ].filter((c) => c !== null);
   const mergedPlayed = [...state.playedCards];
   for (const card of deployedList) {
     const idx = mergedPlayed.findIndex((p) => p.id === card.id);
@@ -2433,20 +2473,29 @@ function resolveFormationClash(state, opts) {
     else mergedPlayed.push(card);
   }
   const nextBestDmg = totalCoreDamageToOpponent >= state.bestMatchDamage ? totalCoreDamageToOpponent : state.bestMatchDamage;
-  const nextBestCard = totalCoreDamageToOpponent >= state.bestMatchDamage ? updatedPlayerCards.WARRIOR : state.bestMatchCard;
+  const nextBestCard = totalCoreDamageToOpponent >= state.bestMatchDamage && updatedPlayerCards.WARRIOR ? updatedPlayerCards.WARRIOR : state.bestMatchCard;
   const line1 = pFormulaLine;
   const line2 = clashWinner === "PLAYER" ? `Survivors hold board! ${newOppGraveEntries.length > 0 ? `${state.opponentName} lost ${newOppGraveEntries.length} card(s).` : `${state.opponentName} took -${totalCoreDamageToOpponent} Core HP.`}` : clashWinner === "OPPONENT" ? `Formation battered (${newPlayerGraveEntries.length} shattered to Graveyard). Took -${totalCoreDamageToPlayer} Core.` : `Deadlocked Clash! Surviving cards remain on board.`;
   const prePlayerFormation = {
-    WARRIOR: { ...pWar },
-    SENTINEL: { ...pSen },
-    MAGE: { ...pMage }
+    WARRIOR: pWar ? { ...pWar } : null,
+    SENTINEL: pSen ? { ...pSen } : null,
+    MAGE: pMage ? { ...pMage } : null
   };
   const preOpponentFormation = {
-    WARRIOR: { ...oWar },
-    SENTINEL: { ...oSen },
-    MAGE: { ...oMage }
+    WARRIOR: oWar ? { ...oWar } : null,
+    SENTINEL: oSen ? { ...oSen } : null,
+    MAGE: oMage ? { ...oMage } : null
   };
   const buildMageBuffAction = (side, mageCard, warBuff, senBuff, healAmt) => {
+    if (!mageCard) {
+      return {
+        side,
+        targetRole: "WARRIOR",
+        buffKind: "EMPOWER",
+        amount: 0,
+        plaqueText: ""
+      };
+    }
     if (mageCard.special === "Shield" || mageCard.special === "Heal") {
       const amt2 = Math.max(2, senBuff || healAmt || 2);
       return {
@@ -2501,6 +2550,8 @@ function resolveFormationClash(state, opts) {
   return {
     ...state,
     phase: "CLASH_RESOLVE",
+    playerShadowPerfectFitUsed: nextPShadowFitUsed,
+    opponentShadowPerfectFitUsed: nextOShadowFitUsed,
     playerHp: nextPlayerHp,
     opponentHp: nextOpponentHp,
     playerShield: pShieldGrant,
@@ -2952,10 +3003,13 @@ function applyRequestedFormationSlots(state, requestedSlots) {
     }
   };
   for (const role of ROLE_SLOTS) {
-    if (working.playerSlotsLocked[role] && working.mode !== "2v2") {
+    const requestedId = requestedSlots[role];
+    if (requestedId === null) {
+      if (working.playerSlots[role]) {
+        working = unassignRoleSlot(working, role);
+      }
       continue;
     }
-    const requestedId = requestedSlots[role];
     if (!requestedId) continue;
     if (working.playerSlotsLocked[role] && working.playerSlots[role]?.id === requestedId) {
       continue;
@@ -2996,15 +3050,6 @@ function simulateDeterministicTurn(state, opts) {
   if (shouldAutoFill) {
     working = autoAssignTimeoutFormation(working, opts.seed, opts.nonce);
   }
-  if (!ROLE_SLOTS.every((r) => working.playerSlots[r] !== null)) {
-    return {
-      lockedState: working,
-      clashedState: working,
-      finalState: working,
-      outcomeHash: "",
-      error: "All 3 formation roles (WARRIOR, SENTINEL, MAGE) must be assigned."
-    };
-  }
   const playerFormation = {
     WARRIOR: working.playerSlots.WARRIOR,
     SENTINEL: working.playerSlots.SENTINEL,
@@ -3012,7 +3057,9 @@ function simulateDeterministicTurn(state, opts) {
   };
   const opponentFormation = chooseSeededOpponentFormation(working, opts.seed, opts.nonce);
   const newlyDeployedIds = new Set(
-    ROLE_SLOTS.filter((r) => !working.playerSlotsLocked[r]).map((r) => playerFormation[r].id)
+    ROLE_SLOTS.filter((r) => playerFormation[r] !== null && !working.playerSlotsLocked[r]).map(
+      (r) => playerFormation[r].id
+    )
   );
   const nextPlayerHand = working.playerHand.filter((c) => !newlyDeployedIds.has(c.id)).slice(0, ACTIVE_HAND_LIMIT);
   const nextPartnerHand = working.partnerHand.filter((c) => !newlyDeployedIds.has(c.id)).slice(0, ACTIVE_HAND_LIMIT);

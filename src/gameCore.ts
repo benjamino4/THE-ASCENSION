@@ -10,10 +10,12 @@ import {
   resolveClaimLeadershipClash,
   resolveFormationClash,
   resolvePreMatchCoinFlip,
+  unassignRoleSlot,
   type ArenaCard,
   type CoinFace,
   type ColiseumDuelState,
   type DynamicEffectDef,
+  type FormationSlots,
   type RoleSlot,
   type ScenarioRuleModifier,
 } from './arenaEngine.ts';
@@ -398,13 +400,16 @@ export function applyRequestedFormationSlots(
   };
 
   for (const role of ROLE_SLOTS) {
-    if (working.playerSlotsLocked[role] && working.mode !== '2v2') {
+    const requestedId = requestedSlots[role];
+    if (requestedId === null) {
+      if (working.playerSlots[role]) {
+        working = unassignRoleSlot(working, role);
+      }
       continue;
     }
-    const requestedId = requestedSlots[role];
     if (!requestedId) continue;
 
-    // Keep surviving locked card in 2v2 if unchanged
+    // Keep surviving locked card if unchanged
     if (working.playerSlotsLocked[role] && working.playerSlots[role]?.id === requestedId) {
       continue;
     }
@@ -474,25 +479,17 @@ export function simulateDeterministicTurn(
     working = autoAssignTimeoutFormation(working, opts.seed, opts.nonce);
   }
 
-  if (!ROLE_SLOTS.every((r) => working.playerSlots[r] !== null)) {
-    return {
-      lockedState: working,
-      clashedState: working,
-      finalState: working,
-      outcomeHash: '',
-      error: 'All 3 formation roles (WARRIOR, SENTINEL, MAGE) must be assigned.',
-    };
-  }
-
-  const playerFormation: Record<RoleSlot, ArenaCard> = {
-    WARRIOR: working.playerSlots.WARRIOR!,
-    SENTINEL: working.playerSlots.SENTINEL!,
-    MAGE: working.playerSlots.MAGE!,
+  const playerFormation: FormationSlots = {
+    WARRIOR: working.playerSlots.WARRIOR,
+    SENTINEL: working.playerSlots.SENTINEL,
+    MAGE: working.playerSlots.MAGE,
   };
   const opponentFormation = chooseSeededOpponentFormation(working, opts.seed, opts.nonce);
 
   const newlyDeployedIds = new Set(
-    ROLE_SLOTS.filter((r) => !working.playerSlotsLocked[r]).map((r) => playerFormation[r].id),
+    ROLE_SLOTS.filter((r) => playerFormation[r] !== null && !working.playerSlotsLocked[r]).map(
+      (r) => playerFormation[r]!.id,
+    ),
   );
   const nextPlayerHand = working.playerHand
     .filter((c) => !newlyDeployedIds.has(c.id))

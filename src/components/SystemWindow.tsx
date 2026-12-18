@@ -134,11 +134,14 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
 
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                navigator.vibrate?.(10);
+                onClose();
+              }}
               aria-label="Close system window"
-              className="w-7 h-7 -mr-1 rounded-full flex items-center justify-center text-[#CBD5E1] hover:text-[#FFFFFF] hover:bg-white/10 active:scale-95 cursor-pointer"
+              className="w-7.5 h-7.5 -mr-1 rounded-full flex items-center justify-center text-[#E2E8F0] hover:text-[#FFFFFF] hover:brightness-125 active:scale-90 transition-transform cursor-pointer"
             >
-              <CloseRuneIcon className="w-4.5 h-4.5" />
+              <CloseRuneIcon className="w-6 h-6" />
             </button>
           </div>
 

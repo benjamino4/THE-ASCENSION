@@ -1135,12 +1135,15 @@ const DeckScreenView: React.FC<{
               aria-label="Close Burner Tray"
               disabled={Boolean(burningFodderId)}
               onClick={() => {
+                if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                  navigator.vibrate(10);
+                }
                 setBurnerTargetId(null);
                 setBurnerFodderId(null);
               }}
-              className="w-8 h-8 rounded-lg bg-[#1A0D38] border border-white/15 flex items-center justify-center text-[#E2E8F0] cursor-pointer"
+              className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer hover:scale-105 active:scale-90 transition-transform"
             >
-              <CloseRuneIcon className="w-4 h-4" />
+              <CloseRuneIcon className="w-6.5 h-6.5" />
             </button>
           </div>
 
@@ -1696,10 +1699,15 @@ export const ActiveSystemWindowHost: React.FC<{
           <button
             type="button"
             aria-label="Close Seasonal Ladder"
-            onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-[#1A0D38] border border-white/15 flex items-center justify-center text-[#E2E8F0] cursor-pointer active:scale-95"
+            onClick={() => {
+              if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                navigator.vibrate(10);
+              }
+              onClose();
+            }}
+            className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer hover:scale-105 active:scale-90 transition-transform"
           >
-            <CloseRuneIcon className="w-4 h-4" />
+            <CloseRuneIcon className="w-6.5 h-6.5" />
           </button>
         </header>
 

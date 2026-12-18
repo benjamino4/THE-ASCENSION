@@ -69,49 +69,104 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
         )}
       </svg>
 
-      {/* CENTRAL ENGRAVED CLASH RUNE SEAM */}
+      {/* CENTRAL SCULPTED CLASH EMBLEM MEDALLION */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[6] w-[66px] h-[66px] flex items-center justify-center"
+        data-testid="clash-center-emblem"
+        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[6] w-[72px] h-[72px] flex items-center justify-center"
       >
+        {/* Subtle Outer Pulsing Energy Ring */}
         <div
-          className={`absolute inset-[4px] rounded-full border ${
-            chainDoubleActive ? 'border-[#FDE047] animate-clash-ring-pulse' : 'border-[#A855F7]/55 opacity-85'
+          className={`absolute inset-[2px] rounded-full border ${
+            chainDoubleActive || resolving
+              ? 'border-[#FDE047] animate-clash-ring-pulse'
+              : 'border-[#A855F7]/45 opacity-80'
           }`}
           style={{
-            background: chainDoubleActive
-              ? 'radial-gradient(circle, rgba(250, 204, 21, 0.28) 0%, rgba(124, 58, 237, 0.34) 58%, transparent 78%)'
-              : 'radial-gradient(circle, rgba(109, 40, 217, 0.24) 0%, rgba(154, 85, 24, 0.14) 55%, transparent 76%)',
+            background: chainDoubleActive || resolving
+              ? 'radial-gradient(circle, rgba(250, 204, 21, 0.34) 0%, rgba(124, 58, 237, 0.38) 58%, transparent 78%)'
+              : 'radial-gradient(circle, rgba(109, 40, 217, 0.28) 0%, rgba(154, 85, 24, 0.16) 55%, transparent 76%)',
           }}
         />
-        <svg viewBox="0 0 68 68" fill="none" className="relative z-10 w-full h-full">
-          <circle
-            cx="34"
-            cy="34"
-            r="30"
-            stroke={chainDoubleActive ? '#FDE047' : '#E0A24A'}
-            strokeOpacity={chainDoubleActive ? '0.92' : '0.48'}
-            strokeWidth={chainDoubleActive ? '1.8' : '1.2'}
+        <svg viewBox="0 0 76 76" fill="none" className="relative z-10 w-full h-full">
+          <defs>
+            <linearGradient id="clashEmblemRim" x1="8" y1="8" x2="68" y2="68" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FDE68A" />
+              <stop offset="28%" stopColor="#64748B" />
+              <stop offset="68%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#090612" />
+            </linearGradient>
+            <radialGradient id="clashEmblemCore" cx="38%" cy="32%" r="68%">
+              <stop offset="0%" stopColor="#1E1B4B" />
+              <stop offset="55%" stopColor="#0B0714" />
+              <stop offset="100%" stopColor="#030207" />
+            </radialGradient>
+            <linearGradient id="clashMoltenSeam" x1="16" y1="16" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FBBF24" />
+              <stop offset="52%" stopColor="#F97316" />
+              <stop offset="100%" stopColor="#A855F7" />
+            </linearGradient>
+          </defs>
+
+          {/* Crisp Cast Shadow */}
+          <polygon
+            points="38,7 60,16 69,38 60,60 38,69 16,60 7,38 16,16"
+            transform="translate(1.5, 2.5)"
+            fill="rgba(2, 1, 7, 0.9)"
           />
+
+          {/* Sculpted Octagonal Metal Rim */}
+          <polygon
+            points="38,6 60,15.5 70,38 60,60.5 38,70 16,60.5 6,38 16,15.5"
+            fill="url(#clashEmblemRim)"
+            stroke="#030207"
+            strokeWidth="1.8"
+          />
+
+          {/* Recessed Obsidian Core Well */}
           <circle
-            cx="34"
-            cy="34"
+            cx="38"
+            cy="38"
             r="24.5"
-            fill="#07050E"
-            fillOpacity="0.74"
-            stroke={chainDoubleActive ? '#C084FC' : '#A855F7'}
-            strokeOpacity={chainDoubleActive ? '0.92' : '0.62'}
-            strokeWidth="1.2"
+            fill="url(#clashEmblemCore)"
+            stroke="url(#clashMoltenSeam)"
+            strokeWidth="1.6"
           />
-          {/* Four Subtle Rune Ticks on Seam Rim */}
-          <path d="M34 4V8 M34 60V64 M4 34H8 M60 34H64" stroke="#FFE08A" strokeOpacity="0.55" strokeWidth="1.2" strokeLinecap="round" />
+
+          {/* Four Cardinal Rune Ticks */}
+          <path
+            d="M38 10V15 M38 61V66 M10 38H15 M61 38H66"
+            stroke="#FDE68A"
+            strokeOpacity="0.72"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+
+          {/* Sculpted Crossed-Blade Clash Motif */}
+          <polygon
+            points="24,52 46,24 52,24 28,54"
+            fill="#E2E8F0"
+            stroke="#090612"
+            strokeWidth="1"
+          />
+          <polygon
+            points="52,52 30,24 24,24 48,54"
+            fill="#FDE68A"
+            stroke="#090612"
+            strokeWidth="1"
+          />
+          {/* Crossguard Hilts */}
+          <path d="M22 47L29 53 M54 47L47 53" stroke="#F59E0B" strokeWidth="2.2" strokeLinecap="round" />
+
+          {/* Center Clash Rune Gem */}
+          <polygon
+            points="38,29 45,38 38,47 31,38"
+            fill={revealing ? '#FFFFFF' : chainDoubleActive ? '#FDE047' : '#A855F7'}
+            stroke="#FEF3C7"
+            strokeWidth="1.3"
+          />
+          <circle cx="38" cy="38" r="2.2" fill="#FFFFFF" />
         </svg>
-        <span
-          className="rpg-display-font absolute z-20 text-[12px] font-black tracking-[0.08em] text-[#FFE49E]"
-          style={{ textShadow: '0 1.5px 3px rgba(0, 0, 0, 0.92)' }}
-        >
-          VS
-        </span>
       </div>
 
       {/* Expanding Solid Shockwave Ripple on Reveal */}
@@ -159,8 +214,9 @@ export const HpArcGauge: React.FC<HpArcProps> = ({
   healFlash = false,
   compactWidthClass = 'w-[126px]',
 }) => {
-  const pct = Math.max(0, Math.min(1, hp / maxHp));
+  const pct = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
   const isOpp = side === 'opponent';
+  const isLowCore = hp > 0 && (awakened || pct <= 0.3);
   const tipLeft = Math.min(97, Math.max(4, Math.round(pct * 100)));
 
   return (
@@ -168,11 +224,24 @@ export const HpArcGauge: React.FC<HpArcProps> = ({
       data-testid={isOpp ? 'opp-core-conduit' : 'player-core-conduit'}
       className={`relative flex flex-col ${compactWidthClass} ${hitFlash ? 'animate-hit-flash' : ''}`}
     >
-      {/* Floating -X CORE / +X CORE Delta */}
+      {/* Floating -X HP / +CORE HP Delta + Splash */}
       {hitFlash && coreDelta > 0 && (
-        <span className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-40 rounded-full px-1.5 py-[1px] bg-[#7F1D1D] border border-[#FCA5A5] text-[8px] font-black text-white whitespace-nowrap tabular-nums animate-float-dmg">
-          -{coreDelta} CORE
-        </span>
+        <>
+          <svg
+            viewBox="0 0 24 20"
+            fill="none"
+            aria-hidden="true"
+            className="animate-liquid-splash pointer-events-none absolute -top-2 z-40 w-4 h-3.5"
+            style={{ left: `${tipLeft}%` }}
+          >
+            <circle cx="6" cy="11" r="2" fill="#FCA5A5" />
+            <circle cx="12" cy="5" r="2.2" fill="#FFFFFF" />
+            <circle cx="18" cy="10" r="1.8" fill="#EF4444" />
+          </svg>
+          <span className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-40 rounded-full px-1.5 py-[1px] bg-[#7F1D1D] border border-[#FCA5A5] text-[8px] font-black text-white whitespace-nowrap tabular-nums animate-float-dmg">
+            -{coreDelta} HP
+          </span>
+        </>
       )}
       {healFlash && (
         <span className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-40 rounded-full px-1.5 py-[1px] bg-[#064E3B] border border-[#6EE7B7] text-[8px] font-black text-[#A7F3D0] whitespace-nowrap tabular-nums animate-float-dmg">
@@ -180,47 +249,73 @@ export const HpArcGauge: React.FC<HpArcProps> = ({
         </span>
       )}
 
-      {/* Thick Carved Conduit Well with 12 Rune Tick Notches */}
+      {/* Recessed Liquid Pill Core Conduit Well with 12 Tick Notches */}
       <div
-        className={`arena-ao-well relative w-full h-[14px] rounded-full overflow-hidden p-[2px] border ${
+        className={`relative w-full h-[15px] rounded-full bg-[#04020A] overflow-hidden p-[2px] border ${
           hitFlash
             ? 'border-[#FFFFFF]'
             : healFlash
               ? 'border-[#34D399]'
-              : awakened
+              : isLowCore
                 ? 'border-[#FF4D5A]'
                 : isOpp
-                  ? 'border-[#F59E0B]/65'
-                  : 'border-[#2DD4BF]/65'
+                  ? 'border-[#F59E0B]/70'
+                  : 'border-[#2DD4BF]/70'
         }`}
+        style={{
+          boxShadow:
+            'inset 0 2px 3px rgba(0, 0, 0, 0.94), inset 0 -1px 0 rgba(255, 255, 255, 0.12)',
+        }}
       >
         <div
-          className="rpg-bar-fill h-full w-full rounded-full"
+          className={`relative h-full w-full rounded-full overflow-hidden ${
+            isLowCore && !hitFlash ? 'animate-liquid-warn' : ''
+          }`}
           style={{
             transform: `scaleX(${pct})`,
+            transformOrigin: 'left center',
+            transition: 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
             background: hitFlash
               ? 'linear-gradient(90deg, #DC2626 0%, #FF4D5A 55%, #FFFFFF 100%)'
               : healFlash
                 ? 'linear-gradient(90deg, #059669 0%, #34D399 65%, #ECFEFF 100%)'
-                : awakened
-                  ? 'linear-gradient(90deg, #7F1D1D 0%, #EF4444 58%, #C084FC 100%)'
+                : isLowCore
+                  ? 'linear-gradient(90deg, #7F1D1D 0%, #DC2626 48%, #EF4444 82%, #FCA5A5 100%)'
                   : isOpp
-                    ? 'linear-gradient(90deg, #9A3412 0%, #EA580C 48%, #FBBF24 88%, #FFFBEB 100%)'
-                    : 'linear-gradient(90deg, #0F766E 0%, #10B981 48%, #22D3EE 86%, #ECFEFF 100%)',
+                    ? 'linear-gradient(90deg, #7C2D12 0%, #EA580C 44%, #F59E0B 82%, #FEF3C7 100%)'
+                    : 'linear-gradient(90deg, #065F46 0%, #10B981 46%, #22D3EE 84%, #ECFEFF 100%)',
           }}
-        />
+        >
+          {/* Solid Liquid Bubbles / Ripple Highlights */}
+          {pct > 0.18 && (
+            <>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-[20%] left-[20%] w-[2.5px] h-[2.5px] rounded-full bg-white/55"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-[48%] left-[48%] w-[3px] h-[2px] rounded-full bg-white/45"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-[22%] left-[76%] w-[2.5px] h-[2.5px] rounded-full bg-white/55"
+              />
+            </>
+          )}
+        </div>
 
-        {/* 12-Segment Carved Rune Tick Notches */}
+        {/* 12-Segment Rune Tick Notches */}
         {CONDUIT_NOTCHES.map((leftPct) => (
           <span
             key={leftPct}
             aria-hidden="true"
-            className="pointer-events-none absolute top-[2px] bottom-[2px] w-[1px] bg-[#030208]/65"
+            className="pointer-events-none absolute top-[2px] bottom-[2px] w-[1px] bg-[#030208]/70"
             style={{ left: `${leftPct.toFixed(2)}%` }}
           />
         ))}
 
-        {/* Glowing Tip Indicator */}
+        {/* Bright Meniscus Fill Tip */}
         {pct > 0.04 && (
           <span
             aria-hidden="true"
@@ -228,6 +323,18 @@ export const HpArcGauge: React.FC<HpArcProps> = ({
             style={{ left: `${tipLeft}%` }}
           />
         )}
+
+        {/* Top-Left Specular Liquid Glint */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-[2px] left-[4%] w-[64%] h-[34%] rounded-full"
+          style={{
+            background:
+              pct >= 0.99
+                ? 'linear-gradient(180deg, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.04) 100%)'
+                : 'linear-gradient(180deg, rgba(255,255,255,0.24) 0%, transparent 100%)',
+          }}
+        />
 
         {/* Awakening Crackle SVG at <= 3 HP */}
         {awakened && (
@@ -243,7 +350,7 @@ export const HpArcGauge: React.FC<HpArcProps> = ({
           </svg>
         )}
 
-        {/* Centered Crisp Bold Numeral Inside Conduit */}
+        {/* Centered Crisp Bold Numeral Inside Liquid Pill */}
         <span
           className="pointer-events-none absolute inset-0 flex items-center justify-center text-[8px] font-black text-[#FFFFFF] tabular-nums leading-none"
           style={{ textShadow: '0 1px 2px #020105' }}
@@ -278,6 +385,10 @@ export type ClashSubPhase =
   | 'RECOIL';
 
 export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clash }) => {
+  const hasOppBuff = clash.opponentMageBuff.amount > 0;
+  const hasPlayerBuff = clash.playerMageBuff.amount > 0;
+  if (!hasOppBuff && !hasPlayerBuff) return null;
+
   const oppTarget = clash.opponentMageBuff.targetRole;
   const oppKind = clash.opponentMageBuff.buffKind;
   const playerTarget = clash.playerMageBuff.targetRole;
@@ -330,89 +441,105 @@ export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clas
           </linearGradient>
         </defs>
 
-        {/* Opponent Arcane Ribbon & Rune Diamonds */}
-        <path
-          d={`M 192 54 Q ${(195 + oppTargetX) / 2} 66 ${oppTargetX - 2} ${oppTargetY - 4} L ${oppTargetX + 2} ${oppTargetY + 4} Q ${(195 + oppTargetX) / 2} 76 198 66 Z`}
-          fill="url(#oppMageRibbonGrad)"
-          fillOpacity="0.72"
-        />
-        <path
-          d={`M 195 60 Q ${(195 + oppTargetX) / 2} 71 ${oppTargetX} ${oppTargetY}`}
-          stroke="#FFFFFF"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-        <polygon points={`${(195 + oppTargetX) / 2},63 ${(195 + oppTargetX) / 2 + 5},68 ${(195 + oppTargetX) / 2},73 ${(195 + oppTargetX) / 2 - 5},68`} fill="#E9D5FF" />
-        <circle cx={oppTargetX} cy={oppTargetY} r="5" fill="#FFFFFF" stroke={oppColorPrimary} strokeWidth="2" />
+        {hasOppBuff && (
+          <>
+            <path
+              d={`M 192 54 Q ${(195 + oppTargetX) / 2} 66 ${oppTargetX - 2} ${oppTargetY - 4} L ${oppTargetX + 2} ${oppTargetY + 4} Q ${(195 + oppTargetX) / 2} 76 198 66 Z`}
+              fill="url(#oppMageRibbonGrad)"
+              fillOpacity="0.72"
+            />
+            <path
+              d={`M 195 60 Q ${(195 + oppTargetX) / 2} 71 ${oppTargetX} ${oppTargetY}`}
+              stroke="#FFFFFF"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+            <polygon points={`${(195 + oppTargetX) / 2},63 ${(195 + oppTargetX) / 2 + 5},68 ${(195 + oppTargetX) / 2},73 ${(195 + oppTargetX) / 2 - 5},68`} fill="#E9D5FF" />
+            <circle cx={oppTargetX} cy={oppTargetY} r="5" fill="#FFFFFF" stroke={oppColorPrimary} strokeWidth="2" />
+          </>
+        )}
 
-        {/* Player Arcane Ribbon & Rune Diamonds */}
-        <path
-          d={`M 192 386 Q ${(195 + playerTargetX) / 2} 374 ${playerTargetX - 2} ${playerTargetY + 4} L ${playerTargetX + 2} ${playerTargetY - 4} Q ${(195 + playerTargetX) / 2} 364 198 374 Z`}
-          fill="url(#playerMageRibbonGrad)"
-          fillOpacity="0.78"
-        />
-        <path
-          d={`M 195 380 Q ${(195 + playerTargetX) / 2} 369 ${playerTargetX} ${playerTargetY}`}
-          stroke="#FFFFFF"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-        <polygon points={`${(195 + playerTargetX) / 2},364 ${(195 + playerTargetX) / 2 + 5},369 ${(195 + playerTargetX) / 2},374 ${(195 + playerTargetX) / 2 - 5},369`} fill="#E9D5FF" />
-        <circle cx={playerTargetX} cy={playerTargetY} r="5" fill="#FFFFFF" stroke={playerColorPrimary} strokeWidth="2" />
+        {hasPlayerBuff && (
+          <>
+            <path
+              d={`M 192 386 Q ${(195 + playerTargetX) / 2} 374 ${playerTargetX - 2} ${playerTargetY + 4} L ${playerTargetX + 2} ${playerTargetY - 4} Q ${(195 + playerTargetX) / 2} 364 198 374 Z`}
+              fill="url(#playerMageRibbonGrad)"
+              fillOpacity="0.78"
+            />
+            <path
+              d={`M 195 380 Q ${(195 + playerTargetX) / 2} 369 ${playerTargetX} ${playerTargetY}`}
+              stroke="#FFFFFF"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+            <polygon points={`${(195 + playerTargetX) / 2},364 ${(195 + playerTargetX) / 2 + 5},369 ${(195 + playerTargetX) / 2},374 ${(195 + playerTargetX) / 2 - 5},369`} fill="#E9D5FF" />
+            <circle cx={playerTargetX} cy={playerTargetY} r="5" fill="#FFFFFF" stroke={playerColorPrimary} strokeWidth="2" />
+          </>
+        )}
       </svg>
 
       {/* One-Shot 48x48 Pixel-FX Arcane Cast Burst at Player Mage */}
-      <div className="absolute bottom-[30px] left-1/2 -translate-x-1/2 z-30">
-        <PixelSpellFxOverlay
-          kind="arcane"
-          triggerKey={`mage-${clash.turn}`}
-          className="w-16 h-16"
+      {hasPlayerBuff && (
+        <div className="absolute bottom-[30px] left-1/2 -translate-x-1/2 z-30">
+          <PixelSpellFxOverlay
+            kind="arcane"
+            triggerKey={`mage-${clash.turn}`}
+            className="w-16 h-16"
+          />
+        </div>
+      )}
+
+      {/* Target Pulsing Aura Rings */}
+      {hasOppBuff && (
+        <div
+          className="animate-buff-aura absolute top-[48px] w-[96px] h-[100px] rounded-[14px] border-2"
+          style={{
+            left: oppTargetLeftPct,
+            right: oppTargetRightPct,
+            borderColor: oppColorLight,
+          }}
         />
-      </div>
+      )}
+      {hasPlayerBuff && (
+        <div
+          className="animate-buff-aura absolute bottom-[48px] w-[96px] h-[100px] rounded-[14px] border-2"
+          style={{
+            left: playerTargetLeftPct,
+            right: playerTargetRightPct,
+            borderColor: playerColorLight,
+          }}
+        />
+      )}
 
-      {/* Target Pulsing Aura Rings (2 animated elements) */}
-      <div
-        className="animate-buff-aura absolute top-[48px] w-[96px] h-[100px] rounded-[14px] border-2"
-        style={{
-          left: oppTargetLeftPct,
-          right: oppTargetRightPct,
-          borderColor: oppColorLight,
-        }}
-      />
-      <div
-        className="animate-buff-aura absolute bottom-[48px] w-[96px] h-[100px] rounded-[14px] border-2"
-        style={{
-          left: playerTargetLeftPct,
-          right: playerTargetRightPct,
-          borderColor: playerColorLight,
-        }}
-      />
-
-      {/* Floating Buff Plaques Above Targets (2 animated elements) */}
-      <div
-        data-testid="opp-mage-buff-plaque"
-        className="animate-buff-plaque absolute top-[32px] z-35 rounded-full px-2.5 py-[2.5px] bg-[#070512] border text-[7.5px] font-black tracking-wider text-[#FFFFFF] uppercase whitespace-nowrap"
-        style={{
-          left: oppTarget === 'WARRIOR' ? '2.5%' : undefined,
-          right: oppTarget === 'SENTINEL' ? '2.5%' : undefined,
-          borderColor: oppColorLight,
-          boxShadow: '0 3px 8px rgba(0,0,0,0.85)',
-        }}
-      >
-        {clash.opponentMageBuff.plaqueText}
-      </div>
-      <div
-        data-testid="player-mage-buff-plaque"
-        className="animate-buff-plaque absolute bottom-[152px] z-35 rounded-full px-2.5 py-[2.5px] bg-[#070512] border text-[8px] font-black tracking-wider text-[#FFFFFF] uppercase whitespace-nowrap"
-        style={{
-          left: playerTarget === 'WARRIOR' ? '2.5%' : undefined,
-          right: playerTarget === 'SENTINEL' ? '2.5%' : undefined,
-          borderColor: playerColorLight,
-          boxShadow: '0 3px 8px rgba(0,0,0,0.85)',
-        }}
-      >
-        {clash.playerMageBuff.plaqueText}
-      </div>
+      {/* Floating Buff Plaques Above Targets */}
+      {hasOppBuff && (
+        <div
+          data-testid="opp-mage-buff-plaque"
+          className="animate-buff-plaque absolute top-[32px] z-35 rounded-full px-2.5 py-[2.5px] bg-[#070512] border text-[7.5px] font-black tracking-wider text-[#FFFFFF] uppercase whitespace-nowrap"
+          style={{
+            left: oppTarget === 'WARRIOR' ? '2.5%' : undefined,
+            right: oppTarget === 'SENTINEL' ? '2.5%' : undefined,
+            borderColor: oppColorLight,
+            boxShadow: '0 3px 8px rgba(0,0,0,0.85)',
+          }}
+        >
+          {clash.opponentMageBuff.plaqueText}
+        </div>
+      )}
+      {hasPlayerBuff && (
+        <div
+          data-testid="player-mage-buff-plaque"
+          className="animate-buff-plaque absolute bottom-[152px] z-35 rounded-full px-2.5 py-[2.5px] bg-[#070512] border text-[8px] font-black tracking-wider text-[#FFFFFF] uppercase whitespace-nowrap"
+          style={{
+            left: playerTarget === 'WARRIOR' ? '2.5%' : undefined,
+            right: playerTarget === 'SENTINEL' ? '2.5%' : undefined,
+            borderColor: playerColorLight,
+            boxShadow: '0 3px 8px rgba(0,0,0,0.85)',
+          }}
+        >
+          {clash.playerMageBuff.plaqueText}
+        </div>
+      )}
     </div>
   );
 };
@@ -431,8 +558,8 @@ export const ImpactIndicatorOverlay: React.FC<{
     subPhase === 'DRAIN_CORE' &&
     (pStrike.sentinelShattered || oStrike.sentinelShattered || clash.totalCoreDamageToOpponent > 0 || clash.totalCoreDamageToPlayer > 0);
 
-  const pWarSpecial = clash.prePlayerFormation.WARRIOR.special;
-  const pMageSpecial = clash.prePlayerFormation.MAGE.special;
+  const pWarSpecial = clash.prePlayerFormation.WARRIOR?.special;
+  const pMageSpecial = clash.prePlayerFormation.MAGE?.special;
   const hasPierce = pStrike.pierceIgnoredDef > 0 || pWarSpecial === 'Pierce';
   const hasDoubleStrike = clash.warriorEmpowered || pWarSpecial === 'Double Attack';
   const hasHeal = clash.playerHeal > 0 || pMageSpecial === 'Heal';
