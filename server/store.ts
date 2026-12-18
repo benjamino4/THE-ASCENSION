@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   DEFAULT_GAME_CONFIG,
+  DEFAULT_DYNAMIC_SKILLS,
   DEFAULT_PACK_CONFIG,
   INITIAL_DECK,
   INITIAL_PLAYER_STATE,
@@ -23,6 +24,7 @@ import {
   type CardFoilId,
   type DivinePantheonRank,
   type DynamicPackConfig,
+  type DynamicSkillDef,
   type GlobalGameConfig,
   type LeaderboardEntry,
   type MailboxNotification,
@@ -78,6 +80,9 @@ export interface PlayerRecord extends PlayerRecordForScan {
   equipped_foil: CardFoilId;
   equipped_skill_ids: string[];
   skill_levels: Record<string, number>;
+  owned_skill_ids?: string[];
+  skill_cooldowns?: Record<string, number>;
+  rank_skill_choices?: Record<string, string>;
   living_card_art?: boolean;
   unlocked_living_art?: boolean;
   store_unlocks?: string[];
@@ -235,7 +240,8 @@ export interface BotWizardSession {
     | 'gamestats'
     | 'player'
     | 'bot'
-    | 'store';
+    | 'store'
+    | 'skill';
   step: number;
   draft: Record<string, unknown>;
   updated_at: string;
@@ -370,6 +376,20 @@ export interface DatabaseState {
   matchmaking_queue: Record<string, MatchmakingQueueEntry>;
   player_mailboxes: Record<string, MailboxNotification[]>;
   bots_registry: Record<string, BotProfileRecord>;
+  skill_registry?: Record<string, DynamicSkillDef>;
+}
+
+export function createDefaultSkillRegistry(): Record<string, DynamicSkillDef> {
+  const nowIso = new Date().toISOString();
+  const out: Record<string, DynamicSkillDef> = {};
+  for (const s of DEFAULT_DYNAMIC_SKILLS) {
+    out[s.skill_id] = {
+      ...structuredClone(s),
+      created_at: s.created_at ?? nowIso,
+      updated_at: s.updated_at ?? nowIso,
+    };
+  }
+  return out;
 }
 
 export function createDefaultBotsRegistry(
@@ -431,6 +451,9 @@ export function hydrateDbDefaults(db: DatabaseState): DatabaseState {
   }
   if (!db.bots_registry || typeof db.bots_registry !== 'object' || Object.keys(db.bots_registry).length === 0) {
     db.bots_registry = createDefaultBotsRegistry(db.global_cards ?? {});
+  }
+  if (!db.skill_registry || typeof db.skill_registry !== 'object' || Object.keys(db.skill_registry).length === 0) {
+    db.skill_registry = createDefaultSkillRegistry();
   }
   ensureStoreConfig(db);
   db.game_config = {
@@ -587,6 +610,7 @@ export function createEmptyDb(preserveAuditLogs: AdminAuditLogRecord[] = [], pre
     matchmaking_queue: {},
     player_mailboxes: {},
     bots_registry: createDefaultBotsRegistry(globalCards),
+    skill_registry: createDefaultSkillRegistry(),
   };
 }
 
@@ -937,6 +961,9 @@ export function createInitialPlayerInDb(
     equipped_foil: INITIAL_PLAYER_STATE.equippedFoil,
     equipped_skill_ids: [...INITIAL_PLAYER_STATE.equippedSkillIds],
     skill_levels: { ...INITIAL_PLAYER_STATE.skillLevels },
+    owned_skill_ids: [...(INITIAL_PLAYER_STATE.ownedSkillIds ?? [])],
+    skill_cooldowns: {},
+    rank_skill_choices: {},
     pack_open_count: INITIAL_PLAYER_STATE.packOpenCount,
     living_card_art: false,
     unlocked_living_art: false,
@@ -1140,6 +1167,10 @@ export function toClientPlayerState(db: DatabaseState, playerId: string): Player
     equippedFoil: p.equipped_foil,
     equippedSkillIds: [...p.equipped_skill_ids],
     skillLevels: { ...p.skill_levels },
+    ownedSkillIds: [...(p.owned_skill_ids ?? INITIAL_PLAYER_STATE.ownedSkillIds ?? [])],
+    skillCooldowns: { ...(p.skill_cooldowns ?? {}) },
+    rankSkillChoices: { ...(p.rank_skill_choices ?? {}) },
+    dynamicSkills: Object.values(db.skill_registry ?? createDefaultSkillRegistry()).filter((s) => s.active !== false),
     packOpenCount: p.pack_open_count,
     livingCardArt: Boolean(p.living_card_art || p.unlocked_living_art),
     storeUnlocks: [...(p.store_unlocks ?? [])],

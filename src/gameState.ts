@@ -218,7 +218,6 @@ export type ActiveWindow =
 
 export type StoreItemId =
   | 'living-card-art'
-  | 'holo-foil-bundle'
   | 'elite-aura'
   | 'extra-emotes'
   | 'founder-bundle';
@@ -311,15 +310,6 @@ export const STORE_CATALOG: StoreItemDef[] = [
     badge: 'PREMIUM',
     category: 'ART',
     defaultStars: 150,
-    cosmeticOnly: true,
-  },
-  {
-    id: 'holo-foil-bundle',
-    title: 'Holo Foil Collection',
-    subtitle: 'Unlocks Prism, Etched, Galaxy & Oil-Slick card foils.',
-    badge: 'COSMETIC',
-    category: 'FOILS',
-    defaultStars: 120,
     cosmeticOnly: true,
   },
   {
@@ -468,6 +458,706 @@ export type SkillCategory = 'shadow' | 'oracle' | 'combat' | 'utility';
 
 export const MAX_MAIN_SKILL_SLOTS = 2;
 
+export type SkillEffectType = 'HEALING' | 'BOOSTER' | 'STANCE_SWAP' | 'STANCE_NERF';
+export type SkillOriginType = 'NORMAL' | 'SPECIAL';
+export type SkillTriggerPhase =
+  | 'PHASE_1_AUTO_CLASH'
+  | 'PHASE_2_FLEX'
+  | 'POST_CLASH'
+  | 'ON_CORE_DAMAGE';
+export type SkillTargetScope = 'WARRIOR' | 'SENTINEL' | 'MAGE' | 'ALL';
+export type SkillFrequency = 'ONCE_PER_DUEL' | 'ONCE_PER_PHASE';
+export type SkillBoostStat = 'ATK' | 'DEF' | 'HP';
+export type SkillDuration = 'PHASE' | 'DUEL';
+
+export type SkillIconKey =
+  | 'heal-chalice'
+  | 'heal-hands'
+  | 'heal-bloom'
+  | 'heal-vial'
+  | 'boost-chevron'
+  | 'boost-anvil'
+  | 'boost-fang'
+  | 'boost-banner'
+  | 'swap-twin-arrows'
+  | 'swap-mirror'
+  | 'swap-portal'
+  | 'swap-scales'
+  | 'nerf-shard'
+  | 'nerf-meteor'
+  | 'nerf-chain'
+  | 'nerf-crack';
+
+export interface SkillIconMotifDef {
+  key: SkillIconKey;
+  label: string;
+  effectType: SkillEffectType;
+}
+
+export const SKILL_ICON_MOTIFS: SkillIconMotifDef[] = [
+  { key: 'heal-chalice', label: 'Emerald Chalice', effectType: 'HEALING' },
+  { key: 'heal-hands', label: 'Sanctum Hands', effectType: 'HEALING' },
+  { key: 'heal-bloom', label: 'Lotus Mend', effectType: 'HEALING' },
+  { key: 'heal-vial', label: 'Elixir Vial', effectType: 'HEALING' },
+  { key: 'boost-chevron', label: 'Blade Chevron', effectType: 'BOOSTER' },
+  { key: 'boost-anvil', label: 'Anvil Flame', effectType: 'BOOSTER' },
+  { key: 'boost-fang', label: 'Warlord Fang', effectType: 'BOOSTER' },
+  { key: 'boost-banner', label: 'Vanguard Banner', effectType: 'BOOSTER' },
+  { key: 'swap-twin-arrows', label: 'Twin Arrows', effectType: 'STANCE_SWAP' },
+  { key: 'swap-mirror', label: 'Mirror Rift', effectType: 'STANCE_SWAP' },
+  { key: 'swap-portal', label: 'Void Gate', effectType: 'STANCE_SWAP' },
+  { key: 'swap-scales', label: 'Fate Scales', effectType: 'STANCE_SWAP' },
+  { key: 'nerf-shard', label: 'Cracked Shard', effectType: 'STANCE_NERF' },
+  { key: 'nerf-meteor', label: 'Ruin Meteor', effectType: 'STANCE_NERF' },
+  { key: 'nerf-chain', label: 'Iron Shackle', effectType: 'STANCE_NERF' },
+  { key: 'nerf-crack', label: 'Shatter Sigil', effectType: 'STANCE_NERF' },
+];
+
+export interface SkillUnlockSource {
+  kind: 'RANK' | 'QUEST' | 'SCENARIO' | 'ADMIN_GIFT';
+  rank?: PlayerRank;
+  refId?: string;
+}
+
+export interface DynamicSkillDef {
+  skill_id: string;
+  name: string;
+  type: SkillOriginType;
+  effect_type: SkillEffectType;
+  icon_key: SkillIconKey;
+  category: SkillCategory;
+  rarity: 'COMMON' | 'RARE' | 'MYTHIC' | 'LEGENDARY';
+  shortDesc: string;
+  target_count: 1 | 2 | 3;
+  target_scope: SkillTargetScope;
+  heal_per_card?: number;
+  core_heal?: number;
+  stat_type?: SkillBoostStat;
+  boost_amount?: number;
+  reduction_amount?: number;
+  duration: SkillDuration;
+  trigger_phase: SkillTriggerPhase;
+  frequency: SkillFrequency;
+  cooldown_seconds: number;
+  unlock_source: SkillUnlockSource;
+  active: boolean;
+  maxLevel: number;
+  baseCost: number;
+  created_by?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export const DEFAULT_DYNAMIC_SKILLS: DynamicSkillDef[] = [
+  {
+    skill_id: 'emerald-chalice',
+    name: 'Emerald Chalice',
+    type: 'NORMAL',
+    effect_type: 'HEALING',
+    icon_key: 'heal-chalice',
+    category: 'oracle',
+    rarity: 'RARE',
+    shortDesc: 'Restore +3 temp HP to 2 allies & +1 Core HP.',
+    target_count: 2,
+    target_scope: 'ALL',
+    heal_per_card: 3,
+    core_heal: 1,
+    duration: 'DUEL',
+    trigger_phase: 'PHASE_2_FLEX',
+    frequency: 'ONCE_PER_DUEL',
+    cooldown_seconds: 0,
+    unlock_source: { kind: 'RANK', refId: 'E' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 30,
+  },
+  {
+    skill_id: 'iron-surge',
+    name: 'Iron Surge',
+    type: 'NORMAL',
+    effect_type: 'BOOSTER',
+    icon_key: 'boost-chevron',
+    category: 'combat',
+    rarity: 'RARE',
+    shortDesc: 'Boost 2 allies +2 ATK for this phase.',
+    target_count: 2,
+    target_scope: 'ALL',
+    stat_type: 'ATK',
+    boost_amount: 2,
+    duration: 'PHASE',
+    trigger_phase: 'PHASE_2_FLEX',
+    frequency: 'ONCE_PER_PHASE',
+    cooldown_seconds: 0,
+    unlock_source: { kind: 'RANK', refId: 'E' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 30,
+  },
+  {
+    skill_id: 'bastion-anvil',
+    name: 'Bastion Anvil',
+    type: 'NORMAL',
+    effect_type: 'BOOSTER',
+    icon_key: 'boost-anvil',
+    category: 'utility',
+    rarity: 'COMMON',
+    shortDesc: 'Fortify Sentinel with +3 DEF this phase.',
+    target_count: 1,
+    target_scope: 'SENTINEL',
+    stat_type: 'DEF',
+    boost_amount: 3,
+    duration: 'PHASE',
+    trigger_phase: 'PHASE_2_FLEX',
+    frequency: 'ONCE_PER_PHASE',
+    cooldown_seconds: 0,
+    unlock_source: { kind: 'RANK', refId: 'E' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 25,
+  },
+  {
+    skill_id: 'astral-swap',
+    name: 'Astral Swap',
+    type: 'SPECIAL',
+    effect_type: 'STANCE_SWAP',
+    icon_key: 'swap-twin-arrows',
+    category: 'shadow',
+    rarity: 'LEGENDARY',
+    shortDesc: 'Stance I: Swap 1 enemy card with your slot card. 2h CD.',
+    target_count: 1,
+    target_scope: 'ALL',
+    duration: 'DUEL',
+    trigger_phase: 'PHASE_2_FLEX',
+    frequency: 'ONCE_PER_PHASE',
+    cooldown_seconds: 7200,
+    unlock_source: { kind: 'SCENARIO', refId: 'crimson-gate' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 50,
+  },
+  {
+    skill_id: 'shatter-curse',
+    name: 'Shatter Curse',
+    type: 'SPECIAL',
+    effect_type: 'STANCE_NERF',
+    icon_key: 'nerf-shard',
+    category: 'combat',
+    rarity: 'MYTHIC',
+    shortDesc: 'Stance II: Reduce 1 enemy DEF by 2 for this phase.',
+    target_count: 1,
+    target_scope: 'ALL',
+    stat_type: 'DEF',
+    reduction_amount: 2,
+    duration: 'PHASE',
+    trigger_phase: 'PHASE_2_FLEX',
+    frequency: 'ONCE_PER_PHASE',
+    cooldown_seconds: 1800,
+    unlock_source: { kind: 'QUEST', refId: 'q-crimson-trial' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 40,
+  },
+  {
+    skill_id: 'lotus-sanctum',
+    name: 'Lotus Sanctum',
+    type: 'NORMAL',
+    effect_type: 'HEALING',
+    icon_key: 'heal-bloom',
+    category: 'oracle',
+    rarity: 'MYTHIC',
+    shortDesc: 'Restore +4 temp HP to 1 Warrior & +2 Core HP.',
+    target_count: 1,
+    target_scope: 'WARRIOR',
+    heal_per_card: 4,
+    core_heal: 2,
+    duration: 'DUEL',
+    trigger_phase: 'POST_CLASH',
+    frequency: 'ONCE_PER_DUEL',
+    cooldown_seconds: 0,
+    unlock_source: { kind: 'RANK', refId: 'D' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 35,
+  },
+  {
+    skill_id: 'warlord-banner',
+    name: 'Warlord Banner',
+    type: 'NORMAL',
+    effect_type: 'BOOSTER',
+    icon_key: 'boost-banner',
+    category: 'combat',
+    rarity: 'MYTHIC',
+    shortDesc: 'Boost 3 allies +1 ATK for the entire duel.',
+    target_count: 3,
+    target_scope: 'ALL',
+    stat_type: 'ATK',
+    boost_amount: 1,
+    duration: 'DUEL',
+    trigger_phase: 'PHASE_1_AUTO_CLASH',
+    frequency: 'ONCE_PER_DUEL',
+    cooldown_seconds: 0,
+    unlock_source: { kind: 'RANK', refId: 'D' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 35,
+  },
+  {
+    skill_id: 'ruin-meteor',
+    name: 'Ruin Meteor',
+    type: 'NORMAL',
+    effect_type: 'STANCE_NERF',
+    icon_key: 'nerf-meteor',
+    category: 'shadow',
+    rarity: 'MYTHIC',
+    shortDesc: 'Stance II: Reduce 1 enemy ATK by 3 this phase.',
+    target_count: 1,
+    target_scope: 'ALL',
+    stat_type: 'ATK',
+    reduction_amount: 3,
+    duration: 'PHASE',
+    trigger_phase: 'PHASE_2_FLEX',
+    frequency: 'ONCE_PER_PHASE',
+    cooldown_seconds: 900,
+    unlock_source: { kind: 'RANK', refId: 'D' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 40,
+  },
+];
+
+export function getSkillEffectSummary(skill: DynamicSkillDef): string {
+  if (skill.effect_type === 'HEALING') {
+    const h = skill.heal_per_card ?? 0;
+    const c = skill.core_heal ?? 0;
+    return `+${h} HP ×${skill.target_count} ${skill.target_scope}${c > 0 ? ` · +${c} Core` : ''}`;
+  }
+  if (skill.effect_type === 'BOOSTER') {
+    const amt = skill.boost_amount ?? 1;
+    const st = skill.stat_type ?? 'ATK';
+    return `+${amt} ${st} ×${skill.target_count} ${skill.target_scope} (${skill.duration === 'DUEL' ? 'Duel' : 'Phase'})`;
+  }
+  if (skill.effect_type === 'STANCE_SWAP') {
+    const cd = formatSkillCooldownDuration(skill.cooldown_seconds);
+    return `Swap 1 Enemy ↔ 1 Slot${cd ? ` · CD ${cd}` : ''}`;
+  }
+  const st = skill.stat_type ?? 'DEF';
+  const red = skill.reduction_amount ?? 1;
+  const cd = formatSkillCooldownDuration(skill.cooldown_seconds);
+  return `-${red} Enemy ${st} (${skill.duration === 'DUEL' ? 'Duel' : 'Phase'})${cd ? ` · CD ${cd}` : ''}`;
+}
+
+export function formatSkillCooldownDuration(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  if (s === 0) return '';
+  if (s >= 3600) {
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  if (s >= 60) {
+    return `${Math.ceil(s / 60)}m`;
+  }
+  return `${s}s`;
+}
+
+export function formatSkillCooldownRemaining(readyAtMs: number | undefined, nowMs = Date.now()): {
+  onCooldown: boolean;
+  remainingSec: number;
+  label: string;
+} {
+  if (!readyAtMs || readyAtMs <= nowMs) {
+    return { onCooldown: false, remainingSec: 0, label: '' };
+  }
+  const remainingSec = Math.ceil((readyAtMs - nowMs) / 1000);
+  if (remainingSec >= 3600) {
+    const h = Math.floor(remainingSec / 3600);
+    const m = Math.floor((remainingSec % 3600) / 60);
+    return {
+      onCooldown: true,
+      remainingSec,
+      label: `${h}:${String(m).padStart(2, '0')}`,
+    };
+  }
+  if (remainingSec >= 60) {
+    const m = Math.floor(remainingSec / 60);
+    const s = remainingSec % 60;
+    return {
+      onCooldown: true,
+      remainingSec,
+      label: `${m}:${String(s).padStart(2, '0')}`,
+    };
+  }
+  return { onCooldown: true, remainingSec, label: `${remainingSec}s` };
+}
+
+export function getAllDynamicSkillsForPlayer(
+  player: Pick<PlayerState, 'dynamicSkills'>,
+): DynamicSkillDef[] {
+  const list = Array.isArray(player.dynamicSkills) && player.dynamicSkills.length > 0
+    ? player.dynamicSkills
+    : DEFAULT_DYNAMIC_SKILLS;
+  return list.filter((s) => s.active !== false);
+}
+
+export function getRankSkillChoicesForTier(
+  skills: DynamicSkillDef[],
+  rank: PlayerRank,
+): DynamicSkillDef[] {
+  return skills
+    .filter((s) => s.active !== false && s.type === 'NORMAL' && s.unlock_source.kind === 'RANK' && s.unlock_source.refId === rank)
+    .slice(0, 3);
+}
+
+export type SkillEffectType = 'HEALING' | 'BOOSTER' | 'STANCE_SWAP' | 'STANCE_NERF';
+export type SkillOriginType = 'NORMAL' | 'SPECIAL';
+export type SkillTriggerPhase =
+  | 'PHASE_1_AUTO_CLASH'
+  | 'PHASE_2_FLEX'
+  | 'POST_CLASH'
+  | 'ON_CORE_DAMAGE';
+export type SkillTargetScope = 'WARRIOR' | 'SENTINEL' | 'MAGE' | 'ALL';
+export type SkillFrequency = 'ONCE_PER_DUEL' | 'ONCE_PER_PHASE';
+export type SkillBoostStat = 'ATK' | 'DEF' | 'HP';
+export type SkillDuration = 'PHASE' | 'DUEL';
+
+export type SkillIconKey =
+  | 'heal-chalice'
+  | 'heal-hands'
+  | 'heal-bloom'
+  | 'heal-vial'
+  | 'boost-chevron'
+  | 'boost-anvil'
+  | 'boost-fang'
+  | 'boost-banner'
+  | 'swap-twin-arrows'
+  | 'swap-mirror'
+  | 'swap-portal'
+  | 'swap-scales'
+  | 'nerf-shard'
+  | 'nerf-meteor'
+  | 'nerf-chain'
+  | 'nerf-crack';
+
+export interface SkillIconMotifDef {
+  key: SkillIconKey;
+  label: string;
+  effectType: SkillEffectType;
+}
+
+export const SKILL_ICON_MOTIFS: SkillIconMotifDef[] = [
+  { key: 'heal-chalice', label: 'Emerald Chalice', effectType: 'HEALING' },
+  { key: 'heal-hands', label: 'Sanctum Hands', effectType: 'HEALING' },
+  { key: 'heal-bloom', label: 'Lotus Mend', effectType: 'HEALING' },
+  { key: 'heal-vial', label: 'Elixir Vial', effectType: 'HEALING' },
+  { key: 'boost-chevron', label: 'Blade Chevron', effectType: 'BOOSTER' },
+  { key: 'boost-anvil', label: 'Anvil Flame', effectType: 'BOOSTER' },
+  { key: 'boost-fang', label: 'Warlord Fang', effectType: 'BOOSTER' },
+  { key: 'boost-banner', label: 'Vanguard Banner', effectType: 'BOOSTER' },
+  { key: 'swap-twin-arrows', label: 'Twin Arrows', effectType: 'STANCE_SWAP' },
+  { key: 'swap-mirror', label: 'Mirror Rift', effectType: 'STANCE_SWAP' },
+  { key: 'swap-portal', label: 'Void Gate', effectType: 'STANCE_SWAP' },
+  { key: 'swap-scales', label: 'Fate Scales', effectType: 'STANCE_SWAP' },
+  { key: 'nerf-shard', label: 'Cracked Shard', effectType: 'STANCE_NERF' },
+  { key: 'nerf-meteor', label: 'Ruin Meteor', effectType: 'STANCE_NERF' },
+  { key: 'nerf-chain', label: 'Iron Shackle', effectType: 'STANCE_NERF' },
+  { key: 'nerf-crack', label: 'Shatter Sigil', effectType: 'STANCE_NERF' },
+];
+
+export interface SkillUnlockSource {
+  kind: 'RANK' | 'QUEST' | 'SCENARIO' | 'ADMIN_GIFT';
+  rank?: PlayerRank;
+  refId?: string;
+}
+
+export interface DynamicSkillDef {
+  skill_id: string;
+  name: string;
+  type: SkillOriginType;
+  effect_type: SkillEffectType;
+  icon_key: SkillIconKey;
+  category: SkillCategory;
+  rarity: 'COMMON' | 'RARE' | 'MYTHIC' | 'LEGENDARY';
+  shortDesc: string;
+  target_count: 1 | 2 | 3;
+  target_scope: SkillTargetScope;
+  heal_per_card?: number;
+  core_heal?: number;
+  stat_type?: SkillBoostStat;
+  boost_amount?: number;
+  reduction_amount?: number;
+  duration: SkillDuration;
+  trigger_phase: SkillTriggerPhase;
+  frequency: SkillFrequency;
+  cooldown_seconds: number;
+  unlock_source: SkillUnlockSource;
+  active: boolean;
+  maxLevel: number;
+  baseCost: number;
+  created_by?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export const DEFAULT_DYNAMIC_SKILLS: DynamicSkillDef[] = [
+  {
+    skill_id: 'emerald-chalice',
+    name: 'Emerald Chalice',
+    type: 'NORMAL',
+    effect_type: 'HEALING',
+    icon_key: 'heal-chalice',
+    category: 'oracle',
+    rarity: 'RARE',
+    shortDesc: 'Restore +3 temp HP to 2 allies & +1 Core HP.',
+    target_count: 2,
+    target_scope: 'ALL',
+    heal_per_card: 3,
+    core_heal: 1,
+    duration: 'DUEL',
+    trigger_phase: 'PHASE_2_FLEX',
+    frequency: 'ONCE_PER_DUEL',
+    cooldown_seconds: 0,
+    unlock_source: { kind: 'RANK', refId: 'E' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 30,
+  },
+  {
+    skill_id: 'iron-surge',
+    name: 'Iron Surge',
+    type: 'NORMAL',
+    effect_type: 'BOOSTER',
+    icon_key: 'boost-chevron',
+    category: 'combat',
+    rarity: 'RARE',
+    shortDesc: 'Boost 2 allies +2 ATK for this phase.',
+    target_count: 2,
+    target_scope: 'ALL',
+    stat_type: 'ATK',
+    boost_amount: 2,
+    duration: 'PHASE',
+    trigger_phase: 'PHASE_2_FLEX',
+    frequency: 'ONCE_PER_PHASE',
+    cooldown_seconds: 0,
+    unlock_source: { kind: 'RANK', refId: 'E' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 30,
+  },
+  {
+    skill_id: 'bastion-anvil',
+    name: 'Bastion Anvil',
+    type: 'NORMAL',
+    effect_type: 'BOOSTER',
+    icon_key: 'boost-anvil',
+    category: 'utility',
+    rarity: 'COMMON',
+    shortDesc: 'Fortify Sentinel with +3 DEF this phase.',
+    target_count: 1,
+    target_scope: 'SENTINEL',
+    stat_type: 'DEF',
+    boost_amount: 3,
+    duration: 'PHASE',
+    trigger_phase: 'PHASE_2_FLEX',
+    frequency: 'ONCE_PER_PHASE',
+    cooldown_seconds: 0,
+    unlock_source: { kind: 'RANK', refId: 'E' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 25,
+  },
+  {
+    skill_id: 'astral-swap',
+    name: 'Astral Swap',
+    type: 'SPECIAL',
+    effect_type: 'STANCE_SWAP',
+    icon_key: 'swap-twin-arrows',
+    category: 'shadow',
+    rarity: 'LEGENDARY',
+    shortDesc: 'Stance I: Swap 1 enemy card with your slot card. 2h CD.',
+    target_count: 1,
+    target_scope: 'ALL',
+    duration: 'DUEL',
+    trigger_phase: 'PHASE_2_FLEX',
+    frequency: 'ONCE_PER_PHASE',
+    cooldown_seconds: 7200,
+    unlock_source: { kind: 'SCENARIO', refId: 'crimson-gate' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 50,
+  },
+  {
+    skill_id: 'shatter-curse',
+    name: 'Shatter Curse',
+    type: 'SPECIAL',
+    effect_type: 'STANCE_NERF',
+    icon_key: 'nerf-shard',
+    category: 'combat',
+    rarity: 'MYTHIC',
+    shortDesc: 'Stance II: Reduce 1 enemy DEF by 2 for this phase.',
+    target_count: 1,
+    target_scope: 'ALL',
+    stat_type: 'DEF',
+    reduction_amount: 2,
+    duration: 'PHASE',
+    trigger_phase: 'PHASE_2_FLEX',
+    frequency: 'ONCE_PER_PHASE',
+    cooldown_seconds: 1800,
+    unlock_source: { kind: 'QUEST', refId: 'q-crimson-trial' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 40,
+  },
+  {
+    skill_id: 'lotus-sanctum',
+    name: 'Lotus Sanctum',
+    type: 'NORMAL',
+    effect_type: 'HEALING',
+    icon_key: 'heal-bloom',
+    category: 'oracle',
+    rarity: 'MYTHIC',
+    shortDesc: 'Restore +4 temp HP to 1 Warrior & +2 Core HP.',
+    target_count: 1,
+    target_scope: 'WARRIOR',
+    heal_per_card: 4,
+    core_heal: 2,
+    duration: 'DUEL',
+    trigger_phase: 'POST_CLASH',
+    frequency: 'ONCE_PER_DUEL',
+    cooldown_seconds: 0,
+    unlock_source: { kind: 'RANK', refId: 'D' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 35,
+  },
+  {
+    skill_id: 'warlord-banner',
+    name: 'Warlord Banner',
+    type: 'NORMAL',
+    effect_type: 'BOOSTER',
+    icon_key: 'boost-banner',
+    category: 'combat',
+    rarity: 'MYTHIC',
+    shortDesc: 'Boost 3 allies +1 ATK for the entire duel.',
+    target_count: 3,
+    target_scope: 'ALL',
+    stat_type: 'ATK',
+    boost_amount: 1,
+    duration: 'DUEL',
+    trigger_phase: 'PHASE_1_AUTO_CLASH',
+    frequency: 'ONCE_PER_DUEL',
+    cooldown_seconds: 0,
+    unlock_source: { kind: 'RANK', refId: 'D' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 35,
+  },
+  {
+    skill_id: 'ruin-meteor',
+    name: 'Ruin Meteor',
+    type: 'NORMAL',
+    effect_type: 'STANCE_NERF',
+    icon_key: 'nerf-meteor',
+    category: 'shadow',
+    rarity: 'MYTHIC',
+    shortDesc: 'Stance II: Reduce 1 enemy ATK by 3 this phase.',
+    target_count: 1,
+    target_scope: 'ALL',
+    stat_type: 'ATK',
+    reduction_amount: 3,
+    duration: 'PHASE',
+    trigger_phase: 'PHASE_2_FLEX',
+    frequency: 'ONCE_PER_PHASE',
+    cooldown_seconds: 900,
+    unlock_source: { kind: 'RANK', refId: 'D' },
+    active: true,
+    maxLevel: 5,
+    baseCost: 40,
+  },
+];
+
+export function getSkillEffectSummary(skill: DynamicSkillDef): string {
+  if (skill.effect_type === 'HEALING') {
+    const h = skill.heal_per_card ?? 0;
+    const c = skill.core_heal ?? 0;
+    return `+${h} HP ×${skill.target_count} ${skill.target_scope}${c > 0 ? ` · +${c} Core` : ''}`;
+  }
+  if (skill.effect_type === 'BOOSTER') {
+    const amt = skill.boost_amount ?? 1;
+    const st = skill.stat_type ?? 'ATK';
+    return `+${amt} ${st} ×${skill.target_count} ${skill.target_scope} (${skill.duration === 'DUEL' ? 'Duel' : 'Phase'})`;
+  }
+  if (skill.effect_type === 'STANCE_SWAP') {
+    const cd = formatSkillCooldownDuration(skill.cooldown_seconds);
+    return `Swap 1 Enemy ↔ 1 Slot${cd ? ` · CD ${cd}` : ''}`;
+  }
+  const st = skill.stat_type ?? 'DEF';
+  const red = skill.reduction_amount ?? 1;
+  const cd = formatSkillCooldownDuration(skill.cooldown_seconds);
+  return `-${red} Enemy ${st} (${skill.duration === 'DUEL' ? 'Duel' : 'Phase'})${cd ? ` · CD ${cd}` : ''}`;
+}
+
+export function formatSkillCooldownDuration(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  if (s === 0) return '';
+  if (s >= 3600) {
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  if (s >= 60) {
+    return `${Math.ceil(s / 60)}m`;
+  }
+  return `${s}s`;
+}
+
+export function formatSkillCooldownRemaining(readyAtMs: number | undefined, nowMs = Date.now()): {
+  onCooldown: boolean;
+  remainingSec: number;
+  label: string;
+} {
+  if (!readyAtMs || readyAtMs <= nowMs) {
+    return { onCooldown: false, remainingSec: 0, label: '' };
+  }
+  const remainingSec = Math.ceil((readyAtMs - nowMs) / 1000);
+  if (remainingSec >= 3600) {
+    const h = Math.floor(remainingSec / 3600);
+    const m = Math.floor((remainingSec % 3600) / 60);
+    return {
+      onCooldown: true,
+      remainingSec,
+      label: `${h}:${String(m).padStart(2, '0')}`,
+    };
+  }
+  if (remainingSec >= 60) {
+    const m = Math.floor(remainingSec / 60);
+    const s = remainingSec % 60;
+    return {
+      onCooldown: true,
+      remainingSec,
+      label: `${m}:${String(s).padStart(2, '0')}`,
+    };
+  }
+  return { onCooldown: true, remainingSec, label: `${remainingSec}s` };
+}
+
+export function getAllDynamicSkillsForPlayer(
+  player: Pick<PlayerState, 'dynamicSkills'>,
+): DynamicSkillDef[] {
+  const list = Array.isArray(player.dynamicSkills) && player.dynamicSkills.length > 0
+    ? player.dynamicSkills
+    : DEFAULT_DYNAMIC_SKILLS;
+  return list.filter((s) => s.active !== false);
+}
+
+export function getRankSkillChoicesForTier(
+  skills: DynamicSkillDef[],
+  rank: PlayerRank,
+): DynamicSkillDef[] {
+  return skills
+    .filter((s) => s.active !== false && s.type === 'NORMAL' && s.unlock_source.kind === 'RANK' && s.unlock_source.refId === rank)
+    .slice(0, 3);
+}
+
 export interface PassiveSkillDef {
   id: string;
   name: string;
@@ -603,6 +1293,10 @@ export interface PlayerState {
   equippedFoil: CardFoilId;
   equippedSkillIds: string[];
   skillLevels: Record<string, number>;
+  ownedSkillIds?: string[];
+  skillCooldowns?: Record<string, number>;
+  rankSkillChoices?: Record<string, string>;
+  dynamicSkills?: DynamicSkillDef[];
   packOpenCount: number;
   livingCardArt?: boolean;
   storeUnlocks?: string[];
@@ -792,7 +1486,7 @@ export const INITIAL_PLAYER_STATE: PlayerState = {
   deckSlots: ['c1', 'c2', 'c3', null, null],
   unlockedFoils: ['none'],
   equippedFoil: 'none',
-  equippedSkillIds: ['sovereigns-echo', 'prophets-eye'],
+  equippedSkillIds: ['emerald-chalice', 'iron-surge'],
   skillLevels: {
     'shadow-affinity': 1,
     'prophets-eye': 1,
@@ -802,7 +1496,27 @@ export const INITIAL_PLAYER_STATE: PlayerState = {
     'sovereigns-echo': 1,
     'collectors-focus': 1,
     gatebreaker: 1,
+    'emerald-chalice': 1,
+    'iron-surge': 1,
+    'astral-swap': 1,
+    'shatter-curse': 1,
   },
+  ownedSkillIds: [
+    'shadow-affinity',
+    'prophets-eye',
+    'blade-resonance',
+    'aegis-ward',
+    'chain-weaver',
+    'sovereigns-echo',
+    'collectors-focus',
+    'gatebreaker',
+    'emerald-chalice',
+    'iron-surge',
+    'astral-swap',
+    'shatter-curse',
+  ],
+  skillCooldowns: {},
+  rankSkillChoices: {},
   packOpenCount: 0,
   livingCardArt: false,
   storeUnlocks: [],
@@ -2548,9 +3262,24 @@ export function unsealObsidianPack(
   };
 }
 
-export function getSkillUpgradeCost(skillId: string, level: number): number {
+function resolveSkillMeta(
+  state: Pick<PlayerState, 'dynamicSkills'>,
+  skillId: string,
+): { id: string; name: string; baseCost: number; maxLevel: number } | undefined {
+  const legacy = PASSIVE_SKILLS_CATALOG.find((s) => s.id === skillId);
+  if (legacy) return legacy;
+  const dynPool = getAllDynamicSkillsForPlayer(state);
+  const dyn = dynPool.find((s) => s.skill_id === skillId) ?? DEFAULT_DYNAMIC_SKILLS.find((s) => s.skill_id === skillId);
+  if (dyn) {
+    return { id: dyn.skill_id, name: dyn.name, baseCost: dyn.baseCost, maxLevel: dyn.maxLevel };
+  }
+  return undefined;
+}
+
+export function getSkillUpgradeCost(skillId: string, level: number, dynamicSkills?: DynamicSkillDef[]): number {
   const def = PASSIVE_SKILLS_CATALOG.find((s) => s.id === skillId);
-  const base = def?.baseCost ?? 30;
+  const dyn = (dynamicSkills ?? DEFAULT_DYNAMIC_SKILLS).find((s) => s.skill_id === skillId);
+  const base = def?.baseCost ?? dyn?.baseCost ?? 30;
   return base + Math.max(0, level - 1) * 20;
 }
 
@@ -2564,7 +3293,7 @@ export function equipPassiveSkill(
   slotIndex: number;
   message: string;
 } {
-  const def = PASSIVE_SKILLS_CATALOG.find((s) => s.id === skillId);
+  const def = resolveSkillMeta(state, skillId);
   if (!def) {
     return { nextState: state, action: 'invalid', slotIndex: -1, message: 'Skill not found.' };
   }
@@ -2617,7 +3346,7 @@ export function unequipPassiveSkill(
   if (!current.includes(skillId)) {
     return { nextState: state, removed: false, message: 'Skill not equipped.' };
   }
-  const def = PASSIVE_SKILLS_CATALOG.find((s) => s.id === skillId);
+  const def = resolveSkillMeta(state, skillId);
   return {
     nextState: {
       ...state,
@@ -2632,7 +3361,7 @@ export function upgradePassiveSkill(
   state: PlayerState,
   skillId: string,
 ): { nextState: PlayerState; upgraded: boolean; newLevel: number; cost: number; error?: string } {
-  const def = PASSIVE_SKILLS_CATALOG.find((s) => s.id === skillId);
+  const def = resolveSkillMeta(state, skillId);
   if (!def) {
     return { nextState: state, upgraded: false, newLevel: 1, cost: 0, error: 'Skill not found.' };
   }
@@ -2646,7 +3375,7 @@ export function upgradePassiveSkill(
       error: `${def.name} is already Max Level.`,
     };
   }
-  const cost = getSkillUpgradeCost(skillId, currentLevel);
+  const cost = getSkillUpgradeCost(skillId, currentLevel, state.dynamicSkills);
   if (state.cores < cost) {
     return {
       nextState: state,
@@ -2679,15 +3408,6 @@ export function isStoreItemOwned(state: PlayerState, itemId: StoreItemId): boole
   if (itemId === 'elite-aura') return Boolean(state.eliteAuraUnlocked);
   if (itemId === 'extra-emotes') return Boolean(state.emotePackUnlocked);
   if (itemId === 'founder-bundle') return Boolean(state.founderBundleUnlocked);
-  if (itemId === 'holo-foil-bundle') {
-    const owned = new Set(state.unlockedFoils);
-    return (
-      owned.has('foil') &&
-      owned.has('etched') &&
-      owned.has('galaxy') &&
-      owned.has('oil-slick')
-    );
-  }
   return false;
 }
 
@@ -2702,17 +3422,9 @@ export function applyStoreUnlockToState(
   let eliteAuraUnlocked = Boolean(state.eliteAuraUnlocked);
   let emotePackUnlocked = Boolean(state.emotePackUnlocked);
   let founderBundleUnlocked = Boolean(state.founderBundleUnlocked);
-  const foils = new Set<CardFoilId>(state.unlockedFoils);
-  let equippedFoil = state.equippedFoil;
 
   if (itemId === 'living-card-art') {
     livingCardArt = true;
-  } else if (itemId === 'holo-foil-bundle') {
-    foils.add('foil');
-    foils.add('etched');
-    foils.add('galaxy');
-    foils.add('oil-slick');
-    if (equippedFoil === 'none') equippedFoil = 'galaxy';
   } else if (itemId === 'elite-aura') {
     eliteAuraUnlocked = true;
   } else if (itemId === 'extra-emotes') {
@@ -2722,15 +3434,9 @@ export function applyStoreUnlockToState(
     livingCardArt = true;
     eliteAuraUnlocked = true;
     emotePackUnlocked = true;
-    foils.add('foil');
-    foils.add('etched');
-    foils.add('galaxy');
-    foils.add('oil-slick');
     unlocks.add('living-card-art');
-    unlocks.add('holo-foil-bundle');
     unlocks.add('elite-aura');
     unlocks.add('extra-emotes');
-    if (equippedFoil === 'none') equippedFoil = 'oil-slick';
   }
 
   return {
@@ -2740,8 +3446,6 @@ export function applyStoreUnlockToState(
     emotePackUnlocked,
     founderBundleUnlocked,
     storeUnlocks: Array.from(unlocks),
-    unlockedFoils: Array.from(foils),
-    equippedFoil,
   };
 }
 

@@ -6,7 +6,6 @@ import {
   type PackOpenerInstance,
 } from 'pack-opener-js';
 import {
-  CARD_FOIL_CATALOG,
   unsealObsidianPack,
   type OpenedPackResult,
   type PlayerState,
@@ -22,7 +21,6 @@ import {
   CardRarityGem,
   CloseRuneIcon,
   CoreCoinIcon,
-  LockedRunePadlockIcon,
   RarityBurstSvg,
 } from '../icons';
 import {
@@ -402,13 +400,6 @@ export const PackOpenerView: React.FC<{
     onClose();
   };
 
-  const unlockedCount = (player.unlockedFoils ?? ['none']).length;
-  const anyFlipped = flipped[0] || flipped[1];
-  const foilBannerLabel =
-    opened?.unlockedFoil && anyFlipped
-      ? `HOLO FOIL UNLOCKED: ${opened.unlockedFoil.label.toUpperCase()}`
-      : null;
-
   return (
     <div
       role="dialog"
@@ -455,17 +446,7 @@ export const PackOpenerView: React.FC<{
         </div>
       </header>
 
-      {/* Holo Foil Unlock Banner */}
-      <div className="shrink-0 px-3.5 min-h-[28px] mb-1.5 flex items-center justify-center">
-        {foilBannerLabel && (
-          <div
-            data-testid="foil-unlock-banner"
-            className="rpg-chamfer-sm px-3.5 py-1 bg-gradient-to-r from-[#78350F] via-[#D97706] to-[#78350F] border border-[#FEF3C7] text-[10px] font-black tracking-[0.16em] text-[#FFFBEB] uppercase"
-          >
-            {foilBannerLabel}
-          </div>
-        )}
-      </div>
+      <div className="shrink-0 px-3.5 min-h-[12px] mb-1" />
 
       {/* Stage Header Copy */}
       <div className="shrink-0 px-4 text-center flex flex-col items-center gap-1">
@@ -593,7 +574,7 @@ export const PackOpenerView: React.FC<{
                         : `Reveal Pack Card ${idx + 1}`
                     }
                     onClick={() => handleFlipCard(cardIdx)}
-                    className="rpg-perspective-900 relative z-10 w-[152px] h-[214px] cursor-pointer focus:outline-none"
+                    className="relative z-10 w-[152px] h-[214px] cursor-pointer focus:outline-none"
                   >
                     <div
                       className="rpg-card-flip-inner relative w-full h-full"
@@ -620,7 +601,6 @@ export const PackOpenerView: React.FC<{
                           starTier={drop.card.starTier}
                           artSourceName={drop.card.artSourceName}
                           artMotifKey={drop.card.artMotifKey}
-                          foil={player.equippedFoil}
                           livingCardArt={isFlipped && Boolean(player.livingCardArt) && (cardIdx === 1 || !flipped[1])}
                           showLivingBadge={isFlipped && !player.livingCardArt && idx === 0}
                           size="pack"
@@ -691,15 +671,10 @@ export const PackOpenerView: React.FC<{
             <button
               type="button"
               onClick={onOpenDeck}
-              className="rpg-liquid-glass rounded-xl h-9 px-3 flex items-center justify-between text-[10.5px] font-black text-[#FDE68A] cursor-pointer active:scale-[0.99]"
+              className="rpg-liquid-glass rounded-xl h-9 px-3 flex items-center justify-between text-[10.5px] font-black text-[#E9D5FF] cursor-pointer active:scale-[0.99]"
             >
-              <span className="flex items-center gap-1.5">
-                <LockedRunePadlockIcon className="w-3.5 h-3.5 text-[#F59E0B]" />
-                Store Unlock: Holo Foils
-              </span>
-              <span className="text-[#CBD5E1] tabular-nums">
-                {unlockedCount}/{CARD_FOIL_CATALOG.length}
-              </span>
+              <span>View Shadow Arsenal</span>
+              <span className="text-[#CBD5E1] tabular-nums">{player.deck.length} Cards</span>
             </button>
           </>
         )}

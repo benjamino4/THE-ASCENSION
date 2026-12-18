@@ -2,10 +2,12 @@ import crypto from 'node:crypto';
 import {
   INITIAL_DECK,
   ROLE_SLOTS,
+  activateSkillInDuel,
   applyColiseumOutcome,
   applyRequestedFormationSlots,
   appendLedgerEntry,
   botFallbackServerMatchmaking,
+  burnMultipleCardsToUpgrade,
   buildAiOpponentPoolForRank,
   buildServerSRankLeaderboard,
   cancelServerMatchmaking,
@@ -20,6 +22,8 @@ import {
   getNativeRoleSlot,
   getPlayerCombinedDeck,
   getPlayerSkillMonarchLevel,
+  getRankSkillChoicesForTier,
+  getSkillEffectSummary,
   getTelegramBotToken,
   hasSovereignsEchoEquipped,
   hydrateDbDefaults,
@@ -27,12 +31,15 @@ import {
   persistBattleCardStates,
   pickRankMatchedBot,
   pollServerMatchmaking,
+  pushPlayerMailboxNotification,
   repairPlayerCardOnServer,
   runAnomalyScan,
+  sacrificeDeckCard,
   sanitizeDuelForClient,
   simulateDeterministicTurn,
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
+  toggleDeckCardSlot,
   upsertPlayerLeaderboardEntry,
   validateTelegramInitData,
   verifySessionToken,
@@ -549,6 +556,252 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
         return jsonResponse(out.status, { error: out.error });
       }
       return jsonResponse(200, { cost: out.cost, restoredHp: out.restoredHp, player: out.player });
+    }
+
+    if (action === 'skills-catalog') {
+      const skills = await store.readOnly((db) => {
+        hydrateDbDefaults(db);
+        return Object.values(db.skill_registry ?? {}).filter((s) => s.active !== false);
+      });
+      return jsonResponse(200, { skills });
+    }
+
+    if (action === 'activate-skill') {
+      const skillId = typeof body.skillId === 'string' ? body.skillId.trim() : '';
+      if (!skillId) return jsonResponse(400, { error: 'skillId is required.' });
+      const out = await store.runTransaction((db) => {
+        hydrateDbDefaults(db);
+        const player = db.players[playerId];
+        if (!player) return { status: 404, error: 'Player not found.' };
+        const skill = db.skill_registry?.[skillId];
+        if (!skill || skill.active === false) {
+          return { status: 404, error: `Skill '${skillId}' not found or inactive.` };
+        }
+        const ownedSet = new Set(player.owned_skill_ids ?? []);
+        const equippedSet = new Set(player.equipped_skill_ids ?? []);
+        if (!ownedSet.has(skillId) && !equippedSet.has(skillId)) {
+          return { status: 403, error: `Skill '${skill.name}' is not owned or equipped.` };
+        }
+        const battle = typeof body.battleId === 'string' ? db.battles[body.battleId] : undefined;
+        if (battle && !battle.player_ids.includes(playerId)) {
+          return { status: 403, error: 'Not authorized for this battle.' };
+        }
+        const targetDuel = battle ? battle.duel_state : body.duel;
+        if (!targetDuel || typeof targetDuel !== 'object' || !targetDuel.playerSlots) {
+          return { status: 400, error: 'Active duel state required.' };
+        }
+        const nowMs = Date.now();
+        const act = activateSkillInDuel(targetDuel, {
+          skill,
+          friendlyCardIds: Array.isArray(body.friendlyCardIds) ? body.friendlyCardIds.map(String) : undefined,
+          playerSlotRole: ROLE_SLOTS.includes(body.playerSlotRole) ? body.playerSlotRole : undefined,
+          enemySlotRole: ROLE_SLOTS.includes(body.enemySlotRole) ? body.enemySlotRole : undefined,
+          enemyCardId: typeof body.enemyCardId === 'string' ? body.enemyCardId : undefined,
+          nerfStat: body.nerfStat === 'ATK' || body.nerfStat === 'DEF' || body.nerfStat === 'HP' ? body.nerfStat : undefined,
+          cooldownReadyAtMs: player.skill_cooldowns?.[skillId],
+          nowMs,
+        });
+        if (!act.ok || !act.activation) {
+          return { status: 400, error: act.error ?? 'Skill activation rejected.' };
+        }
+        if (battle) {
+          battle.duel_state = act.nextDuel;
+          battle.updated_at = new Date().toISOString();
+        }
+        const cooldownStartedSec = act.activation.cooldownStartedSec ?? 0;
+        const cooldownUntilMs =
+          act.cooldownUntilMs ?? (cooldownStartedSec > 0 ? nowMs + cooldownStartedSec * 1000 : null);
+        if (cooldownUntilMs !== null) {
+          player.skill_cooldowns = { ...(player.skill_cooldowns ?? {}), [skillId]: cooldownUntilMs };
+        }
+        player.updated_at = new Date().toISOString();
+        return {
+          status: 200,
+          ok: true,
+          activation: act.activation,
+          duel: battle ? sanitizeDuelForClient(act.nextDuel) : act.nextDuel,
+          player: toClientPlayerState(db, playerId),
+          cooldownUntilMs,
+          cooldownStartedSec,
+        };
+      });
+      return jsonResponse(out.status, out.error ? { error: out.error } : out);
+    }
+
+    if (action === 'pick-rank-skill') {
+      const rank = String(body.rank ?? '').toUpperCase();
+      const skillId = typeof body.skillId === 'string' ? body.skillId.trim() : '';
+      if (!skillId) return jsonResponse(400, { error: 'skillId is required.' });
+      const out = await store.runTransaction((db) => {
+        hydrateDbDefaults(db);
+        const player = db.players[playerId];
+        if (!player) return { status: 404, error: 'Player not found.' };
+        if (player.rank_skill_choices?.[rank]) {
+          return { status: 409, error: `Rank ${rank} skill already permanently selected.` };
+        }
+        const catalog = Object.values(db.skill_registry ?? {}).filter((s) => s.active !== false);
+        const chosen = getRankSkillChoicesForTier(catalog, rank).find((s) => s.skill_id === skillId);
+        if (!chosen) return { status: 400, error: `Invalid Rank ${rank} skill choice.` };
+        player.rank_skill_choices = { ...(player.rank_skill_choices ?? {}), [rank]: chosen.skill_id };
+        const owned = new Set(player.owned_skill_ids ?? []);
+        owned.add(chosen.skill_id);
+        player.owned_skill_ids = Array.from(owned);
+        player.skill_levels[chosen.skill_id] = player.skill_levels[chosen.skill_id] ?? 1;
+        player.updated_at = new Date().toISOString();
+        return { status: 200, rank, skillId: chosen.skill_id, player: toClientPlayerState(db, playerId) };
+      });
+      return jsonResponse(out.status, out.error ? { error: out.error } : out);
+    }
+
+    if (action === 'claim-skill-reward') {
+      const skillId = typeof body.skillId === 'string' ? body.skillId.trim() : '';
+      const sourceId = typeof body.sourceId === 'string' ? body.sourceId.trim().slice(0, 64) : 'quest-reward';
+      if (!skillId) return jsonResponse(400, { error: 'skillId is required.' });
+      const out = await store.runTransaction((db) => {
+        hydrateDbDefaults(db);
+        const player = db.players[playerId];
+        if (!player) return { status: 404, error: 'Player not found.' };
+        const skill = db.skill_registry?.[skillId];
+        if (!skill || skill.active === false) return { status: 404, error: `Skill '${skillId}' not found.` };
+        if (skill.type !== 'SPECIAL') return { status: 400, error: 'Only SPECIAL skills can be claimed.' };
+        const owned = new Set(player.owned_skill_ids ?? []);
+        const alreadyOwned = owned.has(skill.skill_id);
+        if (!alreadyOwned) {
+          owned.add(skill.skill_id);
+          player.owned_skill_ids = Array.from(owned);
+          player.skill_levels[skill.skill_id] = player.skill_levels[skill.skill_id] ?? 1;
+          player.updated_at = new Date().toISOString();
+          pushPlayerMailboxNotification(db, player.player_id, {
+            category: 'GIFT',
+            title: 'Special Skill Unlocked',
+            message: `${skill.name} — ${getSkillEffectSummary(skill)}`,
+            details: `Reward Source: ${sourceId}`,
+          });
+        }
+        return { status: 200, skillId: skill.skill_id, alreadyOwned, player: toClientPlayerState(db, playerId) };
+      });
+      return jsonResponse(out.status, out.error ? { error: out.error } : out);
+    }
+
+    if (action === 'deck-slot') {
+      const slotAction = body.slotAction === 'sacrifice' ? 'sacrifice' : 'toggle';
+      const cardId = typeof body.cardId === 'string' ? body.cardId.trim() : '';
+      if (!cardId) return jsonResponse(400, { error: 'cardId is required.' });
+      const preferredSlotIdx =
+        typeof body.preferredSlotIdx === 'number' && Number.isInteger(body.preferredSlotIdx)
+          ? body.preferredSlotIdx
+          : undefined;
+      const out = await store.runTransaction((db) => {
+        hydrateDbDefaults(db);
+        const player = db.players[playerId];
+        if (!player) return { status: 404, error: 'Player not found.' };
+        const clientPlayer = toClientPlayerState(db, playerId);
+        if (slotAction === 'sacrifice') {
+          const sac = sacrificeDeckCard(clientPlayer, cardId);
+          if (!sac.sacrificed) return { status: 400, error: 'Cannot sacrifice selected card.' };
+          const coreDelta = sac.nextState.cores - player.cores;
+          player.cores = sac.nextState.cores;
+          syncPlayerFromClientDeckMutation(db, playerId, sac.nextState);
+          if (coreDelta !== 0) {
+            appendLedgerEntry(db, {
+              player_id: playerId,
+              delta_type: 'CORES',
+              delta_amount: coreDelta,
+              balance_after: player.cores,
+              reason: `CARD_SACRIFICE:${cardId}`,
+            });
+          }
+          return {
+            status: 200,
+            action: 'sacrificed',
+            coresGained: sac.coresGained,
+            sacrificedName: sac.sacrificed.name,
+            player: toClientPlayerState(db, playerId),
+          };
+        }
+        const toggled = toggleDeckCardSlot(clientPlayer, cardId, preferredSlotIdx);
+        if (toggled.action === 'blocked') {
+          return { status: 400, error: toggled.message };
+        }
+        syncPlayerFromClientDeckMutation(db, playerId, toggled.nextState);
+        return {
+          status: 200,
+          action: toggled.action,
+          slotIndex: toggled.slotIndex,
+          message: toggled.message,
+          player: toClientPlayerState(db, playerId),
+        };
+      });
+      return jsonResponse(out.status, out.error ? { error: out.error } : out);
+    }
+
+    if (action === 'burn-cards') {
+      const targetCardId = typeof body.targetCardId === 'string' ? body.targetCardId.trim() : '';
+      const rawIds = Array.isArray(body.fodderCardIds)
+        ? body.fodderCardIds
+        : typeof body.fodderCardId === 'string'
+          ? [body.fodderCardId]
+          : [];
+      const uniqueFodderIds = Array.from(
+        new Set(rawIds.filter((id) => typeof id === 'string' && id.trim().length > 0).map((id) => id.trim())),
+      );
+      if (!targetCardId || uniqueFodderIds.length === 0) {
+        return jsonResponse(400, { error: 'Valid targetCardId and fodderCardIds are required.' });
+      }
+      if (uniqueFodderIds.includes(targetCardId)) {
+        return jsonResponse(400, { error: 'Cannot burn a card into itself.' });
+      }
+      const out = await store.runTransaction((db) => {
+        hydrateDbDefaults(db);
+        const player = db.players[playerId];
+        if (!player) return { status: 404, error: 'Player not found.' };
+        const clientPlayer = toClientPlayerState(db, playerId);
+        const ownedIds = new Set(clientPlayer.deck.map((c) => c.id));
+        if (!ownedIds.has(targetCardId)) {
+          return { status: 404, error: 'Target card not owned by player.' };
+        }
+        const missingFuel = uniqueFodderIds.find((id) => !ownedIds.has(id));
+        if (missingFuel) {
+          return { status: 404, error: `Fuel card ${missingFuel} not found in inventory.` };
+        }
+        const multiRes = burnMultipleCardsToUpgrade(clientPlayer, targetCardId, uniqueFodderIds);
+        if (multiRes.error || multiRes.burnedCards.length === 0 || !multiRes.updatedCard) {
+          return { status: 400, error: multiRes.error ?? 'Card burn rejected.' };
+        }
+        syncPlayerFromClientDeckMutation(db, playerId, multiRes.nextState);
+        const burnedSet = new Set(multiRes.burnedCards.map((bc) => bc.id));
+        db.cards_inventory[playerId] = (db.cards_inventory[playerId] ?? []).filter(
+          (r) => !burnedSet.has(r.card_id),
+        );
+        db.shadow_cards[playerId] = (db.shadow_cards[playerId] ?? []).filter(
+          (s) => !burnedSet.has(s.monochrome_copy_data.id),
+        );
+        player.deck_slots = player.deck_slots.map((id) => (id && burnedSet.has(id) ? null : id));
+        const invTarget = (db.cards_inventory[playerId] ?? []).find((r) => r.card_id === targetCardId);
+        if (invTarget) {
+          for (const bc of multiRes.burnedCards) {
+            invTarget.burned_from.push(bc.id);
+          }
+        }
+        appendLedgerEntry(db, {
+          player_id: playerId,
+          delta_type: 'CORES',
+          delta_amount: 0,
+          balance_after: player.cores,
+          reason: `CARD_BURN:${targetCardId}:${Array.from(burnedSet).join(',')}`.slice(0, 120),
+        });
+        return {
+          status: 200,
+          burnedCard: multiRes.burnedCards[0],
+          burnedCards: multiRes.burnedCards,
+          updatedCard: multiRes.updatedCard,
+          gainAtk: multiRes.gainAtk,
+          gainDef: multiRes.gainDef,
+          gainHp: multiRes.gainHp,
+          player: toClientPlayerState(db, playerId),
+        };
+      });
+      return jsonResponse(out.status, out.error ? { error: out.error } : out);
     }
 
     return jsonResponse(400, { error: `Unknown battle-engine action '${action}'.` });

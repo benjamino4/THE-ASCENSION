@@ -3,7 +3,6 @@ import {
   getCardDisplayHp,
   getCardEffectText,
   getCardRole,
-  type CardFoilId,
   type CardRarity,
   type CardRole,
   type CardSpecial,
@@ -31,7 +30,6 @@ export interface RpgCardProps {
   starTier?: CardStarTier | number;
   artSourceName?: string;
   artMotifKey?: string;
-  foil?: CardFoilId;
   size?: 'slot' | 'hand6' | 'hand' | 'projection' | 'clash' | 'pack' | 'carousel' | 'hero';
   selected?: boolean;
   drained?: boolean;
@@ -40,7 +38,6 @@ export interface RpgCardProps {
   livingCardArt?: boolean;
   showLivingBadge?: boolean;
   animationsPaused?: boolean;
-  interactiveTilt?: boolean;
   className?: string;
 }
 
@@ -282,7 +279,6 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   starTier = 0,
   artSourceName,
   artMotifKey,
-  foil = 'none',
   size = 'hero',
   selected = false,
   drained = false,
@@ -291,7 +287,6 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   livingCardArt = false,
   showLivingBadge = false,
   animationsPaused = false,
-  interactiveTilt = false,
   className = '',
 }) => {
   const isCommon = rarity === 'COMMON';
@@ -299,7 +294,6 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const isMythic = rarity === 'MYTHIC' || rarity === 'EPIC';
   const isShadow = rarity === 'SHADOW';
   const isLegendary = rarity === 'LEGENDARY';
-  const effectiveFoil: CardFoilId = foil;
   const effectivePenaltyTag = penaltyTag ?? (isShadow ? 'FROZEN -20%' : undefined);
 
   const role = getCardRole(special);
@@ -512,12 +506,6 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const showHeaderGem = isHand || isClash || isPack || isLarge;
   const showFooterBarMeta = isHand || isClash || isPack || isLarge;
 
-  // Interactive 3D Tilt (clamped ±12deg via requestAnimationFrame, disabled when prefers-reduced-motion)
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const bodyRef = useRef<HTMLDivElement | null>(null);
-  const glintRef = useRef<HTMLDivElement | null>(null);
-  const foilShiftRef = useRef<HTMLDivElement | null>(null);
-  const rafRef = useRef<number | null>(null);
   const reducedMotionRef = useRef(false);
   const [tapReact, setTapReact] = useState(false);
 
@@ -525,45 +513,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       reducedMotionRef.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     }
-    return () => {
-      if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(rafRef.current);
-      }
-    };
   }, []);
-
-  const applyTilt = (rx: number, ry: number, gx: number, gy: number, active: boolean) => {
-    if (bodyRef.current) {
-      bodyRef.current.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
-    }
-    if (glintRef.current) {
-      glintRef.current.style.transform = `translate3d(${gx.toFixed(1)}%, ${gy.toFixed(1)}%, 22px) rotate(24deg)`;
-      glintRef.current.style.opacity = active ? '0.96' : interactiveTilt || lcaActive ? '0.45' : '0';
-    }
-    if (foilShiftRef.current) {
-      foilShiftRef.current.style.transform = `translate3d(${(gx * -0.45).toFixed(1)}%, ${(gy * -0.45).toFixed(1)}%, 6px) scale(1.18)`;
-    }
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!interactiveTilt || reducedMotionRef.current || !stageRef.current) return;
-    const rect = stageRef.current.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
-    const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
-    const rx = -ny * 12;
-    const ry = nx * 12;
-    const gx = nx * 92;
-    const gy = ny * 26;
-    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    rafRef.current = requestAnimationFrame(() => applyTilt(rx, ry, gx, gy, true));
-  };
-
-  const handlePointerLeave = () => {
-    if (!interactiveTilt) return;
-    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    rafRef.current = requestAnimationFrame(() => applyTilt(0, 0, 0, 0, false));
-  };
 
   const handleCardTap = () => {
     if (!livingCardArt || animationsPaused || reducedMotionRef.current) return;
@@ -578,12 +528,8 @@ export const RpgCard: React.FC<RpgCardProps> = ({
 
   return (
     <div
-      ref={stageRef}
-      onPointerMove={interactiveTilt ? handlePointerMove : undefined}
-      onPointerLeave={interactiveTilt ? handlePointerLeave : undefined}
-      onPointerCancel={interactiveTilt ? handlePointerLeave : undefined}
       onClick={livingCardArt ? handleCardTap : undefined}
-      className={`card-3d-stage relative ${outerSizeClass} transition-transform duration-150 ${selectedStateClass} ${
+      className={`relative ${outerSizeClass} transition-transform duration-150 ${selectedStateClass} ${
         isShattered ? 'grayscale opacity-75' : ''
       } ${livingState === 'hit' ? 'animate-card-hit-shake' : ''} ${
         animationsPaused ? 'lca-paused' : ''
@@ -625,13 +571,12 @@ export const RpgCard: React.FC<RpgCardProps> = ({
       )}
 
       <div
-        ref={bodyRef}
-        className={`card-3d-body rpg-foil-host block w-full h-full ${roundedClass} ${
+        className={`block w-full h-full ${roundedClass} ${
           lcaActive && !isCompact ? 'lca-shudder' : ''
         }`}
         style={lcaActive && !isCompact ? { animationDelay: `${staggerDelaySec}s` } : undefined}
       >
-        {/* Clean Solid-Color Borderless Collectible Card Body with 1px Top/Left Specular + 3px Dark Bottom Edge */}
+        {/* Clean Solid-Color Borderless Collectible Card Body with 1px Top/Left Specular + 2-3px Dark Bottom-Right Extrusion */}
         <div
           className={`relative w-full h-full flex flex-col justify-between overflow-hidden ${roundedClass}`}
           style={{
@@ -644,45 +589,13 @@ export const RpgCard: React.FC<RpgCardProps> = ({
               'inset 1px 1px 0 rgba(255, 255, 255, 0.34), inset -1.5px -1.5px 0 rgba(3, 1, 10, 0.48)',
           }}
         >
-          {/* Subtle Inner Cardstock Micro-Grain & Directional Lighting (Zero Blur) */}
+          {/* Subtle Inner Cardstock Gradient & Micro-Grain (Pure 2D, Zero Blur) */}
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute inset-0 z-[5] ${roundedClass}`}
             style={{
               backgroundImage:
                 'repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 4px), linear-gradient(142deg, rgba(255, 255, 255, 0.14) 0%, transparent 44%, rgba(2, 1, 8, 0.32) 100%)',
-            }}
-          />
-
-          {/* Pure CSS Rarity-Variant Holographic Foil Overlay (zero blur/WebGL, tilt-reactive transform) */}
-          <div className="pointer-events-none absolute inset-0 overflow-hidden z-[24]">
-            <div
-              ref={foilShiftRef}
-              className="rpg-foil-sheen"
-              data-foil={effectiveFoil}
-              data-rarity={isMythic ? 'MYTHIC' : isLegendary ? 'LEGENDARY' : isRare ? 'RARE' : isShadow ? 'SHADOW' : 'COMMON'}
-              aria-hidden="true"
-            />
-          </div>
-          {/* Diagonal Specular Foil Glint Polygon reacting to tilt angle */}
-          <div
-            ref={glintRef}
-            aria-hidden="true"
-            className={`card-3d-plane-3 pointer-events-none absolute -inset-y-10 left-[22%] w-[44%] z-[26] ${
-              interactiveTilt || lcaActive ? 'opacity-45' : 'opacity-0'
-            } ${lcaActive && !isCompact ? 'lca-foil-sweep' : ''}`}
-            style={{
-              background: isLegendary
-                ? 'linear-gradient(90deg, transparent 0%, rgba(255,251,235,0.42) 40%, rgba(253,224,71,0.34) 55%, transparent 100%)'
-                : isMythic
-                  ? 'linear-gradient(90deg, transparent 0%, rgba(233,213,255,0.38) 38%, rgba(103,232,249,0.28) 54%, rgba(253,224,71,0.26) 66%, transparent 100%)'
-                  : isRare
-                    ? 'linear-gradient(90deg, transparent 0%, rgba(224,242,254,0.36) 44%, rgba(56,189,248,0.28) 58%, transparent 100%)'
-                    : isShadow
-                      ? 'linear-gradient(90deg, transparent 0%, rgba(244,244,245,0.28) 42%, rgba(255,42,95,0.24) 56%, transparent 100%)'
-                      : 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.22) 46%, transparent 100%)',
-              transform: 'translate3d(0%, 0%, 22px) rotate(24deg)',
-              animationDelay: `${staggerDelaySec}s`,
             }}
           />
 
@@ -742,9 +655,9 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                       : 'px-1 pt-0.5 pb-0.5'
             }`}
           >
-            {/* 1) EMBOSSED RECESSED HEADER BAR (Plane 3): Name + Subtitle + Tucked Gem | DEF | ATK | HP */}
+            {/* 1) EMBOSSED RECESSED HEADER BAR: Name + Subtitle + Tucked Gem | DEF | ATK | HP */}
             <div
-              className={`card-3d-plane-3 w-full flex items-center justify-between gap-1 shrink-0 ${
+              className={`w-full flex items-center justify-between gap-1 shrink-0 ${
                 isLarge
                   ? 'px-1.5 py-1 rounded-[7px] mb-1'
                   : isPack
@@ -945,11 +858,11 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   'inset 2px 2px 0 rgba(0, 0, 0, 0.82), inset -1px -1px 0 rgba(255, 255, 255, 0.16), 0 1px 0 rgba(255, 255, 255, 0.2)',
               }}
             >
-              {/* Plane 1: Breathing atmospheric backdrop layer */}
+              {/* Breathing atmospheric backdrop layer */}
               {lcaActive && (
                 <div
                   aria-hidden="true"
-                  className="card-3d-plane-1 lca-backdrop-breathe pointer-events-none absolute inset-0"
+                  className="lca-backdrop-breathe pointer-events-none absolute inset-0"
                   style={{
                     background: isShadow
                       ? 'radial-gradient(circle at 50% 42%, rgba(255,42,95,0.22), transparent 68%)'
@@ -961,9 +874,9 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                 />
               )}
 
-              {/* Plane 2: Character SVG Illustration */}
+              {/* Character SVG Illustration */}
               <div
-                className={`card-3d-plane-2 w-full h-full transition-transform duration-200 ${
+                className={`w-full h-full transition-transform duration-200 ${
                   isShadow ? 'grayscale contrast-125' : ''
                 } ${
                   livingState === 'idle'

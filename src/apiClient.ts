@@ -18,10 +18,10 @@ import {
   startNewSeason,
   toggleDeckCardSlot,
   unequipPassiveSkill,
-  unlockOrEquipFoil,
   upgradePassiveSkill,
+  getAllDynamicSkillsForPlayer,
   type ArenaMode,
-  type CardFoilId,
+  type DynamicSkillDef,
   type LeaderboardEntry,
   type MailboxNotification,
   type MatchmakingOpponentInfo,
@@ -29,11 +29,19 @@ import {
   type PlayerRank,
   type PlayerState,
   type ShadowCard,
+  type SkillBoostStat,
   type StoreItemDef,
   type StoreItemId,
   type TelegramWebApp,
 } from './gameState';
-import type { ArenaCard, ClashSummary, ColiseumDuelState, RoleSlot } from './arenaEngine';
+import {
+  activateSkillInDuel,
+  type ArenaCard,
+  type ClashSummary,
+  type ColiseumDuelState,
+  type DuelSkillActivationRecord,
+  type RoleSlot,
+} from './arenaEngine';
 
 export const PLACEHOLDER_API_BASE_URL = 'https://your-api-id.execute-api.eu-north-1.amazonaws.com';
 const PLACEHOLDER_API_BASE_URLS = new Set([
@@ -516,6 +524,23 @@ export async function burnServerCard(
   gainHp: number;
   player: PlayerState;
 }> {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    const out = await apiRequest<{
+      burnedCard: ShadowCard;
+      updatedCard: ShadowCard;
+      gainAtk: number;
+      gainDef: number;
+      gainHp: number;
+      player: PlayerState;
+    }>('/battle-engine', {
+      method: 'POST',
+      body: { action: 'burn-cards', targetCardId, fodderCardId },
+    });
+    if (!out?.player || !out.updatedCard) {
+      throw new Error('Server did not return updated inventory after burn.');
+    }
+    return out;
+  }
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
     const res = await fetchLocalWithAuth('/api/cards/burn', {
       method: 'POST',
@@ -533,16 +558,17 @@ export async function burnServerCard(
     if (!res.ok) {
       throw new Error(json?.error || `Burn failed (${res.status})`);
     }
-    if (json.player && json.burnedCard && json.updatedCard) {
-      return {
-        burnedCard: json.burnedCard,
-        updatedCard: json.updatedCard,
-        gainAtk: json.gainAtk ?? 0,
-        gainDef: json.gainDef ?? 0,
-        gainHp: json.gainHp ?? 0,
-        player: json.player,
-      };
+    if (!json.player || !json.burnedCard || !json.updatedCard) {
+      throw new Error('Server did not return updated inventory after burn.');
     }
+    return {
+      burnedCard: json.burnedCard,
+      updatedCard: json.updatedCard,
+      gainAtk: json.gainAtk ?? 0,
+      gainDef: json.gainDef ?? 0,
+      gainHp: json.gainHp ?? 0,
+      player: json.player,
+    };
   }
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
   const res = burnCardToUpgrade(basePlayer, targetCardId, fodderCardId);
@@ -571,6 +597,31 @@ export async function burnServerCards(
   gainHp: number;
   player: PlayerState;
 }> {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    const out = await apiRequest<{
+      burnedCard?: ShadowCard;
+      burnedCards?: ShadowCard[];
+      updatedCard: ShadowCard;
+      gainAtk: number;
+      gainDef: number;
+      gainHp: number;
+      player: PlayerState;
+    }>('/battle-engine', {
+      method: 'POST',
+      body: { action: 'burn-cards', targetCardId, fodderCardIds },
+    });
+    if (!out?.player || !out.updatedCard) {
+      throw new Error('Server did not return updated inventory after burn.');
+    }
+    return {
+      burnedCards: out.burnedCards ?? (out.burnedCard ? [out.burnedCard] : []),
+      updatedCard: out.updatedCard,
+      gainAtk: out.gainAtk ?? 0,
+      gainDef: out.gainDef ?? 0,
+      gainHp: out.gainHp ?? 0,
+      player: out.player,
+    };
+  }
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
     const res = await fetchLocalWithAuth('/api/cards/burn', {
       method: 'POST',
@@ -589,16 +640,17 @@ export async function burnServerCards(
     if (!res.ok) {
       throw new Error(json?.error || `Burn failed (${res.status})`);
     }
-    if (json.player && json.updatedCard) {
-      return {
-        burnedCards: json.burnedCards ?? (json.burnedCard ? [json.burnedCard] : []),
-        updatedCard: json.updatedCard,
-        gainAtk: json.gainAtk ?? 0,
-        gainDef: json.gainDef ?? 0,
-        gainHp: json.gainHp ?? 0,
-        player: json.player,
-      };
+    if (!json.player || !json.updatedCard) {
+      throw new Error('Server did not return updated inventory after burn.');
     }
+    return {
+      burnedCards: json.burnedCards ?? (json.burnedCard ? [json.burnedCard] : []),
+      updatedCard: json.updatedCard,
+      gainAtk: json.gainAtk ?? 0,
+      gainDef: json.gainDef ?? 0,
+      gainHp: json.gainHp ?? 0,
+      player: json.player,
+    };
   }
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
   const res = burnMultipleCardsToUpgrade(basePlayer, targetCardId, fodderCardIds);
@@ -736,6 +788,450 @@ export async function equipOrUpgradeServerSkill(params: {
   };
 }
 
+export async function fetchServerSkillCatalog(currentPlayer?: PlayerState): Promise<{
+  skills: DynamicSkillDef[];
+}> {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    try {
+      const out = await apiRequest<{ skills?: DynamicSkillDef[] }>('/battle-engine', {
+        method: 'POST',
+        body: { action: 'skills-catalog' },
+      });
+      if (Array.isArray(out.skills)) {
+        return { skills: out.skills };
+      }
+    } catch {
+      // Fallback below
+    }
+  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const res = await fetchLocalWithAuth('/api/skills/catalog', { method: 'GET' });
+      if (res.ok) {
+        const json = (await res.json()) as { skills?: DynamicSkillDef[] };
+        if (Array.isArray(json.skills)) return { skills: json.skills };
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+  return { skills: getAllDynamicSkillsForPlayer(currentPlayer ?? INITIAL_PLAYER_STATE) };
+}
+
+export interface ActivateSkillResponse {
+  ok: boolean;
+  activation: DuelSkillActivationRecord;
+  duel: ColiseumDuelState;
+  player: PlayerState;
+  cooldownUntilMs: number | null;
+  cooldownStartedSec: number;
+}
+
+export async function activateServerSkill(params: {
+  skillId: string;
+  battleId?: string | null;
+  duel: ColiseumDuelState;
+  player: PlayerState;
+  friendlyCardIds?: string[];
+  playerSlotRole?: RoleSlot;
+  enemySlotRole?: RoleSlot;
+  enemyCardId?: string;
+  nerfStat?: SkillBoostStat;
+}): Promise<ActivateSkillResponse> {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    try {
+      const out = await apiRequest<ActivateSkillResponse>('/battle-engine', {
+        method: 'POST',
+        body: {
+          action: 'activate-skill',
+          skillId: params.skillId,
+          battleId: params.battleId ?? undefined,
+          duel: params.battleId ? undefined : params.duel,
+          friendlyCardIds: params.friendlyCardIds,
+          playerSlotRole: params.playerSlotRole,
+          enemySlotRole: params.enemySlotRole,
+          enemyCardId: params.enemyCardId,
+          nerfStat: params.nerfStat,
+        },
+      });
+      if (out?.ok && out.duel && out.player) return out;
+    } catch (err) {
+      if (err instanceof Error && !/Failed to fetch|NetworkError/i.test(err.message)) {
+        throw err;
+      }
+    }
+  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const res = await fetchLocalWithAuth('/api/skills/activate', {
+        method: 'POST',
+        body: {
+          skillId: params.skillId,
+          battleId: params.battleId ?? undefined,
+          duel: params.battleId ? undefined : params.duel,
+          friendlyCardIds: params.friendlyCardIds,
+          playerSlotRole: params.playerSlotRole,
+          enemySlotRole: params.enemySlotRole,
+          enemyCardId: params.enemyCardId,
+          nerfStat: params.nerfStat,
+        },
+      });
+      const json = (await res.json().catch(() => ({}))) as Partial<ActivateSkillResponse> & {
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(json?.error || `Skill activation failed (${res.status})`);
+      }
+      if (json.ok && json.duel && json.activation && json.player) {
+        return json as ActivateSkillResponse;
+      }
+    } catch (err) {
+      if (err instanceof Error && !/Failed to fetch|NetworkError/i.test(err.message)) {
+        throw err;
+      }
+    }
+  }
+
+  // Offline / preview local deterministic fallback
+  const catalog = getAllDynamicSkillsForPlayer(params.player);
+  const skill = catalog.find((s) => s.skill_id === params.skillId);
+  if (!skill) {
+    throw new Error(`Skill '${params.skillId}' not found.`);
+  }
+  const nowMs = Date.now();
+  const localRes = activateSkillInDuel(params.duel, {
+    skill,
+    friendlyCardIds: params.friendlyCardIds,
+    playerSlotRole: params.playerSlotRole,
+    enemySlotRole: params.enemySlotRole,
+    enemyCardId: params.enemyCardId,
+    nerfStat: params.nerfStat,
+    cooldownReadyAtMs: params.player.skillCooldowns?.[skill.skill_id],
+    nowMs,
+  });
+  if (!localRes.ok || !localRes.activation) {
+    throw new Error(localRes.error || 'Skill activation failed.');
+  }
+  const nextCooldowns = { ...(params.player.skillCooldowns ?? {}) };
+  const cooldownStartedSec = localRes.activation.cooldownStartedSec ?? 0;
+  const cooldownUntilMs: number | null =
+    localRes.cooldownUntilMs ?? (cooldownStartedSec > 0 ? nowMs + cooldownStartedSec * 1000 : null);
+  if (cooldownUntilMs !== null) {
+    nextCooldowns[skill.skill_id] = cooldownUntilMs;
+  }
+  return {
+    ok: true,
+    activation: localRes.activation,
+    duel: localRes.nextDuel,
+    player: { ...params.player, skillCooldowns: nextCooldowns },
+    cooldownUntilMs,
+    cooldownStartedSec,
+  };
+}
+
+export async function pickServerRankSkill(
+  rank: PlayerRank,
+  skillId: string,
+  currentPlayer?: PlayerState,
+): Promise<{ player: PlayerState; skillId: string; rank: PlayerRank }> {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    const out = await apiRequest<{ player: PlayerState; skillId: string; rank: PlayerRank }>('/battle-engine', {
+      method: 'POST',
+      body: { action: 'pick-rank-skill', rank, skillId },
+    });
+    if (out?.player) return out;
+  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetchLocalWithAuth('/api/skills/pick-rank', {
+      method: 'POST',
+      body: { rank, skillId },
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      player?: PlayerState;
+      skillId?: string;
+      rank?: PlayerRank;
+    };
+    if (!res.ok) {
+      throw new Error(json?.error || `Rank skill pick failed (${res.status})`);
+    }
+    if (json.player) {
+      return { player: json.player, skillId: json.skillId ?? skillId, rank: json.rank ?? rank };
+    }
+  }
+  const base = currentPlayer ?? INITIAL_PLAYER_STATE;
+  if (base.rankSkillChoices?.[rank]) {
+    throw new Error(`Rank ${rank} skill already permanently chosen.`);
+  }
+  const owned = new Set(base.ownedSkillIds ?? []);
+  owned.add(skillId);
+  return {
+    rank,
+    skillId,
+    player: {
+      ...base,
+      ownedSkillIds: Array.from(owned),
+      rankSkillChoices: { ...(base.rankSkillChoices ?? {}), [rank]: skillId },
+    },
+  };
+}
+
+export async function claimServerSkillReward(
+  skillId: string,
+  sourceId = 'quest-reward',
+  currentPlayer?: PlayerState,
+): Promise<{ player: PlayerState; skillId: string }> {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    const out = await apiRequest<{ player: PlayerState; skillId: string }>('/battle-engine', {
+      method: 'POST',
+      body: { action: 'claim-skill-reward', skillId, sourceId },
+    });
+    if (out?.player) return out;
+  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetchLocalWithAuth('/api/skills/claim-reward', {
+      method: 'POST',
+      body: { skillId, sourceId },
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      player?: PlayerState;
+      skillId?: string;
+    };
+    if (!res.ok) {
+      throw new Error(json?.error || `Skill reward claim failed (${res.status})`);
+    }
+    if (json.player) {
+      return { player: json.player, skillId: json.skillId ?? skillId };
+    }
+  }
+  const base = currentPlayer ?? INITIAL_PLAYER_STATE;
+  const owned = new Set(base.ownedSkillIds ?? []);
+  owned.add(skillId);
+  return {
+    skillId,
+    player: { ...base, ownedSkillIds: Array.from(owned) },
+  };
+}
+
+export async function fetchServerSkillCatalog(currentPlayer?: PlayerState): Promise<{
+  skills: DynamicSkillDef[];
+}> {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    try {
+      const out = await apiRequest<{ skills?: DynamicSkillDef[] }>('/battle-engine', {
+        method: 'POST',
+        body: { action: 'skills-catalog' },
+      });
+      if (Array.isArray(out.skills)) {
+        return { skills: out.skills };
+      }
+    } catch {
+      // Fallback below
+    }
+  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const res = await fetchLocalWithAuth('/api/skills/catalog', { method: 'GET' });
+      if (res.ok) {
+        const json = (await res.json()) as { skills?: DynamicSkillDef[] };
+        if (Array.isArray(json.skills)) return { skills: json.skills };
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+  return { skills: getAllDynamicSkillsForPlayer(currentPlayer ?? INITIAL_PLAYER_STATE) };
+}
+
+export interface ActivateSkillResponse {
+  ok: boolean;
+  activation: DuelSkillActivationRecord;
+  duel: ColiseumDuelState;
+  player: PlayerState;
+  cooldownUntilMs: number | null;
+  cooldownStartedSec: number;
+}
+
+export async function activateServerSkill(params: {
+  skillId: string;
+  battleId?: string | null;
+  duel: ColiseumDuelState;
+  player: PlayerState;
+  friendlyCardIds?: string[];
+  playerSlotRole?: RoleSlot;
+  enemySlotRole?: RoleSlot;
+  enemyCardId?: string;
+  nerfStat?: SkillBoostStat;
+}): Promise<ActivateSkillResponse> {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    try {
+      const out = await apiRequest<ActivateSkillResponse>('/battle-engine', {
+        method: 'POST',
+        body: {
+          action: 'activate-skill',
+          skillId: params.skillId,
+          battleId: params.battleId ?? undefined,
+          duel: params.battleId ? undefined : params.duel,
+          friendlyCardIds: params.friendlyCardIds,
+          playerSlotRole: params.playerSlotRole,
+          enemySlotRole: params.enemySlotRole,
+          enemyCardId: params.enemyCardId,
+          nerfStat: params.nerfStat,
+        },
+      });
+      if (out?.ok && out.duel && out.player) return out;
+    } catch (err) {
+      if (err instanceof Error && !/Failed to fetch|NetworkError/i.test(err.message)) {
+        throw err;
+      }
+    }
+  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const res = await fetchLocalWithAuth('/api/skills/activate', {
+        method: 'POST',
+        body: {
+          skillId: params.skillId,
+          battleId: params.battleId ?? undefined,
+          duel: params.battleId ? undefined : params.duel,
+          friendlyCardIds: params.friendlyCardIds,
+          playerSlotRole: params.playerSlotRole,
+          enemySlotRole: params.enemySlotRole,
+          enemyCardId: params.enemyCardId,
+          nerfStat: params.nerfStat,
+        },
+      });
+      const json = (await res.json().catch(() => ({}))) as Partial<ActivateSkillResponse> & {
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(json?.error || `Skill activation failed (${res.status})`);
+      }
+      if (json.ok && json.duel && json.activation && json.player) {
+        return json as ActivateSkillResponse;
+      }
+    } catch (err) {
+      if (err instanceof Error && !/Failed to fetch|NetworkError/i.test(err.message)) {
+        throw err;
+      }
+    }
+  }
+
+  // Offline / preview local deterministic fallback
+  const catalog = getAllDynamicSkillsForPlayer(params.player);
+  const skill = catalog.find((s) => s.skill_id === params.skillId);
+  if (!skill) {
+    throw new Error(`Skill '${params.skillId}' not found.`);
+  }
+  const nowMs = Date.now();
+  const localRes = activateSkillInDuel(params.duel, {
+    skill,
+    friendlyCardIds: params.friendlyCardIds,
+    playerSlotRole: params.playerSlotRole,
+    enemySlotRole: params.enemySlotRole,
+    enemyCardId: params.enemyCardId,
+    nerfStat: params.nerfStat,
+    cooldownReadyAtMs: params.player.skillCooldowns?.[skill.skill_id],
+    nowMs,
+  });
+  if (!localRes.ok || !localRes.activation) {
+    throw new Error(localRes.error || 'Skill activation failed.');
+  }
+  const nextCooldowns = { ...(params.player.skillCooldowns ?? {}) };
+  const cooldownStartedSec = localRes.activation.cooldownStartedSec ?? 0;
+  const cooldownUntilMs: number | null =
+    localRes.cooldownUntilMs ?? (cooldownStartedSec > 0 ? nowMs + cooldownStartedSec * 1000 : null);
+  if (cooldownUntilMs !== null) {
+    nextCooldowns[skill.skill_id] = cooldownUntilMs;
+  }
+  return {
+    ok: true,
+    activation: localRes.activation,
+    duel: localRes.nextDuel,
+    player: { ...params.player, skillCooldowns: nextCooldowns },
+    cooldownUntilMs,
+    cooldownStartedSec,
+  };
+}
+
+export async function pickServerRankSkill(
+  rank: PlayerRank,
+  skillId: string,
+  currentPlayer?: PlayerState,
+): Promise<{ player: PlayerState; skillId: string; rank: PlayerRank }> {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    const out = await apiRequest<{ player: PlayerState; skillId: string; rank: PlayerRank }>('/battle-engine', {
+      method: 'POST',
+      body: { action: 'pick-rank-skill', rank, skillId },
+    });
+    if (out?.player) return out;
+  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetchLocalWithAuth('/api/skills/pick-rank', {
+      method: 'POST',
+      body: { rank, skillId },
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      player?: PlayerState;
+      skillId?: string;
+      rank?: PlayerRank;
+    };
+    if (!res.ok) {
+      throw new Error(json?.error || `Rank skill pick failed (${res.status})`);
+    }
+    if (json.player) {
+      return { player: json.player, skillId: json.skillId ?? skillId, rank: json.rank ?? rank };
+    }
+  }
+  const base = currentPlayer ?? INITIAL_PLAYER_STATE;
+  if (base.rankSkillChoices?.[rank]) {
+    throw new Error(`Rank ${rank} skill already permanently chosen.`);
+  }
+  const owned = new Set(base.ownedSkillIds ?? []);
+  owned.add(skillId);
+  return {
+    rank,
+    skillId,
+    player: {
+      ...base,
+      ownedSkillIds: Array.from(owned),
+      rankSkillChoices: { ...(base.rankSkillChoices ?? {}), [rank]: skillId },
+    },
+  };
+}
+
+export async function claimServerSkillReward(
+  skillId: string,
+  sourceId = 'quest-reward',
+  currentPlayer?: PlayerState,
+): Promise<{ player: PlayerState; skillId: string }> {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    const out = await apiRequest<{ player: PlayerState; skillId: string }>('/battle-engine', {
+      method: 'POST',
+      body: { action: 'claim-skill-reward', skillId, sourceId },
+    });
+    if (out?.player) return out;
+  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetchLocalWithAuth('/api/skills/claim-reward', {
+      method: 'POST',
+      body: { skillId, sourceId },
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      player?: PlayerState;
+      skillId?: string;
+    };
+    if (!res.ok) {
+      throw new Error(json?.error || `Skill reward claim failed (${res.status})`);
+    }
+    if (json.player) {
+      return { player: json.player, skillId: json.skillId ?? skillId };
+    }
+  }
+  const base = currentPlayer ?? INITIAL_PLAYER_STATE;
+  const owned = new Set(base.ownedSkillIds ?? []);
+  owned.add(skillId);
+  return {
+    skillId,
+    player: { ...base, ownedSkillIds: Array.from(owned) },
+  };
+}
+
 export async function fetchServerSRankLeaderboard(
   currentPlayer?: PlayerState,
 ): Promise<{
@@ -805,6 +1301,28 @@ export async function updateServerDeckSlot(params: {
   message?: string;
   player: PlayerState;
 }> {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    const out = await apiRequest<{
+      action: string;
+      slotIndex?: number;
+      coresGained?: number;
+      sacrificedName?: string;
+      message?: string;
+      player: PlayerState;
+    }>('/battle-engine', {
+      method: 'POST',
+      body: {
+        action: 'deck-slot',
+        slotAction: params.action,
+        cardId: params.cardId,
+        preferredSlotIdx: params.preferredSlotIdx,
+      },
+    });
+    if (!out?.player) {
+      throw new Error('Server did not return updated deck slots.');
+    }
+    return out;
+  }
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
     const res = await fetchLocalWithAuth('/api/player/deck-slot', {
       method: 'POST',
@@ -826,16 +1344,17 @@ export async function updateServerDeckSlot(params: {
     if (!res.ok) {
       throw new Error(json?.error || `Deck slot update failed (${res.status})`);
     }
-    if (json.player) {
-      return {
-        action: json.action ?? params.action,
-        slotIndex: json.slotIndex,
-        coresGained: json.coresGained,
-        sacrificedName: json.sacrificedName,
-        message: json.message,
-        player: json.player,
-      };
+    if (!json.player) {
+      throw new Error('Server did not return updated deck slots.');
     }
+    return {
+      action: json.action ?? params.action,
+      slotIndex: json.slotIndex,
+      coresGained: json.coresGained,
+      sacrificedName: json.sacrificedName,
+      message: json.message,
+      player: json.player,
+    };
   }
   const basePlayer = params.currentPlayer ?? INITIAL_PLAYER_STATE;
   if (params.action === 'sacrifice') {
@@ -850,34 +1369,6 @@ export async function updateServerDeckSlot(params: {
   }
   const r = toggleDeckCardSlot(basePlayer, params.cardId, params.preferredSlotIdx);
   return { action: r.action, slotIndex: r.slotIndex, message: r.message, player: r.nextState };
-}
-
-export async function unlockOrEquipServerFoil(
-  foilId: CardFoilId,
-  currentPlayer?: PlayerState,
-): Promise<{
-  unlockedNow: boolean;
-  player: PlayerState;
-}> {
-  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    const res = await fetchLocalWithAuth('/api/player/foil', {
-      method: 'POST',
-      body: { foilId },
-    });
-    const json = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      unlockedNow?: boolean;
-      player?: PlayerState;
-    };
-    if (!res.ok) {
-      throw new Error(json?.error || `Foil update failed (${res.status})`);
-    }
-    if (json.player) {
-      return { unlockedNow: Boolean(json.unlockedNow), player: json.player };
-    }
-  }
-  const r = unlockOrEquipFoil(currentPlayer ?? INITIAL_PLAYER_STATE, foilId);
-  return { unlockedNow: r.unlockedNow, player: r.nextState };
 }
 
 export async function runServerScenarioAction(

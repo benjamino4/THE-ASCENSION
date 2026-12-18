@@ -2,16 +2,23 @@ import React, { useEffect, useState } from 'react';
 import {
   MAX_MAIN_SKILL_SLOTS,
   PASSIVE_SKILLS_CATALOG,
+  formatSkillCooldownDuration,
+  formatSkillCooldownRemaining,
+  getAllDynamicSkillsForPlayer,
+  getRankSkillChoicesForTier,
+  getSkillEffectSummary,
   getSkillUpgradeCost,
+  type DynamicSkillDef,
   type PassiveSkillDef,
   type PlayerState,
   type SkillCategory,
 } from '../gameState';
-import { equipOrUpgradeServerSkill } from '../apiClient';
+import { equipOrUpgradeServerSkill, pickServerRankSkill } from '../apiClient';
 import {
   CheckRuneIcon,
   CloseRuneIcon,
   CoreCoinIcon,
+  SkillEffectIconSvg,
   SkillMedallionSvg,
 } from '../icons';
 
@@ -83,12 +90,49 @@ export const PassiveSkillsView: React.FC<{
 
   const equippedIds = (player.equippedSkillIds ?? []).slice(0, MAX_MAIN_SKILL_SLOTS);
   const skillLevels = player.skillLevels ?? {};
+  const ownedSkillSet = new Set(player.ownedSkillIds ?? []);
+  const dynamicSkills = getAllDynamicSkillsForPlayer(player);
+  const rankChoices = getRankSkillChoicesForTier(dynamicSkills, player.rank);
+  const showRankPicker =
+    rankChoices.length >= 2 && !player.rankSkillChoices?.[player.rank];
+  const nowMs = Date.now();
 
   const getSkillLevel = (id: string) => skillLevels[id] ?? 1;
-  const getSkillDef = (id: string): PassiveSkillDef | undefined =>
-    PASSIVE_SKILLS_CATALOG.find((s) => s.id === id);
+  const getDynamicSkillDef = (id: string): DynamicSkillDef | undefined =>
+    dynamicSkills.find((s) => s.skill_id === id);
+  const getSkillDef = (id: string): PassiveSkillDef | undefined => {
+    const legacy = PASSIVE_SKILLS_CATALOG.find((s) => s.id === id);
+    if (legacy) return legacy;
+    const dyn = getDynamicSkillDef(id);
+    if (!dyn) return undefined;
+    return {
+      id: dyn.skill_id,
+      name: dyn.name,
+      category: dyn.category,
+      shortDesc: dyn.shortDesc || getSkillEffectSummary(dyn),
+      effectValue: (lv: number) => `${getSkillEffectSummary(dyn)} (Lv.${lv})`,
+      maxLevel: dyn.maxLevel ?? 5,
+      baseCost: dyn.baseCost ?? 10,
+      rarity: dyn.type === 'SPECIAL' ? 'LEGENDARY' : 'RARE',
+    };
+  };
+
+  const handlePickRankSkill = async (skill: DynamicSkillDef) => {
+    if (pendingAction) return;
+    setPendingAction(true);
+    try {
+      const res = await pickServerRankSkill(player.rank, skill.skill_id, player);
+      setPlayer(res.player);
+      onNotice(`Rank ${player.rank} Skill Unlocked: ${skill.name}`);
+    } catch (err) {
+      onNotice(err instanceof Error ? err.message : 'Unable to select rank skill.');
+    } finally {
+      setPendingAction(false);
+    }
+  };
 
   const selectedDef = selectedSkillId ? getSkillDef(selectedSkillId) : undefined;
+  const selectedDyn = selectedSkillId ? getDynamicSkillDef(selectedSkillId) : undefined;
   const selectedLevel = selectedDef ? getSkillLevel(selectedDef.id) : 1;
   const selectedSlotIdx = selectedDef ? equippedIds.indexOf(selectedDef.id) : -1;
   const selectedEquipped = selectedSlotIdx >= 0;
@@ -259,12 +303,25 @@ export const PassiveSkillsView: React.FC<{
                 {def ? (
                   <>
                     <div className="relative shrink-0 flex items-center justify-center">
-                      <SkillMedallionSvg
-                        skillId={def.id}
-                        category={def.category}
-                        level={lv}
-                        className="w-11 h-11"
-                      />
+                      {(() => {
+                        const dynSlot = getDynamicSkillDef(def.id);
+                        return dynSlot ? (
+                          <SkillEffectIconSvg
+                            effectType={dynSlot.effect_type}
+                            iconKey={dynSlot.icon_key}
+                            originType={dynSlot.type}
+                            level={lv}
+                            className="w-11 h-11"
+                          />
+                        ) : (
+                          <SkillMedallionSvg
+                            skillId={def.id}
+                            category={def.category}
+                            level={lv}
+                            className="w-11 h-11"
+                          />
+                        );
+                      })()}
                     </div>
                     <div className="min-w-0 flex-1">
                       <span className="block text-[8px] font-black tracking-[0.14em] text-[#67E8F9] uppercase leading-none">
@@ -301,12 +358,179 @@ export const PassiveSkillsView: React.FC<{
         </p>
       </section>
 
-      {/* SCROLLABLE HORIZONTAL SKILL TRACKS LIST (8 Sleek Horizontal Bars, NO Cards) */}
+      {/* SCROLLABLE HORIZONTAL SKILL TRACKS LIST (Active Effect Skills + Legacy Passives) */}
       <div
         data-scrollable="true"
         data-testid="skills-track-list"
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3.5 py-2.5 flex flex-col gap-2"
       >
+        {showRankPicker && (
+          <div
+            data-testid="rank-skill-picker"
+            className="rpg-liquid-glass shrink-0 rounded-2xl p-2.5 border border-[#FDE68A]/65 flex flex-col gap-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-black tracking-[0.14em] text-[#FDE68A] uppercase">
+                Rank {player.rank} Skill Choice (Pick 1 Permanently)
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {rankChoices.slice(0, 3).map((sk) => (
+                <button
+                  key={sk.skill_id}
+                  type="button"
+                  data-testid={`pick-rank-skill-${sk.skill_id}`}
+                  disabled={pendingAction}
+                  onClick={() => handlePickRankSkill(sk)}
+                  className="rounded-xl p-1.5 bg-[#12082A] border border-white/25 flex flex-col items-center gap-1 cursor-pointer active:scale-95"
+                >
+                  <SkillEffectIconSvg
+                    effectType={sk.effect_type}
+                    iconKey={sk.icon_key}
+                    originType={sk.type}
+                    className="w-9 h-9"
+                  />
+                  <span className="text-[8.5px] font-black text-white leading-tight text-center line-clamp-1">
+                    {sk.name}
+                  </span>
+                  <span className="text-[7px] font-bold text-[#67E8F9] leading-tight text-center line-clamp-2">
+                    {getSkillEffectSummary(sk)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {dynamicSkills.map((sk) => {
+          const lv = getSkillLevel(sk.skill_id);
+          const slotIdx = equippedIds.indexOf(sk.skill_id);
+          const isEquipped = slotIdx >= 0;
+          const isOwned =
+            ownedSkillSet.size === 0 ||
+            ownedSkillSet.has(sk.skill_id) ||
+            isEquipped ||
+            (sk.type === 'NORMAL' && sk.unlock_source?.rank === player.rank);
+          const cat = CATEGORY_STYLE[sk.category];
+          const cd = formatSkillCooldownRemaining(player.skillCooldowns?.[sk.skill_id], nowMs);
+          const slotsFull = equippedIds.length >= MAX_MAIN_SKILL_SLOTS;
+          const effectBadge =
+            sk.effect_type === 'HEALING'
+              ? { label: 'HEALING', bg: '#064E3B', text: '#6EE7B7', rim: '#34D399' }
+              : sk.effect_type === 'BOOSTER'
+                ? { label: 'BOOSTER', bg: '#451A03', text: '#FDE68A', rim: '#FBBF24' }
+                : sk.effect_type === 'STANCE_SWAP'
+                  ? { label: 'SWAP', bg: '#3B0764', text: '#F5D0FE', rim: '#E879F9' }
+                  : { label: 'NERF', bg: '#450A0A', text: '#FECACA', rim: '#F87171' };
+
+          return (
+            <div
+              key={sk.skill_id}
+              data-testid={`skill-track-${sk.skill_id}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                setSelectedSkillId(sk.skill_id);
+                setSwapPickerForId(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedSkillId(sk.skill_id);
+                  setSwapPickerForId(null);
+                }
+              }}
+              className="rpg-liquid-glass shrink-0 min-h-[68px] rounded-2xl px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer transition-transform active:scale-[0.99]"
+              style={{
+                borderTop: `1px solid ${isEquipped ? effectBadge.rim : 'rgba(103,232,249,0.42)'}`,
+                borderLeft: `1px solid ${isEquipped ? effectBadge.rim : 'rgba(103,232,249,0.28)'}`,
+                opacity: isOwned ? 1 : 0.72,
+              }}
+            >
+              <div className="shrink-0">
+                <SkillEffectIconSvg
+                  effectType={sk.effect_type}
+                  iconKey={sk.icon_key}
+                  originType={sk.type}
+                  level={lv}
+                  className="w-11 h-11"
+                />
+              </div>
+              <div className="min-w-0 flex-1 text-left">
+                <div className="flex items-center gap-1 min-w-0">
+                  <span className="text-[12px] font-black text-white truncate leading-tight">
+                    {sk.name}
+                  </span>
+                </div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                  <span
+                    className="shrink-0 rounded px-1 py-[0.5px] text-[7px] font-black uppercase tracking-wider leading-none"
+                    style={{ backgroundColor: effectBadge.bg, color: effectBadge.text, border: `1px solid ${effectBadge.rim}` }}
+                  >
+                    {effectBadge.label}
+                  </span>
+                  <span
+                    className="shrink-0 rounded px-1 py-[0.5px] text-[7px] font-black uppercase leading-none"
+                    style={{ backgroundColor: cat.badgeBg, color: cat.badgeText }}
+                  >
+                    {sk.type === 'SPECIAL' ? 'SPECIAL' : `RANK ${sk.unlock_source?.rank ?? 'E'}`}
+                  </span>
+                  {sk.cooldown_seconds > 0 && (
+                    <span className="shrink-0 rounded px-1 py-[0.5px] bg-[#1E1B4B] border border-[#FDE68A]/55 text-[7px] font-black text-[#FDE68A] tabular-nums leading-none">
+                      {cd.onCooldown ? `CD ${cd.label}` : `CD ${formatSkillCooldownDuration(sk.cooldown_seconds)}`}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-[9.5px] font-semibold text-white/85 truncate leading-tight">
+                  {getSkillEffectSummary(sk)}
+                </p>
+              </div>
+              <div className="shrink-0 w-[90px] flex flex-col gap-1">
+                <button
+                  type="button"
+                  data-testid={`skill-equip-btn-${sk.skill_id}`}
+                  disabled={!isOwned && !isEquipped}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (isEquipped) {
+                      setSelectedSkillId(sk.skill_id);
+                      setSwapPickerForId(null);
+                    } else {
+                      handleEquipOrSwap(sk.skill_id);
+                    }
+                  }}
+                  className="h-[25px] w-full px-1.5 rounded-lg text-[8px] font-black tracking-wider uppercase cursor-pointer disabled:opacity-45 active:scale-95 whitespace-nowrap flex items-center justify-center gap-1"
+                  style={
+                    isEquipped
+                      ? {
+                          background: 'linear-gradient(135deg, rgba(6,182,212,0.34), rgba(16,185,129,0.22))',
+                          border: `1px solid ${effectBadge.rim}`,
+                          color: '#ECFEFF',
+                        }
+                      : slotsFull
+                        ? {
+                            background: '#221145',
+                            border: '1px solid rgba(192,132,252,0.55)',
+                            color: '#E9D5FF',
+                          }
+                        : {
+                            background: 'linear-gradient(135deg, #6D28D9, #4C1D95)',
+                            border: '1px solid #DDD6FE',
+                            color: '#FFFFFF',
+                          }
+                  }
+                >
+                  {isEquipped && <CheckRuneIcon className="w-2.5 h-2.5 text-[#67E8F9]" />}
+                  <span>{!isOwned && !isEquipped ? 'LOCKED' : isEquipped ? 'EQUIPPED' : slotsFull ? 'SWAP MAIN' : 'EQUIP'}</span>
+                </button>
+                <span className="text-center text-[7px] font-bold text-[#94A3B8] uppercase leading-none">
+                  {sk.frequency === 'ONCE_PER_DUEL' ? '1× / DUEL' : '1× / PHASE'}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+
         {PASSIVE_SKILLS_CATALOG.map((skill) => {
           const lv = getSkillLevel(skill.id);
           const slotIdx = equippedIds.indexOf(skill.id);
@@ -461,12 +685,22 @@ export const PassiveSkillsView: React.FC<{
         >
           <div className="flex items-center justify-between gap-2.5">
             {/* Left: Large Glowing 2D SVG Skill Medallion */}
-            <SkillMedallionSvg
-              skillId={selectedDef.id}
-              category={selectedDef.category}
-              level={selectedLevel}
-              className="w-13 h-13 shrink-0"
-            />
+            {selectedDyn ? (
+              <SkillEffectIconSvg
+                effectType={selectedDyn.effect_type}
+                iconKey={selectedDyn.icon_key}
+                originType={selectedDyn.type}
+                level={selectedLevel}
+                className="w-13 h-13 shrink-0"
+              />
+            ) : (
+              <SkillMedallionSvg
+                skillId={selectedDef.id}
+                category={selectedDef.category}
+                level={selectedLevel}
+                className="w-13 h-13 shrink-0"
+              />
+            )}
 
             {/* Center: Skill Name + Lv.X + Current -> Next Bonus + Upgrade Cost */}
             <div className="min-w-0 flex-1">

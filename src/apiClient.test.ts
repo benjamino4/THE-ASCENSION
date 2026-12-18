@@ -8,6 +8,7 @@ import {
   assignServerBattleSlots,
   authenticateSession,
   buildApiUrl,
+  burnServerCards,
   endServerBattlePhase,
   fetchAiMove,
   fetchPlayerMailbox,
@@ -24,8 +25,10 @@ import {
   setTestApiBaseUrl,
   simulateUnlimitedBattle,
   startServerBattle,
+  updateServerDeckSlot,
 } from './apiClient';
 import { computePlanChecksum } from './gameCore';
+import { INITIAL_PLAYER_STATE } from './gameState';
 
 interface RecordedFetchCall {
   url: string;
@@ -69,7 +72,7 @@ function installFetchAndTelegramMock(initData: string): {
         duel: {},
         clashedDuel: { lastClash: {} },
         nextDuel: {},
-        player: {},
+        player: { deck: [], deckSlots: [null, null, null, null, null] },
         opened: { cards: [], totalDuplicateCores: 0 },
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -109,6 +112,39 @@ test('missing VITE_API_BASE_URL refuses requests before fetch is called', async 
     mock.restore();
   }
 });
+
+test('AWS API Gateway mode dispatches deck-slot and burn-cards mutations directly to /battle-engine', async () => {
+  const sampleInitData = 'user=%7B%22id%22%3A99001%7D&auth_date=1700000000&hash=deadbeef';
+  const mock = installFetchAndTelegramMock(sampleInitData);
+  try {
+    setTestApiBaseUrl('https://live123.execute-api.us-east-1.amazonaws.com');
+    await updateServerDeckSlot({
+      action: 'toggle',
+      cardId: 'inst-card-1',
+      preferredSlotIdx: 2,
+      currentPlayer: INITIAL_PLAYER_STATE,
+    });
+    await burnServerCards('target-1', ['fuel-1', 'fuel-2'], INITIAL_PLAYER_STATE);
+
+    assert.equal(mock.calls.length, 2);
+    assert.equal(mock.calls[0].url, 'https://live123.execute-api.us-east-1.amazonaws.com/battle-engine');
+    assert.deepEqual(mock.calls[0].body, {
+      action: 'deck-slot',
+      op: 'toggle',
+      cardId: 'inst-card-1',
+      preferredSlotIdx: 2,
+    });
+    assert.equal(mock.calls[1].url, 'https://live123.execute-api.us-east-1.amazonaws.com/battle-engine');
+    assert.deepEqual(mock.calls[1].body, {
+      action: 'burn-cards',
+      targetCardId: 'target-1',
+      fodderCardIds: ['fuel-1', 'fuel-2'],
+    });
+  } finally {
+    mock.restore();
+  }
+});
+
 
 test('Mailbox and Matchmaking API client helpers dispatch battle-engine actions in AWS mode and fall back cleanly offline', async () => {
   const sampleInitData = 'user=%7B%22id%22%3A99001%7D&auth_date=1700000000&hash=deadbeef';

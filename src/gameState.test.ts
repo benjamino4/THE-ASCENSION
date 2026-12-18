@@ -4,6 +4,8 @@ import {
   BLACK_HOLE_VORTEX_STREAMS,
   BURN_RARITY_GAIN_PCT,
   CARD_FOIL_CATALOG,
+  DEFAULT_DYNAMIC_SKILLS,
+  DEFAULT_DYNAMIC_SKILLS,
   DEFAULT_GAME_CONFIG,
   INITIAL_PLAYER_STATE,
   MAX_CARD_UPGRADE_LEVEL,
@@ -14,6 +16,8 @@ import {
   RARITY_STAR_RANGES,
   SEASON_LENGTH_DAYS,
   SEASON_NEW_GODS_CAP,
+  SKILL_ICON_MOTIFS,
+  SKILL_ICON_MOTIFS,
   STORE_CATALOG,
   SYSTEM_PARTICLES,
   REVEAL_RULE_CORE_COST,
@@ -448,7 +452,13 @@ test('Sovereign Echo Legendary Passive, Card Rarity text rules, and Season New G
   assert.ok(echo);
   assert.equal(echo.rarity, 'LEGENDARY');
   assert.equal(echo.name, "Sovereign's Echo");
-  assert.ok(INITIAL_PLAYER_STATE.equippedSkillIds.includes('sovereigns-echo'));
+  const equippedEcho = equipPassiveSkill(INITIAL_PLAYER_STATE, 'sovereigns-echo', 0);
+  assert.ok(equippedEcho.action === 'equipped' || equippedEcho.action === 'swapped');
+  assert.ok(equippedEcho.nextState.equippedSkillIds.includes('sovereigns-echo'));
+  assert.ok(INITIAL_PLAYER_STATE.equippedSkillIds.includes('emerald-chalice'));
+  assert.ok(INITIAL_PLAYER_STATE.equippedSkillIds.includes('iron-surge'));
+  assert.equal(SKILL_ICON_MOTIFS.length, 16);
+  assert.ok(DEFAULT_DYNAMIC_SKILLS.length >= 8);
 
   assert.match(getCardEffectText('Pierce', 'COMMON'), /No Effect/i);
   assert.match(getCardEffectText('Shield', 'RARE'), /No Effect/i);
@@ -474,7 +484,7 @@ test('Sovereign Echo Legendary Passive, Card Rarity text rules, and Season New G
 });
 
 test('Telegram Stars Store catalog, Living Card Art unlock, Founder Bundle, and Store dock tab work cleanly', () => {
-  assert.equal(STORE_CATALOG.length, 5);
+  assert.equal(STORE_CATALOG.length, 4);
   assert.equal(STORE_CATALOG.some((item) => item.id === 'living-card-art'), true);
   assert.equal(getActiveDockTab({ type: 'store' }), 'store');
   assert.equal(getActiveDockTab({ type: 'deck' }), 'base');
@@ -488,8 +498,9 @@ test('Telegram Stars Store catalog, Living Card Art unlock, Founder Bundle, and 
   assert.equal(founder.livingCardArt, true);
   assert.equal(founder.eliteAuraUnlocked, true);
   assert.equal(founder.emotePackUnlocked, true);
-  assert.ok((founder.unlockedFoils ?? []).includes('galaxy'));
-  assert.equal(isStoreItemOwned(founder, 'holo-foil-bundle'), true);
+  assert.equal(isStoreItemOwned(founder, 'living-card-art'), true);
+  assert.equal(isStoreItemOwned(founder, 'elite-aura'), true);
+  assert.equal(isStoreItemOwned(founder, 'extra-emotes'), true);
 });
 
 test('Card Star System (0-5 stars) rolls within rarity ranges, scales stats within caps, and populates DEFAULT_GAME_CONFIG', () => {
@@ -685,4 +696,42 @@ test('multi-card burn removes all selected fuel cards atomically, clears equippe
   assert.equal(legTry.allowed, false);
 });
 
+test('single-fuel burn upgrades target, permanently deletes equipped fuel across reloads, and preserves remaining deckSlots', () => {
+  const mk = (id: string, rarity: 'COMMON' | 'RARE', atk: number, def: number, hp: number) => ({
+    id,
+    name: `Inst-${id}`,
+    rarity,
+    cost: 1,
+    power: `ATK ${atk}`,
+    atk,
+    def,
+    hp,
+    special: 'Shield' as const,
+    equipped: false,
+  });
+  let state: typeof INITIAL_PLAYER_STATE = {
+    ...INITIAL_PLAYER_STATE,
+    deck: [
+      mk('t-1', 'RARE', 10, 8, 20),
+      mk('fuel-eq', 'RARE', 5, 4, 12),
+      mk('keep-1', 'COMMON', 4, 3, 10),
+      mk('keep-2', 'COMMON', 4, 3, 10),
+      mk('keep-3', 'COMMON', 4, 3, 10),
+    ],
+    deckSlots: ['t-1', 'fuel-eq', 'keep-1', 'keep-2', 'keep-3'],
+  };
 
+  // Burn single equipped fuel card 'fuel-eq' into 't-1'
+  const res = burnMultipleCardsToUpgrade(state, 't-1', ['fuel-eq']);
+  assert.equal(res.error, undefined);
+  assert.equal(res.burnedCards.length, 1);
+  assert.equal(res.burnedCards[0].id, 'fuel-eq');
+  state = res.nextState;
+
+  // Simulate JSON reload round-trip (as server persistence + reload)
+  const reloaded = JSON.parse(JSON.stringify(state)) as typeof state;
+  assert.equal(reloaded.deck.some((c) => c.id === 'fuel-eq'), false);
+  assert.deepEqual(getNormalizedDeckSlots(reloaded), ['t-1', null, 'keep-1', 'keep-2', 'keep-3']);
+  assert.equal(reloaded.deck.find((c) => c.id === 't-1')?.upgradeLevel, 1);
+  assert.ok((reloaded.deck.find((c) => c.id === 't-1')?.atk ?? 0) >= 10);
+});

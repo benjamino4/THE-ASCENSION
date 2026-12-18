@@ -24,6 +24,7 @@ import {
   type ClashSummary,
   type CoinFace,
   type ColiseumDuelState,
+  type DuelSkillActivationRecord,
   type GraveyardEntry,
   type RoleSlot,
 } from '../arenaEngine';
@@ -33,13 +34,18 @@ import {
   applyColiseumOutcome,
   completeFinalTrial,
   extractAndEquipShadow,
+  formatSkillCooldownDuration,
+  getAllDynamicSkillsForPlayer,
   getRankTierInfo,
   type ArenaMode,
+  type DynamicSkillDef,
   type MatchmakingOpponentInfo,
   type PlayerState,
+  type SkillBoostStat,
 } from '../gameState';
 import {
   MISSING_API_BASE_ERROR,
+  activateServerSkill,
   assignServerBattleSlots,
   createServer2v2Lobby,
   endServerBattlePhase,
@@ -81,6 +87,8 @@ import {
 import { RpgCard } from './RpgCard';
 import { TornPaperRip } from './TornPaperRip';
 import { CardVectorIllustration } from './CardIllustrations';
+import { ArenaSkillBubbles, SkillActivationFxOverlay } from './ArenaSkillBubbles';
+import { ArenaSkillBubbles, SkillActivationFxOverlay } from './ArenaSkillBubbles';
 
 type SpiritAnimState = 'idle' | 'lunge' | 'guard' | 'cast' | 'hit' | 'shatter';
 
@@ -1006,6 +1014,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const [coreHealFlash, setCoreHealFlash] = useState<boolean>(false);
   const [playerGraveBounce, setPlayerGraveBounce] = useState<boolean>(false);
   const [oppGraveBounce, setOppGraveBounce] = useState<boolean>(false);
+  const [skillNowMs, setSkillNowMs] = useState<number>(() => Date.now());
+  const [activatingSkillId, setActivatingSkillId] = useState<string | null>(null);
+  const [activeSkillFx, setActiveSkillFx] = useState<DuelSkillActivationRecord | null>(null);
+  const skillFxTimerRef = useRef<number | null>(null);
   const prevGraveCountRef = useRef({ player: 0, opponent: 0 });
   const outcomeAppliedRef = useRef(false);
   const coinTimersRef = useRef<number[]>([]);
@@ -1757,6 +1769,150 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     }
   };
 
+  const equippedDynamicSkills = React.useMemo(() => {
+    const catalog = getAllDynamicSkillsForPlayer(player);
+    const ids = (player.equippedSkillIds ?? []).slice(0, 2);
+    return ids
+      .map((id) => catalog.find((s) => s.skill_id === id))
+      .filter((s): s is DynamicSkillDef => Boolean(s));
+  }, [player]);
+
+  const anyEquippedSkillCoolingDown = React.useMemo(() => {
+    const cds = player.skillCooldowns ?? {};
+    return equippedDynamicSkills.some((s) => (cds[s.skill_id] ?? 0) > skillNowMs);
+  }, [equippedDynamicSkills, player.skillCooldowns, skillNowMs]);
+
+  useEffect(() => {
+    if (!anyEquippedSkillCoolingDown) return;
+    const id = window.setInterval(() => setSkillNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [anyEquippedSkillCoolingDown]);
+
+  useEffect(() => {
+    return () => {
+      if (skillFxTimerRef.current !== null) {
+        window.clearTimeout(skillFxTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleActivateSkill = async (payload: {
+    skill: DynamicSkillDef;
+    friendlyCardIds?: string[];
+    playerSlotRole?: RoleSlot;
+    enemySlotRole?: RoleSlot;
+    enemyCardId?: string;
+    nerfStat?: SkillBoostStat;
+  }) => {
+    if (activatingSkillId || duel.phase !== 'PLANNING') return;
+    setActivatingSkillId(payload.skill.skill_id);
+    try {
+      const res = await activateServerSkill({
+        skillId: payload.skill.skill_id,
+        battleId: serverSessionRef.current?.battleId ?? null,
+        duel: duelRef.current,
+        player,
+        friendlyCardIds: payload.friendlyCardIds,
+        playerSlotRole: payload.playerSlotRole,
+        enemySlotRole: payload.enemySlotRole,
+        enemyCardId: payload.enemyCardId,
+        nerfStat: payload.nerfStat,
+      });
+      setDuel(res.duel);
+      setPlayer(res.player);
+      setSkillNowMs(Date.now());
+      setActiveSkillFx(res.activation);
+      if (skillFxTimerRef.current !== null) {
+        window.clearTimeout(skillFxTimerRef.current);
+      }
+      skillFxTimerRef.current = window.setTimeout(() => setActiveSkillFx(null), 1350);
+      if (payload.skill.effect_type === 'HEALING' && (payload.skill.core_heal ?? 0) > 0) {
+        setCoreHealFlash(true);
+        window.setTimeout(() => setCoreHealFlash(false), 650);
+      }
+      onNotice(`Skill Activated: ${res.activation.skillName} — ${res.activation.summary}`);
+      if (res.cooldownStartedSec > 0) {
+        onNotice(`${res.activation.skillName} cooldown: ${formatSkillCooldownDuration(res.cooldownStartedSec)}`);
+      }
+    } catch (err) {
+      onNotice(err instanceof Error ? err.message : 'Unable to activate skill.');
+    } finally {
+      setActivatingSkillId(null);
+    }
+  };
+
+  const equippedDynamicSkills = React.useMemo(() => {
+    const catalog = getAllDynamicSkillsForPlayer(player);
+    const ids = (player.equippedSkillIds ?? []).slice(0, 2);
+    return ids
+      .map((id) => catalog.find((s) => s.skill_id === id))
+      .filter((s): s is DynamicSkillDef => Boolean(s));
+  }, [player]);
+
+  const anyEquippedSkillCoolingDown = React.useMemo(() => {
+    const cds = player.skillCooldowns ?? {};
+    return equippedDynamicSkills.some((s) => (cds[s.skill_id] ?? 0) > skillNowMs);
+  }, [equippedDynamicSkills, player.skillCooldowns, skillNowMs]);
+
+  useEffect(() => {
+    if (!anyEquippedSkillCoolingDown) return;
+    const id = window.setInterval(() => setSkillNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [anyEquippedSkillCoolingDown]);
+
+  useEffect(() => {
+    return () => {
+      if (skillFxTimerRef.current !== null) {
+        window.clearTimeout(skillFxTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleActivateSkill = async (payload: {
+    skill: DynamicSkillDef;
+    friendlyCardIds?: string[];
+    playerSlotRole?: RoleSlot;
+    enemySlotRole?: RoleSlot;
+    enemyCardId?: string;
+    nerfStat?: SkillBoostStat;
+  }) => {
+    if (activatingSkillId || duel.phase !== 'PLANNING') return;
+    setActivatingSkillId(payload.skill.skill_id);
+    try {
+      const res = await activateServerSkill({
+        skillId: payload.skill.skill_id,
+        battleId: serverSessionRef.current?.battleId ?? null,
+        duel: duelRef.current,
+        player,
+        friendlyCardIds: payload.friendlyCardIds,
+        playerSlotRole: payload.playerSlotRole,
+        enemySlotRole: payload.enemySlotRole,
+        enemyCardId: payload.enemyCardId,
+        nerfStat: payload.nerfStat,
+      });
+      setDuel(res.duel);
+      setPlayer(res.player);
+      setSkillNowMs(Date.now());
+      setActiveSkillFx(res.activation);
+      if (skillFxTimerRef.current !== null) {
+        window.clearTimeout(skillFxTimerRef.current);
+      }
+      skillFxTimerRef.current = window.setTimeout(() => setActiveSkillFx(null), 1350);
+      if (payload.skill.effect_type === 'HEALING' && (payload.skill.core_heal ?? 0) > 0) {
+        setCoreHealFlash(true);
+        window.setTimeout(() => setCoreHealFlash(false), 650);
+      }
+      onNotice(`Skill Activated: ${res.activation.skillName} — ${res.activation.summary}`);
+      if (res.cooldownStartedSec > 0) {
+        onNotice(`${res.activation.skillName} cooldown: ${formatSkillCooldownDuration(res.cooldownStartedSec)}`);
+      }
+    } catch (err) {
+      onNotice(err instanceof Error ? err.message : 'Unable to activate skill.');
+    } finally {
+      setActivatingSkillId(null);
+    }
+  };
+
   const handleRestart = () => {
     clearCoinTimers();
     setCoinPhase('IDLE');
@@ -2349,6 +2505,32 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           </div>
         </div>
 
+        {/* 2A) FLOATING BOTTOM-LEFT EDGE: CIRCULAR PASSIVE SKILL BUBBLES */}
+        <ArenaSkillBubbles
+          skills={equippedDynamicSkills}
+          skillLevels={player.skillLevels ?? {}}
+          skillCooldowns={player.skillCooldowns ?? {}}
+          duel={duel}
+          canActivate={isPlanning && !initializingBattle}
+          nowMs={skillNowMs}
+          activatingSkillId={activatingSkillId}
+          onActivateSkill={handleActivateSkill}
+          onNotice={onNotice}
+        />
+
+        {/* 2A) FLOATING BOTTOM-LEFT EDGE: CIRCULAR PASSIVE SKILL BUBBLES */}
+        <ArenaSkillBubbles
+          skills={equippedDynamicSkills}
+          skillLevels={player.skillLevels ?? {}}
+          skillCooldowns={player.skillCooldowns ?? {}}
+          duel={duel}
+          canActivate={isPlanning && !initializingBattle}
+          nowMs={skillNowMs}
+          activatingSkillId={activatingSkillId}
+          onActivateSkill={handleActivateSkill}
+          onNotice={onNotice}
+        />
+
         {/* 2B) FLOATING BOTTOM-RIGHT EDGE: SCULPTED PHASE PILL & END TURN CTA */}
         <div
           data-testid="player-floating-actions"
@@ -2485,9 +2667,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     starTier={card.starTier}
                     artSourceName={card.artSourceName}
                     artMotifKey={card.artMotifKey}
-                    foil={player.equippedFoil}
                     livingCardArt={isSelected && Boolean(player.livingCardArt)}
-                    interactiveTilt={isSelected}
                     size="hand"
                     selected={isSelected}
                   />
@@ -3068,9 +3248,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     starTier={bestCard.starTier}
                     artSourceName={bestCard.artSourceName}
                     artMotifKey={bestCard.artMotifKey}
-                    foil={postPlayer.equippedFoil}
                     livingCardArt={Boolean(postPlayer.livingCardArt)}
-                    interactiveTilt={true}
                     showLivingBadge={!postPlayer.livingCardArt}
                     size="pack"
                   />
@@ -3390,7 +3568,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   starTier={duel.extractedShadow.starTier}
                   artSourceName={duel.extractedShadow.artSourceName}
                   artMotifKey={duel.extractedShadow.artMotifKey}
-                  foil={player.equippedFoil}
                   size="clash"
                 />
               }
@@ -3428,7 +3605,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               starTier={duel.extractedShadow.starTier}
               artSourceName={duel.extractedShadow.artSourceName}
               artMotifKey={duel.extractedShadow.artMotifKey}
-              foil={player.equippedFoil}
               livingCardArt={Boolean(player.livingCardArt)}
               showLivingBadge={!player.livingCardArt}
               size="carousel"
@@ -3474,6 +3650,9 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           </div>
         </div>
       )}
+
+      {/* DRAMATIC PURE-2D SKILL ACTIVATION FX OVERLAY */}
+      <SkillActivationFxOverlay activation={activeSkillFx} />
     </div>
   );
 };

@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BURN_RARITY_GAIN_PCT,
-  CARD_FOIL_CATALOG,
   INITIAL_PANTHEON_GODS,
   MAX_CARD_UPGRADE_LEVEL,
   MAX_DECK_SLOTS,
@@ -24,7 +23,6 @@ import {
   isPlayerAscensionEligible,
   previewMultiCardBurnUpgrade,
   type ActiveWindow,
-  type CardFoilId,
   type LeaderboardEntry,
   type PlayerState,
   type RankTransitionNotice,
@@ -35,7 +33,6 @@ import {
   repairServerCard,
   runServerAscensionAction,
   runServerScenarioAction,
-  unlockOrEquipServerFoil,
   updateServerDeckSlot,
   updateServerSettings,
 } from '../apiClient';
@@ -88,7 +85,6 @@ const DeckScreenView: React.FC<{
   const [preferredSlot, setPreferredSlot] = useState<number | undefined>(undefined);
   const [pulsedSlot, setPulsedSlot] = useState<{ idx: number; tick: number } | null>(null);
   const [tearingCardId, setTearingCardId] = useState<string | null>(null);
-  const [showFoilsDrawer, setShowFoilsDrawer] = useState(false);
   const [swapSlotCardId, setSwapSlotCardId] = useState<string | null>(null);
   const [burnerTargetId, setBurnerTargetId] = useState<string | null>(null);
   const [selectedFuelIds, setSelectedFuelIds] = useState<Set<string>>(() => new Set());
@@ -117,8 +113,6 @@ const DeckScreenView: React.FC<{
         if (burnerTargetId && burningFodderIds.length === 0) {
           setBurnerTargetId(null);
           setSelectedFuelIds(new Set());
-        } else if (showFoilsDrawer) {
-          setShowFoilsDrawer(false);
         } else if (swapSlotCardId) {
           setSwapSlotCardId(null);
         } else {
@@ -128,7 +122,7 @@ const DeckScreenView: React.FC<{
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose, burnerTargetId, burningFodderIds.length, showFoilsDrawer, swapSlotCardId]);
+  }, [onClose, burnerTargetId, burningFodderIds.length, swapSlotCardId]);
 
   useEffect(() => {
     if (activeIndex !== safeIndex) {
@@ -339,7 +333,7 @@ const DeckScreenView: React.FC<{
     }, 520);
   };
 
-  const handleConfirmBurn = () => {
+  const handleConfirmBurn = async () => {
     if (!burnerTargetId || selectedFuelIds.size === 0 || burningFodderIds.length > 0) return;
     const targetCard = deck.find((c) => c.id === burnerTargetId);
     if (!targetCard) return;
@@ -357,32 +351,30 @@ const DeckScreenView: React.FC<{
     }
 
     setBurningFodderIds(validIds);
-    const execTimer = window.setTimeout(async () => {
-      try {
-        const outcome = await burnServerCards(targetCard.id, validIds, player);
-        setPlayer(outcome.player);
-        setBurningFodderIds([]);
-        setSelectedFuelIds(new Set());
-        setPulsedUpgradeCardId(targetCard.id);
-        const parts = [
-          outcome.gainAtk > 0 ? `+${outcome.gainAtk} ATK` : null,
-          outcome.gainDef > 0 ? `+${outcome.gainDef} DEF` : null,
-          outcome.gainHp > 0 ? `+${outcome.gainHp} HP` : null,
-        ].filter(Boolean);
-        onNotice(
-          `Burned ${outcome.burnedCards.length} fuel card(s) -> ${targetCard.name} (${parts.join(' ')})`,
-        );
+    try {
+      const outcome = await burnServerCards(targetCard.id, validIds, player);
+      // Authoritatively replace full player state (deck + deckSlots) from server response
+      setPlayer(outcome.player);
+      setBurningFodderIds([]);
+      setSelectedFuelIds(new Set());
+      setPulsedUpgradeCardId(targetCard.id);
+      const parts = [
+        outcome.gainAtk > 0 ? `+${outcome.gainAtk} ATK` : null,
+        outcome.gainDef > 0 ? `+${outcome.gainDef} DEF` : null,
+        outcome.gainHp > 0 ? `+${outcome.gainHp} HP` : null,
+      ].filter(Boolean);
+      onNotice(
+        `Burned ${outcome.burnedCards.length} fuel card(s) -> ${targetCard.name} (${parts.join(' ')})`,
+      );
 
-        const clearPulseTimer = window.setTimeout(() => {
-          setPulsedUpgradeCardId((cur) => (cur === targetCard.id ? null : cur));
-        }, 540);
-        burnTimersRef.current.push(clearPulseTimer);
-      } catch (err) {
-        setBurningFodderIds([]);
-        onNotice(err instanceof Error ? err.message : 'Burn failed.');
-      }
-    }, 420);
-    burnTimersRef.current.push(execTimer);
+      const clearPulseTimer = window.setTimeout(() => {
+        setPulsedUpgradeCardId((cur) => (cur === targetCard.id ? null : cur));
+      }, 540);
+      burnTimersRef.current.push(clearPulseTimer);
+    } catch (err) {
+      setBurningFodderIds([]);
+      onNotice(err instanceof Error ? err.message : 'Burn failed.');
+    }
   };
 
   if (!activeCard) {
@@ -732,7 +724,6 @@ const DeckScreenView: React.FC<{
                           starTier={card.starTier}
                           artSourceName={card.artSourceName}
                           artMotifKey={card.artMotifKey}
-                          foil={player.equippedFoil}
                           size="carousel"
                         />
                       }
@@ -752,7 +743,6 @@ const DeckScreenView: React.FC<{
                           starTier={nextCardAfterTear.starTier}
                           artSourceName={nextCardAfterTear.artSourceName}
                           artMotifKey={nextCardAfterTear.artMotifKey}
-                          foil={player.equippedFoil}
                           size="carousel"
                         />
                       }
@@ -774,12 +764,10 @@ const DeckScreenView: React.FC<{
                         starTier={card.starTier}
                         artSourceName={card.artSourceName}
                         artMotifKey={card.artMotifKey}
-                        foil={player.equippedFoil}
                         selected={isCenter}
                         suppressHalo={!isCenter}
                         livingCardArt={isCenter && Boolean(player.livingCardArt)}
                         animationsPaused={!isCenter}
-                        interactiveTilt={isCenter}
                         showLivingBadge={isCenter && !player.livingCardArt}
                         size="carousel"
                       />
@@ -937,32 +925,19 @@ const DeckScreenView: React.FC<{
             </button>
           )}
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={deck.length <= 1 || Boolean(tearingCardId)}
-              onClick={() => setTearingCardId(activeCard.id)}
-              className="rounded-xl rpg-reliquary-tablet h-9 px-2.5 flex items-center justify-center gap-1.5 text-[10px] font-black text-[#FECACA] cursor-pointer disabled:opacity-40 active:scale-[0.98]"
-            >
-              <CoreCoinIcon className="w-[18px] h-[18px] shrink-0" />
-              <span className="truncate">
-                {isTearingActive
-                  ? 'TEARING...'
-                  : `SACRIFICE +${activeCard.rarity === 'SHADOW' ? 35 : 25}`}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowFoilsDrawer(true)}
-              className="rounded-xl rpg-reliquary-tablet h-9 px-2.5 flex items-center justify-center gap-1.5 text-[10px] font-black text-[#FDE68A] cursor-pointer active:scale-[0.98]"
-            >
-              <span className="w-2 h-2 rotate-45 bg-[#F59E0B] border border-[#FEF3C7]" />
-              <span className="truncate">
-                FOIL: {(CARD_FOIL_CATALOG.find((f) => f.id === player.equippedFoil)?.label ?? 'Glare').split(' ')[0].toUpperCase()}
-              </span>
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={deck.length <= 1 || Boolean(tearingCardId)}
+            onClick={() => setTearingCardId(activeCard.id)}
+            className="w-full rounded-xl rpg-reliquary-tablet h-9 px-2.5 flex items-center justify-center gap-1.5 text-[10px] font-black text-[#FECACA] cursor-pointer disabled:opacity-40 active:scale-[0.98]"
+          >
+            <CoreCoinIcon className="w-[18px] h-[18px] shrink-0" />
+            <span className="truncate">
+              {isTearingActive
+                ? 'TEARING...'
+                : `SACRIFICE +${activeCard.rarity === 'SHADOW' ? 35 : 25}`}
+            </span>
+          </button>
         </div>
 
         {/* 5) LIQUID-GLASS CARD COLLECTION ROWS (Class-Tinted Glass Bars + Mini Crest + Upgrade Pips + Stats) */}
@@ -1186,94 +1161,6 @@ const DeckScreenView: React.FC<{
         </div>
       )}
 
-      {/* Holo Foil Selector Drawer */}
-      {showFoilsDrawer && (
-        <div
-          role="region"
-          aria-label="Card Holo Foils"
-          className="absolute inset-0 z-50 bg-[#0A051C] p-4 flex flex-col justify-between gap-2.5 animate-window-enter"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rotate-45 bg-[#F59E0B]" />
-              <span className="text-xs font-black tracking-[0.16em] text-[#FDE68A] uppercase">
-                Card Holo Foils
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5 text-xs font-black text-white">
-              <CoreCoinIcon className="w-4.5 h-4.5" />
-              <span>{player.cores}</span>
-            </div>
-          </div>
-
-          <div className="flex-1 flex flex-col justify-center gap-2">
-            {CARD_FOIL_CATALOG.map((foilOpt) => {
-              const isUnlocked = (player.unlockedFoils ?? ['none']).includes(foilOpt.id);
-              const isFoilEquipped = (player.equippedFoil ?? 'none') === foilOpt.id;
-              return (
-                <button
-                  key={foilOpt.id}
-                  type="button"
-                  aria-pressed={isFoilEquipped}
-                  onClick={async () => {
-                    try {
-                      const outcome = await unlockOrEquipServerFoil(foilOpt.id as CardFoilId, player);
-                      setPlayer(outcome.player);
-                      onNotice(
-                        outcome.unlockedNow
-                          ? `Unlocked & Equipped ${foilOpt.label}! (-${foilOpt.cost} Cores)`
-                          : `Equipped ${foilOpt.label}`,
-                      );
-                    } catch (err) {
-                      onNotice(err instanceof Error ? err.message : 'Unable to equip foil.');
-                    }
-                  }}
-                  className="rpg-liquid-glass rounded-xl px-3.5 py-2.5 flex items-center justify-between cursor-pointer active:scale-[0.99]"
-                  style={
-                    isFoilEquipped
-                      ? {
-                          border: '1.5px solid #FEF3C7',
-                          background: 'linear-gradient(135deg, rgba(139,92,246,0.35), rgba(14,8,34,0.96))',
-                        }
-                      : undefined
-                  }
-                >
-                  <div className="text-left">
-                    <p className="text-xs font-black text-white">{foilOpt.label}</p>
-                    <p className="text-[10px] font-semibold text-[#94A3B8]">
-                      {isFoilEquipped
-                        ? 'Currently Active'
-                        : isUnlocked
-                          ? 'Unlocked · Tap to Equip'
-                          : 'UNLOCK IN STORE'}
-                    </p>
-                  </div>
-                  {isFoilEquipped ? (
-                    <CheckRuneIcon className="w-4.5 h-4.5 text-[#67E8F9]" />
-                  ) : isUnlocked ? (
-                    <span className="text-[10px] font-black text-[#67E8F9]">EQUIP</span>
-                  ) : (
-                    <span className="flex items-center gap-1 text-[10px] font-black text-[#FDE68A]">
-                      <LockedRunePadlockIcon className="w-3.5 h-3.5 text-[#F59E0B]" />
-                      <CoreCoinIcon className="w-3.5 h-3.5" />
-                      {foilOpt.cost}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowFoilsDrawer(false)}
-            className="h-11 rounded-full bg-white/12 border border-white/25 text-xs font-black tracking-[0.18em] text-white uppercase cursor-pointer"
-          >
-            Return to Arsenal
-          </button>
-        </div>
-      )}
-
       {/* CARVED DARK-VIOLET CARD BURNER TRAY — DETERMINISTIC STATE MACHINE + CLEAR CARD WALL */}
       {burnerTargetCard && (
         <div
@@ -1329,9 +1216,7 @@ const DeckScreenView: React.FC<{
                 starTier={burnerTargetCard.starTier}
                 artSourceName={burnerTargetCard.artSourceName}
                 artMotifKey={burnerTargetCard.artMotifKey}
-                foil={player.equippedFoil}
                 livingCardArt={Boolean(player.livingCardArt)}
-                interactiveTilt={true}
                 size="clash"
               />
             </div>

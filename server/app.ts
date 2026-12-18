@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
   acceptPartnerOffer,
+  activateSkillInDuel,
   getNativeRoleSlot,
   getPlayerSkillMonarchLevel,
   hasSovereignsEchoEquipped,
@@ -11,6 +12,7 @@ import {
   swapLeaderAfterTurn2,
   type ArenaCard,
   type CoinFace,
+  type ColiseumDuelState,
   type RoleSlot,
   type StrategyPingId,
 } from '../src/arenaEngine.ts';
@@ -33,6 +35,8 @@ import {
   dismissRankTransition,
   equipPassiveSkill,
   extractAndEquipShadow,
+  getRankSkillChoicesForTier,
+  getSkillEffectSummary,
   revealHiddenRule,
   sacrificeDeckCard,
   startNewSeason,
@@ -42,6 +46,8 @@ import {
   unsealObsidianPack,
   upgradePassiveSkill,
   type CardFoilId,
+  type PlayerRank,
+  type SkillBoostStat,
   type StoreItemId,
 } from '../src/gameState.ts';
 import {
@@ -51,14 +57,17 @@ import {
   adminCreateBot,
   adminCreateCard,
   adminCreateEffect,
+  adminCreateSkill,
   adminDeleteBot,
   adminDeleteCard,
   adminDeleteEffect,
   adminDeleteScenario,
+  adminDeleteSkill,
   adminDeleteStoreItem,
   adminEditBot,
   adminEditCard,
   adminEditEffect,
+  adminEditSkill,
   adminFlagPlayer,
   adminForceEndBattle,
   adminGetAntiCheatLogsPage,
@@ -68,8 +77,10 @@ import {
   adminGetCardsPage,
   adminGetEffectsPage,
   adminGetPlayersPage,
+  adminGetSkillsPage,
   adminGetStoreItems,
   adminGiftPlayer,
+  adminGiftSkillToPlayer,
   adminGiftStoreItem,
   adminListActiveBattles,
   adminResetDatabase,
@@ -78,6 +89,7 @@ import {
   adminResetSeason,
   adminSetStorePrice,
   adminToggleScenario,
+  adminToggleSkill,
   adminToggleStoreItem,
   adminUnbanPlayer,
   adminUpdateGameConfig,
@@ -130,6 +142,7 @@ import {
   hydrateDbDefaults,
   persistBattleCardStates,
   pickRankMatchedBot,
+  pushPlayerMailboxNotification,
   repairPlayerCardOnServer,
   ServerStore,
   syncPlayerFromClientDeckMutation,
@@ -329,6 +342,9 @@ function applyLedgerSyncedState(
   player.equipped_foil = nextState.equippedFoil;
   player.equipped_skill_ids = [...nextState.equippedSkillIds];
   player.skill_levels = { ...nextState.skillLevels };
+  if (nextState.ownedSkillIds) player.owned_skill_ids = [...nextState.ownedSkillIds];
+  if (nextState.skillCooldowns) player.skill_cooldowns = { ...nextState.skillCooldowns };
+  if (nextState.rankSkillChoices) player.rank_skill_choices = { ...nextState.rankSkillChoices };
   player.pack_open_count = nextState.packOpenCount;
   player.updated_at = new Date().toISOString();
 
@@ -1177,6 +1193,188 @@ export function createServerApp(store = new ServerStore()): express.Express {
     res.json(outcome);
   });
 
+  app.get('/api/skills/catalog', requireAuth, enforceRateLimit('default'), async (_req: AuthedRequest, res: Response) => {
+    const skills = await store.readOnly((db) => {
+      hydrateDbDefaults(db);
+      return Object.values(db.skill_registry ?? {}).filter((s) => s.active !== false);
+    });
+    res.json({ skills });
+  });
+
+  app.post('/api/skills/activate', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const { skillId, battleId, duel: clientDuel, friendlyCardIds, playerSlotRole, enemySlotRole, enemyCardId, nerfStat } = req.body ?? {};
+    if (!isValidIdString(skillId, 64)) {
+      res.status(400).json({ error: 'Invalid skillId.' });
+      return;
+    }
+
+    const out = await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
+      const player = db.players[playerId];
+      if (!player) return { status: 404 as const, error: 'Player not found.' };
+
+      const skill = db.skill_registry?.[skillId];
+      if (!skill || skill.active === false) {
+        return { status: 404 as const, error: `Skill '${skillId}' not found or inactive.` };
+      }
+
+      const ownedSet = new Set(player.owned_skill_ids ?? []);
+      const equippedSet = new Set(player.equipped_skill_ids ?? []);
+      if (!equippedSet.has(skillId) && !ownedSet.has(skillId)) {
+        return { status: 403 as const, error: `Skill '${skill.name}' is not owned or equipped.` };
+      }
+
+      const battle = isValidIdString(battleId) ? db.battles[battleId] : undefined;
+      if (battle && !battle.player_ids.includes(playerId)) {
+        return { status: 403 as const, error: 'Not authorized for this battle.' };
+      }
+      const targetDuel = (battle ? battle.duel_state : clientDuel) as ColiseumDuelState | undefined;
+      if (!targetDuel || typeof targetDuel !== 'object' || !targetDuel.playerSlots) {
+        return { status: 400 as const, error: 'Active duel state required to activate skill.' };
+      }
+
+      const nowMs = Date.now();
+      const cooldownUntil = player.skill_cooldowns?.[skillId];
+      const act = activateSkillInDuel(targetDuel, {
+        skill,
+        friendlyCardIds: Array.isArray(friendlyCardIds) ? friendlyCardIds.map(String) : undefined,
+        playerSlotRole: ROLE_SLOTS.includes(playerSlotRole) ? (playerSlotRole as RoleSlot) : undefined,
+        enemySlotRole: ROLE_SLOTS.includes(enemySlotRole) ? (enemySlotRole as RoleSlot) : undefined,
+        enemyCardId: typeof enemyCardId === 'string' ? enemyCardId : undefined,
+        nerfStat: (nerfStat === 'ATK' || nerfStat === 'DEF' || nerfStat === 'HP'
+          ? nerfStat
+          : undefined) as SkillBoostStat | undefined,
+        cooldownReadyAtMs: cooldownUntil,
+        nowMs,
+      });
+
+      if (!act.ok || !act.activation) {
+        return { status: 400 as const, error: act.error ?? 'Skill activation rejected.' };
+      }
+
+      if (battle) {
+        battle.duel_state = act.nextDuel;
+        battle.updated_at = new Date().toISOString();
+      }
+
+      const cooldownStartedSec = act.activation.cooldownStartedSec ?? 0;
+      const cooldownUntilMs: number | null =
+        act.cooldownUntilMs ?? (cooldownStartedSec > 0 ? nowMs + cooldownStartedSec * 1000 : null);
+      if (cooldownUntilMs !== null) {
+        player.skill_cooldowns = {
+          ...(player.skill_cooldowns ?? {}),
+          [skillId]: cooldownUntilMs,
+        };
+      }
+      player.updated_at = new Date().toISOString();
+
+      return {
+        status: 200 as const,
+        ok: true,
+        activation: act.activation,
+        duel: battle ? sanitizeDuelForClient(act.nextDuel) : act.nextDuel,
+        player: toClientPlayerState(db, playerId),
+        cooldownUntilMs,
+        cooldownStartedSec,
+      };
+    });
+
+    if (out.status !== 200) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.json(out);
+  });
+
+  app.post('/api/skills/pick-rank', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const rank = String(req.body?.rank ?? '').toUpperCase() as PlayerRank;
+    const skillId = typeof req.body?.skillId === 'string' ? req.body.skillId.trim() : '';
+    if (!isValidIdString(skillId, 64)) {
+      res.status(400).json({ error: 'Invalid skillId.' });
+      return;
+    }
+    const out = await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
+      const player = db.players[playerId];
+      if (!player) return { status: 404 as const, error: 'Player not found.' };
+      if (player.rank_skill_choices?.[rank]) {
+        return { status: 409 as const, error: `Rank ${rank} skill choice is permanent and already selected.` };
+      }
+      const catalog = Object.values(db.skill_registry ?? {}).filter((s) => s.active !== false);
+      const pool = getRankSkillChoicesForTier(catalog, rank);
+      const chosen = pool.find((s) => s.skill_id === skillId);
+      if (!chosen) {
+        return { status: 400 as const, error: `Skill '${skillId}' is not a valid Rank ${rank} choice.` };
+      }
+      player.rank_skill_choices = { ...(player.rank_skill_choices ?? {}), [rank]: chosen.skill_id };
+      const owned = new Set(player.owned_skill_ids ?? []);
+      owned.add(chosen.skill_id);
+      player.owned_skill_ids = Array.from(owned);
+      player.skill_levels[chosen.skill_id] = player.skill_levels[chosen.skill_id] ?? 1;
+      player.updated_at = new Date().toISOString();
+      return {
+        status: 200 as const,
+        rank,
+        skillId: chosen.skill_id,
+        player: toClientPlayerState(db, playerId),
+      };
+    });
+    if (out.status !== 200) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.json(out);
+  });
+
+  app.post('/api/skills/claim-reward', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const skillId = typeof req.body?.skillId === 'string' ? req.body.skillId.trim() : '';
+    const sourceId = typeof req.body?.sourceId === 'string' ? req.body.sourceId.trim().slice(0, 64) : 'quest-reward';
+    if (!isValidIdString(skillId, 64)) {
+      res.status(400).json({ error: 'Invalid skillId.' });
+      return;
+    }
+    const out = await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
+      const player = db.players[playerId];
+      if (!player) return { status: 404 as const, error: 'Player not found.' };
+      const skill = db.skill_registry?.[skillId];
+      if (!skill || skill.active === false) {
+        return { status: 404 as const, error: `Skill '${skillId}' not found or inactive.` };
+      }
+      if (skill.type !== 'SPECIAL') {
+        return { status: 400 as const, error: 'Only SPECIAL skills can be claimed as quest/scenario rewards.' };
+      }
+      const owned = new Set(player.owned_skill_ids ?? []);
+      const alreadyOwned = owned.has(skill.skill_id);
+      if (!alreadyOwned) {
+        owned.add(skill.skill_id);
+        player.owned_skill_ids = Array.from(owned);
+        player.skill_levels[skill.skill_id] = player.skill_levels[skill.skill_id] ?? 1;
+        player.updated_at = new Date().toISOString();
+        pushPlayerMailboxNotification(db, player.player_id, {
+          category: 'GIFT',
+          title: 'Special Skill Unlocked',
+          message: `${skill.name} — ${getSkillEffectSummary(skill)}`,
+          details: `Reward Source: ${sourceId}`,
+        });
+      }
+      return {
+        status: 200 as const,
+        skillId: skill.skill_id,
+        alreadyOwned,
+        player: toClientPlayerState(db, playerId),
+      };
+    });
+    if (out.status !== 200) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.json(out);
+  });
+
   app.post('/api/card/repair', requireAuth, async (req: AuthedRequest, res: Response) => {
     const { playerId } = req.authCtx!;
     const cardId = typeof req.body?.cardId === 'string' ? req.body.cardId.trim() : '';
@@ -1689,6 +1887,188 @@ export function createServerApp(store = new ServerStore()): express.Express {
       return;
     }
     res.json(outcome);
+  });
+
+  app.get('/api/skills/catalog', requireAuth, enforceRateLimit('default'), async (_req: AuthedRequest, res: Response) => {
+    const skills = await store.readOnly((db) => {
+      hydrateDbDefaults(db);
+      return Object.values(db.skill_registry ?? {}).filter((s) => s.active !== false);
+    });
+    res.json({ skills });
+  });
+
+  app.post('/api/skills/activate', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const { skillId, battleId, duel: clientDuel, friendlyCardIds, playerSlotRole, enemySlotRole, enemyCardId, nerfStat } = req.body ?? {};
+    if (!isValidIdString(skillId, 64)) {
+      res.status(400).json({ error: 'Invalid skillId.' });
+      return;
+    }
+
+    const out = await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
+      const player = db.players[playerId];
+      if (!player) return { status: 404 as const, error: 'Player not found.' };
+
+      const skill = db.skill_registry?.[skillId];
+      if (!skill || skill.active === false) {
+        return { status: 404 as const, error: `Skill '${skillId}' not found or inactive.` };
+      }
+
+      const ownedSet = new Set(player.owned_skill_ids ?? []);
+      const equippedSet = new Set(player.equipped_skill_ids ?? []);
+      if (!equippedSet.has(skillId) && !ownedSet.has(skillId)) {
+        return { status: 403 as const, error: `Skill '${skill.name}' is not owned or equipped.` };
+      }
+
+      const battle = isValidIdString(battleId) ? db.battles[battleId] : undefined;
+      if (battle && !battle.player_ids.includes(playerId)) {
+        return { status: 403 as const, error: 'Not authorized for this battle.' };
+      }
+      const targetDuel = (battle ? battle.duel_state : clientDuel) as ColiseumDuelState | undefined;
+      if (!targetDuel || typeof targetDuel !== 'object' || !targetDuel.playerSlots) {
+        return { status: 400 as const, error: 'Active duel state required to activate skill.' };
+      }
+
+      const nowMs = Date.now();
+      const cooldownUntil = player.skill_cooldowns?.[skillId];
+      const act = activateSkillInDuel(targetDuel, {
+        skill,
+        friendlyCardIds: Array.isArray(friendlyCardIds) ? friendlyCardIds.map(String) : undefined,
+        playerSlotRole: ROLE_SLOTS.includes(playerSlotRole) ? (playerSlotRole as RoleSlot) : undefined,
+        enemySlotRole: ROLE_SLOTS.includes(enemySlotRole) ? (enemySlotRole as RoleSlot) : undefined,
+        enemyCardId: typeof enemyCardId === 'string' ? enemyCardId : undefined,
+        nerfStat: (nerfStat === 'ATK' || nerfStat === 'DEF' || nerfStat === 'HP'
+          ? nerfStat
+          : undefined) as SkillBoostStat | undefined,
+        cooldownReadyAtMs: cooldownUntil,
+        nowMs,
+      });
+
+      if (!act.ok || !act.activation) {
+        return { status: 400 as const, error: act.error ?? 'Skill activation rejected.' };
+      }
+
+      if (battle) {
+        battle.duel_state = act.nextDuel;
+        battle.updated_at = new Date().toISOString();
+      }
+
+      const cooldownStartedSec = act.activation.cooldownStartedSec ?? 0;
+      const cooldownUntilMs: number | null =
+        act.cooldownUntilMs ?? (cooldownStartedSec > 0 ? nowMs + cooldownStartedSec * 1000 : null);
+      if (cooldownUntilMs !== null) {
+        player.skill_cooldowns = {
+          ...(player.skill_cooldowns ?? {}),
+          [skillId]: cooldownUntilMs,
+        };
+      }
+      player.updated_at = new Date().toISOString();
+
+      return {
+        status: 200 as const,
+        ok: true,
+        activation: act.activation,
+        duel: battle ? sanitizeDuelForClient(act.nextDuel) : act.nextDuel,
+        player: toClientPlayerState(db, playerId),
+        cooldownUntilMs,
+        cooldownStartedSec,
+      };
+    });
+
+    if (out.status !== 200) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.json(out);
+  });
+
+  app.post('/api/skills/pick-rank', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const rank = String(req.body?.rank ?? '').toUpperCase() as PlayerRank;
+    const skillId = typeof req.body?.skillId === 'string' ? req.body.skillId.trim() : '';
+    if (!isValidIdString(skillId, 64)) {
+      res.status(400).json({ error: 'Invalid skillId.' });
+      return;
+    }
+    const out = await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
+      const player = db.players[playerId];
+      if (!player) return { status: 404 as const, error: 'Player not found.' };
+      if (player.rank_skill_choices?.[rank]) {
+        return { status: 409 as const, error: `Rank ${rank} skill choice is permanent and already selected.` };
+      }
+      const catalog = Object.values(db.skill_registry ?? {}).filter((s) => s.active !== false);
+      const pool = getRankSkillChoicesForTier(catalog, rank);
+      const chosen = pool.find((s) => s.skill_id === skillId);
+      if (!chosen) {
+        return { status: 400 as const, error: `Skill '${skillId}' is not a valid Rank ${rank} choice.` };
+      }
+      player.rank_skill_choices = { ...(player.rank_skill_choices ?? {}), [rank]: chosen.skill_id };
+      const owned = new Set(player.owned_skill_ids ?? []);
+      owned.add(chosen.skill_id);
+      player.owned_skill_ids = Array.from(owned);
+      player.skill_levels[chosen.skill_id] = player.skill_levels[chosen.skill_id] ?? 1;
+      player.updated_at = new Date().toISOString();
+      return {
+        status: 200 as const,
+        rank,
+        skillId: chosen.skill_id,
+        player: toClientPlayerState(db, playerId),
+      };
+    });
+    if (out.status !== 200) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.json(out);
+  });
+
+  app.post('/api/skills/claim-reward', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const skillId = typeof req.body?.skillId === 'string' ? req.body.skillId.trim() : '';
+    const sourceId = typeof req.body?.sourceId === 'string' ? req.body.sourceId.trim().slice(0, 64) : 'quest-reward';
+    if (!isValidIdString(skillId, 64)) {
+      res.status(400).json({ error: 'Invalid skillId.' });
+      return;
+    }
+    const out = await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
+      const player = db.players[playerId];
+      if (!player) return { status: 404 as const, error: 'Player not found.' };
+      const skill = db.skill_registry?.[skillId];
+      if (!skill || skill.active === false) {
+        return { status: 404 as const, error: `Skill '${skillId}' not found or inactive.` };
+      }
+      if (skill.type !== 'SPECIAL') {
+        return { status: 400 as const, error: 'Only SPECIAL skills can be claimed as quest/scenario rewards.' };
+      }
+      const owned = new Set(player.owned_skill_ids ?? []);
+      const alreadyOwned = owned.has(skill.skill_id);
+      if (!alreadyOwned) {
+        owned.add(skill.skill_id);
+        player.owned_skill_ids = Array.from(owned);
+        player.skill_levels[skill.skill_id] = player.skill_levels[skill.skill_id] ?? 1;
+        player.updated_at = new Date().toISOString();
+        pushPlayerMailboxNotification(db, player.player_id, {
+          category: 'GIFT',
+          title: 'Special Skill Unlocked',
+          message: `${skill.name} — ${getSkillEffectSummary(skill)}`,
+          details: `Reward Source: ${sourceId}`,
+        });
+      }
+      return {
+        status: 200 as const,
+        skillId: skill.skill_id,
+        alreadyOwned,
+        player: toClientPlayerState(db, playerId),
+      };
+    });
+    if (out.status !== 200) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.json(out);
   });
 
   /* ------------------------------------------------------------------ */
@@ -2206,6 +2586,79 @@ export function createServerApp(store = new ServerStore()): express.Express {
     res.status(out.status).json(out.data);
   });
 
+  app.get('/api/admin/skills', async (req: AuthedRequest, res: Response) => {
+    const pageNum = Math.max(1, Number.parseInt(String(req.query?.page ?? '1'), 10) || 1);
+    const data = await store.readOnly((db) => adminGetSkillsPage(db, pageNum, 12));
+    res.json(data);
+  });
+
+  app.post('/api/admin/skills', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const out = await store.runTransaction((db) =>
+      adminCreateSkill(db, actor, (req.body ?? {}) as Record<string, unknown>),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.patch('/api/admin/skills/:skillId', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const skillId = String(req.params.skillId ?? '');
+    const out = await store.runTransaction((db) =>
+      adminEditSkill(db, actor, skillId, (req.body ?? {}) as Record<string, unknown>),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.patch('/api/admin/skills/:skillId/toggle', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const skillId = String(req.params.skillId ?? '');
+    const active = req.body?.active !== undefined ? Boolean(req.body.active) : undefined;
+    const out = await store.runTransaction((db) => adminToggleSkill(db, actor, skillId, active));
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.delete('/api/admin/skills/:skillId', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const skillId = String(req.params.skillId ?? '');
+    const force = Boolean(req.body?.force);
+    const out = await store.runTransaction((db) => adminDeleteSkill(db, actor, skillId, force));
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error, ...(out.data ?? {}) });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/skills/:skillId/gift', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const skillId = String(req.params.skillId ?? '');
+    const telegramId = String(req.body?.telegramId ?? '');
+    const out = await store.runTransaction((db) =>
+      adminGiftSkillToPlayer(db, actor, {
+        telegramId,
+        skillId,
+        adminOverride: Boolean(req.body?.adminOverride),
+      }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
   app.get('/api/admin/effects/page', async (req: AuthedRequest, res: Response) => {
     const pageNum = Math.max(1, Number.parseInt(String(req.query?.page ?? '1'), 10) || 1);
     const data = await store.readOnly((db) => adminGetEffectsPage(db, pageNum, 10));
@@ -2239,6 +2692,79 @@ export function createServerApp(store = new ServerStore()): express.Express {
     );
     if (!out.ok) {
       res.status(out.status).json({ error: out.error, ...(out.data ?? {}) });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.get('/api/admin/skills', async (req: AuthedRequest, res: Response) => {
+    const pageNum = Math.max(1, Number.parseInt(String(req.query?.page ?? '1'), 10) || 1);
+    const data = await store.readOnly((db) => adminGetSkillsPage(db, pageNum, 12));
+    res.json(data);
+  });
+
+  app.post('/api/admin/skills', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const out = await store.runTransaction((db) =>
+      adminCreateSkill(db, actor, (req.body ?? {}) as Record<string, unknown>),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.patch('/api/admin/skills/:skillId', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const skillId = String(req.params.skillId ?? '');
+    const out = await store.runTransaction((db) =>
+      adminEditSkill(db, actor, skillId, (req.body ?? {}) as Record<string, unknown>),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.patch('/api/admin/skills/:skillId/toggle', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const skillId = String(req.params.skillId ?? '');
+    const active = req.body?.active !== undefined ? Boolean(req.body.active) : undefined;
+    const out = await store.runTransaction((db) => adminToggleSkill(db, actor, skillId, active));
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.delete('/api/admin/skills/:skillId', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const skillId = String(req.params.skillId ?? '');
+    const force = Boolean(req.body?.force);
+    const out = await store.runTransaction((db) => adminDeleteSkill(db, actor, skillId, force));
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error, ...(out.data ?? {}) });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/skills/:skillId/gift', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const skillId = String(req.params.skillId ?? '');
+    const telegramId = String(req.body?.telegramId ?? '');
+    const out = await store.runTransaction((db) =>
+      adminGiftSkillToPlayer(db, actor, {
+        telegramId,
+        skillId,
+        adminOverride: Boolean(req.body?.adminOverride),
+      }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
       return;
     }
     res.status(out.status).json(out.data);

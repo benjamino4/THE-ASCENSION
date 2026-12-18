@@ -4,11 +4,13 @@ import {
   ACTIVE_HAND_LIMIT,
   MATCH_DECK_POOL_SIZE,
   acceptPartnerOffer,
+  activateSkillInDuel,
   advanceAfterClash,
   assignCardToRole,
   buildPlayerArenaHand,
   calculateShadowExtractionChance,
   canEndPhase,
+  clearTemporaryPhaseSkillModifiers,
   completeAriseExtraction,
   createInitialColiseumState,
   doesCardMatchRole,
@@ -24,6 +26,7 @@ import {
   unassignRoleSlot,
 } from './arenaEngine';
 import {
+  DEFAULT_DYNAMIC_SKILLS,
   INITIAL_DECK,
   INITIAL_PLAYER_STATE,
   applyCardDamageAndDestruction,
@@ -639,3 +642,221 @@ test('Persistent card damage, permanent destruction, and repairDeckCard economy 
   const noCores = repairDeckCard({ ...postBattle, cores: 0 }, 'persist-1');
   assert.equal(noCores.ok, false);
 });
+
+test('Passive Skill Effect engine: HEALING, BOOSTER, STANCE_SWAP, STANCE_NERF, cooldowns, frequency limits, and phase revert', () => {
+  const byId = (id: string) => DEFAULT_DYNAMIC_SKILLS.find((s) => s.skill_id === id)!;
+  const nowMs = 1_700_000_000_000;
+
+  let duel = createInitialColiseumState(INITIAL_DECK.slice(0, 5), {
+    playerRank: 'E',
+    opponentName: 'Skill Dummy',
+    mode: '1v1',
+  });
+
+  // Populate all 3 player and opponent slots deterministically
+  const pCardW = { ...duel.playerHand[0]!, id: 'pw-1', role: 'WARRIOR' as const, atk: 5, def: 3, currentHp: 4, maxHp: 10 };
+  const pCardS = { ...duel.playerHand[1]!, id: 'ps-1', role: 'SENTINEL' as const, atk: 3, def: 6, currentHp: 9, maxHp: 10 };
+  const pCardM = { ...duel.playerHand[2]!, id: 'pm-1', role: 'MAGE' as const, atk: 4, def: 2, currentHp: 5, maxHp: 8 };
+  const eCardW = { ...duel.opponentPool[0]!, id: 'ew-1', role: 'WARRIOR' as const, atk: 6, def: 4, currentHp: 8, maxHp: 8 };
+  const eCardS = { ...duel.opponentPool[1]!, id: 'es-1', role: 'SENTINEL' as const, atk: 2, def: 5, currentHp: 10, maxHp: 10 };
+  duel = {
+    ...duel,
+    playerHp: 14,
+    playerMaxHp: 20,
+    playerSlots: { WARRIOR: pCardW, SENTINEL: pCardS, MAGE: pCardM },
+    playerHand: [pCardW, pCardS, pCardM],
+    opponentSlots: { WARRIOR: eCardW, SENTINEL: eCardS, MAGE: null },
+  };
+
+  // A. HEALING: temp HP capped at maxHp + optional Core heal + once-per-duel block
+  const healSkill = byId('emerald-chalice');
+  assert.ok(healSkill);
+  const healRes = activateSkillInDuel(duel, {
+    skill: { ...healSkill, frequency: 'ONCE_PER_DUEL', target_count: 2, heal_per_card: 3, core_heal: 2 },
+    friendlyCardIds: ['pw-1', 'ps-1'],
+    nowMs,
+  });
+  assert.equal(healRes.ok, true);
+  assert.equal(healRes.nextDuel.playerSlots.WARRIOR?.currentHp, 7); // 4 + 3
+  assert.equal(healRes.nextDuel.playerSlots.SENTINEL?.currentHp, 10); // capped at maxHp 10
+  assert.equal(healRes.nextDuel.playerHp, 16); // 14 + 2 core heal
+
+  const healRepeat = activateSkillInDuel(healRes.nextDuel, {
+    skill: { ...healSkill, frequency: 'ONCE_PER_DUEL' },
+    friendlyCardIds: ['pw-1'],
+    nowMs,
+  });
+  assert.equal(healRepeat.ok, false);
+  assert.match(healRepeat.error ?? '', /once per duel/i);
+
+  // B. BOOSTER: temp ATK boost + reverts on clearTemporaryPhaseSkillModifiers + once-per-phase block
+  const boostSkill = byId('iron-surge');
+  assert.ok(boostSkill);
+  const boostRes = activateSkillInDuel(healRes.nextDuel, {
+    skill: { ...boostSkill, duration: 'PHASE', frequency: 'ONCE_PER_PHASE', stat_type: 'ATK', boost_amount: 2, target_count: 1 },
+    friendlyCardIds: ['pw-1'],
+    nowMs,
+  });
+  assert.equal(boostRes.ok, true);
+  assert.equal(boostRes.nextDuel.playerSlots.WARRIOR?.atk, 7); // 5 + 2
+  const boostRepeat = activateSkillInDuel(boostRes.nextDuel, {
+    skill: { ...boostSkill, duration: 'PHASE', frequency: 'ONCE_PER_PHASE' },
+    friendlyCardIds: ['pw-1'],
+    nowMs,
+  });
+  assert.equal(boostRepeat.ok, false);
+  assert.match(boostRepeat.error ?? '', /this phase/i);
+  const afterPhaseClear = clearTemporaryPhaseSkillModifiers(boostRes.nextDuel);
+  assert.equal(afterPhaseClear.playerSlots.WARRIOR?.atk, 5);
+  assert.deepEqual(afterPhaseClear.usedSkillIdsPhase, []);
+
+  // C1. STANCE_SWAP: swaps friendly slot card with opponent slot card + starts 2h (7200s) cooldown
+  const swapSkill = byId('astral-swap');
+  assert.ok(swapSkill);
+  const swapRes = activateSkillInDuel(afterPhaseClear, {
+    skill: swapSkill,
+    playerSlotRole: 'WARRIOR',
+    enemySlotRole: 'SENTINEL',
+    nowMs,
+  });
+  assert.equal(swapRes.ok, true);
+  assert.equal(swapRes.nextDuel.playerSlots.WARRIOR?.id, 'es-1');
+  assert.equal(swapRes.nextDuel.opponentSlots.SENTINEL?.id, 'pw-1');
+  assert.equal(swapRes.activation?.cooldownStartedSec, 7200);
+  assert.equal(swapRes.cooldownUntilMs, nowMs + 7200 * 1000);
+
+  // Cooldown gate blocks immediate re-activation
+  const swapBlocked = activateSkillInDuel(afterPhaseClear, {
+    skill: swapSkill,
+    playerSlotRole: 'WARRIOR',
+    enemySlotRole: 'SENTINEL',
+    cooldownReadyAtMs: swapRes.cooldownUntilMs,
+    nowMs: nowMs + 1000,
+  });
+  assert.equal(swapBlocked.ok, false);
+  assert.match(swapBlocked.error ?? '', /cooldown/i);
+
+  // C2. STANCE_NERF: reduces enemy DEF + reverts on clearTemporaryPhaseSkillModifiers
+  const nerfSkill = byId('shatter-curse');
+  assert.ok(nerfSkill);
+  const nerfRes = activateSkillInDuel(afterPhaseClear, {
+    skill: { ...nerfSkill, stat_type: 'DEF', reduction_amount: 2, duration: 'PHASE' },
+    enemyCardId: 'ew-1',
+    nerfStat: 'DEF',
+    nowMs,
+  });
+  assert.equal(nerfRes.ok, true);
+  assert.equal(nerfRes.nextDuel.opponentSlots.WARRIOR?.def, 2); // 4 - 2
+  const nerfCleared = clearTemporaryPhaseSkillModifiers(nerfRes.nextDuel);
+  assert.equal(nerfCleared.opponentSlots.WARRIOR?.def, 4);
+});
+
+
+test('Passive Skill Effect engine: HEALING, BOOSTER, STANCE_SWAP, STANCE_NERF, cooldowns, frequency limits, and phase revert', () => {
+  const byId = (id: string) => DEFAULT_DYNAMIC_SKILLS.find((s) => s.skill_id === id)!;
+  const nowMs = 1_700_000_000_000;
+
+  let duel = createInitialColiseumState(INITIAL_DECK.slice(0, 5), {
+    playerRank: 'E',
+    opponentName: 'Skill Dummy',
+    mode: '1v1',
+  });
+
+  // Populate all 3 player and opponent slots deterministically
+  const pCardW = { ...duel.playerHand[0]!, id: 'pw-1', role: 'WARRIOR' as const, atk: 5, def: 3, currentHp: 4, maxHp: 10 };
+  const pCardS = { ...duel.playerHand[1]!, id: 'ps-1', role: 'SENTINEL' as const, atk: 3, def: 6, currentHp: 9, maxHp: 10 };
+  const pCardM = { ...duel.playerHand[2]!, id: 'pm-1', role: 'MAGE' as const, atk: 4, def: 2, currentHp: 5, maxHp: 8 };
+  const eCardW = { ...duel.opponentPool[0]!, id: 'ew-1', role: 'WARRIOR' as const, atk: 6, def: 4, currentHp: 8, maxHp: 8 };
+  const eCardS = { ...duel.opponentPool[1]!, id: 'es-1', role: 'SENTINEL' as const, atk: 2, def: 5, currentHp: 10, maxHp: 10 };
+  duel = {
+    ...duel,
+    playerHp: 14,
+    playerMaxHp: 20,
+    playerSlots: { WARRIOR: pCardW, SENTINEL: pCardS, MAGE: pCardM },
+    playerHand: [pCardW, pCardS, pCardM],
+    opponentSlots: { WARRIOR: eCardW, SENTINEL: eCardS, MAGE: null },
+  };
+
+  // A. HEALING: temp HP capped at maxHp + optional Core heal + once-per-duel block
+  const healSkill = byId('emerald-chalice');
+  assert.ok(healSkill);
+  const healRes = activateSkillInDuel(duel, {
+    skill: { ...healSkill, frequency: 'ONCE_PER_DUEL', target_count: 2, heal_per_card: 3, core_heal: 2 },
+    friendlyCardIds: ['pw-1', 'ps-1'],
+    nowMs,
+  });
+  assert.equal(healRes.ok, true);
+  assert.equal(healRes.nextDuel.playerSlots.WARRIOR?.currentHp, 7); // 4 + 3
+  assert.equal(healRes.nextDuel.playerSlots.SENTINEL?.currentHp, 10); // capped at maxHp 10
+  assert.equal(healRes.nextDuel.playerHp, 16); // 14 + 2 core heal
+
+  const healRepeat = activateSkillInDuel(healRes.nextDuel, {
+    skill: { ...healSkill, frequency: 'ONCE_PER_DUEL' },
+    friendlyCardIds: ['pw-1'],
+    nowMs,
+  });
+  assert.equal(healRepeat.ok, false);
+  assert.match(healRepeat.error ?? '', /once per duel/i);
+
+  // B. BOOSTER: temp ATK boost + reverts on clearTemporaryPhaseSkillModifiers + once-per-phase block
+  const boostSkill = byId('iron-surge');
+  assert.ok(boostSkill);
+  const boostRes = activateSkillInDuel(healRes.nextDuel, {
+    skill: { ...boostSkill, duration: 'PHASE', frequency: 'ONCE_PER_PHASE', stat_type: 'ATK', boost_amount: 2, target_count: 1 },
+    friendlyCardIds: ['pw-1'],
+    nowMs,
+  });
+  assert.equal(boostRes.ok, true);
+  assert.equal(boostRes.nextDuel.playerSlots.WARRIOR?.atk, 7); // 5 + 2
+  const boostRepeat = activateSkillInDuel(boostRes.nextDuel, {
+    skill: { ...boostSkill, duration: 'PHASE', frequency: 'ONCE_PER_PHASE' },
+    friendlyCardIds: ['pw-1'],
+    nowMs,
+  });
+  assert.equal(boostRepeat.ok, false);
+  assert.match(boostRepeat.error ?? '', /this phase/i);
+  const afterPhaseClear = clearTemporaryPhaseSkillModifiers(boostRes.nextDuel);
+  assert.equal(afterPhaseClear.playerSlots.WARRIOR?.atk, 5);
+  assert.deepEqual(afterPhaseClear.usedSkillIdsPhase, []);
+
+  // C1. STANCE_SWAP: swaps friendly slot card with opponent slot card + starts 2h (7200s) cooldown
+  const swapSkill = byId('astral-swap');
+  assert.ok(swapSkill);
+  const swapRes = activateSkillInDuel(afterPhaseClear, {
+    skill: swapSkill,
+    playerSlotRole: 'WARRIOR',
+    enemySlotRole: 'SENTINEL',
+    nowMs,
+  });
+  assert.equal(swapRes.ok, true);
+  assert.equal(swapRes.nextDuel.playerSlots.WARRIOR?.id, 'es-1');
+  assert.equal(swapRes.nextDuel.opponentSlots.SENTINEL?.id, 'pw-1');
+  assert.equal(swapRes.activation?.cooldownStartedSec, 7200);
+  assert.equal(swapRes.cooldownUntilMs, nowMs + 7200 * 1000);
+
+  // Cooldown gate blocks immediate re-activation
+  const swapBlocked = activateSkillInDuel(afterPhaseClear, {
+    skill: swapSkill,
+    playerSlotRole: 'WARRIOR',
+    enemySlotRole: 'SENTINEL',
+    cooldownReadyAtMs: swapRes.cooldownUntilMs,
+    nowMs: nowMs + 1000,
+  });
+  assert.equal(swapBlocked.ok, false);
+  assert.match(swapBlocked.error ?? '', /cooldown/i);
+
+  // C2. STANCE_NERF: reduces enemy DEF + reverts on clearTemporaryPhaseSkillModifiers
+  const nerfSkill = byId('shatter-curse');
+  assert.ok(nerfSkill);
+  const nerfRes = activateSkillInDuel(afterPhaseClear, {
+    skill: { ...nerfSkill, stat_type: 'DEF', reduction_amount: 2, duration: 'PHASE' },
+    enemyCardId: 'ew-1',
+    nerfStat: 'DEF',
+    nowMs,
+  });
+  assert.equal(nerfRes.ok, true);
+  assert.equal(nerfRes.nextDuel.opponentSlots.WARRIOR?.def, 2); // 4 - 2
+  const nerfCleared = clearTemporaryPhaseSkillModifiers(nerfRes.nextDuel);
+  assert.equal(nerfCleared.opponentSlots.WARRIOR?.def, 4);
+});
+

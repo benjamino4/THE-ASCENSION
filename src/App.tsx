@@ -193,12 +193,40 @@ export default function App() {
     [activeWindow],
   );
 
-  const syncLiveProfileAndMailbox = useCallback(
+  const syncMailboxOnly = useCallback(
     async (opts?: { notifyNew?: boolean }) => {
+      try {
+        const mailboxRes = await fetchPlayerMailbox();
+        if (mailboxRes) {
+          setMailboxItems(mailboxRes.notifications);
+          setMailboxUnreadCount(mailboxRes.unreadCount);
+          const unreadList = mailboxRes.notifications.filter((n) => !n.read);
+          if (opts?.notifyNew) {
+            const fresh = unreadList.filter((n) => !seenUnreadMailIdsRef.current.has(n.id));
+            if (fresh.length > 0) {
+              const latest = fresh[0];
+              flashNotice({
+                title: latest.title,
+                subtitle: latest.message,
+                kind: latest.category === 'STORE' ? 'gem' : 'coin',
+              });
+            }
+          }
+          unreadList.forEach((n) => seenUnreadMailIdsRef.current.add(n.id));
+        }
+      } catch {
+        // Ignore transient sync errors in static preview
+      }
+    },
+    [flashNotice],
+  );
+
+  const syncLiveProfileAndMailbox = useCallback(
+    async (opts?: { notifyNew?: boolean; forceDeckRefresh?: boolean }) => {
       const startSeq = localMutationSeqRef.current;
       try {
         const [profileRes, mailboxRes] = await Promise.all([
-          fetchPlayerProfile(),
+          opts?.forceDeckRefresh ? fetchPlayerProfile() : Promise.resolve(null),
           fetchPlayerMailbox(),
         ]);
         if (profileRes?.player && localMutationSeqRef.current === startSeq) {
@@ -234,7 +262,7 @@ export default function App() {
   const handleRefreshMailbox = useCallback(async () => {
     setMailboxLoading(true);
     try {
-      await syncLiveProfileAndMailbox({ notifyNew: false });
+      await syncLiveProfileAndMailbox({ notifyNew: false, forceDeckRefresh: true });
     } finally {
       setMailboxLoading(false);
     }
@@ -279,23 +307,25 @@ export default function App() {
         if (cancelled) return;
         if (authRes.fromServer && localMutationSeqRef.current === bootSeq) {
           setPlayer(authRes.player);
+          return syncMailboxOnly({ notifyNew: false });
         }
-        return syncLiveProfileAndMailbox({ notifyNew: false });
+        return syncLiveProfileAndMailbox({ notifyNew: false, forceDeckRefresh: true });
       })
       .catch(() => {
         // Keep persisted local state if server is unreachable
       });
 
+    // Background polling syncs ONLY mailbox unread notifications — never mutates deckSlots or inventory
     const syncIntervalId = window.setInterval(() => {
       if (!cancelled) {
-        void syncLiveProfileAndMailbox({ notifyNew: true });
+        void syncMailboxOnly({ notifyNew: true });
       }
     }, 12000);
 
     const handleFocusOrVis = () => {
       if (cancelled) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      void syncLiveProfileAndMailbox({ notifyNew: true });
+      void syncMailboxOnly({ notifyNew: true });
     };
 
     window.addEventListener('focus', handleFocusOrVis);
@@ -320,7 +350,7 @@ export default function App() {
         window.clearTimeout(fallTimerRef.current);
       }
     };
-  }, [apiConfigured, flashNotice, syncLiveProfileAndMailbox]);
+  }, [apiConfigured, flashNotice, syncLiveProfileAndMailbox, syncMailboxOnly]);
 
   useEffect(() => {
     try {

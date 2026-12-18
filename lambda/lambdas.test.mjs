@@ -236,7 +236,7 @@ test('Lambda 6: store handles catalog, XTR star-invoice, verify-stars (paid & ca
     });
     assert.equal(catRes.statusCode, 200);
     const catBody = JSON.parse(catRes.body);
-    assert.equal(catBody.items.length, 5);
+    assert.equal(catBody.items.length, 4);
 
     // 3. Create XTR star-invoice + cancelled verify does not unlock + paid verify unlocks
     const invRes = await storeHandler({
@@ -455,4 +455,88 @@ test('Lambda 8: battle-engine start uses exact equipped deckSlots and supports r
     assert.equal(repaired.currentHp, repaired.maxHp);
   });
 });
+
+test('Lambda 9: battle-engine deck-slot and burn-cards persist atomically and keep zero ledger drift', async () => {
+  await withEnv(async () => {
+    const store = createLambdaStore();
+    const battleEngine = createBattleEngineHandler(store);
+    const pInit = makeSignedInitData(889922, 'LambdaPersistUser');
+
+    // Boot player
+    const meRes = await battleEngine({
+      headers: { 'X-Telegram-Init-Data': pInit },
+      body: JSON.stringify({ action: 'me' }),
+    });
+    assert.equal(meRes.statusCode, 200);
+    const meBody = JSON.parse(meRes.body);
+    const deck = meBody.player.deck;
+    assert.ok(deck.length >= 5);
+
+    // Explicitly equip first 5 card instance IDs into slots 0..4
+    let currentSlots = [...meBody.player.deckSlots];
+    // Unequip all currently equipped first
+    for (const cid of [...currentSlots].filter(Boolean)) {
+      const r = await battleEngine({
+        headers: { 'X-Telegram-Init-Data': pInit },
+        body: JSON.stringify({ action: 'deck-slot', op: 'toggle', cardId: cid }),
+      });
+      assert.equal(r.statusCode, 200);
+    }
+    const target5 = deck.slice(0, 5).map((c) => c.id);
+    for (let i = 0; i < 5; i += 1) {
+      const r = await battleEngine({
+        headers: { 'X-Telegram-Init-Data': pInit },
+        body: JSON.stringify({ action: 'deck-slot', op: 'toggle', cardId: target5[i], preferredSlotIdx: i }),
+      });
+      assert.equal(r.statusCode, 200);
+      currentSlots = JSON.parse(r.body).player.deckSlots;
+    }
+    assert.deepEqual(currentSlots, target5);
+
+    // Reload profile via action: 'me' — all 5 exact instance IDs must still be equipped
+    const reload1 = JSON.parse((await battleEngine({
+      headers: { 'X-Telegram-Init-Data': pInit },
+      body: JSON.stringify({ action: 'me' }),
+    })).body);
+    assert.deepEqual(reload1.player.deckSlots, target5);
+
+    // Find a valid non-Shadow target and equipped fuel card
+    const targetCard = reload1.player.deck.find((c) => c.id === target5[0] && c.rarity !== 'SHADOW')
+      || reload1.player.deck.find((c) => c.rarity !== 'SHADOW' && c.rarity !== 'LEGENDARY');
+    const fuelCard = reload1.player.deck.find((c) => c.id === target5[1] && c.id !== targetCard.id);
+    assert.ok(targetCard && fuelCard);
+
+    // Atomic burn-cards
+    const burnRes = await battleEngine({
+      headers: { 'X-Telegram-Init-Data': pInit },
+      body: JSON.stringify({
+        action: 'burn-cards',
+        targetCardId: targetCard.id,
+        fodderCardIds: [fuelCard.id],
+      }),
+    });
+    assert.equal(burnRes.statusCode, 200);
+    const burnBody = JSON.parse(burnRes.body);
+    assert.equal(burnBody.burnedCards.length, 1);
+    assert.equal(burnBody.player.deck.some((c) => c.id === fuelCard.id), false);
+    assert.equal(burnBody.player.deckSlots.includes(fuelCard.id), false);
+    assert.equal(burnBody.player.deck.find((c) => c.id === targetCard.id).upgradeLevel, 1);
+
+    // Reload profile again — burned fuel must remain absent and slot must remain empty
+    const reload2 = JSON.parse((await battleEngine({
+      headers: { 'X-Telegram-Init-Data': pInit },
+      body: JSON.stringify({ action: 'me' }),
+    })).body);
+    assert.equal(reload2.player.deck.some((c) => c.id === fuelCard.id), false);
+    assert.equal(reload2.player.deckSlots[1], null);
+
+    // Zero ledger drift
+    const drift = await store.readOnly((db) => {
+      const pid = db.telegramIndex['889922'];
+      return checkLedgerDrift(db.players[pid], db.ledger);
+    });
+    assert.equal(drift.hasDrift, false);
+  });
+});
+
 

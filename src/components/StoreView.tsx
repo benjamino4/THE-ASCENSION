@@ -47,17 +47,6 @@ const StoreItemArtwork: React.FC<{ itemId: StoreItemId; owned: boolean }> = ({
       />
     );
   }
-  if (itemId === 'holo-foil-bundle') {
-    return (
-      <svg viewBox="0 0 48 48" fill="none" className="w-12 h-12 shrink-0" aria-hidden="true">
-        <rect x="7" y="5" width="34" height="38" rx="7" fill="#090612" stroke="#FDE68A" strokeWidth="1.6" />
-        <polygon points="24,10 36,24 24,38 12,24" fill="#67E8F9" fillOpacity="0.85" />
-        <polygon points="24,10 24,24 12,24" fill="#FFFFFF" fillOpacity="0.9" />
-        <polygon points="24,24 36,24 24,38" fill="#A855F7" fillOpacity="0.9" />
-        <circle cx="17" cy="14" r="1.8" fill="#FEF08A" />
-      </svg>
-    );
-  }
   if (itemId === 'elite-aura') {
     return <AuraRingEmblemIcon unlocked={true} className="w-12 h-12 shrink-0" />;
   }
@@ -282,18 +271,18 @@ export const StoreView: React.FC<StoreViewProps> = ({
       {player.deck[0] && (
         <div
           data-fall-panel="true"
-          data-testid="store-holo-preview"
+          data-testid="store-art-preview"
           className="mx-3 mt-1.5 shrink-0 df-sculpted-tablet rounded-[16px] px-3 py-2 flex items-center justify-between gap-3"
         >
           <div className="min-w-0 flex-1">
             <span className="inline-block text-[8px] font-black uppercase tracking-[0.18em] text-[#FDE68A]">
-              Live 3D Foil Preview
+              Living Card Art Preview
             </span>
             <p className="text-[11px] font-black text-white leading-tight truncate mt-0.5">
               {player.deck[0].name}
             </p>
             <p className="text-[8.5px] font-semibold text-[#CBD5E1] leading-snug mt-0.5">
-              Touch &amp; tilt the card to inspect holographic refraction.
+              Crisp 2D illustrated cards with animated eyes, expressions &amp; aura.
             </p>
           </div>
           <div className="shrink-0">
@@ -309,9 +298,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
               starTier={player.deck[0].starTier}
               artSourceName={player.deck[0].artSourceName}
               artMotifKey={player.deck[0].artMotifKey}
-              foil={player.equippedFoil === 'none' ? 'oil-slick' : player.equippedFoil}
               livingCardArt={Boolean(player.livingCardArt)}
-              interactiveTilt={true}
               size="slot"
             />
           </div>

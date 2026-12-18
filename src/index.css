@@ -929,31 +929,6 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 4px 8px rgba(0, 0, 0, 0.45);
   }
 
-  /* 4-PLANE PHYSICAL 3D CARD DEPTH ARCHITECTURE (GPU transform-only, ZERO blur) */
-  .card-3d-stage {
-    perspective: 900px;
-    transform-style: preserve-3d;
-  }
-
-  .card-3d-body {
-    transform-style: preserve-3d;
-    will-change: transform;
-  }
-
-  .card-3d-plane-1 {
-    transform: translateZ(0px);
-  }
-
-  .card-3d-plane-2 {
-    transform: translateZ(10px);
-    transform-style: preserve-3d;
-  }
-
-  .card-3d-plane-3 {
-    transform: translateZ(18px);
-    transform-style: preserve-3d;
-  }
-
   /* ARENA BORDERLESS TCG PLAYMAT & CLEAN DARK-GLASS CAPSULE SYSTEM */
   .arena-capsule-opp {
     background:
@@ -1095,14 +1070,6 @@
       inset 1.5px 2px 3px rgba(1, 0, 4, 0.96),
       inset -1px -1px 0 rgba(255, 232, 184, 0.14);
   }
-}
-
-.rpg-perspective-900 {
-  perspective: 900px;
-}
-
-.rpg-preserve-3d {
-  transform-style: preserve-3d;
 }
 
 .rpg-backface-hidden {
@@ -1380,70 +1347,6 @@
 
 .scrollbar-none::-webkit-scrollbar {
   display: none;
-}
-
-/* Pure CSS Rarity-Variant Holographic Card Foil Overlays (ZERO WebGL, ZERO mix-blend-mode, ZERO blur) */
-.rpg-foil-sheen {
-  pointer-events: none;
-  position: absolute;
-  inset: -16%;
-  z-index: 24;
-  will-change: transform;
-}
-
-.rpg-foil-sheen[data-foil="none"][data-rarity="COMMON"] {
-  background: linear-gradient(126deg, rgba(255, 255, 255, 0.06) 0%, transparent 40%, rgba(226, 232, 240, 0.08) 54%, transparent 78%);
-}
-
-.rpg-foil-sheen[data-foil="none"][data-rarity="RARE"] {
-  background:
-    conic-gradient(from 135deg at 50% 45%, rgba(56, 189, 248, 0.14), transparent 22%, rgba(224, 242, 254, 0.18) 38%, transparent 56%, rgba(14, 165, 233, 0.14) 76%, transparent),
-    linear-gradient(130deg, rgba(125, 211, 252, 0.12) 0%, transparent 45%, rgba(56, 189, 248, 0.14) 100%);
-}
-
-.rpg-foil-sheen[data-foil="none"][data-rarity="MYTHIC"] {
-  background:
-    conic-gradient(from 120deg at 48% 46%, rgba(192, 132, 252, 0.2), rgba(253, 224, 71, 0.16) 24%, transparent 42%, rgba(52, 211, 153, 0.16) 64%, rgba(168, 85, 247, 0.2) 84%, transparent),
-    repeating-linear-gradient(132deg, rgba(255, 255, 255, 0.04) 0px, rgba(255, 255, 255, 0.04) 1px, transparent 1px, transparent 5px);
-}
-
-.rpg-foil-sheen[data-foil="none"][data-rarity="LEGENDARY"] {
-  background:
-    conic-gradient(from 90deg at 50% 42%, rgba(254, 240, 138, 0.24), rgba(245, 158, 11, 0.16) 18%, transparent 32%, rgba(255, 251, 235, 0.22) 52%, transparent 68%, rgba(234, 88, 12, 0.18) 84%, rgba(254, 240, 138, 0.22)),
-    linear-gradient(136deg, rgba(255, 251, 235, 0.14) 0%, transparent 46%, rgba(245, 158, 11, 0.14) 100%);
-}
-
-.rpg-foil-sheen[data-foil="none"][data-rarity="SHADOW"] {
-  background:
-    conic-gradient(from 160deg at 50% 50%, rgba(244, 244, 245, 0.14), transparent 24%, rgba(255, 42, 95, 0.18) 46%, transparent 66%, rgba(161, 161, 170, 0.12) 86%, transparent),
-    linear-gradient(130deg, rgba(255, 42, 95, 0.1) 0%, transparent 50%, rgba(244, 244, 245, 0.1) 100%);
-}
-
-.rpg-foil-sheen[data-foil="foil"] {
-  background:
-    conic-gradient(from 125deg at 50% 48%, rgba(255, 255, 255, 0.16), rgba(103, 232, 249, 0.2) 25%, rgba(192, 132, 252, 0.2) 50%, rgba(253, 224, 71, 0.16) 75%, rgba(255, 255, 255, 0.16)),
-    linear-gradient(128deg, rgba(255, 255, 255, 0.16) 0%, transparent 32%, rgba(103, 232, 249, 0.14) 50%, rgba(192, 132, 252, 0.15) 66%, transparent 86%);
-}
-
-.rpg-foil-sheen[data-foil="etched"] {
-  background:
-    repeating-linear-gradient(135deg, rgba(224, 242, 254, 0.11) 0px, rgba(224, 242, 254, 0.11) 1px, transparent 1px, transparent 5px),
-    linear-gradient(145deg, rgba(253, 230, 138, 0.18) 0%, transparent 48%, rgba(167, 139, 250, 0.18) 100%);
-}
-
-.rpg-foil-sheen[data-foil="galaxy"] {
-  background:
-    radial-gradient(circle at 24% 22%, rgba(255, 255, 255, 0.38) 0 1.2px, transparent 1.6px),
-    radial-gradient(circle at 76% 32%, rgba(103, 232, 249, 0.42) 0 1.4px, transparent 1.8px),
-    radial-gradient(circle at 42% 72%, rgba(244, 114, 182, 0.34) 0 1.2px, transparent 1.6px),
-    radial-gradient(circle at 82% 80%, rgba(253, 230, 138, 0.36) 0 1.1px, transparent 1.5px),
-    conic-gradient(from 100deg at 50% 50%, rgba(168, 85, 247, 0.22), rgba(6, 182, 212, 0.18) 38%, rgba(236, 72, 153, 0.22) 72%, rgba(168, 85, 247, 0.22));
-}
-
-.rpg-foil-sheen[data-foil="oil-slick"] {
-  background:
-    conic-gradient(from 135deg at 50% 50%, rgba(244, 63, 94, 0.2), rgba(245, 158, 11, 0.18) 22%, rgba(16, 185, 129, 0.18) 44%, rgba(6, 182, 212, 0.22) 66%, rgba(168, 85, 247, 0.22) 86%, rgba(244, 63, 94, 0.2)),
-    linear-gradient(130deg, rgba(255, 255, 255, 0.1) 0%, transparent 48%, rgba(255, 255, 255, 0.08) 100%);
 }
 
 @keyframes shatterBurst {
@@ -2982,24 +2885,6 @@
   }
 }
 
-@keyframes lcaFoilSweep {
-  0% {
-    transform: translate3d(-135%, 0, 0) skewX(-18deg);
-    opacity: 0;
-  }
-  18% {
-    opacity: 0.65;
-  }
-  55% {
-    transform: translate3d(135%, 0, 0) skewX(-18deg);
-    opacity: 0.65;
-  }
-  56%, 100% {
-    transform: translate3d(135%, 0, 0) skewX(-18deg);
-    opacity: 0;
-  }
-}
-
 @keyframes victoryGoldSweep {
   0% {
     transform: translate3d(-140%, 0, 0) skewX(-20deg);
@@ -3049,12 +2934,6 @@
 .lca-tap-react {
   will-change: transform;
   animation: lcaTapReact 380ms cubic-bezier(0.22, 1, 0.36, 1) 1;
-}
-
-.lca-foil-sweep {
-  pointer-events: none;
-  will-change: transform, opacity;
-  animation: lcaFoilSweep 6.2s ease-in-out infinite;
 }
 
 .victory-gold-sweep {
@@ -3243,8 +3122,7 @@
 .lca-paused .lca-shudder,
 .lca-paused .lca-drool,
 .lca-paused .lca-twitch,
-.lca-paused .lca-backdrop-breathe,
-.lca-paused .lca-foil-sweep {
+.lca-paused .lca-backdrop-breathe {
   animation-play-state: paused !important;
 }
 
@@ -3373,13 +3251,109 @@
   .lca-drool,
   .lca-twitch,
   .lca-tap-react,
-  .lca-foil-sweep,
   .victory-gold-sweep,
   .animate-star-glint,
   .card-eye-blink,
   .card-orb-pulse,
   .card-smoke-drift,
-  .card-face-alt {
+  .card-face-alt,
+  .animate-skill-bubble-bob,
+  .animate-skill-shockwave,
+  .animate-skill-plaque,
+  .animate-skill-vignette,
+  .animate-skill-arc {
     animation: none;
   }
 }
+
+@keyframes skillBubbleBob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-1deg);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) rotate(1.5deg);
+  }
+}
+
+@keyframes skillShockwave {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes skillPlaqueRise {
+  0% {
+    transform: translate3d(-50%, 16px, 0) scale(0.8);
+    opacity: 0;
+  }
+  20% {
+    transform: translate3d(-50%, -4px, 0) scale(1.1);
+    opacity: 1;
+  }
+  75% {
+    transform: translate3d(-50%, -18px, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-50%, -34px, 0) scale(0.95);
+    opacity: 0;
+  }
+}
+
+@keyframes skillVignetteFlash {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes skillArcSweep {
+  0% {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+  25% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.04);
+    opacity: 0;
+  }
+}
+
+.animate-skill-bubble-bob {
+  will-change: transform;
+  animation: skillBubbleBob 3.1s ease-in-out infinite;
+}
+
+.animate-skill-shockwave {
+  will-change: transform, opacity;
+  animation: skillShockwave 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-skill-plaque {
+  will-change: transform, opacity;
+  animation: skillPlaqueRise 1300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-skill-vignette {
+  will-change: opacity;
+  animation: skillVignetteFlash 750ms ease-out forwards;
+}
+
+.animate-skill-arc {
+  will-change: transform, opacity;
+  animation: skillArcSweep 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
