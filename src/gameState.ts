@@ -464,7 +464,7 @@ export interface ShadowCard {
   equipped: boolean;
 }
 
-export type SkillCategory = 'shadow' | 'insight' | 'combat' | 'utility';
+export type SkillCategory = 'shadow' | 'oracle' | 'combat' | 'utility';
 
 export const MAX_MAIN_SKILL_SLOTS = 2;
 
@@ -494,9 +494,9 @@ export const PASSIVE_SKILLS_CATALOG: PassiveSkillDef[] = [
     id: 'prophets-eye',
     name: "Prophet's Eye",
     rarity: 'RARE',
-    category: 'insight',
-    shortDesc: '+1 daily Insight token; reveals Stage 1 hidden rule on entry.',
-    effectValue: (lv) => (lv <= 1 ? '+1 Insight / Day' : `+${lv} Insight & Rule Peek`),
+    category: 'oracle',
+    shortDesc: 'Discounts Hidden Rule deciphering & reveals Stage 1 hints on entry.',
+    effectValue: (lv) => (lv <= 1 ? 'Rule Peek Discount' : `-${Math.min(10, lv * 2)} Core Peek Cost`),
     baseCost: 30,
     maxLevel: 5,
   },
@@ -587,8 +587,6 @@ export interface PlayerState {
   atk: number;
   def: number;
   cores: number;
-  insight: number;
-  maxInsight: number;
   streak: number;
   watchers: number;
   scenarioDay: number;
@@ -780,8 +778,6 @@ export const INITIAL_PLAYER_STATE: PlayerState = {
   atk: 14,
   def: 11,
   cores: 120,
-  insight: 2,
-  maxInsight: 3,
   streak: 2,
   watchers: 3,
   scenarioDay: 3,
@@ -1090,13 +1086,23 @@ export function getEstimatedLadderRank(rp: number, rank: PlayerRank): string {
   return `#${est.toLocaleString('en-US')}`;
 }
 
+export const REVEAL_RULE_CORE_COST = 15;
+
+export function getRevealRuleCost(state: PlayerState): number {
+  const hasProphet = (state.equippedSkillIds ?? []).includes('prophets-eye');
+  if (!hasProphet) return REVEAL_RULE_CORE_COST;
+  const lv = state.skillLevels?.['prophets-eye'] ?? 1;
+  return Math.max(5, REVEAL_RULE_CORE_COST - Math.min(10, lv * 2));
+}
+
 export function revealHiddenRule(state: PlayerState): PlayerState {
-  if (state.hiddenRuleRevealed || state.insight <= 0) {
+  const cost = getRevealRuleCost(state);
+  if (state.hiddenRuleRevealed || state.cores < cost) {
     return state;
   }
   return {
     ...state,
-    insight: state.insight - 1,
+    cores: state.cores - cost,
     hiddenRuleRevealed: true,
   };
 }
@@ -1164,7 +1170,6 @@ export function openQuickPack(state: PlayerState, cost = 40): PlayerState {
   return {
     ...state,
     cores: state.cores - cost,
-    insight: Math.min(state.maxInsight, state.insight + 1),
   };
 }
 
@@ -1784,6 +1789,156 @@ export function burnCardToUpgrade(
   };
 }
 
+export interface MultiBurnPreview {
+  allowed: boolean;
+  reason?: string;
+  gainAtk: number;
+  gainDef: number;
+  gainHp: number;
+  nextAtk: number;
+  nextDef: number;
+  nextHp: number;
+  nextLevel: number;
+  acceptedFodderIds: string[];
+}
+
+export function previewMultiCardBurnUpgrade(
+  state: PlayerState,
+  targetCardId: string,
+  fodderCardIds: string[],
+): MultiBurnPreview {
+  const target = state.deck.find((c) => c.id === targetCardId);
+  if (!target) {
+    return {
+      allowed: false,
+      reason: 'Target card not found.',
+      gainAtk: 0,
+      gainDef: 0,
+      gainHp: 0,
+      nextAtk: 0,
+      nextDef: 0,
+      nextHp: 0,
+      nextLevel: 0,
+      acceptedFodderIds: [],
+    };
+  }
+  const uniqueIds = Array.from(new Set(fodderCardIds.filter((id) => id && id !== targetCardId)));
+  if (uniqueIds.length === 0) {
+    return {
+      allowed: false,
+      reason: 'Select at least 1 fuel card to burn.',
+      gainAtk: 0,
+      gainDef: 0,
+      gainHp: 0,
+      nextAtk: target.atk,
+      nextDef: target.def,
+      nextHp: getCardDisplayHp(target),
+      nextLevel: target.upgradeLevel ?? 0,
+      acceptedFodderIds: [],
+    };
+  }
+  let working = state;
+  let totalAtk = 0;
+  let totalDef = 0;
+  let totalHp = 0;
+  const accepted: string[] = [];
+  for (const fodderId of uniqueIds) {
+    const step = burnCardToUpgrade(working, targetCardId, fodderId);
+    if (step.error || !step.burnedCard || !step.updatedCard) {
+      return {
+        allowed: false,
+        reason: step.error ?? 'Upgrade blocked.',
+        gainAtk: totalAtk,
+        gainDef: totalDef,
+        gainHp: totalHp,
+        nextAtk: target.atk + totalAtk,
+        nextDef: target.def + totalDef,
+        nextHp: getCardDisplayHp(target) + totalHp,
+        nextLevel: (target.upgradeLevel ?? 0) + accepted.length,
+        acceptedFodderIds: accepted,
+      };
+    }
+    working = step.nextState;
+    totalAtk += step.gainAtk;
+    totalDef += step.gainDef;
+    totalHp += step.gainHp;
+    accepted.push(fodderId);
+  }
+  const finalCard = working.deck.find((c) => c.id === targetCardId) ?? target;
+  return {
+    allowed: true,
+    gainAtk: totalAtk,
+    gainDef: totalDef,
+    gainHp: totalHp,
+    nextAtk: finalCard.atk,
+    nextDef: finalCard.def,
+    nextHp: getCardDisplayHp(finalCard),
+    nextLevel: finalCard.upgradeLevel ?? 0,
+    acceptedFodderIds: accepted,
+  };
+}
+
+export function burnMultipleCardsToUpgrade(
+  state: PlayerState,
+  targetCardId: string,
+  fodderCardIds: string[],
+): {
+  nextState: PlayerState;
+  burnedCards: ShadowCard[];
+  updatedCard: ShadowCard | null;
+  gainAtk: number;
+  gainDef: number;
+  gainHp: number;
+  error?: string;
+} {
+  const uniqueIds = Array.from(new Set(fodderCardIds.filter((id) => id && id !== targetCardId)));
+  if (uniqueIds.length === 0) {
+    return {
+      nextState: state,
+      burnedCards: [],
+      updatedCard: null,
+      gainAtk: 0,
+      gainDef: 0,
+      gainHp: 0,
+      error: 'Select at least 1 fuel card to burn.',
+    };
+  }
+  let working = state;
+  const burnedCards: ShadowCard[] = [];
+  let gainAtk = 0;
+  let gainDef = 0;
+  let gainHp = 0;
+  let updatedCard: ShadowCard | null = null;
+  for (const fodderId of uniqueIds) {
+    const step = burnCardToUpgrade(working, targetCardId, fodderId);
+    if (step.error || !step.burnedCard || !step.updatedCard) {
+      return {
+        nextState: state,
+        burnedCards: [],
+        updatedCard: null,
+        gainAtk: 0,
+        gainDef: 0,
+        gainHp: 0,
+        error: step.error ?? 'Upgrade blocked.',
+      };
+    }
+    working = step.nextState;
+    burnedCards.push(step.burnedCard);
+    updatedCard = step.updatedCard;
+    gainAtk += step.gainAtk;
+    gainDef += step.gainDef;
+    gainHp += step.gainHp;
+  }
+  return {
+    nextState: working,
+    burnedCards,
+    updatedCard,
+    gainAtk,
+    gainDef,
+    gainHp,
+  };
+}
+
 export function unlockOrEquipFoil(
   state: PlayerState,
   foilId: CardFoilId,
@@ -2377,7 +2532,6 @@ export function unsealObsidianPack(
   const nextState: PlayerState = {
     ...state,
     cores: state.cores - cost + totalDuplicateCores,
-    insight: Math.min(state.maxInsight, state.insight + 1),
     deck: workingDeck,
     unlockedFoils: nextUnlockedFoils,
     packOpenCount: packIdx + 1,

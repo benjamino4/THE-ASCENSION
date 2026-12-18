@@ -132,7 +132,6 @@ async function resolveCallerIdentity(event, store, autoCreate = false) {
 function applyLedgerSyncedPlayer(db, player, nextState, reason, battleId) {
   const coreDelta = nextState.cores - player.cores;
   const rpDelta = nextState.rp - player.rp;
-  const insightDelta = nextState.insight - player.insight;
 
   player.rank = nextState.rank;
   player.rp = nextState.rp;
@@ -142,8 +141,6 @@ function applyLedgerSyncedPlayer(db, player, nextState, reason, battleId) {
   player.losses = nextState.losses;
   player.streak = nextState.streak;
   player.cores = nextState.cores;
-  player.insight = nextState.insight;
-  player.max_insight = nextState.maxInsight;
   player.ascension_status = nextState.ascensionStatus;
   player.divine_rank = nextState.godTier;
   player.last_duel_result = nextState.lastDuelResult;
@@ -156,9 +153,6 @@ function applyLedgerSyncedPlayer(db, player, nextState, reason, battleId) {
   }
   if (rpDelta !== 0) {
     appendLedgerEntry(db, { player_id: player.player_id, delta_type: 'RP', delta_amount: rpDelta, balance_after: player.rp, reason, battle_id: battleId });
-  }
-  if (insightDelta !== 0) {
-    appendLedgerEntry(db, { player_id: player.player_id, delta_type: 'INSIGHT', delta_amount: insightDelta, balance_after: player.insight, reason, battle_id: battleId });
   }
   upsertPlayerLeaderboardEntry(db, player);
 }

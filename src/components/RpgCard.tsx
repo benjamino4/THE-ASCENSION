@@ -299,7 +299,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const isMythic = rarity === 'MYTHIC' || rarity === 'EPIC';
   const isShadow = rarity === 'SHADOW';
   const isLegendary = rarity === 'LEGENDARY';
-  const effectiveFoil: CardFoilId = isCommon || isShadow ? 'none' : foil;
+  const effectiveFoil: CardFoilId = foil;
   const effectivePenaltyTag = penaltyTag ?? (isShadow ? 'FROZEN -20%' : undefined);
 
   const role = getCardRole(special);
@@ -516,6 +516,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const glintRef = useRef<HTMLDivElement | null>(null);
+  const foilShiftRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number | null>(null);
   const reducedMotionRef = useRef(false);
   const [tapReact, setTapReact] = useState(false);
@@ -531,12 +532,16 @@ export const RpgCard: React.FC<RpgCardProps> = ({
     };
   }, []);
 
-  const applyTilt = (rx: number, ry: number, gx: number, gy: number) => {
+  const applyTilt = (rx: number, ry: number, gx: number, gy: number, active: boolean) => {
     if (bodyRef.current) {
       bodyRef.current.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
     }
     if (glintRef.current) {
-      glintRef.current.style.transform = `translate3d(${gx.toFixed(1)}%, ${gy.toFixed(1)}%, 0) rotate(24deg)`;
+      glintRef.current.style.transform = `translate3d(${gx.toFixed(1)}%, ${gy.toFixed(1)}%, 22px) rotate(24deg)`;
+      glintRef.current.style.opacity = active ? '0.96' : interactiveTilt || lcaActive ? '0.45' : '0';
+    }
+    if (foilShiftRef.current) {
+      foilShiftRef.current.style.transform = `translate3d(${(gx * -0.45).toFixed(1)}%, ${(gy * -0.45).toFixed(1)}%, 6px) scale(1.18)`;
     }
   };
 
@@ -548,16 +553,16 @@ export const RpgCard: React.FC<RpgCardProps> = ({
     const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
     const rx = -ny * 12;
     const ry = nx * 12;
-    const gx = nx * 28;
-    const gy = ny * 18;
+    const gx = nx * 92;
+    const gy = ny * 26;
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    rafRef.current = requestAnimationFrame(() => applyTilt(rx, ry, gx, gy));
+    rafRef.current = requestAnimationFrame(() => applyTilt(rx, ry, gx, gy, true));
   };
 
   const handlePointerLeave = () => {
     if (!interactiveTilt) return;
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    rafRef.current = requestAnimationFrame(() => applyTilt(0, 0, 0, 0));
+    rafRef.current = requestAnimationFrame(() => applyTilt(0, 0, 0, 0, false));
   };
 
   const handleCardTap = () => {
@@ -649,18 +654,34 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             }}
           />
 
-          {/* Pure CSS Foil Sheen Overlay (Plane 3 glint shifts on 3D tilt) */}
-          <div className="rpg-foil-sheen" data-foil={effectiveFoil} aria-hidden="true" />
+          {/* Pure CSS Rarity-Variant Holographic Foil Overlay (zero blur/WebGL, tilt-reactive transform) */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden z-[24]">
+            <div
+              ref={foilShiftRef}
+              className="rpg-foil-sheen"
+              data-foil={effectiveFoil}
+              data-rarity={isMythic ? 'MYTHIC' : isLegendary ? 'LEGENDARY' : isRare ? 'RARE' : isShadow ? 'SHADOW' : 'COMMON'}
+              aria-hidden="true"
+            />
+          </div>
+          {/* Diagonal Specular Foil Glint Polygon reacting to tilt angle */}
           <div
             ref={glintRef}
             aria-hidden="true"
-            className={`card-3d-plane-3 pointer-events-none absolute -inset-y-8 -left-1/3 w-2/5 opacity-0 ${
-              interactiveTilt || lcaActive ? 'opacity-100' : ''
+            className={`card-3d-plane-3 pointer-events-none absolute -inset-y-10 left-[22%] w-[44%] z-[26] ${
+              interactiveTilt || lcaActive ? 'opacity-45' : 'opacity-0'
             } ${lcaActive && !isCompact ? 'lca-foil-sweep' : ''}`}
             style={{
-              background:
-                'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.26) 45%, rgba(253,230,138,0.18) 55%, transparent 100%)',
-              transform: 'rotate(24deg)',
+              background: isLegendary
+                ? 'linear-gradient(90deg, transparent 0%, rgba(255,251,235,0.42) 40%, rgba(253,224,71,0.34) 55%, transparent 100%)'
+                : isMythic
+                  ? 'linear-gradient(90deg, transparent 0%, rgba(233,213,255,0.38) 38%, rgba(103,232,249,0.28) 54%, rgba(253,224,71,0.26) 66%, transparent 100%)'
+                  : isRare
+                    ? 'linear-gradient(90deg, transparent 0%, rgba(224,242,254,0.36) 44%, rgba(56,189,248,0.28) 58%, transparent 100%)'
+                    : isShadow
+                      ? 'linear-gradient(90deg, transparent 0%, rgba(244,244,245,0.28) 42%, rgba(255,42,95,0.24) 56%, transparent 100%)'
+                      : 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.22) 46%, transparent 100%)',
+              transform: 'translate3d(0%, 0%, 22px) rotate(24deg)',
               animationDelay: `${staggerDelaySec}s`,
             }}
           />

@@ -32,8 +32,8 @@ const CATEGORY_STYLE: Record<
     badgeBg: '#3B0764',
     badgeText: '#E9D5FF',
   },
-  insight: {
-    label: 'INSIGHT',
+  oracle: {
+    label: 'ORACLE',
     rimHex: '#67E8F9',
     trackBg: 'linear-gradient(135deg, rgba(8, 74, 131, 0.72) 0%, rgba(12, 16, 44, 0.96) 100%)',
     badgeBg: '#082F49',

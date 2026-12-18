@@ -630,38 +630,6 @@ export const SpecialIcon: React.FC<{ special: CardSpecial; className?: string }>
   }
 };
 
-export const InsightGemIcon: React.FC<{ filled: boolean; className?: string }> = ({
-  filled,
-  className = 'w-4 h-4',
-}) => (
-  <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-    {/* Cast shadow */}
-    <polygon points="13,3.5 21.5,13 13,22.5 4.5,13" fill="#020106" fillOpacity="0.65" />
-    {/* Outer faceted cut gem */}
-    <polygon
-      points="12,2 20.5,12 12,22 3.5,12"
-      fill={filled ? '#4C1D95' : '#080611'}
-      stroke={filled ? '#F0ABFC' : '#3C3454'}
-      strokeWidth="1.3"
-    />
-    {filled ? (
-      <>
-        <polygon points="12,2 12,12 3.5,12" fill="#E9D5FF" fillOpacity="0.92" />
-        <polygon points="12,2 20.5,12 12,12" fill="#A855F7" />
-        <polygon points="12,12 20.5,12 12,22" fill="#3B0764" />
-        <polygon points="12,6.2 16.6,12 12,17.8 7.4,12" fill="#F0ABFC" fillOpacity="0.72" />
-        <circle cx="11.2" cy="10.8" r="1.8" fill="#FFF7ED" />
-      </>
-    ) : (
-      <>
-        {/* Hollow dark glass interior */}
-        <polygon points="12,5.5 17.2,12 12,18.5 6.8,12" fill="#04020A" stroke="#28213B" strokeWidth="0.9" />
-        <path d="M7.5 11.5L12 6.2" stroke="#6E658C" strokeOpacity="0.45" strokeWidth="1" strokeLinecap="round" />
-      </>
-    )}
-  </svg>
-);
-
 export const CrimsonGateSigil: React.FC<IconProps> = ({ className = 'w-56 h-56' }) => (
   <svg viewBox="0 0 220 220" fill="none" className={`${className} animate-sigil-spin opacity-80`} aria-hidden="true">
     <circle cx="110" cy="110" r="104" stroke="#06B6D4" strokeOpacity="0.28" strokeWidth="1.4" />
@@ -1842,7 +1810,7 @@ export const SkillMedallionSvg: React.FC<{
     { rimTop: string; rimBot: string; well: string; glyph: string; core: string }
   > = {
     shadow: { rimTop: '#E9D5FF', rimBot: '#4C1D95', well: '#120529', glyph: '#C084FC', core: '#EF4444' },
-    insight: { rimTop: '#E0F2FE', rimBot: '#0369A1', well: '#041A33', glyph: '#67E8F9', core: '#FFFFFF' },
+    oracle: { rimTop: '#E0F2FE', rimBot: '#0369A1', well: '#041A33', glyph: '#67E8F9', core: '#FFFFFF' },
     combat: { rimTop: '#FECACA', rimBot: '#991B1B', well: '#22060D', glyph: '#F87171', core: '#FEF3C7' },
     utility: { rimTop: '#FEF3C7', rimBot: '#B45309', well: '#241204', glyph: '#FBBF24', core: '#FFFFFF' },
   };
@@ -2285,117 +2253,148 @@ export const AscendedResultCrestSvg: React.FC<{
     return (
       <svg viewBox="0 0 72 72" fill="none" className={className} aria-hidden="true">
         <defs>
-          <linearGradient id={`arcGold-${uid}`} x1="12" y1="6" x2="58" y2="62" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFFBEB" />
-            <stop offset="0.3" stopColor="#FDE047" />
-            <stop offset="0.68" stopColor="#D97706" />
+          <linearGradient id={`arcGold-${uid}`} x1="10" y1="4" x2="60" y2="66" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFDF5" />
+            <stop offset="0.26" stopColor="#FDE047" />
+            <stop offset="0.58" stopColor="#D97706" />
+            <stop offset="0.86" stopColor="#92400E" />
             <stop offset="100%" stopColor="#451A03" />
           </linearGradient>
-          <linearGradient id={`arcCore-${uid}`} x1="24" y1="14" x2="46" y2="54" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor={isDraw ? '#E0F2FE' : '#FEF9C3'} />
-            <stop offset="0.45" stopColor={isDraw ? '#38BDF8' : '#FB923C'} />
-            <stop offset="100%" stopColor={isDraw ? '#312E81' : '#9D174D'} />
+          <linearGradient id={`arcGoldDark-${uid}`} x1="36" y1="10" x2="64" y2="58" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#F59E0B" />
+            <stop offset="0.52" stopColor="#B45309" />
+            <stop offset="100%" stopColor="#3B1504" />
+          </linearGradient>
+          <linearGradient id={`arcCore-${uid}`} x1="26" y1="10" x2="46" y2="58" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={isDraw ? '#E0F2FE' : '#FFFBEB'} />
+            <stop offset="0.38" stopColor={isDraw ? '#38BDF8' : '#FB923C'} />
+            <stop offset="0.78" stopColor={isDraw ? '#1D4ED8' : '#E11D48'} />
+            <stop offset="100%" stopColor={isDraw ? '#1E1B4B' : '#581C87'} />
           </linearGradient>
         </defs>
 
-        {/* Orbiting Outer Rune Ring */}
-        <circle cx="36" cy="36" r="30" stroke={isDraw ? '#7DD3FC' : '#FDE047'} strokeOpacity="0.42" strokeWidth="1.2" strokeDasharray="6 5" />
-        <polygon points="36,3 38.5,7 36,10 33.5,7" fill={isDraw ? '#BAE6FD' : '#FEF08A'} />
-        <polygon points="69,36 65,38.5 62,36 65,33.5" fill={isDraw ? '#7DD3FC' : '#FBBF24'} />
-        <polygon points="3,36 7,38.5 10,36 7,33.5" fill={isDraw ? '#7DD3FC' : '#FBBF24'} />
+        {/* Orbiting Outer Rune Ring & Cardinal Star Diamonds */}
+        <circle cx="36" cy="36" r="32" stroke={isDraw ? '#7DD3FC' : '#FDE047'} strokeOpacity="0.52" strokeWidth="1.3" strokeDasharray="7 4" />
+        <circle cx="36" cy="36" r="27" stroke={isDraw ? '#38BDF8' : '#FB923C'} strokeOpacity="0.34" strokeWidth="0.9" />
+        <polygon points="36,1.5 39,6.5 36,11.5 33,6.5" fill={isDraw ? '#BAE6FD' : '#FEF08A'} stroke="#451A03" strokeWidth="0.9" />
+        <polygon points="70.5,36 65.5,39 60.5,36 65.5,33" fill={isDraw ? '#7DD3FC' : '#FBBF24'} stroke="#451A03" strokeWidth="0.8" />
+        <polygon points="1.5,36 6.5,39 11.5,36 6.5,33" fill={isDraw ? '#7DD3FC' : '#FBBF24'} stroke="#451A03" strokeWidth="0.8" />
+        <polygon points="36,62.5 38.5,66.5 36,70.5 33.5,66.5" fill={isDraw ? '#BAE6FD' : '#F59E0B'} stroke="#451A03" strokeWidth="0.8" />
 
-        {/* Grounded Cast Shadow */}
-        <path d="M38 11L56 23L50 53L38 64L26 53L20 23Z" fill="#04020A" fillOpacity="0.82" />
+        {/* Grounded Multi-Step Cast Shadow */}
+        <path d="M38 9L57 22L51 54L38 66L25 54L19 22Z" fill="#04020A" fillOpacity="0.86" />
 
-        {/* Beveled Sun-Crown Wings */}
-        <polygon points="8,27 23,17 27,34 13,38" fill={`url(#arcGold-${uid})`} stroke="#1C0D03" strokeWidth="2.1" strokeLinejoin="round" />
-        <polygon points="10,27 22,19 23,28" fill="#FFFBEB" fillOpacity="0.58" />
-        <polygon points="64,27 49,17 45,34 59,38" fill="#B45309" stroke="#1C0D03" strokeWidth="2.1" strokeLinejoin="round" />
-        <polygon points="62,27 50,19 49,28" fill="#FDE047" fillOpacity="0.34" />
+        {/* Layered Beveled Sun-Crown Wings (3 tiers each side) */}
+        <polygon points="4,22 21,13 26,33 10,36" fill={`url(#arcGold-${uid})`} stroke="#1C0D03" strokeWidth="2.1" strokeLinejoin="round" />
+        <polygon points="9,33 23,27 27,42 15,44" fill={`url(#arcGoldDark-${uid})`} stroke="#1C0D03" strokeWidth="1.6" strokeLinejoin="round" />
+        <polygon points="7,23 20,16 22,27" fill="#FFFDF5" fillOpacity="0.68" />
+        <polygon points="68,22 51,13 46,33 62,36" fill={`url(#arcGoldDark-${uid})`} stroke="#1C0D03" strokeWidth="2.1" strokeLinejoin="round" />
+        <polygon points="63,33 49,27 45,42 57,44" fill="#78350F" stroke="#1C0D03" strokeWidth="1.6" strokeLinejoin="round" />
+        <polygon points="65,23 52,16 50,27" fill="#FDE047" fillOpacity="0.38" />
 
-        {/* Sculpted Crowned Escutcheon */}
+        {/* Sculpted Crowned Escutcheon with Recessed Inner Plate */}
         <polygon
-          points="36,8 53,20 47,51 36,62 25,51 19,20"
+          points="36,7 54,19 48,52 36,64 24,52 18,19"
           fill="#1B0B2E"
           stroke={`url(#arcGold-${uid})`}
-          strokeWidth="3.2"
+          strokeWidth="3.6"
           strokeLinejoin="round"
         />
-        <polygon points="36,11 50,21 45,49 36,59" fill="#0B0414" fillOpacity="0.68" />
+        <polygon points="36,10 51,20 45.5,49.5 36,60 26.5,49.5 21,20" fill="#12061E" stroke="#FDE68A" strokeOpacity="0.4" strokeWidth="0.9" />
+        <polygon points="36,10 50.5,20 45.5,49 36,59" fill="#07020D" fillOpacity="0.58" />
 
-        {/* Vertical Radiant Sun-Blade */}
+        {/* Vertical Radiant Sun-Blade with Beveled Ridge */}
         <polygon
-          points="36,12 42,29 38.5,56 36,60 33.5,56 30,29"
+          points="36,10 42.5,28 39,57 36,62 33,57 29.5,28"
           fill={`url(#arcCore-${uid})`}
           stroke="#1C0D03"
           strokeWidth="1.6"
           strokeLinejoin="round"
         />
-        <polygon points="36,12 36,59 33.2,54 30.8,29" fill="#FFFBEB" fillOpacity="0.88" />
+        <polygon points="36,10.5 36,61 33,55.5 30.2,28" fill="#FFFBEB" fillOpacity="0.92" />
 
-        {/* Sculpted Crown Crossguard + Molten Core */}
+        {/* Sculpted Crown Crossguard + Molten Faceted Core */}
         <polygon
-          points="21,25 29,18 36,24 43,18 51,25 43,32 29,32"
+          points="19,24 28,16 36,22.5 44,16 53,24 44,32.5 28,32.5"
           fill={`url(#arcGold-${uid})`}
           stroke="#1C0D03"
-          strokeWidth="1.9"
+          strokeWidth="2.1"
           strokeLinejoin="round"
         />
-        <polygon points="36,27 42,35 36,43 30,35" fill={isDraw ? '#E0F2FE' : '#FEF08A'} stroke="#1C0D03" strokeWidth="1.4" />
-        <circle cx="36" cy="35" r="2.6" fill="#FFFFFF" />
+        <polygon points="21,24 28,18 36,23.5 28,29" fill="#FFFBEB" fillOpacity="0.48" />
+        <polygon points="36,25 43.5,35 36,45 28.5,35" fill={isDraw ? '#E0F2FE' : '#FDE047'} stroke="#1C0D03" strokeWidth="1.6" strokeLinejoin="round" />
+        <polygon points="36,26.5 36,43.5 30,35" fill="#FFFDF5" fillOpacity="0.9" />
+        <polygon points="36,29 40,35 36,41 32,35" fill={isDraw ? '#38BDF8' : '#FB923C'} />
+        <circle cx="35.3" cy="33.8" r="2.2" fill="#FFFFFF" />
       </svg>
     );
   }
 
-  /* DEFEAT: Sculpted Shattered Obsidian Crown Sigil */
+  /* DEFEAT: Richly Sculpted Shattered Obsidian Crown Sigil */
   return (
     <svg viewBox="0 0 72 72" fill="none" className={className} aria-hidden="true">
       <defs>
-        <linearGradient id={`arcSteel-${uid}`} x1="10" y1="8" x2="60" y2="62" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#CBD5E1" />
-          <stop offset="0.38" stopColor="#475569" />
-          <stop offset="0.78" stopColor="#1E293B" />
+        <linearGradient id={`arcSteel-${uid}`} x1="8" y1="6" x2="62" y2="64" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#E2E8F0" />
+          <stop offset="0.34" stopColor="#64748B" />
+          <stop offset="0.72" stopColor="#1E293B" />
           <stop offset="100%" stopColor="#09060E" />
+        </linearGradient>
+        <linearGradient id={`arcRuin-${uid}`} x1="30" y1="12" x2="42" y2="64" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FB7185" />
+          <stop offset="0.42" stopColor="#9F1239" />
+          <stop offset="100%" stopColor="#2E0414" />
         </linearGradient>
       </defs>
 
-      {/* Cold Broken Ring */}
-      <path d="M16 14A29 29 0 0 1 56 14" stroke="#64748B" strokeOpacity="0.34" strokeWidth="1.2" strokeDasharray="5 6" />
-      <path d="M58 54A29 29 0 0 1 14 54" stroke="#9F1239" strokeOpacity="0.4" strokeWidth="1.2" strokeDasharray="4 6" />
+      {/* Cold Fractured Outer Halo */}
+      <path d="M13 18A29 29 0 0 1 56 12" stroke="#94A3B8" strokeOpacity="0.4" strokeWidth="1.4" strokeDasharray="6 5" />
+      <path d="M60 49A29 29 0 0 1 13 52" stroke="#BE123C" strokeOpacity="0.46" strokeWidth="1.3" strokeDasharray="5 6" />
 
       {/* Grounded Cast Shadow */}
-      <polygon points="20,18 54,18 47,54 37,65 24,54" fill="#020107" fillOpacity="0.92" />
+      <polygon points="18,17 55,19 48,55 37,66 23,55" fill="#020107" fillOpacity="0.94" />
 
-      {/* Left Shattered Obsidian Crown Half */}
+      {/* Left Shattered Obsidian Crown Half with Cold Top-Left Rim */}
       <polygon
-        points="11,20 24,11 33,25 31,51 20,54 15,34"
+        points="9,19 23,10 33,24 30.5,52 19,55 13,35"
         fill="#1E1B3A"
         stroke={`url(#arcSteel-${uid})`}
-        strokeWidth="2.8"
+        strokeWidth="3.1"
         strokeLinejoin="round"
       />
-      <polyline points="15,27 23,15 30,24" stroke="#E2E8F0" strokeOpacity="0.52" strokeWidth="1.2" />
+      <polygon points="11.5,20 22.5,12.5 29.5,23.5 16,33" fill="#94A3B8" fillOpacity="0.22" />
+      <polyline points="14,26 22.5,14.5 30,23.5" stroke="#E2E8F0" strokeOpacity="0.62" strokeWidth="1.3" />
+      <path d="M21 29L25 36L21 43" stroke="#06040C" strokeWidth="1.8" strokeLinecap="round" />
 
-      {/* Right Shattered Crown Half (Dropped Lower for Broken Presence) */}
+      {/* Right Shattered Crown Half (Dropped Lower & Tilted for Broken Presence) */}
       <polygon
-        points="61,25 48,16 39,30 41,56 52,58 57,38"
-        fill="#0F0B1A"
+        points="63,25 49,16 39,30 41.5,57 53,59 59,39"
+        fill="#0D0A18"
         stroke="#475569"
-        strokeWidth="2.8"
+        strokeWidth="3.1"
         strokeLinejoin="round"
       />
-      <polyline points="42,30 48,20 56,28" stroke="#94A3B8" strokeOpacity="0.3" strokeWidth="1" />
+      <polygon points="42.5,31 48.5,19.5 57.5,28.5 51,38" fill="#64748B" fillOpacity="0.14" />
+      <polyline points="42,30 48.5,19.5 57,28" stroke="#CBD5E1" strokeOpacity="0.34" strokeWidth="1.1" />
+      <path d="M51 34L47 41L50 48" stroke="#040207" strokeWidth="1.8" strokeLinecap="round" />
 
-      {/* Dark Hollow & Cold Crimson Fissure */}
+      {/* Jagged Crimson Abyssal Rift Down the Split */}
       <polygon
-        points="36,13 41,28 34,39 40,51 35,62 30,47 33,37 29,26"
-        fill="#881337"
+        points="35.5,11 41.5,27 34.5,39 41,51 35,64 29,48 32.5,37 28,25"
+        fill={`url(#arcRuin-${uid})`}
         stroke="#040207"
-        strokeWidth="1.6"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
       />
-      <polygon points="36,27 39,36 36,44 32,36" fill="#09060E" stroke="#F43F5E" strokeOpacity="0.72" strokeWidth="0.9" />
-      <polygon points="21,59 27,55 26,63" fill="#64748B" stroke="#09060E" strokeWidth="1.1" />
-      <polygon points="49,60 55,56 53,64" fill="#9F1239" stroke="#09060E" strokeWidth="1.1" />
+      {/* Hollow Cold Core */}
+      <polygon points="35.5,26 39.5,36 35.5,45 31.5,36" fill="#06040C" stroke="#FB7185" strokeOpacity="0.82" strokeWidth="1.1" />
+      <circle cx="35.5" cy="36" r="1.4" fill="#FDA4AF" fillOpacity="0.7" />
+
+      {/* Detached Shattered Shards */}
+      <polygon points="16,58 23,54 22,63 14,62" fill="#475569" stroke="#09060E" strokeWidth="1.2" />
+      <polygon points="50,60 57,55 56,64 48,63" fill="#9F1239" stroke="#09060E" strokeWidth="1.2" />
+      <polygon points="30,6 34,9 32,14" fill="#94A3B8" stroke="#09060E" strokeWidth="0.9" />
+      <polygon points="44,9 48,12 43,15" fill="#475569" stroke="#09060E" strokeWidth="0.9" />
     </svg>
   );
 };

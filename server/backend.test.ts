@@ -959,3 +959,95 @@ test('End-to-end exact deck-to-battle sync, persistent card damage/destruction, 
     await close();
   }
 });
+
+test('Server deck slots and atomic multi-card burn persist permanently across reloads', async () => {
+  const prevToken = process.env.TELEGRAM_BOT_TOKEN;
+  process.env.TELEGRAM_BOT_TOKEN = TEST_BOT_TOKEN;
+  const { baseUrl, store, close } = await startTestServer();
+
+  try {
+    const pInit = makeSignedInitData(663355, 'PersistHero');
+    const authRes = await fetch(`${baseUrl}/api/auth/telegram`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': pInit },
+      body: JSON.stringify({}),
+    });
+    assert.equal(authRes.status, 200);
+    const { player: p0, sessionToken } = (await authRes.json()) as {
+      player: typeof INITIAL_PLAYER_STATE;
+      sessionToken: string;
+    };
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sessionToken}`,
+    };
+
+    // Ensure at least 7 non-shadow cards so we have 1 target + 2 fuel distinct from target
+    await store.runTransaction((db) => {
+      const pid = db.telegramIndex['663355']!;
+      const inv = db.cards_inventory[pid]!;
+      for (let i = 1; i <= 3; i++) {
+        inv.push({
+          player_id: pid,
+          card_id: `fuel-test-${i}`,
+          name: `Test Fuel ${i}`,
+          rarity: 'COMMON',
+          class: 'WARRIOR',
+          stats: { atk: 3, def: 2, hp: 8, baseAtk: 3, baseDef: 2, baseHp: 8 },
+          max_hp: 8,
+          current_hp: 8,
+          mastery: 0,
+          level: 0,
+          burned_from: [],
+          equipped: false,
+          special: 'Pierce',
+          star_tier: 1,
+        });
+      }
+    });
+
+    const targetId = p0.deck.find((c) => c.rarity === 'RARE' || c.rarity === 'COMMON')!.id;
+    // Equip unequipped fuel-test-3 into slot 0 via server endpoint
+    const eqRes = await fetch(`${baseUrl}/api/player/deck-slot`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'toggle', cardId: 'fuel-test-3', preferredSlotIdx: 0 }),
+    });
+    assert.equal(eqRes.status, 200);
+    const eqJson = (await eqRes.json()) as { player: typeof INITIAL_PLAYER_STATE };
+    assert.ok(eqJson.player.deckSlots.includes('fuel-test-3'));
+
+    // Reload -> equipped state persists
+    const me1Res = await fetch(`${baseUrl}/api/player/me`, { headers });
+    const me1 = (await me1Res.json()) as { player: typeof INITIAL_PLAYER_STATE };
+    assert.ok(me1.player.deckSlots.includes('fuel-test-3'));
+
+    // Burn 2 distinct fuel cards into targetId atomically
+    const burnRes = await fetch(`${baseUrl}/api/cards/burn`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ targetCardId: targetId, fodderCardIds: ['fuel-test-1', 'fuel-test-2'] }),
+    });
+    assert.equal(burnRes.status, 200);
+    const burnJson = (await burnRes.json()) as { player: typeof INITIAL_PLAYER_STATE };
+    assert.equal(burnJson.player.deck.some((c) => c.id === 'fuel-test-1'), false);
+    assert.equal(burnJson.player.deck.some((c) => c.id === 'fuel-test-2'), false);
+    const upgradedAfter = burnJson.player.deck.find((c) => c.id === targetId)!;
+    assert.ok((upgradedAfter.upgradeLevel ?? 0) >= 1);
+
+    // Reload -> burned fuel cards must NEVER reappear
+    const me2Res = await fetch(`${baseUrl}/api/player/me`, { headers });
+    const me2 = (await me2Res.json()) as { player: typeof INITIAL_PLAYER_STATE };
+    assert.equal(me2.player.deck.some((c) => c.id === 'fuel-test-1'), false);
+    assert.equal(me2.player.deck.some((c) => c.id === 'fuel-test-2'), false);
+    assert.equal('insight' in me2.player, false);
+  } finally {
+    if (prevToken === undefined) {
+      delete process.env.TELEGRAM_BOT_TOKEN;
+    } else {
+      process.env.TELEGRAM_BOT_TOKEN = prevToken;
+    }
+    await close();
+  }
+});
+

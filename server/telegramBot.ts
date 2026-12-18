@@ -62,6 +62,7 @@ import {
 import {
   ALL_CARD_ART_MOTIF_KEYS,
   DEFAULT_GAME_CONFIG,
+  DEFAULT_PACK_CONFIG,
   PANTHEON_DIVINE_RANKS,
   RANK_TIERS,
   STORE_CATALOG,
@@ -254,7 +255,7 @@ function formatAdminHelpText(): string {
     `• /packconfig price=40 COMMON=38 RARE=30 MYTHIC=19 SHADOW=9 LEGENDARY=4 holo=25`,
     `• /setprice <item_id> <stars|free|priceless> [tg_id] — Set Telegram Stars price (0 = PRICELESS)`,
     `• /giftitem <tg_id> <item_id> — Instantly grant Store item (${itemIds})`,
-    `• /gift <tg_id> cores=100 insight=2 rp=50 card=<id> shadow=<id>`,
+    `• /gift <tg_id> cores=100 rp=50 card=<id> shadow=<id>`,
     `• /scenario list | toggle <id> on|off | /season day=<N> | reset | reset_leaderboard`,
     `• /ban <tg_id> [reason] | /unban <tg_id> | /ascend <tg_id> [rank] | /resetdb`,
     `• /cancel — Abort any active wizard`,
@@ -386,6 +387,7 @@ function buildGlobalStatsMenu(): { inline_keyboard: TelegramInlineButton[][] } {
     }
     rows.push(row);
   }
+  rows.push([btn('🗑️ Reset All Stats to Defaults', 'gs:rst')]);
   return withNav(rows, { back: 'menu:admin' });
 }
 
@@ -439,7 +441,7 @@ function formatPlayerDetail(db: DatabaseState, tgId: string): {
   const text = [
     `PLAYER PROFILE · ${p.username} (${p.telegram_id})`,
     `Rank: ${p.rank} (${p.rp} RP · Ladder #${p.ladderRank}) · W/L: ${p.wins}/${p.losses} · Streak: ${p.streak}`,
-    `Cores: ${p.cores} · Insight: ${p.insight} · Ascension: ${p.ascension_status}${p.divine_rank ? ` (${p.divine_rank})` : ''}`,
+    `Cores: ${p.cores} · Ascension: ${p.ascension_status}${p.divine_rank ? ` (${p.divine_rank})` : ''}`,
     `Inventory: ${pr.cardsCount} Cards · ${pr.shadowCardsCount} Shadows · Battles: ${pr.battles.length}`,
     `Status: ${p.banned ? `BANNED (${p.ban_reason})` : 'ACTIVE'} · Flagged: ${p.flagged_review ? p.flag_reason : 'NO'}`,
     `Ledger Drift: ${pr.ledgerDrift.hasDrift ? 'ALERT' : 'CLEAN'}`,
@@ -449,7 +451,7 @@ function formatPlayerDetail(db: DatabaseState, tgId: string): {
     text,
     replyMarkup: withNav(
       [
-        [btn('💎 Edit RP/Cores/Insight', 'pl:ed'), btn('🎁 Gift Card', 'pl:gc:1')],
+        [btn('💎 Edit RP / Cores', 'pl:ed'), btn('🎁 Gift Card', 'pl:gc:1')],
         [btn('🌑 Gift Shadow Card', 'pl:gs:1'), btn('⭐ Gift Store Item', 'pl:gi')],
         [
           btn(p.flagged_review ? '🏳️ Unflag' : '🚩 Flag Review', 'pl:fl'),
@@ -1422,6 +1424,21 @@ export async function handleTelegramWebhookUpdate(opts: {
         reply(formatGlobalStatsText(db), buildGlobalStatsMenu());
         return;
       }
+      if (data === 'gs:rst') {
+        reply(
+          '⚠️ CONFIRM RESET GLOBAL STATS\nReset all global balance values back to system defaults?',
+          withNav([[btn('🗑️ Confirm Reset Defaults', 'gs:rsk')]], { back: 'menu:gamestats' }),
+        );
+        return;
+      }
+      if (data === 'gs:rsk') {
+        const res = adminUpdateGameConfig(db, actor, { ...DEFAULT_GAME_CONFIG });
+        reply(
+          res.ok ? 'Global Stats reset to defaults (logged).' : `Reset failed: ${res.error}`,
+          buildGlobalStatsMenu(),
+        );
+        return;
+      }
       if (data.startsWith('gs:f:')) {
         const idx = Number(data.slice('gs:f:'.length));
         const f = GAME_STAT_FIELDS[idx];
@@ -1512,11 +1529,11 @@ export async function handleTelegramWebhookUpdate(opts: {
         const tgId = String(wiz.draft.telegramId);
         setWizard('player', 10, { telegramId: tgId });
         reply(
-          `ADJUST RESOURCES · Player ${tgId}\nChoose a delta preset or type "cores=100 rp=50 insight=1":`,
+          `ADJUST RESOURCES · Player ${tgId}\nChoose a delta preset or type "cores=100 rp=50":`,
           withNav(
             [
               [btn('+100 Cores', 'pl:ad:c:100'), btn('+500 Cores', 'pl:ad:c:500'), btn('-100 Cores', 'pl:ad:c:-100')],
-              [btn('+50 RP', 'pl:ad:r:50'), btn('-50 RP', 'pl:ad:r:-50'), btn('+3 Insight', 'pl:ad:i:3')],
+              [btn('+50 RP', 'pl:ad:r:50'), btn('-50 RP', 'pl:ad:r:-50')],
             ],
             { back: 'pl:d' },
           ),
@@ -1527,13 +1544,8 @@ export async function handleTelegramWebhookUpdate(opts: {
         const [, , kind, valStr] = data.split(':');
         const tgId = String(wiz.draft.telegramId);
         const delta = Number(valStr);
-        const payload =
-          kind === 'c'
-            ? { coresDelta: delta }
-            : kind === 'r'
-              ? { rpDelta: delta }
-              : { insightDelta: delta };
-        const label = kind === 'c' ? `Cores ${delta >= 0 ? '+' : ''}${delta}` : kind === 'r' ? `RP ${delta >= 0 ? '+' : ''}${delta}` : `Insight ${delta >= 0 ? '+' : ''}${delta}`;
+        const payload = kind === 'c' ? { coresDelta: delta } : { rpDelta: delta };
+        const label = kind === 'c' ? `Cores ${delta >= 0 ? '+' : ''}${delta}` : `RP ${delta >= 0 ? '+' : ''}${delta}`;
         setWizard('player', 99, { telegramId: tgId, pendingOp: 'adjust', pendingPayload: payload, summary: label });
         reply(
           `CONFIRM RESOURCE ADJUSTMENT\nTarget: ${tgId}\nChange: ${label}\n(Player Mailbox will be notified)`,
@@ -1675,7 +1687,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         let msgOut = 'Action completed.';
         if (op === 'adjust') {
           const r = adminAdjustPlayerResources(db, actor, { telegramId: tgId, ...(pld as object), reason: 'Admin Bot' });
-          msgOut = r.ok ? `Adjusted ${tgId}: Cores ${r.data!.cores}, RP ${r.data!.rp}, Insight ${r.data!.insight}` : `Failed: ${r.error}`;
+          msgOut = r.ok ? `Adjusted ${tgId}: Cores ${r.data!.cores}, RP ${r.data!.rp}` : `Failed: ${r.error}`;
         } else if (op === 'gift') {
           const r = adminGiftPlayer(db, actor, { telegramId: tgId, ...(pld as object), reason: 'Admin Bot' });
           msgOut = r.ok ? `Gift delivered to ${tgId}!` : `Failed: ${r.error}`;
@@ -2065,9 +2077,31 @@ export async function handleTelegramWebhookUpdate(opts: {
               [btn('Price 25', 'pk:p:25'), btn('Price 40', 'pk:p:40'), btn('Price 60', 'pk:p:60')],
               [btn('Holo 15%', 'pk:h:15'), btn('Holo 30%', 'pk:h:30')],
               [btn('Standard Odds', 'pk:o:std'), btn('Mythic Festival', 'pk:o:fest')],
+              [btn('🗑️ Reset Pack Defaults', 'pk:rst')],
             ],
             { back: 'menu:admin' },
           ),
+        );
+        return;
+      }
+      if (data === 'pk:rst') {
+        reply(
+          '⚠️ CONFIRM RESET PACK CONFIG\nRestore default pack price (40 Cores), holo odds & rarity weights?',
+          withNav([[btn('🗑️ Confirm Reset Pack Defaults', 'pk:rsk')]], { back: 'menu:packconfig' }),
+        );
+        return;
+      }
+      if (data === 'pk:rsk') {
+        const res = adminUpdatePackConfig(db, actor, {
+          packPrice: DEFAULT_PACK_CONFIG.packPrice,
+          holoUnlockOddsPct: DEFAULT_PACK_CONFIG.holoUnlockOddsPct,
+          rarityWeights: { ...DEFAULT_PACK_CONFIG.rarityWeights },
+        });
+        reply(
+          res.ok
+            ? `Pack Config reset to defaults (logged)! Price: ${res.data!.packConfig.packPrice} Cores`
+            : `Reset failed: ${res.error}`,
+          buildAdminMainMenu(),
         );
         return;
       }
@@ -2536,7 +2570,7 @@ export async function handleTelegramWebhookUpdate(opts: {
           [
             `PLAYER REPORT: ${pr.player.username} (${pr.player.telegram_id})`,
             `Rank: ${pr.player.rank} (${pr.player.rp} RP) · W/L: ${pr.player.wins}/${pr.player.losses} · Streak: ${pr.player.streak}`,
-            `Cores: ${pr.player.cores} · Insight: ${pr.player.insight} · Ascension: ${pr.player.ascension_status}`,
+            `Cores: ${pr.player.cores} · Ascension: ${pr.player.ascension_status}`,
             `Banned: ${pr.player.banned ? `YES (${pr.player.ban_reason})` : 'NO'} · Flagged: ${pr.player.flagged_review ? pr.player.flag_reason : 'NO'}`,
             `Cards: ${pr.cardsCount} · Shadow Cards: ${pr.shadowCardsCount} · Battles: ${pr.battles.length}`,
             `Ledger Entries: ${pr.ledgerCount} · Drift: ${pr.ledgerDrift.hasDrift ? 'YES' : 'CLEAN'} · Anomalies: ${pr.anomalies.length}`,
@@ -2733,14 +2767,13 @@ export async function handleTelegramWebhookUpdate(opts: {
         if (Object.keys(kvs).length === 0) {
           setWizard('gift', 1, { telegramId: targetTg });
           reply(
-            `GIFT TO ${targetTg} · Send items as key=value (e.g. cores=100 insight=2 rp=50 card=<id> shadow=<id>):`,
+            `GIFT TO ${targetTg} · Send items as key=value (e.g. cores=100 rp=50 card=<id> shadow=<id>):`,
           );
           return;
         }
         const res = adminGiftPlayer(db, actor, {
           telegramId: targetTg,
           cores: kvs.cores ? Number(kvs.cores) : undefined,
-          insight: kvs.insight ? Number(kvs.insight) : undefined,
           rp: kvs.rp ? Number(kvs.rp) : undefined,
           cardId: kvs.card ?? kvs.cardId,
           shadowCardId: kvs.shadow ?? kvs.shadowCardId,
@@ -3141,7 +3174,6 @@ export async function handleTelegramWebhookUpdate(opts: {
           telegramId: tgId,
           ...(kvs.cores !== undefined ? { cores: Number(kvs.cores) } : {}),
           ...(kvs.rp !== undefined ? { rp: Number(kvs.rp) } : {}),
-          ...(kvs.insight !== undefined ? { insight: Number(kvs.insight) } : {}),
           reason: kvs.reason ?? 'Admin Bot',
         });
         setWizard('player', 0, { telegramId: tgId });
@@ -3213,7 +3245,6 @@ export async function handleTelegramWebhookUpdate(opts: {
       const res = adminGiftPlayer(db, actor, {
         telegramId: String(wiz.draft.telegramId),
         cores: kvs.cores ? Number(kvs.cores) : undefined,
-        insight: kvs.insight ? Number(kvs.insight) : undefined,
         rp: kvs.rp ? Number(kvs.rp) : undefined,
         cardId: kvs.card ?? kvs.cardId,
         shadowCardId: kvs.shadow ?? kvs.shadowCardId,

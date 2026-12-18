@@ -23,6 +23,7 @@ import {
   ShadowDeckEmblem,
   TelegramStarCoinIcon,
 } from '../icons';
+import { RpgCard } from './RpgCard';
 import type { NoticeInput } from './StackedToastHost';
 
 interface StoreViewProps {
@@ -266,7 +267,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
         </div>
       </header>
 
-      {/* Cosmetic Promise Pill */}
+      {/* Cosmetic Promise Pill + Interactive 3D Foil Showcase */}
       <div data-fall-panel="true" className="mx-3 mt-2 shrink-0 flex items-center justify-between gap-2 px-1">
         <span className="text-[9.5px] font-extrabold tracking-wider text-[#B8B0D0] uppercase">
           Pure Visual Upgrades · Zero Pay-to-Win
@@ -277,6 +278,45 @@ export const StoreView: React.FC<StoreViewProps> = ({
           </span>
         )}
       </div>
+
+      {player.deck[0] && (
+        <div
+          data-fall-panel="true"
+          data-testid="store-holo-preview"
+          className="mx-3 mt-1.5 shrink-0 df-sculpted-tablet rounded-[16px] px-3 py-2 flex items-center justify-between gap-3"
+        >
+          <div className="min-w-0 flex-1">
+            <span className="inline-block text-[8px] font-black uppercase tracking-[0.18em] text-[#FDE68A]">
+              Live 3D Foil Preview
+            </span>
+            <p className="text-[11px] font-black text-white leading-tight truncate mt-0.5">
+              {player.deck[0].name}
+            </p>
+            <p className="text-[8.5px] font-semibold text-[#CBD5E1] leading-snug mt-0.5">
+              Touch &amp; tilt the card to inspect holographic refraction.
+            </p>
+          </div>
+          <div className="shrink-0">
+            <RpgCard
+              cardId={player.deck[0].id}
+              name={player.deck[0].name}
+              rarity={player.deck[0].rarity}
+              atk={player.deck[0].atk}
+              def={player.deck[0].def}
+              hp={player.deck[0].hp}
+              special={player.deck[0].special}
+              upgradeLevel={player.deck[0].upgradeLevel}
+              starTier={player.deck[0].starTier}
+              artSourceName={player.deck[0].artSourceName}
+              artMotifKey={player.deck[0].artMotifKey}
+              foil={player.equippedFoil === 'none' ? 'oil-slick' : player.equippedFoil}
+              livingCardArt={Boolean(player.livingCardArt)}
+              interactiveTilt={true}
+              size="slot"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Store Items List (fits cleanly or scrolls inside container) */}
       <div

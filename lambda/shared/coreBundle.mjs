@@ -349,8 +349,6 @@ var INITIAL_PLAYER_STATE = {
   atk: 14,
   def: 11,
   cores: 120,
-  insight: 2,
-  maxInsight: 3,
   streak: 2,
   watchers: 3,
   scenarioDay: 3,
@@ -1129,7 +1127,6 @@ function unsealObsidianPack(state, opts) {
   const nextState = {
     ...state,
     cores: state.cores - cost + totalDuplicateCores,
-    insight: Math.min(state.maxInsight, state.insight + 1),
     deck: workingDeck,
     unlockedFoils: nextUnlockedFoils,
     packOpenCount: packIdx + 1
@@ -4793,8 +4790,6 @@ function createInitialPlayerInDb(db, params) {
     losses: INITIAL_PLAYER_STATE.losses,
     streak: INITIAL_PLAYER_STATE.streak,
     cores: INITIAL_PLAYER_STATE.cores,
-    insight: INITIAL_PLAYER_STATE.insight,
-    max_insight: INITIAL_PLAYER_STATE.maxInsight,
     season_id: db.season_config?.season_id ?? INITIAL_PLAYER_STATE.seasonNumber,
     season_day: db.season_config?.season_day ?? INITIAL_PLAYER_STATE.seasonDay,
     season_total_days: db.season_config?.season_total_days ?? SEASON_LENGTH_DAYS,
@@ -4878,14 +4873,6 @@ function createInitialPlayerInDb(db, params) {
     delta_amount: player.rp,
     balance_after: player.rp,
     reason: "INITIAL_RANK_POINTS",
-    nowIso
-  });
-  appendLedgerEntry(db, {
-    player_id: playerId,
-    delta_type: "INSIGHT",
-    delta_amount: player.insight,
-    balance_after: player.insight,
-    reason: "INITIAL_INSIGHT",
     nowIso
   });
   upsertPlayerLeaderboardEntry(db, player);
@@ -4995,8 +4982,6 @@ function toClientPlayerState(db, playerId) {
     atk: p.atk,
     def: p.def,
     cores: p.cores,
-    insight: p.insight,
-    maxInsight: p.max_insight,
     streak: p.streak,
     watchers: p.watchers,
     scenarioDay: p.scenario_day,
@@ -5709,10 +5694,9 @@ function adminGiftPlayer(db, actor, payload) {
     return { ok: false, status: 404, error: err };
   }
   const cores = payload.cores !== void 0 ? Math.round(Number(payload.cores)) : 0;
-  const insight = payload.insight !== void 0 ? Math.round(Number(payload.insight)) : 0;
   const rp = payload.rp !== void 0 ? Math.round(Number(payload.rp)) : 0;
-  if (!Number.isFinite(cores) || cores < 0 || cores > 5e4 || !Number.isFinite(insight) || insight < 0 || insight > 50 || !Number.isFinite(rp) || rp < 0 || rp > 5e3) {
-    const err = "Gift quantities out of bounds (cores 0..50000, insight 0..50, rp 0..5000).";
+  if (!Number.isFinite(cores) || cores < 0 || cores > 5e4 || !Number.isFinite(rp) || rp < 0 || rp > 5e3) {
+    const err = "Gift quantities out of bounds (cores 0..50000, rp 0..5000).";
     appendAdminAuditLog(db, {
       admin_id: actor.adminId,
       action: "GIFT_PLAYER",
@@ -5736,18 +5720,6 @@ function adminGiftPlayer(db, actor, payload) {
       reason: auditReason
     });
     granted.cores = cores;
-  }
-  if (insight > 0) {
-    player.insight += insight;
-    player.max_insight = Math.max(player.max_insight, player.insight);
-    appendLedgerEntry(db, {
-      player_id: player.player_id,
-      delta_type: "INSIGHT",
-      delta_amount: insight,
-      balance_after: player.insight,
-      reason: auditReason
-    });
-    granted.insight = insight;
   }
   if (rp > 0) {
     player.rp += rp;
@@ -5850,7 +5822,7 @@ function adminGiftPlayer(db, actor, payload) {
     granted.shadowCardName = shadowCard.name;
   }
   if (Object.keys(granted).length === 0) {
-    const err = "Specify at least one gift item (cores, insight, rp, cardId, or shadowCardId).";
+    const err = "Specify at least one gift item (cores, rp, cardId, or shadowCardId).";
     appendAdminAuditLog(db, {
       admin_id: actor.adminId,
       action: "GIFT_PLAYER",
@@ -5865,7 +5837,6 @@ function adminGiftPlayer(db, actor, payload) {
   player.updated_at = (/* @__PURE__ */ new Date()).toISOString();
   const giftParts = [];
   if (granted.cores) giftParts.push(`+${String(granted.cores)} Cores`);
-  if (granted.insight) giftParts.push(`+${String(granted.insight)} Insight`);
   if (granted.rp) giftParts.push(`+${String(granted.rp)} RP`);
   if (granted.cardName) giftParts.push(`Card: ${String(granted.cardName)}`);
   if (granted.shadowCardName) giftParts.push(`Shadow: ${String(granted.shadowCardName)}`);
@@ -6317,7 +6288,6 @@ function buildPlayerReport(db, telegramId) {
       losses: player.losses,
       streak: player.streak,
       cores: player.cores,
-      insight: player.insight,
       ascension_status: player.ascension_status,
       divine_rank: player.divine_rank,
       banned: Boolean(player.banned),
@@ -6573,9 +6543,8 @@ function adminAdjustPlayerResources(db, actor, payload) {
   }
   const coresDelta = payload.coresDelta !== void 0 ? Math.round(Number(payload.coresDelta)) : payload.cores !== void 0 ? Math.round(Number(payload.cores)) : 0;
   const rpDelta = payload.rpDelta !== void 0 ? Math.round(Number(payload.rpDelta)) : payload.rp !== void 0 ? Math.round(Number(payload.rp)) : 0;
-  const insightDelta = payload.insightDelta !== void 0 ? Math.round(Number(payload.insightDelta)) : payload.insight !== void 0 ? Math.round(Number(payload.insight)) : 0;
   const starsDelta = payload.starsDelta !== void 0 ? Math.round(Number(payload.starsDelta)) : 0;
-  if (!Number.isFinite(coresDelta) || Math.abs(coresDelta) > 5e4 || !Number.isFinite(rpDelta) || Math.abs(rpDelta) > 1e4 || !Number.isFinite(insightDelta) || Math.abs(insightDelta) > 50) {
+  if (!Number.isFinite(coresDelta) || Math.abs(coresDelta) > 5e4 || !Number.isFinite(rpDelta) || Math.abs(rpDelta) > 1e4) {
     const err = "Adjustment deltas out of bounds.";
     appendAdminAuditLog(db, {
       admin_id: actor.adminId,
@@ -6623,22 +6592,6 @@ function adminAdjustPlayerResources(db, actor, payload) {
     }
     upsertPlayerLeaderboardEntry(db, player);
   }
-  if (insightDelta !== 0) {
-    const nextInsight = Math.max(0, player.insight + insightDelta);
-    const actualDelta = nextInsight - player.insight;
-    player.insight = nextInsight;
-    player.max_insight = Math.max(player.max_insight, player.insight);
-    if (actualDelta !== 0) {
-      appendLedgerEntry(db, {
-        player_id: player.player_id,
-        delta_type: "INSIGHT",
-        delta_amount: actualDelta,
-        balance_after: player.insight,
-        reason
-      });
-      parts.push(`Insight ${actualDelta >= 0 ? "+" : ""}${actualDelta}`);
-    }
-  }
   if (starsDelta !== 0) {
     parts.push(`Stars Bonus ${starsDelta >= 0 ? "+" : ""}${starsDelta}`);
   }
@@ -6653,7 +6606,7 @@ function adminAdjustPlayerResources(db, actor, payload) {
     admin_id: actor.adminId,
     action: "ADJUST_PLAYER_RESOURCES",
     target: tgId,
-    payload: { coresDelta, rpDelta, insightDelta, starsDelta },
+    payload: { coresDelta, rpDelta, starsDelta },
     ip: actor.ip,
     result: "SUCCESS"
   });
@@ -6664,8 +6617,7 @@ function adminAdjustPlayerResources(db, actor, payload) {
       playerId: player.player_id,
       telegramId: tgId,
       cores: player.cores,
-      rp: player.rp,
-      insight: player.insight
+      rp: player.rp
     }
   };
 }
@@ -8165,7 +8117,7 @@ function formatAdminHelpText() {
     `\u2022 /packconfig price=40 COMMON=38 RARE=30 MYTHIC=19 SHADOW=9 LEGENDARY=4 holo=25`,
     `\u2022 /setprice <item_id> <stars|free|priceless> [tg_id] \u2014 Set Telegram Stars price (0 = PRICELESS)`,
     `\u2022 /giftitem <tg_id> <item_id> \u2014 Instantly grant Store item (${itemIds})`,
-    `\u2022 /gift <tg_id> cores=100 insight=2 rp=50 card=<id> shadow=<id>`,
+    `\u2022 /gift <tg_id> cores=100 rp=50 card=<id> shadow=<id>`,
     `\u2022 /scenario list | toggle <id> on|off | /season day=<N> | reset | reset_leaderboard`,
     `\u2022 /ban <tg_id> [reason] | /unban <tg_id> | /ascend <tg_id> [rank] | /resetdb`,
     `\u2022 /cancel \u2014 Abort any active wizard`
@@ -8280,6 +8232,7 @@ function buildGlobalStatsMenu() {
     }
     rows.push(row);
   }
+  rows.push([btn("\u{1F5D1}\uFE0F Reset All Stats to Defaults", "gs:rst")]);
   return withNav(rows, { back: "menu:admin" });
 }
 function formatPlayersPage(db, page = 1) {
@@ -8324,7 +8277,7 @@ function formatPlayerDetail(db, tgId) {
   const text = [
     `PLAYER PROFILE \xB7 ${p.username} (${p.telegram_id})`,
     `Rank: ${p.rank} (${p.rp} RP \xB7 Ladder #${p.ladderRank}) \xB7 W/L: ${p.wins}/${p.losses} \xB7 Streak: ${p.streak}`,
-    `Cores: ${p.cores} \xB7 Insight: ${p.insight} \xB7 Ascension: ${p.ascension_status}${p.divine_rank ? ` (${p.divine_rank})` : ""}`,
+    `Cores: ${p.cores} \xB7 Ascension: ${p.ascension_status}${p.divine_rank ? ` (${p.divine_rank})` : ""}`,
     `Inventory: ${pr.cardsCount} Cards \xB7 ${pr.shadowCardsCount} Shadows \xB7 Battles: ${pr.battles.length}`,
     `Status: ${p.banned ? `BANNED (${p.ban_reason})` : "ACTIVE"} \xB7 Flagged: ${p.flagged_review ? p.flag_reason : "NO"}`,
     `Ledger Drift: ${pr.ledgerDrift.hasDrift ? "ALERT" : "CLEAN"}`
@@ -8333,7 +8286,7 @@ function formatPlayerDetail(db, tgId) {
     text,
     replyMarkup: withNav(
       [
-        [btn("\u{1F48E} Edit RP/Cores/Insight", "pl:ed"), btn("\u{1F381} Gift Card", "pl:gc:1")],
+        [btn("\u{1F48E} Edit RP / Cores", "pl:ed"), btn("\u{1F381} Gift Card", "pl:gc:1")],
         [btn("\u{1F311} Gift Shadow Card", "pl:gs:1"), btn("\u2B50 Gift Store Item", "pl:gi")],
         [
           btn(p.flagged_review ? "\u{1F3F3}\uFE0F Unflag" : "\u{1F6A9} Flag Review", "pl:fl"),
@@ -9215,6 +9168,21 @@ Global Pool Count: ${res.data.totalCards}`,
         reply(formatGlobalStatsText(db), buildGlobalStatsMenu());
         return;
       }
+      if (data === "gs:rst") {
+        reply(
+          "\u26A0\uFE0F CONFIRM RESET GLOBAL STATS\nReset all global balance values back to system defaults?",
+          withNav([[btn("\u{1F5D1}\uFE0F Confirm Reset Defaults", "gs:rsk")]], { back: "menu:gamestats" })
+        );
+        return;
+      }
+      if (data === "gs:rsk") {
+        const res = adminUpdateGameConfig(db, actor, { ...DEFAULT_GAME_CONFIG });
+        reply(
+          res.ok ? "Global Stats reset to defaults (logged)." : `Reset failed: ${res.error}`,
+          buildGlobalStatsMenu()
+        );
+        return;
+      }
       if (data.startsWith("gs:f:")) {
         const idx = Number(data.slice("gs:f:".length));
         const f = GAME_STAT_FIELDS[idx];
@@ -9300,11 +9268,11 @@ ${formatGlobalStatsText(db)}` : `Rejected: ${res.error}`,
         setWizard("player", 10, { telegramId: tgId });
         reply(
           `ADJUST RESOURCES \xB7 Player ${tgId}
-Choose a delta preset or type "cores=100 rp=50 insight=1":`,
+Choose a delta preset or type "cores=100 rp=50":`,
           withNav(
             [
               [btn("+100 Cores", "pl:ad:c:100"), btn("+500 Cores", "pl:ad:c:500"), btn("-100 Cores", "pl:ad:c:-100")],
-              [btn("+50 RP", "pl:ad:r:50"), btn("-50 RP", "pl:ad:r:-50"), btn("+3 Insight", "pl:ad:i:3")]
+              [btn("+50 RP", "pl:ad:r:50"), btn("-50 RP", "pl:ad:r:-50")]
             ],
             { back: "pl:d" }
           )
@@ -9315,8 +9283,8 @@ Choose a delta preset or type "cores=100 rp=50 insight=1":`,
         const [, , kind, valStr] = data.split(":");
         const tgId = String(wiz2.draft.telegramId);
         const delta = Number(valStr);
-        const payload = kind === "c" ? { coresDelta: delta } : kind === "r" ? { rpDelta: delta } : { insightDelta: delta };
-        const label = kind === "c" ? `Cores ${delta >= 0 ? "+" : ""}${delta}` : kind === "r" ? `RP ${delta >= 0 ? "+" : ""}${delta}` : `Insight ${delta >= 0 ? "+" : ""}${delta}`;
+        const payload = kind === "c" ? { coresDelta: delta } : { rpDelta: delta };
+        const label = kind === "c" ? `Cores ${delta >= 0 ? "+" : ""}${delta}` : `RP ${delta >= 0 ? "+" : ""}${delta}`;
         setWizard("player", 99, { telegramId: tgId, pendingOp: "adjust", pendingPayload: payload, summary: label });
         reply(
           `CONFIRM RESOURCE ADJUSTMENT
@@ -9476,7 +9444,7 @@ Tap Confirm Wipe below or reply "CONFIRM WIPE ${tgId}":`,
         let msgOut = "Action completed.";
         if (op === "adjust") {
           const r = adminAdjustPlayerResources(db, actor, { telegramId: tgId, ...pld, reason: "Admin Bot" });
-          msgOut = r.ok ? `Adjusted ${tgId}: Cores ${r.data.cores}, RP ${r.data.rp}, Insight ${r.data.insight}` : `Failed: ${r.error}`;
+          msgOut = r.ok ? `Adjusted ${tgId}: Cores ${r.data.cores}, RP ${r.data.rp}` : `Failed: ${r.error}`;
         } else if (op === "gift") {
           const r = adminGiftPlayer(db, actor, { telegramId: tgId, ...pld, reason: "Admin Bot" });
           msgOut = r.ok ? `Gift delivered to ${tgId}!` : `Failed: ${r.error}`;
@@ -9884,10 +9852,30 @@ Odds: C ${p.rarityWeights.COMMON}% / R ${p.rarityWeights.RARE}% / M ${p.rarityWe
             [
               [btn("Price 25", "pk:p:25"), btn("Price 40", "pk:p:40"), btn("Price 60", "pk:p:60")],
               [btn("Holo 15%", "pk:h:15"), btn("Holo 30%", "pk:h:30")],
-              [btn("Standard Odds", "pk:o:std"), btn("Mythic Festival", "pk:o:fest")]
+              [btn("Standard Odds", "pk:o:std"), btn("Mythic Festival", "pk:o:fest")],
+              [btn("\u{1F5D1}\uFE0F Reset Pack Defaults", "pk:rst")]
             ],
             { back: "menu:admin" }
           )
+        );
+        return;
+      }
+      if (data === "pk:rst") {
+        reply(
+          "\u26A0\uFE0F CONFIRM RESET PACK CONFIG\nRestore default pack price (40 Cores), holo odds & rarity weights?",
+          withNav([[btn("\u{1F5D1}\uFE0F Confirm Reset Pack Defaults", "pk:rsk")]], { back: "menu:packconfig" })
+        );
+        return;
+      }
+      if (data === "pk:rsk") {
+        const res = adminUpdatePackConfig(db, actor, {
+          packPrice: DEFAULT_PACK_CONFIG.packPrice,
+          holoUnlockOddsPct: DEFAULT_PACK_CONFIG.holoUnlockOddsPct,
+          rarityWeights: { ...DEFAULT_PACK_CONFIG.rarityWeights }
+        });
+        reply(
+          res.ok ? `Pack Config reset to defaults (logged)! Price: ${res.data.packConfig.packPrice} Cores` : `Reset failed: ${res.error}`,
+          buildAdminMainMenu()
         );
         return;
       }
@@ -10338,7 +10326,7 @@ ${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`,
           [
             `PLAYER REPORT: ${pr.player.username} (${pr.player.telegram_id})`,
             `Rank: ${pr.player.rank} (${pr.player.rp} RP) \xB7 W/L: ${pr.player.wins}/${pr.player.losses} \xB7 Streak: ${pr.player.streak}`,
-            `Cores: ${pr.player.cores} \xB7 Insight: ${pr.player.insight} \xB7 Ascension: ${pr.player.ascension_status}`,
+            `Cores: ${pr.player.cores} \xB7 Ascension: ${pr.player.ascension_status}`,
             `Banned: ${pr.player.banned ? `YES (${pr.player.ban_reason})` : "NO"} \xB7 Flagged: ${pr.player.flagged_review ? pr.player.flag_reason : "NO"}`,
             `Cards: ${pr.cardsCount} \xB7 Shadow Cards: ${pr.shadowCardsCount} \xB7 Battles: ${pr.battles.length}`,
             `Ledger Entries: ${pr.ledgerCount} \xB7 Drift: ${pr.ledgerDrift.hasDrift ? "YES" : "CLEAN"} \xB7 Anomalies: ${pr.anomalies.length}`
@@ -10517,14 +10505,13 @@ ${view.text}`, view.replyMarkup);
         if (Object.keys(kvs).length === 0) {
           setWizard("gift", 1, { telegramId: targetTg });
           reply(
-            `GIFT TO ${targetTg} \xB7 Send items as key=value (e.g. cores=100 insight=2 rp=50 card=<id> shadow=<id>):`
+            `GIFT TO ${targetTg} \xB7 Send items as key=value (e.g. cores=100 rp=50 card=<id> shadow=<id>):`
           );
           return;
         }
         const res = adminGiftPlayer(db, actor, {
           telegramId: targetTg,
           cores: kvs.cores ? Number(kvs.cores) : void 0,
-          insight: kvs.insight ? Number(kvs.insight) : void 0,
           rp: kvs.rp ? Number(kvs.rp) : void 0,
           cardId: kvs.card ?? kvs.cardId,
           shadowCardId: kvs.shadow ?? kvs.shadowCardId,
@@ -10907,7 +10894,6 @@ Stats -> ATK ${nums[0]} / DEF ${nums[1]} / HP ${nums[2]}`,
           telegramId: tgId,
           ...kvs.cores !== void 0 ? { cores: Number(kvs.cores) } : {},
           ...kvs.rp !== void 0 ? { rp: Number(kvs.rp) } : {},
-          ...kvs.insight !== void 0 ? { insight: Number(kvs.insight) } : {},
           reason: kvs.reason ?? "Admin Bot"
         });
         setWizard("player", 0, { telegramId: tgId });
@@ -10977,7 +10963,6 @@ Choose Rank Tier:`, withNav(rows, { back: "bt:p:1" }));
       const res = adminGiftPlayer(db, actor, {
         telegramId: String(wiz.draft.telegramId),
         cores: kvs.cores ? Number(kvs.cores) : void 0,
-        insight: kvs.insight ? Number(kvs.insight) : void 0,
         rp: kvs.rp ? Number(kvs.rp) : void 0,
         cardId: kvs.card ?? kvs.cardId,
         shadowCardId: kvs.shadow ?? kvs.shadowCardId,

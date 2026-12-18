@@ -24,7 +24,7 @@ export interface AntiCheatLogRecord {
 export interface LedgerEntryRecord {
   id: string;
   player_id: string;
-  delta_type: 'CORES' | 'RP' | 'INSIGHT';
+  delta_type: 'CORES' | 'RP';
   delta_amount: number;
   balance_after: number;
   reason: string;
@@ -37,7 +37,6 @@ export interface PlayerRecordForScan {
   telegram_id: string;
   rp: number;
   cores: number;
-  insight: number;
   wins: number;
   losses: number;
   pack_open_count: number;
@@ -125,7 +124,7 @@ export function detectSharedIpCohort(params: {
 }
 
 export function checkLedgerDrift(
-  player: Pick<PlayerRecordForScan, 'player_id' | 'cores' | 'rp' | 'insight'>,
+  player: Pick<PlayerRecordForScan, 'player_id' | 'cores' | 'rp'>,
   ledgerEntries: LedgerEntryRecord[],
 ): { hasDrift: boolean; coreDrift: number; rpDrift: number } {
   const playerEntries = ledgerEntries.filter((e) => e.player_id === player.player_id);

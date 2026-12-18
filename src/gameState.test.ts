@@ -16,11 +16,13 @@ import {
   SEASON_NEW_GODS_CAP,
   STORE_CATALOG,
   SYSTEM_PARTICLES,
+  REVEAL_RULE_CORE_COST,
   acceptAscension,
   advanceScenarioDay,
   applyColiseumOutcome,
   applyStoreUnlockToState,
   burnCardToUpgrade,
+  burnMultipleCardsToUpgrade,
   calculateRpChange,
   canBurnCardToUpgrade,
   completeFinalTrial,
@@ -37,6 +39,7 @@ import {
   getNormalizedDeckSlots,
   getRankForRp,
   getRankTierInfo,
+  getRevealRuleCost,
   getS_RankLeaderboard,
   getShadowSlotOccupied,
   getSkillUpgradeCost,
@@ -45,6 +48,7 @@ import {
   isStoreItemOwned,
   openQuickPack,
   previewCardBurnUpgrade,
+  previewMultiCardBurnUpgrade,
   revealHiddenRule,
   rollStarTierForCard,
   sacrificeDeckCard,
@@ -221,11 +225,16 @@ test('initTelegramMiniApp invokes Telegram WebApp lock methods', () => {
   assert.deepEqual(safeParseTelegramPayload<{ ok: boolean }>('{"ok":true}'), { ok: true });
 });
 
-test('revealHiddenRule and advanceScenarioDay update state properly', () => {
+test('revealHiddenRule uses Cores (no Insight) and advanceScenarioDay update state properly', () => {
+  assert.equal('insight' in INITIAL_PLAYER_STATE, false);
+  assert.equal('maxInsight' in INITIAL_PLAYER_STATE, false);
+  const cost = getRevealRuleCost(INITIAL_PLAYER_STATE);
+  assert.ok(cost > 0 && cost <= REVEAL_RULE_CORE_COST);
+
   const revealed = revealHiddenRule(INITIAL_PLAYER_STATE);
-  assert.equal(revealed.insight, 1);
   assert.equal(revealed.hiddenRuleRevealed, true);
-  assert.equal(revealHiddenRule(revealed).insight, 1);
+  assert.equal(revealed.cores, INITIAL_PLAYER_STATE.cores - cost);
+  assert.equal(revealHiddenRule(revealed).cores, revealed.cores);
 
   const day4 = advanceScenarioDay(INITIAL_PLAYER_STATE);
   assert.equal(day4.scenarioDay, 4);
@@ -252,7 +261,6 @@ test('extractAndEquipShadow, 5-slot Deck Arsenal, sacrificeDeckCard, foils, pack
 
   const packState = openQuickPack(INITIAL_PLAYER_STATE, 40);
   assert.equal(packState.cores, 80);
-  assert.equal(packState.insight, 3);
 
   const eq4 = toggleDeckCardSlot(INITIAL_PLAYER_STATE, 'c4');
   assert.equal(eq4.action, 'equipped');
@@ -588,3 +596,86 @@ test('5-slot deck strictly caps at 5, blocks 6th without overwriting existing sl
   };
   assert.deepEqual(getNormalizedDeckSlots(duped), ['i1', null, 'i2', null, 'i3']);
 });
+
+test('equip 5 cards -> simulate 10 carousel swipes -> all 5 remain equipped unchanged', () => {
+  const mk = (id: string, name: string) => ({
+    id,
+    name,
+    rarity: 'RARE' as const,
+    cost: 2,
+    power: 'ATK 6',
+    atk: 6,
+    def: 4,
+    hp: 12,
+    special: 'Pierce' as const,
+    equipped: false,
+  });
+  let state: typeof INITIAL_PLAYER_STATE = {
+    ...INITIAL_PLAYER_STATE,
+    deck: [mk('eq1', 'One'), mk('eq2', 'Two'), mk('eq3', 'Three'), mk('eq4', 'Four'), mk('eq5', 'Five'), mk('eq6', 'Six')],
+    deckSlots: [null, null, null, null, null] as (string | null)[],
+  };
+  for (const id of ['eq1', 'eq2', 'eq3', 'eq4', 'eq5']) {
+    state = toggleDeckCardSlot(state, id).nextState;
+  }
+  assert.deepEqual(state.deckSlots, ['eq1', 'eq2', 'eq3', 'eq4', 'eq5']);
+
+  // Simulate 10 carousel swipes/index changes & re-normalizations (swiping must never mutate deckSlots)
+  let focusedIndex = 0;
+  for (let swipe = 0; swipe < 10; swipe++) {
+    focusedIndex = (focusedIndex + 1) % state.deck.length;
+    const normalized = getNormalizedDeckSlots(state);
+    assert.deepEqual(normalized, ['eq1', 'eq2', 'eq3', 'eq4', 'eq5']);
+  }
+  assert.equal(focusedIndex, 4);
+  assert.deepEqual(state.deckSlots, ['eq1', 'eq2', 'eq3', 'eq4', 'eq5']);
+});
+
+test('multi-card burn removes all selected fuel cards atomically and enforces Legendary/Shadow/max-5 caps', () => {
+  const make = (id: string, rarity: 'COMMON' | 'RARE' | 'MYTHIC' | 'LEGENDARY' | 'SHADOW', atk = 6, def = 4, hp = 12) => ({
+    id,
+    name: `${rarity}-${id}`,
+    rarity,
+    cost: 2,
+    power: `ATK ${atk}`,
+    atk,
+    def,
+    hp,
+    special: 'Pierce' as const,
+    equipped: false,
+  });
+  const baseState = {
+    ...INITIAL_PLAYER_STATE,
+    deck: [
+      make('target-r', 'RARE', 8, 5, 16),
+      make('f1', 'COMMON', 3, 2, 8),
+      make('f2', 'RARE', 5, 3, 10),
+      make('f3', 'COMMON', 3, 2, 8),
+      make('shadow-t', 'SHADOW', 8, 4, 14),
+      make('leg-t', 'LEGENDARY', 10, 7, 20),
+    ],
+    deckSlots: ['target-r', null, null, null, null] as (string | null)[],
+  };
+
+  const preview = previewMultiCardBurnUpgrade(baseState, 'target-r', ['f1', 'f2']);
+  assert.equal(preview.allowed, true);
+  assert.equal(preview.acceptedFodderIds.length, 2);
+  assert.ok(preview.nextAtk >= 8);
+
+  const burned = burnMultipleCardsToUpgrade(baseState, 'target-r', ['f1', 'f2']);
+  assert.equal(burned.error, undefined);
+  assert.equal(burned.burnedCards.length, 2);
+  assert.equal(burned.nextState.deck.some((c) => c.id === 'f1'), false);
+  assert.equal(burned.nextState.deck.some((c) => c.id === 'f2'), false);
+  const upgraded = burned.nextState.deck.find((c) => c.id === 'target-r')!;
+  assert.equal(upgraded.upgradeLevel, 2);
+
+  // Shadow target blocked
+  const shadowTry = previewMultiCardBurnUpgrade(baseState, 'shadow-t', ['f1']);
+  assert.equal(shadowTry.allowed, false);
+
+  // Legendary target with Common fuel blocked
+  const legTry = previewMultiCardBurnUpgrade(baseState, 'leg-t', ['f1']);
+  assert.equal(legTry.allowed, false);
+});
+

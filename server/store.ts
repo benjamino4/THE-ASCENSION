@@ -54,7 +54,6 @@ export interface PlayerRecord extends PlayerRecordForScan {
   peak_rank: PlayerState['rank'];
   peak_rp: number;
   streak: number;
-  max_insight: number;
   season_id: number;
   season_day: number;
   season_total_days: number;
@@ -777,7 +776,7 @@ export function appendLedgerEntry(
   db: DatabaseState,
   params: {
     player_id: string;
-    delta_type: 'CORES' | 'RP' | 'INSIGHT';
+    delta_type: 'CORES' | 'RP';
     delta_amount: number;
     balance_after: number;
     reason: string;
@@ -910,8 +909,6 @@ export function createInitialPlayerInDb(
     losses: INITIAL_PLAYER_STATE.losses,
     streak: INITIAL_PLAYER_STATE.streak,
     cores: INITIAL_PLAYER_STATE.cores,
-    insight: INITIAL_PLAYER_STATE.insight,
-    max_insight: INITIAL_PLAYER_STATE.maxInsight,
     season_id: db.season_config?.season_id ?? INITIAL_PLAYER_STATE.seasonNumber,
     season_day: db.season_config?.season_day ?? INITIAL_PLAYER_STATE.seasonDay,
     season_total_days: db.season_config?.season_total_days ?? SEASON_LENGTH_DAYS,
@@ -1002,14 +999,6 @@ export function createInitialPlayerInDb(
     delta_amount: player.rp,
     balance_after: player.rp,
     reason: 'INITIAL_RANK_POINTS',
-    nowIso,
-  });
-  appendLedgerEntry(db, {
-    player_id: playerId,
-    delta_type: 'INSIGHT',
-    delta_amount: player.insight,
-    balance_after: player.insight,
-    reason: 'INITIAL_INSIGHT',
     nowIso,
   });
 
@@ -1135,8 +1124,6 @@ export function toClientPlayerState(db: DatabaseState, playerId: string): Player
     atk: p.atk,
     def: p.def,
     cores: p.cores,
-    insight: p.insight,
-    maxInsight: p.max_insight,
     streak: p.streak,
     watchers: p.watchers,
     scenarioDay: p.scenario_day,

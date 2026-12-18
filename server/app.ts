@@ -27,6 +27,7 @@ import {
   advanceScenarioDay,
   applyColiseumOutcome,
   burnCardToUpgrade,
+  burnMultipleCardsToUpgrade,
   completeFinalTrial,
   declineAscension,
   dismissRankTransition,
@@ -300,7 +301,6 @@ function applyLedgerSyncedState(
 ): void {
   const coreDelta = nextState.cores - player.cores;
   const rpDelta = nextState.rp - player.rp;
-  const insightDelta = nextState.insight - player.insight;
 
   player.username = nextState.username;
   player.rank = nextState.rank;
@@ -311,8 +311,6 @@ function applyLedgerSyncedState(
   player.losses = nextState.losses;
   player.streak = nextState.streak;
   player.cores = nextState.cores;
-  player.insight = nextState.insight;
-  player.max_insight = nextState.maxInsight;
   player.season_id = nextState.seasonNumber;
   player.season_day = nextState.seasonDay;
   player.season_total_days = nextState.seasonTotalDays;
@@ -352,16 +350,6 @@ function applyLedgerSyncedState(
       delta_type: 'RP',
       delta_amount: rpDelta,
       balance_after: player.rp,
-      reason,
-      battle_id: battleId,
-    });
-  }
-  if (insightDelta !== 0) {
-    appendLedgerEntry(db, {
-      player_id: player.player_id,
-      delta_type: 'INSIGHT',
-      delta_amount: insightDelta,
-      balance_after: player.insight,
       reason,
       battle_id: battleId,
     });
@@ -1525,9 +1513,14 @@ export function createServerApp(store = new ServerStore()): express.Express {
   /* ------------------------------------------------------------------ */
   app.post('/api/cards/burn', requireAuth, enforceRateLimit('card-burn'), async (req: AuthedRequest, res: Response) => {
     const { playerId, ip } = req.authCtx!;
-    const { targetCardId, fodderCardId } = req.body ?? {};
-    if (!isValidIdString(targetCardId) || !isValidIdString(fodderCardId)) {
-      res.status(400).json({ error: 'Valid targetCardId and fodderCardId are required.' });
+    const { targetCardId, fodderCardId, fodderCardIds } = req.body ?? {};
+    const requestedFodderIds: string[] = Array.isArray(fodderCardIds)
+      ? fodderCardIds.filter((id): id is string => isValidIdString(id))
+      : isValidIdString(fodderCardId)
+        ? [fodderCardId]
+        : [];
+    if (!isValidIdString(targetCardId) || requestedFodderIds.length === 0) {
+      res.status(400).json({ error: 'Valid targetCardId and fodderCardId(s) are required.' });
       return;
     }
 
@@ -1536,19 +1529,21 @@ export function createServerApp(store = new ServerStore()): express.Express {
       if (!player) return { status: 404 as const, error: 'Player not found.' };
 
       const clientPlayer = toClientPlayerState(db, playerId);
-      const burnRes = burnCardToUpgrade(clientPlayer, targetCardId, fodderCardId);
-      if (burnRes.error || !burnRes.burnedCard || !burnRes.updatedCard) {
-        return { status: 400 as const, error: burnRes.error ?? 'Card burn rejected.' };
+      const multiRes = burnMultipleCardsToUpgrade(clientPlayer, targetCardId, requestedFodderIds);
+      if (multiRes.error || multiRes.burnedCards.length === 0 || !multiRes.updatedCard) {
+        return { status: 400 as const, error: multiRes.error ?? 'Card burn rejected.' };
       }
 
-      applyLedgerSyncedState(db, player, burnRes.nextState, 'CARD_BURN_UPGRADE');
+      applyLedgerSyncedState(db, player, multiRes.nextState, 'CARD_BURN_UPGRADE');
 
-      // Record burned fodder ID on target card record in cards_inventory
+      // Record burned fodder IDs on target card record in cards_inventory
       const invTarget = (db.cards_inventory[playerId] ?? []).find(
         (r) => r.card_id === targetCardId,
       );
       if (invTarget) {
-        invTarget.burned_from.push(fodderCardId);
+        for (const bc of multiRes.burnedCards) {
+          invTarget.burned_from.push(bc.id);
+        }
       }
 
       const anomalies = runAnomalyScan({
@@ -1561,11 +1556,12 @@ export function createServerApp(store = new ServerStore()): express.Express {
 
       return {
         status: 200 as const,
-        burnedCard: burnRes.burnedCard,
-        updatedCard: burnRes.updatedCard,
-        gainAtk: burnRes.gainAtk,
-        gainDef: burnRes.gainDef,
-        gainHp: burnRes.gainHp,
+        burnedCard: multiRes.burnedCards[0]!,
+        burnedCards: multiRes.burnedCards,
+        updatedCard: multiRes.updatedCard,
+        gainAtk: multiRes.gainAtk,
+        gainDef: multiRes.gainDef,
+        gainHp: multiRes.gainHp,
         player: toClientPlayerState(db, playerId),
       };
     });
@@ -2286,11 +2282,9 @@ export function createServerApp(store = new ServerStore()): express.Express {
         telegramId,
         coresDelta: body.coresDelta !== undefined ? Number(body.coresDelta) : undefined,
         rpDelta: body.rpDelta !== undefined ? Number(body.rpDelta) : undefined,
-        insightDelta: body.insightDelta !== undefined ? Number(body.insightDelta) : undefined,
         starsDelta: body.starsDelta !== undefined ? Number(body.starsDelta) : undefined,
         cores: body.cores !== undefined ? Number(body.cores) : undefined,
         rp: body.rp !== undefined ? Number(body.rp) : undefined,
-        insight: body.insight !== undefined ? Number(body.insight) : undefined,
         reason: typeof body.reason === 'string' ? body.reason : undefined,
       }),
     );
@@ -2488,7 +2482,6 @@ export function createServerApp(store = new ServerStore()): express.Express {
       adminGiftPlayer(db, actor, {
         telegramId: String(body.telegramId ?? ''),
         cores: body.cores !== undefined ? Number(body.cores) : undefined,
-        insight: body.insight !== undefined ? Number(body.insight) : undefined,
         rp: body.rp !== undefined ? Number(body.rp) : undefined,
         cardId: typeof body.cardId === 'string' ? body.cardId : undefined,
         shadowCardId: typeof body.shadowCardId === 'string' ? body.shadowCardId : undefined,

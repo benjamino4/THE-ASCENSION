@@ -6,6 +6,7 @@ import {
   advanceScenarioDay,
   applyStoreUnlockToState,
   burnCardToUpgrade,
+  burnMultipleCardsToUpgrade,
   declineAscension,
   dismissRankTransition,
   equipPassiveSkill,
@@ -139,6 +140,27 @@ export async function authenticateSession(): Promise<AuthSessionResponse> {
   const username = waUser?.username
     ? `@${waUser.username}`
     : waUser?.first_name || INITIAL_PLAYER_STATE.username;
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const res = await fetch('/api/player/me', {
+        method: 'GET',
+        headers: {
+          'X-Telegram-Init-Data': initData,
+        },
+      });
+      if (res.ok) {
+        const json = (await res.json()) as { player?: PlayerState };
+        if (json?.player) {
+          return {
+            authMode: initData ? 'telegram' : 'preview',
+            player: json.player,
+          };
+        }
+      }
+    } catch {
+      // Fallback below when server unreachable
+    }
+  }
   return {
     authMode: initData ? 'telegram' : 'preview',
     player: { ...INITIAL_PLAYER_STATE, username },
@@ -361,6 +383,38 @@ export async function burnServerCard(
   gainHp: number;
   player: PlayerState;
 }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetch('/api/cards/burn', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+      body: JSON.stringify({ targetCardId, fodderCardId }),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      burnedCard?: ShadowCard;
+      updatedCard?: ShadowCard;
+      gainAtk?: number;
+      gainDef?: number;
+      gainHp?: number;
+      player?: PlayerState;
+    };
+    if (!res.ok) {
+      throw new Error(json?.error || `Burn failed (${res.status})`);
+    }
+    if (json.player && json.burnedCard && json.updatedCard) {
+      return {
+        burnedCard: json.burnedCard,
+        updatedCard: json.updatedCard,
+        gainAtk: json.gainAtk ?? 0,
+        gainDef: json.gainDef ?? 0,
+        gainHp: json.gainHp ?? 0,
+        player: json.player,
+      };
+    }
+  }
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
   const res = burnCardToUpgrade(basePlayer, targetCardId, fodderCardId);
   if (!res.burnedCard || !res.updatedCard) {
@@ -368,6 +422,66 @@ export async function burnServerCard(
   }
   return {
     burnedCard: res.burnedCard,
+    updatedCard: res.updatedCard,
+    gainAtk: res.gainAtk,
+    gainDef: res.gainDef,
+    gainHp: res.gainHp,
+    player: res.nextState,
+  };
+}
+
+export async function burnServerCards(
+  targetCardId: string,
+  fodderCardIds: string[],
+  currentPlayer?: PlayerState,
+): Promise<{
+  burnedCards: ShadowCard[];
+  updatedCard: ShadowCard;
+  gainAtk: number;
+  gainDef: number;
+  gainHp: number;
+  player: PlayerState;
+}> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetch('/api/cards/burn', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+      body: JSON.stringify({ targetCardId, fodderCardIds }),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      burnedCard?: ShadowCard;
+      burnedCards?: ShadowCard[];
+      updatedCard?: ShadowCard;
+      gainAtk?: number;
+      gainDef?: number;
+      gainHp?: number;
+      player?: PlayerState;
+    };
+    if (!res.ok) {
+      throw new Error(json?.error || `Burn failed (${res.status})`);
+    }
+    if (json.player && json.updatedCard) {
+      return {
+        burnedCards: json.burnedCards ?? (json.burnedCard ? [json.burnedCard] : []),
+        updatedCard: json.updatedCard,
+        gainAtk: json.gainAtk ?? 0,
+        gainDef: json.gainDef ?? 0,
+        gainHp: json.gainHp ?? 0,
+        player: json.player,
+      };
+    }
+  }
+  const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
+  const res = burnMultipleCardsToUpgrade(basePlayer, targetCardId, fodderCardIds);
+  if (res.error || !res.updatedCard || res.burnedCards.length === 0) {
+    throw new Error(res.error ?? 'Cannot burn selected cards.');
+  }
+  return {
+    burnedCards: res.burnedCards,
     updatedCard: res.updatedCard,
     gainAtk: res.gainAtk,
     gainDef: res.gainDef,
@@ -393,6 +507,31 @@ export async function repairServerCard(
       if (out?.player) return out;
     } catch {
       // Fall back to local state update when offline/preview
+    }
+  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetch('/api/card/repair', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+      body: JSON.stringify({ cardId }),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      cost?: number;
+      restoredHp?: number;
+      player?: PlayerState;
+    };
+    if (!res.ok) {
+      throw new Error(json?.error || `Repair failed (${res.status})`);
+    }
+    if (json.player) {
+      return {
+        cost: json.cost ?? 0,
+        restoredHp: json.restoredHp ?? 0,
+        player: json.player,
+      };
     }
   }
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
@@ -420,6 +559,46 @@ export async function equipOrUpgradeServerSkill(params: {
   message: string;
   player: PlayerState;
 }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const res = await fetch('/api/skills/equip', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Telegram-Init-Data': getRawTelegramInitData(),
+        },
+        body: JSON.stringify({
+          action: params.action,
+          skillId: params.skillId,
+          replaceSlotIdx: params.replaceSlotIdx,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        action?: string;
+        slotIndex?: number;
+        newLevel?: number;
+        cost?: number;
+        message?: string;
+        player?: PlayerState;
+      };
+      if (!res.ok) {
+        throw new Error(json?.error || `Skill update failed (${res.status})`);
+      }
+      if (json.player) {
+        return {
+          action: json.action ?? params.action,
+          slotIndex: json.slotIndex,
+          newLevel: json.newLevel,
+          cost: json.cost,
+          message: json.message ?? 'Skill updated.',
+          player: json.player,
+        };
+      }
+    } catch (err) {
+      if (err instanceof Error && !err.message.includes('fetch')) throw err;
+    }
+  }
   const basePlayer = params.currentPlayer ?? INITIAL_PLAYER_STATE;
   if (params.action === 'equip') {
     const r = equipPassiveSkill(basePlayer, params.skillId, params.replaceSlotIdx);
@@ -451,6 +630,38 @@ export async function fetchServerSRankLeaderboard(
   position: number;
   ascensionEligible: boolean;
 }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    try {
+      const res = await fetch('/api/leaderboard/s-rank', {
+        method: 'GET',
+        headers: { 'X-Telegram-Init-Data': getRawTelegramInitData() },
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          seasonId?: number;
+          seasonDay?: number;
+          seasonTotalDays?: number;
+          seasonNewGodsAscended?: number;
+          entries?: LeaderboardEntry[];
+          position?: number;
+          ascensionEligible?: boolean;
+        };
+        if (Array.isArray(json.entries)) {
+          return {
+            seasonId: json.seasonId ?? 1,
+            seasonDay: json.seasonDay ?? 1,
+            seasonTotalDays: json.seasonTotalDays ?? 90,
+            seasonNewGodsAscended: json.seasonNewGodsAscended ?? 0,
+            entries: json.entries,
+            position: json.position ?? 8912,
+            ascensionEligible: Boolean(json.ascensionEligible),
+          };
+        }
+      }
+    } catch {
+      // Fall back to local leaderboard
+    }
+  }
   const p = currentPlayer ?? INITIAL_PLAYER_STATE;
   const entries = getS_RankLeaderboard(p);
   const idx = entries.findIndex((e) => e.isPlayer);
@@ -478,6 +689,42 @@ export async function updateServerDeckSlot(params: {
   message?: string;
   player: PlayerState;
 }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetch('/api/player/deck-slot', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+      body: JSON.stringify({
+        action: params.action,
+        cardId: params.cardId,
+        preferredSlotIdx: params.preferredSlotIdx,
+      }),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      action?: string;
+      slotIndex?: number;
+      coresGained?: number;
+      sacrificedName?: string;
+      message?: string;
+      player?: PlayerState;
+    };
+    if (!res.ok) {
+      throw new Error(json?.error || `Deck slot update failed (${res.status})`);
+    }
+    if (json.player) {
+      return {
+        action: json.action ?? params.action,
+        slotIndex: json.slotIndex,
+        coresGained: json.coresGained,
+        sacrificedName: json.sacrificedName,
+        message: json.message,
+        player: json.player,
+      };
+    }
+  }
   const basePlayer = params.currentPlayer ?? INITIAL_PLAYER_STATE;
   if (params.action === 'sacrifice') {
     const r = sacrificeDeckCard(basePlayer, params.cardId);
@@ -500,6 +747,27 @@ export async function unlockOrEquipServerFoil(
   unlockedNow: boolean;
   player: PlayerState;
 }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetch('/api/player/foil', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+      body: JSON.stringify({ foilId }),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      unlockedNow?: boolean;
+      player?: PlayerState;
+    };
+    if (!res.ok) {
+      throw new Error(json?.error || `Foil update failed (${res.status})`);
+    }
+    if (json.player) {
+      return { unlockedNow: Boolean(json.unlockedNow), player: json.player };
+    }
+  }
   const r = unlockOrEquipFoil(currentPlayer ?? INITIAL_PLAYER_STATE, foilId);
   return { unlockedNow: r.unlockedNow, player: r.nextState };
 }
@@ -510,6 +778,21 @@ export async function runServerScenarioAction(
 ): Promise<{
   player: PlayerState;
 }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetch('/api/player/scenario', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+      body: JSON.stringify({ action }),
+    });
+    const json = (await res.json().catch(() => ({}))) as { error?: string; player?: PlayerState };
+    if (!res.ok) {
+      throw new Error(json?.error || `Scenario update failed (${res.status})`);
+    }
+    if (json.player) return { player: json.player };
+  }
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
   return {
     player: action === 'reveal' ? revealHiddenRule(basePlayer) : advanceScenarioDay(basePlayer),
@@ -520,6 +803,18 @@ export async function runServerAscensionAction(
   action: 'accept' | 'decline' | 'new-season' | 'dismiss-transition',
   currentPlayer?: PlayerState,
 ): Promise<{ player: PlayerState }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetch('/api/player/ascension', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+      body: JSON.stringify({ action }),
+    });
+    const json = (await res.json().catch(() => ({}))) as { error?: string; player?: PlayerState };
+    if (res.ok && json.player) return { player: json.player };
+  }
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
   if (action === 'accept') return { player: acceptAscension(basePlayer) };
   if (action === 'decline') return { player: declineAscension(basePlayer) };
@@ -534,6 +829,18 @@ export async function updateServerSettings(
   },
   currentPlayer?: PlayerState,
 ): Promise<{ player: PlayerState }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetch('/api/player/settings', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+      body: JSON.stringify(params),
+    });
+    const json = (await res.json().catch(() => ({}))) as { error?: string; player?: PlayerState };
+    if (res.ok && json.player) return { player: json.player };
+  }
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
   return {
     player: {

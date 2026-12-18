@@ -111,68 +111,103 @@ export const BlackHoleHero: React.FC<BlackHoleHeroProps> = ({ player, onEnterSce
             ].join(', '),
           }}
         />
-        <div className="relative w-[328px] h-[290px] flex items-center justify-center">
-          {/* Layer 1: 16 Thick Tapered Solid Dark Inward Suction Smoke/Ember Ribbons (1 animated group) */}
+        <div className="relative w-[336px] h-[296px] flex items-center justify-center">
+          {/* Layer 1A: 8 Thick Tapered Solid Dark Energy/Smoke Suction Ribbons + Ember Shards (1 animated group, ease-in) */}
           <svg
             aria-hidden="true"
             viewBox="0 0 400 440"
             fill="none"
-            className="pointer-events-none absolute w-[348px] h-[318px] animate-sigil-spin-reverse"
+            className="pointer-events-none absolute w-[364px] h-[334px] animate-suction-stream-a"
           >
             <defs>
               <radialGradient id="suctionSmokeViolet" cx="50%" cy="50%" r="54%">
-                <stop offset="0%" stopColor="#04020A" stopOpacity="0.96" />
-                <stop offset="48%" stopColor="#4C1D95" stopOpacity="0.86" />
-                <stop offset="82%" stopColor="#A855F7" stopOpacity="0.56" />
-                <stop offset="100%" stopColor="#F0ABFC" stopOpacity="0.06" />
+                <stop offset="0%" stopColor="#04020A" stopOpacity="0.98" />
+                <stop offset="44%" stopColor="#4C1D95" stopOpacity="0.92" />
+                <stop offset="80%" stopColor="#A855F7" stopOpacity="0.62" />
+                <stop offset="100%" stopColor="#F0ABFC" stopOpacity="0.08" />
               </radialGradient>
               <radialGradient id="suctionEmberAmber" cx="50%" cy="50%" r="54%">
-                <stop offset="0%" stopColor="#04020A" stopOpacity="0.96" />
-                <stop offset="48%" stopColor="#7A4A16" stopOpacity="0.86" />
-                <stop offset="82%" stopColor="#E0A24A" stopOpacity="0.6" />
-                <stop offset="100%" stopColor="#FFE2A8" stopOpacity="0.08" />
+                <stop offset="0%" stopColor="#04020A" stopOpacity="0.98" />
+                <stop offset="44%" stopColor="#92400E" stopOpacity="0.92" />
+                <stop offset="80%" stopColor="#F59E0B" stopOpacity="0.68" />
+                <stop offset="100%" stopColor="#FFE2A8" stopOpacity="0.1" />
               </radialGradient>
               <radialGradient id="suctionDarkSmoke" cx="50%" cy="50%" r="54%">
-                <stop offset="0%" stopColor="#000000" stopOpacity="0.98" />
-                <stop offset="52%" stopColor="#141020" stopOpacity="0.92" />
-                <stop offset="86%" stopColor="#9F1239" stopOpacity="0.52" />
-                <stop offset="100%" stopColor="#4C1D95" stopOpacity="0.05" />
+                <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+                <stop offset="48%" stopColor="#141020" stopOpacity="0.95" />
+                <stop offset="84%" stopColor="#BE123C" stopOpacity="0.58" />
+                <stop offset="100%" stopColor="#4C1D95" stopOpacity="0.08" />
               </radialGradient>
             </defs>
-            {SUCTION_RIBBONS.map((stream, idx) => (
+            {SUCTION_RIBBONS.filter((_, idx) => idx % 2 === 0).map((stream, idx) => (
               <path
                 key={stream.id}
                 d={stream.ribbonPath}
-                fill={
-                  idx % 3 === 0
-                    ? 'url(#suctionEmberAmber)'
-                    : idx % 3 === 1
-                      ? 'url(#suctionSmokeViolet)'
-                      : 'url(#suctionDarkSmoke)'
-                }
-                fillOpacity={Math.min(0.9, stream.opacity + 0.3)}
+                fill={idx % 2 === 0 ? 'url(#suctionEmberAmber)' : 'url(#suctionSmokeViolet)'}
+                fillOpacity={Math.min(0.96, stream.opacity + 0.42)}
               />
             ))}
+            {/* Solid ember shards dragged inward */}
+            <polygon points="56,74 72,88 64,92 50,79" fill="#FDE047" fillOpacity="0.88" />
+            <polygon points="348,96 330,112 338,118 354,102" fill="#FB923C" fillOpacity="0.86" />
+            <polygon points="336,348 318,328 326,322 344,342" fill="#F43F5E" fillOpacity="0.82" />
+            <polygon points="62,334 80,318 86,325 68,340" fill="#F0ABFC" fillOpacity="0.85" />
           </svg>
 
-          {/* Layer 2: Painted Accretion Rings + Chromatic Lensing Halo (1 animated group) */}
+          {/* Layer 1B: 8 Staggered Dark Energy Suction Ribbons + Tapered Ember Wedges (1 animated group, ease-in offset) */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 400 440"
+            fill="none"
+            className="pointer-events-none absolute w-[356px] h-[326px] animate-suction-stream-b"
+          >
+            {SUCTION_RIBBONS.filter((_, idx) => idx % 2 === 1).map((stream, idx) => (
+              <path
+                key={stream.id}
+                d={stream.ribbonPath}
+                fill={idx % 2 === 0 ? 'url(#suctionDarkSmoke)' : 'url(#suctionSmokeViolet)'}
+                fillOpacity={Math.min(0.95, stream.opacity + 0.4)}
+              />
+            ))}
+            <polygon points="198,18 206,48 194,48" fill="#FFE2A8" fillOpacity="0.72" />
+            <polygon points="376,222 344,214 344,226" fill="#F0ABFC" fillOpacity="0.7" />
+            <polygon points="200,420 192,388 206,388" fill="#FF2A5F" fillOpacity="0.68" />
+            <polygon points="24,216 56,224 56,210" fill="#38BDF8" fillOpacity="0.64" />
+          </svg>
+
+          {/* Layer 2: Converging Outer Light Wedges framing the Gate (1 animated group) */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 320 320"
+            fill="none"
+            className="pointer-events-none absolute w-[316px] h-[300px] animate-suction-converge"
+          >
+            <polygon points="160,160 144,8 176,8" fill="#FFB703" fillOpacity="0.16" />
+            <polygon points="160,160 282,48 300,76" fill="#A855F7" fillOpacity="0.18" />
+            <polygon points="160,160 312,172 308,204" fill="#FF2A5F" fillOpacity="0.18" />
+            <polygon points="160,160 228,308 196,316" fill="#8B5CF6" fillOpacity="0.16" />
+            <polygon points="160,160 98,312 68,296" fill="#F59E0B" fillOpacity="0.15" />
+            <polygon points="160,160 8,168 14,136" fill="#00F0FF" fillOpacity="0.14" />
+          </svg>
+
+          {/* Layer 3: Faster Tighter Painted Accretion Rings + Chromatic Lensing Halo (1 animated group) */}
           <svg
             aria-hidden="true"
             viewBox="0 0 300 300"
             fill="none"
-            className="pointer-events-none absolute w-[288px] h-[272px] animate-sigil-spin"
+            className="pointer-events-none absolute w-[278px] h-[262px] animate-sigil-spin-fast"
           >
             {CHROMATIC_LENSING_ARCS.map((arc, i) => (
-              <path key={i} d={arc.d} fill={arc.fill} fillOpacity={arc.opacity} />
+              <path key={i} d={arc.d} fill={arc.fill} fillOpacity={Math.min(0.92, arc.opacity + 0.14)} />
             ))}
           </svg>
 
-          {/* Layer 3: 6 Chiseled Obsidian Monoliths Orbiting Slowly (1 animated group) */}
+          {/* Layer 4: 6 Chiseled Obsidian Rune Stones with Stretched Solid Motion Trails (1 animated group) */}
           <svg
             aria-hidden="true"
             viewBox="0 0 260 260"
             fill="none"
-            className="pointer-events-none absolute w-[258px] h-[250px] animate-monolith-orbit"
+            className="pointer-events-none absolute w-[254px] h-[246px] animate-monolith-orbit"
             aria-label={`Scenario progress ${player.scenarioDay} of ${player.scenarioTotalDays} days`}
           >
             <defs>
@@ -191,37 +226,46 @@ export const BlackHoleHero: React.FC<BlackHoleHeroProps> = ({ player, onEnterSce
               const isLit = idx < litMonoliths;
               const deg = -125 + idx * (360 / MONOLITH_COUNT);
               const rad = (deg * Math.PI) / 180;
-              const mx = 130 + Math.cos(rad) * 98;
-              const my = 130 + Math.sin(rad) * 94;
+              const mx = 130 + Math.cos(rad) * 96;
+              const my = 130 + Math.sin(rad) * 92;
               const rot = deg + 90;
               return (
                 <g key={idx} transform={`translate(${mx.toFixed(1)}, ${my.toFixed(1)}) rotate(${rot.toFixed(1)})`}>
+                  {/* Stretched solid motion-trail polygon swept behind & inward */}
+                  <polygon
+                    points="-6,0 -28,-6 -34,1 -18,9 0,5"
+                    fill={isLit ? '#F59E0B' : '#A855F7'}
+                    fillOpacity={isLit ? '0.42' : '0.28'}
+                  />
+                  <polygon
+                    points="-4,2 -18,16 -8,22 2,8"
+                    fill={isLit ? '#FFE2A8' : '#38BDF8'}
+                    fillOpacity={isLit ? '0.32' : '0.18'}
+                  />
                   {/* Cast shadow offset down-right */}
-                  <polygon points="-7,-9 2,-13 10,-8 8,11 1,14 -8,9" fill="#020106" fillOpacity="0.62" />
+                  <polygon points="-7,-9 2,-13 10,-8 8,11 1,14 -8,9" fill="#020106" fillOpacity="0.68" />
                   {/* Chiseled stone slab */}
                   <polygon
                     points="-8,-11 0,-15 8,-10 7,9 0,12 -7,8"
                     fill="url(#monolithObsidian)"
                     stroke={isLit ? 'url(#monolithLitRim)' : '#3E3654'}
-                    strokeWidth={isLit ? '1.3' : '1.0'}
+                    strokeWidth={isLit ? '1.35' : '1.0'}
                     strokeLinejoin="round"
                   />
                   {/* Top-left warm specular facet */}
                   <polygon
                     points="-8,-11 0,-15 0,-7 -7,-3"
                     fill={isLit ? '#FFE2A8' : '#8A7FA8'}
-                    fillOpacity={isLit ? '0.32' : '0.18'}
+                    fillOpacity={isLit ? '0.38' : '0.2'}
                   />
                   {isLit ? (
                     <>
-                      {/* Glowing gold/violet carved rune */}
                       <polygon points="0,-8 3.5,-1 0,6 -3.5,-1" fill="#A855F7" stroke="#FFE2A8" strokeWidth="0.8" />
                       <polygon points="0,-5 2,-1 0,3 -2,-1" fill="#FFE2A8" />
                       <circle cx="0" cy="-1" r="1.2" fill="#FFF7ED" />
                     </>
                   ) : (
                     <>
-                      {/* Dark cracked stone fissures */}
                       <path d="M-3,-6 L1,-1 L-2,4 L2,8" stroke="#04020A" strokeWidth="1.3" strokeLinecap="round" />
                       <path d="M2,-7 L0,-3" stroke="#473E63" strokeWidth="0.9" strokeLinecap="round" />
                     </>
@@ -231,7 +275,7 @@ export const BlackHoleHero: React.FC<BlackHoleHeroProps> = ({ player, onEnterSce
             })}
           </svg>
 
-          {/* Layer 4: Static Accretion Framing + Breathing Pitch-Black Irregular Vertical Void Tear */}
+          {/* Layer 5: Static Accretion Framing + Stronger Pulsing Pitch-Black Vertical Void Tear (1 animated group) */}
           <div
             aria-hidden="true"
             className="pointer-events-none relative z-[4] w-[192px] h-[212px] flex items-center justify-center"
@@ -241,62 +285,55 @@ export const BlackHoleHero: React.FC<BlackHoleHeroProps> = ({ player, onEnterSce
                 <linearGradient id="portalGoldRim" x1="42" y1="26" x2="150" y2="188" gradientUnits="userSpaceOnUse">
                   <stop offset="0%" stopColor="#FFF7ED" />
                   <stop offset="28%" stopColor="#FFE2A8" />
-                  <stop offset="62%" stopColor="#A855F7" stopOpacity="0.86" />
-                  <stop offset="100%" stopColor="#4C1D95" stopOpacity="0.4" />
+                  <stop offset="62%" stopColor="#A855F7" stopOpacity="0.88" />
+                  <stop offset="100%" stopColor="#4C1D95" stopOpacity="0.44" />
                 </linearGradient>
                 <linearGradient id="portalMagentaRim" x1="158" y1="68" x2="54" y2="188" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#F0ABFC" stopOpacity="0.85" />
-                  <stop offset="48%" stopColor="#A855F7" stopOpacity="0.72" />
-                  <stop offset="100%" stopColor="#9F1239" stopOpacity="0.48" />
+                  <stop offset="0%" stopColor="#F0ABFC" stopOpacity="0.9" />
+                  <stop offset="48%" stopColor="#A855F7" stopOpacity="0.78" />
+                  <stop offset="100%" stopColor="#9F1239" stopOpacity="0.54" />
                 </linearGradient>
               </defs>
 
-              {/* Outer painted magenta-violet accretion halo */}
               <path
                 d="M100 18C144 20 172 60 169 110C166 162 138 202 98 202C58 200 30 160 32 108C34 58 60 18 100 18ZM101 36C72 36 51 67 50 110C49 152 70 184 100 184C130 184 151 152 150 110C149 67 130 36 101 36Z"
                 fill="url(#portalGoldRim)"
-                fillOpacity="0.45"
+                fillOpacity="0.56"
               />
-
-              {/* Top-left warm ivory/gold specular rim arc */}
               <path
                 d="M98 25C61 28 36 65 37 112C38 135 44 155 56 171C48 153 45 133 46 112C47 70 69 36 102 33C119 32 135 39 147 52C134 34 117 24 98 25Z"
                 fill="url(#portalGoldRim)"
               />
-
-              {/* Bottom-right royal magenta / crimson bounce crescent */}
               <path
                 d="M158 94C162 139 141 182 102 191C84 195 67 188 54 174C68 184 85 188 101 182C134 173 151 135 148 96C147 84 143 73 137 64C148 72 156 83 158 94Z"
                 fill="url(#portalMagentaRim)"
               />
 
-              {/* Breathing Pitch-Black Irregular Vertical Void Tear (#000000) */}
+              {/* Pulsing Pitch-Black Irregular Vertical Void Tear (#000000) */}
               <g className="animate-void-breathe">
                 <path
                   d="M100 22C109 39 124 55 129 77C134 95 144 108 138 126C133 140 128 152 121 168C115 181 106 193 99 198C92 187 83 175 76 159C68 142 59 128 63 111C66 96 68 83 75 68C83 51 92 36 100 22Z"
                   fill="#000000"
                   stroke="#FFE2A8"
-                  strokeOpacity="0.52"
-                  strokeWidth="1.25"
+                  strokeOpacity="0.68"
+                  strokeWidth="1.4"
                 />
-                {/* Inner absolute void core */}
                 <path
                   d="M100 38C108 55 118 73 122 93C126 111 128 125 120 144C114 160 106 173 99 183C91 171 84 157 79 140C74 123 76 107 80 91C84 72 92 55 100 38Z"
                   fill="#000000"
                 />
-                {/* Sharp specular edge accents on tear rim */}
                 <path
                   d="M95 31C84 48 74 66 70 86C67 100 63 112 65 125"
                   stroke="#FFF7ED"
-                  strokeOpacity="0.72"
-                  strokeWidth="1.4"
+                  strokeOpacity="0.86"
+                  strokeWidth="1.6"
                   strokeLinecap="round"
                 />
                 <path
                   d="M136 104C139 119 133 136 125 154"
                   stroke="#F0ABFC"
-                  strokeOpacity="0.64"
-                  strokeWidth="1.25"
+                  strokeOpacity="0.78"
+                  strokeWidth="1.4"
                   strokeLinecap="round"
                 />
               </g>

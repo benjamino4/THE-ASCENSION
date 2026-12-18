@@ -231,11 +231,9 @@ export function createAdminBotHandler(store = createLambdaStore()) {
           telegramId: String(payload.telegramId ?? ''),
           coresDelta: payload.coresDelta !== undefined ? Number(payload.coresDelta) : undefined,
           rpDelta: payload.rpDelta !== undefined ? Number(payload.rpDelta) : undefined,
-          insightDelta: payload.insightDelta !== undefined ? Number(payload.insightDelta) : undefined,
           starsDelta: payload.starsDelta !== undefined ? Number(payload.starsDelta) : undefined,
           cores: payload.cores !== undefined ? Number(payload.cores) : undefined,
           rp: payload.rp !== undefined ? Number(payload.rp) : undefined,
-          insight: payload.insight !== undefined ? Number(payload.insight) : undefined,
           reason: typeof payload.reason === 'string' ? payload.reason : undefined,
         }),
       );

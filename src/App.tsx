@@ -30,7 +30,6 @@ import {
   CloseRuneIcon,
   CoreCoinIcon,
   GearIcon,
-  InsightGemIcon,
   MailboxEnvelopeIcon,
   ProfileMonarchMaskIcon,
   QuestsBurningScrollEmblem,
@@ -104,7 +103,13 @@ export default function App() {
   const fallTimerRef = useRef<number | null>(null);
   const toastSeqRef = useRef(0);
   const seenUnreadMailIdsRef = useRef<Set<string>>(new Set());
+  const localMutationSeqRef = useRef(0);
   const apiConfigured = isAwsBackendConfigured();
+
+  const updatePlayer = useCallback<React.Dispatch<React.SetStateAction<PlayerState>>>((updater) => {
+    localMutationSeqRef.current += 1;
+    setPlayer(updater);
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     const existingTimer = toastTimersRef.current.get(id);
@@ -190,12 +195,13 @@ export default function App() {
 
   const syncLiveProfileAndMailbox = useCallback(
     async (opts?: { notifyNew?: boolean }) => {
+      const startSeq = localMutationSeqRef.current;
       try {
         const [profileRes, mailboxRes] = await Promise.all([
           fetchPlayerProfile(),
           fetchPlayerMailbox(),
         ]);
-        if (profileRes?.player) {
+        if (profileRes?.player && localMutationSeqRef.current === startSeq) {
           setPlayer(profileRes.player);
           if (typeof profileRes.mailboxUnreadCount === 'number' && !mailboxRes) {
             setMailboxUnreadCount(profileRes.mailboxUnreadCount);
@@ -267,9 +273,10 @@ export default function App() {
       });
     }
 
+    const bootSeq = localMutationSeqRef.current;
     void authenticateSession()
       .then((authRes) => {
-        if (!cancelled) {
+        if (!cancelled && localMutationSeqRef.current === bootSeq) {
           setPlayer(authRes.player);
         }
       })
@@ -402,30 +409,6 @@ export default function App() {
                       <span className="text-[11px] font-extrabold text-[#FFF4DF] tabular-nums leading-none">
                         {player.cores}
                       </span>
-                    </button>
-
-                    <span aria-hidden="true" className="w-[1px] h-3.5 bg-[#4C3F6E]/70" />
-
-                    <button
-                      type="button"
-                      data-testid="currency-insight-btn"
-                      onClick={() =>
-                        flashNotice({
-                          title: `Insight ${player.insight}/${player.maxInsight}`,
-                          subtitle: 'Tap Scenarios to reveal Hidden Rules',
-                          kind: 'gem',
-                        })
-                      }
-                      className="animate-gem-pulse flex items-center gap-0.5 cursor-pointer active:scale-90"
-                      aria-label={`Insight ${player.insight} of ${player.maxInsight}`}
-                    >
-                      {Array.from({ length: player.maxInsight }, (_, idx) => (
-                        <InsightGemIcon
-                          key={idx}
-                          filled={idx < player.insight}
-                          className="w-2.5 h-2.5"
-                        />
-                      ))}
                     </button>
                   </div>
 
@@ -724,7 +707,7 @@ export default function App() {
             <ActiveSystemWindowHost
               activeWindow={activeWindow}
               player={player}
-              setPlayer={setPlayer}
+              setPlayer={updatePlayer}
               onOpenWindow={navigateToWindow}
               onClose={() => navigateToWindow(null)}
               onNotice={flashNotice}

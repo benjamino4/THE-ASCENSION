@@ -537,7 +537,7 @@ test('Telegram Bot Webhook: enforces admin/private-group auth, executes guided w
 
       // 7. Gift resources & check zero ledger drift
       const giftRes = await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', {
-        text: `/gift ${NORMAL_TG_ID} cores=250 insight=2 rp=150 reason=tournament`,
+        text: `/gift ${NORMAL_TG_ID} cores=250 rp=150 reason=tournament`,
       });
       assert.ok(giftRes.json.replies?.[0]?.text.includes('Gift delivered'));
 
@@ -806,7 +806,7 @@ test('Admin Bot Overhaul: button-driven Card Wizard, live inventory sync, Player
       const adjustRes = await fetch(`${baseUrl}/api/admin/players/${NORMAL_TG_ID}/adjust`, {
         method: 'POST',
         headers: adminHeaders,
-        body: JSON.stringify({ coresDelta: 250, rpDelta: 45, insightDelta: 1, starsDelta: 100 }),
+        body: JSON.stringify({ coresDelta: 250, rpDelta: 45, starsDelta: 100 }),
       });
       assert.equal(adjustRes.status, 200);
 
@@ -1300,6 +1300,19 @@ test('Admin Full Control: button-driven Effect Creator, fairness bounds, Effect/
       const acJson = (await acRes.json()) as { logs: Array<{ severity: string }> };
       assert.ok(acJson.logs.length >= 1);
       assert.ok(acJson.logs.every((l) => l.severity === 'HIGH'));
+
+      // 10. Admin Bot confirmed Reset buttons for Global Stats & Pack Defaults
+      const pkResetPrompt = await sendCb('pk:rst');
+      assertAllCallbacksUnder64B(pkResetPrompt.replies);
+      assert.ok(pkResetPrompt.replies?.[0]?.replyMarkup?.inline_keyboard?.some((r) => r.some((b) => b.callback_data === 'pk:rsk')));
+      const pkResetDone = await sendCb('pk:rsk');
+      assert.ok(pkResetDone.replies?.[0]?.text.includes('Reset') || pkResetDone.replies?.[0]?.text.includes('default'));
+
+      const gsResetPrompt = await sendCb('gs:rst');
+      assertAllCallbacksUnder64B(gsResetPrompt.replies);
+      assert.ok(gsResetPrompt.replies?.[0]?.replyMarkup?.inline_keyboard?.some((r) => r.some((b) => b.callback_data === 'gs:rsk')));
+      const gsResetDone = await sendCb('gs:rsk');
+      assert.ok(gsResetDone.replies?.[0]?.text.includes('Reset') || gsResetDone.replies?.[0]?.text.includes('default'));
     } finally {
       await close();
     }

@@ -532,7 +532,6 @@ export function adminGiftPlayer(
   payload: {
     telegramId: string;
     cores?: number;
-    insight?: number;
     rp?: number;
     cardId?: string;
     shadowCardId?: string;
@@ -556,15 +555,13 @@ export function adminGiftPlayer(
   }
 
   const cores = payload.cores !== undefined ? Math.round(Number(payload.cores)) : 0;
-  const insight = payload.insight !== undefined ? Math.round(Number(payload.insight)) : 0;
   const rp = payload.rp !== undefined ? Math.round(Number(payload.rp)) : 0;
 
   if (
     !Number.isFinite(cores) || cores < 0 || cores > 50_000 ||
-    !Number.isFinite(insight) || insight < 0 || insight > 50 ||
     !Number.isFinite(rp) || rp < 0 || rp > 5_000
   ) {
-    const err = 'Gift quantities out of bounds (cores 0..50000, insight 0..50, rp 0..5000).';
+    const err = 'Gift quantities out of bounds (cores 0..50000, rp 0..5000).';
     appendAdminAuditLog(db, {
       admin_id: actor.adminId,
       action: 'GIFT_PLAYER',
@@ -590,19 +587,6 @@ export function adminGiftPlayer(
       reason: auditReason,
     });
     granted.cores = cores;
-  }
-
-  if (insight > 0) {
-    player.insight += insight;
-    player.max_insight = Math.max(player.max_insight, player.insight);
-    appendLedgerEntry(db, {
-      player_id: player.player_id,
-      delta_type: 'INSIGHT',
-      delta_amount: insight,
-      balance_after: player.insight,
-      reason: auditReason,
-    });
-    granted.insight = insight;
   }
 
   if (rp > 0) {
@@ -709,7 +693,7 @@ export function adminGiftPlayer(
   }
 
   if (Object.keys(granted).length === 0) {
-    const err = 'Specify at least one gift item (cores, insight, rp, cardId, or shadowCardId).';
+    const err = 'Specify at least one gift item (cores, rp, cardId, or shadowCardId).';
     appendAdminAuditLog(db, {
       admin_id: actor.adminId,
       action: 'GIFT_PLAYER',
@@ -725,7 +709,6 @@ export function adminGiftPlayer(
   player.updated_at = new Date().toISOString();
   const giftParts: string[] = [];
   if (granted.cores) giftParts.push(`+${String(granted.cores)} Cores`);
-  if (granted.insight) giftParts.push(`+${String(granted.insight)} Insight`);
   if (granted.rp) giftParts.push(`+${String(granted.rp)} RP`);
   if (granted.cardName) giftParts.push(`Card: ${String(granted.cardName)}`);
   if (granted.shadowCardName) giftParts.push(`Shadow: ${String(granted.shadowCardName)}`);
@@ -1269,7 +1252,6 @@ export function buildPlayerReport(db: DatabaseState, telegramId: string) {
       losses: player.losses,
       streak: player.streak,
       cores: player.cores,
-      insight: player.insight,
       ascension_status: player.ascension_status,
       divine_rank: player.divine_rank,
       banned: Boolean(player.banned),
@@ -1569,14 +1551,12 @@ export function adminAdjustPlayerResources(
     telegramId: string;
     coresDelta?: number;
     rpDelta?: number;
-    insightDelta?: number;
     starsDelta?: number;
     cores?: number;
     rp?: number;
-    insight?: number;
     reason?: string;
   },
-): AdminOpResult<{ playerId: string; telegramId: string; cores: number; rp: number; insight: number }> {
+): AdminOpResult<{ playerId: string; telegramId: string; cores: number; rp: number }> {
   const tgId = String(payload.telegramId ?? '').trim();
   const player = findPlayerByTelegramId(db, tgId);
   if (!player) {
@@ -1603,17 +1583,11 @@ export function adminAdjustPlayerResources(
     : payload.rp !== undefined
       ? Math.round(Number(payload.rp))
       : 0;
-  const insightDelta = payload.insightDelta !== undefined
-    ? Math.round(Number(payload.insightDelta))
-    : payload.insight !== undefined
-      ? Math.round(Number(payload.insight))
-      : 0;
   const starsDelta = payload.starsDelta !== undefined ? Math.round(Number(payload.starsDelta)) : 0;
 
   if (
     !Number.isFinite(coresDelta) || Math.abs(coresDelta) > 50_000 ||
-    !Number.isFinite(rpDelta) || Math.abs(rpDelta) > 10_000 ||
-    !Number.isFinite(insightDelta) || Math.abs(insightDelta) > 50
+    !Number.isFinite(rpDelta) || Math.abs(rpDelta) > 10_000
   ) {
     const err = 'Adjustment deltas out of bounds.';
     appendAdminAuditLog(db, {
@@ -1666,23 +1640,6 @@ export function adminAdjustPlayerResources(
     upsertPlayerLeaderboardEntry(db, player);
   }
 
-  if (insightDelta !== 0) {
-    const nextInsight = Math.max(0, player.insight + insightDelta);
-    const actualDelta = nextInsight - player.insight;
-    player.insight = nextInsight;
-    player.max_insight = Math.max(player.max_insight, player.insight);
-    if (actualDelta !== 0) {
-      appendLedgerEntry(db, {
-        player_id: player.player_id,
-        delta_type: 'INSIGHT',
-        delta_amount: actualDelta,
-        balance_after: player.insight,
-        reason,
-      });
-      parts.push(`Insight ${actualDelta >= 0 ? '+' : ''}${actualDelta}`);
-    }
-  }
-
   if (starsDelta !== 0) {
     parts.push(`Stars Bonus ${starsDelta >= 0 ? '+' : ''}${starsDelta}`);
   }
@@ -1699,7 +1656,7 @@ export function adminAdjustPlayerResources(
     admin_id: actor.adminId,
     action: 'ADJUST_PLAYER_RESOURCES',
     target: tgId,
-    payload: { coresDelta, rpDelta, insightDelta, starsDelta },
+    payload: { coresDelta, rpDelta, starsDelta },
     ip: actor.ip,
     result: 'SUCCESS',
   });
@@ -1712,7 +1669,6 @@ export function adminAdjustPlayerResources(
       telegramId: tgId,
       cores: player.cores,
       rp: player.rp,
-      insight: player.insight,
     },
   };
 }

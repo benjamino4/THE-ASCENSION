@@ -1637,12 +1637,19 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   };
 
   const handleFlexSwap = () => {
-    if (duel.phase !== 'PLANNING' || initializingBattle) return;
+    if (initializingBattle) {
+      onNotice('Arena still initializing.');
+      return;
+    }
+    if (duel.phase !== 'PLANNING') {
+      onNotice('Cannot swap during clash.');
+      return;
+    }
     const flexList = duel.playerReserve.slice(0, 2);
     const chosenFlex =
       flexList.find((c) => c.id === selectedFlexCardId) ?? flexList[0];
     if (!chosenFlex) {
-      onNotice('No Flex Reserve cards left to swap.');
+      onNotice('No Flex Reserve cards remaining.');
       return;
     }
     const swapOutHandCard =
@@ -1653,26 +1660,54 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       onNotice('No active hand card to swap with.');
       return;
     }
-    setDuel((cur) => ({
-      ...cur,
-      playerHand: cur.playerHand.map((c) => (c.id === swapOutHandCard.id ? chosenFlex : c)),
-      playerReserve: [
-        ...cur.playerReserve.filter((c) => c.id !== chosenFlex.id),
-        swapOutHandCard,
-      ],
-      selectedHandCardId: chosenFlex.id,
-      combatLog: [
-        `FLEX SWAP: ${chosenFlex.name.split(',')[0]} entered Active Hand!`,
-        cur.combatLog[1],
-      ],
-    }));
+    const occupiedSlot = isCardAssignedToSlot(duel.playerSlots, swapOutHandCard.id);
+    setDuel((cur) => {
+      const nextSlots = { ...cur.playerSlots };
+      if (occupiedSlot) {
+        nextSlots[occupiedSlot] = chosenFlex;
+      }
+      if (occupiedSlot) {
+        enqueueSlotsSync({
+          WARRIOR: nextSlots.WARRIOR?.id ?? null,
+          SENTINEL: nextSlots.SENTINEL?.id ?? null,
+          MAGE: nextSlots.MAGE?.id ?? null,
+        });
+      }
+      return {
+        ...cur,
+        playerSlots: nextSlots,
+        playerHand: cur.playerHand.map((c) => (c.id === swapOutHandCard.id ? chosenFlex : c)),
+        playerReserve: [
+          ...cur.playerReserve.filter((c) => c.id !== chosenFlex.id),
+          swapOutHandCard,
+        ],
+        selectedHandCardId: chosenFlex.id,
+        combatLog: [
+          occupiedSlot
+            ? `FLEX SWAP: ${chosenFlex.name.split(',')[0]} replaced ${swapOutHandCard.name.split(',')[0]} in ${occupiedSlot}!`
+            : `FLEX SWAP: ${chosenFlex.name.split(',')[0]} entered Active Hand!`,
+          cur.combatLog[1],
+        ],
+      };
+    });
     setSelectedFlexCardId(null);
     setPlanningSubPhase('FLEX');
-    onNotice(`Swapped ${chosenFlex.name.split(',')[0]} into Active Hand!`);
+    onNotice(
+      occupiedSlot
+        ? `Swapped ${chosenFlex.name.split(',')[0]} into ${occupiedSlot}!`
+        : `Swapped ${chosenFlex.name.split(',')[0]} into Active Hand!`,
+    );
   };
 
   const handleFlexTribute = () => {
-    if (duel.phase !== 'PLANNING' || initializingBattle) return;
+    if (initializingBattle) {
+      onNotice('Arena still initializing.');
+      return;
+    }
+    if (duel.phase !== 'PLANNING') {
+      onNotice('Cannot tribute during clash.');
+      return;
+    }
     const flexList = duel.playerReserve.slice(0, 2);
     const chosenFlex =
       flexList.find((c) => c.id === selectedFlexCardId) ?? flexList[0];
@@ -1701,7 +1736,14 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   };
 
   const handleFlexHold = () => {
-    if (duel.phase !== 'PLANNING' || initializingBattle) return;
+    if (initializingBattle) {
+      onNotice('Arena still initializing.');
+      return;
+    }
+    if (duel.phase !== 'PLANNING') {
+      onNotice('Cannot hold during clash.');
+      return;
+    }
     setSelectedFlexCardId(null);
     setPlanningSubPhase((prev) => (prev === 'FLEX' ? 'CLASH' : 'FLEX'));
     onNotice('Holding Flex Reserve — tap END TURN when ready.');
@@ -2445,6 +2487,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     artMotifKey={card.artMotifKey}
                     foil={player.equippedFoil}
                     livingCardArt={isSelected && Boolean(player.livingCardArt)}
+                    interactiveTilt={isSelected}
                     size="hand"
                     selected={isSelected}
                   />
@@ -2583,11 +2626,12 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       {flexDrawerOpen && (
         <div
           data-testid="flex-reserve-tray"
-          className="absolute inset-0 z-45 bg-[#04030A]/80 flex items-center justify-center p-4 animate-window-enter"
+          className="absolute inset-0 z-[60] touch-manipulation bg-[#04030A]/82 flex items-center justify-center p-4 animate-window-enter"
           onClick={() => setFlexDrawerOpen(false)}
         >
           <div
-            className="w-full max-w-[330px] rounded-[18px] bg-[#0B0718] border border-[#A855F7]/55 p-3.5 flex flex-col gap-2.5"
+            className="w-full max-w-[334px] rounded-[18px] bg-[#0B0718] border border-[#A855F7]/65 p-3.5 flex flex-col gap-2.5 touch-manipulation"
+            style={{ boxShadow: '0 8px 0 rgba(2,1,7,0.86)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -2608,7 +2652,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   setFlexDrawerOpen(false);
                 }}
                 aria-label="Close Tactical Flex"
-                className="w-7.5 h-7.5 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+                className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-transform touch-manipulation"
               >
                 <CloseRuneIcon className="w-6 h-6" />
               </button>
@@ -2621,16 +2665,15 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 </p>
               ) : (
                 flexCards.map((fc) => {
-                  const isFlexSelected = selectedFlexCardId === fc.id;
+                  const isFlexSelected = (selectedFlexCardId ?? flexCards[0]?.id) === fc.id;
                   return (
                     <button
                       key={fc.id}
                       type="button"
-                      disabled={!isPlanning}
                       onClick={() =>
                         setSelectedFlexCardId((cur) => (cur === fc.id ? null : fc.id))
                       }
-                      className={`flex-1 rounded-xl p-2 border text-left cursor-pointer transition-transform active:scale-95 ${
+                      className={`flex-1 rounded-xl p-2 border text-left cursor-pointer transition-transform active:scale-95 touch-manipulation ${
                         isFlexSelected
                           ? 'bg-[#2E1065] border-[#FFE08A]'
                           : 'bg-[#120D24] border-white/15'
@@ -2648,40 +2691,78 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               )}
             </div>
 
+            {flexCards.length > 0 && duel.playerHand.length > 0 && (
+              <div className="flex flex-col gap-1">
+                <span className="text-[8px] font-black uppercase tracking-wider text-[#94A3B8]">
+                  Replace Hand Card:
+                </span>
+                <div className="flex items-center gap-1 overflow-x-auto scrollbar-none pb-0.5">
+                  {duel.playerHand.map((hc) => {
+                    const activeTargetId =
+                      duel.selectedHandCardId ??
+                      duel.playerHand.find((c) => isCardAssignedToSlot(duel.playerSlots, c.id) === null)?.id ??
+                      duel.playerHand[0]?.id;
+                    const isTarget = activeTargetId === hc.id;
+                    const slotTag = isCardAssignedToSlot(duel.playerSlots, hc.id);
+                    return (
+                      <button
+                        key={hc.id}
+                        type="button"
+                        onClick={() => setDuel((cur) => ({ ...cur, selectedHandCardId: hc.id }))}
+                        className={`shrink-0 rounded-lg px-2 py-1 border text-[8.5px] font-extrabold cursor-pointer touch-manipulation ${
+                          isTarget
+                            ? 'bg-[#0C4A6E] border-[#67E8F9] text-white'
+                            : 'bg-[#120D24] border-white/12 text-[#CBD5E1]'
+                        }`}
+                      >
+                        {hc.name.split(',')[0].slice(0, 10)}{slotTag ? ` (${slotTag[0]})` : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 data-testid="flex-swap-btn"
-                disabled={!isPlanning || flexCards.length === 0}
+                aria-disabled={!isPlanning || flexCards.length === 0}
                 onClick={() => {
                   handleFlexSwap();
-                  setFlexDrawerOpen(false);
+                  if (isPlanning && flexCards.length > 0) setFlexDrawerOpen(false);
                 }}
-                className="h-8 rounded-full bg-[#162038] border border-[#38BDF8]/65 text-[9px] font-black text-[#E0F2FE] uppercase cursor-pointer active:scale-95 disabled:opacity-40"
+                className={`h-9 rounded-full bg-[#162038] border border-[#38BDF8]/75 text-[9.5px] font-black text-[#E0F2FE] uppercase cursor-pointer active:scale-95 touch-manipulation ${
+                  !isPlanning || flexCards.length === 0 ? 'opacity-45' : ''
+                }`}
               >
                 SWAP
               </button>
               <button
                 type="button"
                 data-testid="flex-tribute-btn"
-                disabled={!isPlanning || flexCards.length === 0}
+                aria-disabled={!isPlanning || flexCards.length === 0}
                 onClick={() => {
                   handleFlexTribute();
-                  setFlexDrawerOpen(false);
+                  if (isPlanning && flexCards.length > 0) setFlexDrawerOpen(false);
                 }}
-                className="h-8 rounded-full bg-[#0B2E26] border border-[#34D399]/65 text-[9px] font-black text-[#A7F3D0] uppercase cursor-pointer active:scale-95 disabled:opacity-40"
+                className={`h-9 rounded-full bg-[#0B2E26] border border-[#34D399]/75 text-[9.5px] font-black text-[#A7F3D0] uppercase cursor-pointer active:scale-95 touch-manipulation ${
+                  !isPlanning || flexCards.length === 0 ? 'opacity-45' : ''
+                }`}
               >
                 TRIBUTE
               </button>
               <button
                 type="button"
                 data-testid="flex-hold-btn"
-                disabled={!isPlanning}
+                aria-disabled={!isPlanning}
                 onClick={() => {
                   handleFlexHold();
-                  setFlexDrawerOpen(false);
+                  if (isPlanning) setFlexDrawerOpen(false);
                 }}
-                className="h-8 rounded-full bg-[#24163D] border border-[#A855F7]/65 text-[9px] font-black text-[#F3E8FF] uppercase cursor-pointer active:scale-95 disabled:opacity-40"
+                className={`h-9 rounded-full bg-[#24163D] border border-[#A855F7]/75 text-[9.5px] font-black text-[#F3E8FF] uppercase cursor-pointer active:scale-95 touch-manipulation ${
+                  !isPlanning ? 'opacity-45' : ''
+                }`}
               >
                 HOLD
               </button>
@@ -2733,55 +2814,73 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             }}
           />
 
-          {/* Victory Sunburst Rays SVG (1 animated element) */}
+          {/* Victory Sunburst Rays SVG (1 animated element, 16 solid crisp ray wedges) */}
           {isVictory && (
             <svg
               aria-hidden="true"
-              viewBox="0 0 260 260"
-              className="animate-sunburst-spin pointer-events-none absolute left-1/2 top-[41%] -translate-x-1/2 -translate-y-1/2 w-[340px] h-[340px] opacity-25"
+              viewBox="0 0 300 300"
+              className="animate-sunburst-spin pointer-events-none absolute left-1/2 top-[41%] -translate-x-1/2 -translate-y-1/2 w-[380px] h-[380px] opacity-30"
             >
-              {Array.from({ length: 12 }, (_, idx) => (
+              {Array.from({ length: 16 }, (_, idx) => (
                 <polygon
                   key={idx}
-                  points="130,130 116,0 144,0"
-                  fill="#FDE047"
-                  fillOpacity={idx % 2 === 0 ? '0.45' : '0.18'}
-                  transform={`rotate(${idx * 30} 130 130)`}
+                  points="150,150 135,0 165,0"
+                  fill={idx % 3 === 0 ? '#FEF08A' : idx % 3 === 1 ? '#FB923C' : '#F472B6'}
+                  fillOpacity={idx % 2 === 0 ? '0.52' : '0.2'}
+                  transform={`rotate(${idx * 22.5} 150 150)`}
                 />
               ))}
             </svg>
           )}
 
-          {/* Solid Ambient Shards: Rising Gold Embers (Victory) / Falling Ash Motes (Defeat) — Max 3 elems */}
+          {/* Solid Ambient Shards: Grouped rising gold ember polygons (Victory) / falling ash motes (Defeat) — 2 animated groups max */}
           {isVictory ? (
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-              <span
-                className="animate-victory-ember absolute bottom-[18%] left-[14%] w-2 h-2 rotate-45 bg-[#FDE047] border border-[#FFFBEB]"
+              <svg
+                viewBox="0 0 390 844"
+                className="animate-victory-ember absolute inset-0 w-full h-full"
                 style={{ animationDelay: '0s' }}
-              />
-              <span
-                className="animate-victory-ember absolute bottom-[22%] right-[16%] w-1.5 h-2.5 bg-[#F59E0B] border border-[#FEF3C7]"
-                style={{ animationDelay: '1.6s' }}
-              />
-              <span
-                className="animate-victory-ember absolute bottom-[14%] left-[48%] w-1.5 h-1.5 rotate-12 bg-[#FEF3C7]"
-                style={{ animationDelay: '3.1s' }}
-              />
+              >
+                <polygon points="48,720 56,708 62,720 54,728" fill="#FDE047" stroke="#FFFBEB" strokeWidth="1" />
+                <polygon points="164,780 172,768 178,782 170,790" fill="#FB923C" stroke="#FEF3C7" strokeWidth="0.9" />
+                <polygon points="296,740 304,724 312,740 302,748" fill="#FEF08A" stroke="#FFFBEB" strokeWidth="1" />
+                <polygon points="338,650 344,640 350,652 342,658" fill="#F59E0B" />
+                <polygon points="88,610 96,598 102,612 94,618" fill="#FEF9C3" />
+              </svg>
+              <svg
+                viewBox="0 0 390 844"
+                className="animate-victory-ember absolute inset-0 w-full h-full"
+                style={{ animationDelay: '2.4s' }}
+              >
+                <polygon points="118,750 124,738 130,750 122,756" fill="#FDE047" />
+                <polygon points="236,700 244,686 252,700 242,708" fill="#FDBA74" stroke="#FFFBEB" strokeWidth="0.9" />
+                <polygon points="354,760 360,748 366,760 358,766" fill="#FEF08A" />
+                <polygon points="32,640 38,630 44,640 36,646" fill="#FBBF24" />
+              </svg>
             </div>
           ) : !isDraw ? (
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-              <span
-                className="animate-defeat-ash absolute top-[12%] left-[18%] w-1.5 h-1.5 rotate-12 bg-[#64748B]"
+              <svg
+                viewBox="0 0 390 844"
+                className="animate-defeat-ash absolute inset-0 w-full h-full"
                 style={{ animationDelay: '0s' }}
-              />
-              <span
-                className="animate-defeat-ash absolute top-[8%] right-[22%] w-2 h-1 bg-[#475569]"
-                style={{ animationDelay: '2.2s' }}
-              />
-              <span
-                className="animate-defeat-ash absolute top-[16%] left-[56%] w-1 h-1.5 bg-[#94A3B8]"
-                style={{ animationDelay: '4.1s' }}
-              />
+              >
+                <polygon points="62,64 70,60 72,68 64,70" fill="#64748B" />
+                <polygon points="184,36 192,40 188,48 180,44" fill="#94A3B8" />
+                <polygon points="308,82 318,78 316,88 306,90" fill="#475569" />
+                <polygon points="256,192 264,188 262,196 254,198" fill="#9F1239" />
+                <polygon points="94,240 100,236 102,244 96,246" fill="#64748B" />
+              </svg>
+              <svg
+                viewBox="0 0 390 844"
+                className="animate-defeat-ash absolute inset-0 w-full h-full"
+                style={{ animationDelay: '3.2s' }}
+              >
+                <polygon points="132,96 140,92 142,100 134,102" fill="#475569" />
+                <polygon points="342,140 350,136 348,144 340,146" fill="#64748B" />
+                <polygon points="44,180 50,176 52,184 46,186" fill="#94A3B8" />
+                <polygon points="222,126 230,122 228,130 220,132" fill="#881337" />
+              </svg>
             </div>
           ) : null}
 
@@ -2990,8 +3089,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             </div>
           </div>
 
-          {/* MATCH DETAILS DARK-GLASS BARS (Compact for zero-scroll 390x844) */}
-          <div className="relative z-10 flex flex-col gap-1">
+          {/* MATCH DETAILS DARK-GLASS BARS (Compact for zero-scroll 390x844, staggered reveal) */}
+          <div className={`relative z-10 flex flex-col gap-1 ${isVictory ? 'animate-result-bars' : 'animate-result-bars-muted'}`}>
             {/* 1. RP & Cores with directional arrow */}
             <div
               className="rounded-xl px-2.5 py-1 flex items-center justify-between"

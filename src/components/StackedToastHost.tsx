@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   CoreCoinIcon,
-  InsightGemIcon,
   RankCrestShield,
   TelegramStarCoinIcon,
 } from '../icons';
@@ -38,7 +37,7 @@ export function inferToastPayload(input: NoticeInput): ToastPayload {
     kind = 'star';
   } else if (lower.includes('core') || lower.includes('pack') || lower.includes('foil')) {
     kind = 'coin';
-  } else if (lower.includes('insight') || lower.includes('rule') || lower.includes('skill')) {
+  } else if (lower.includes('rule') || lower.includes('skill') || lower.includes('oracle')) {
     kind = 'gem';
   } else if (lower.includes('fail') || lower.includes('error') || lower.includes('unable') || lower.includes('cannot') || lower.includes('cancel')) {
     kind = 'warn';
@@ -60,7 +59,14 @@ export function inferToastPayload(input: NoticeInput): ToastPayload {
 const ToastIcon: React.FC<{ kind: ToastKind }> = ({ kind }) => {
   if (kind === 'star') return <TelegramStarCoinIcon className="w-6 h-6 shrink-0" />;
   if (kind === 'coin') return <CoreCoinIcon className="w-6 h-6 shrink-0" />;
-  if (kind === 'gem') return <InsightGemIcon filled className="w-5 h-5 shrink-0" />;
+  if (kind === 'gem') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" className="w-5 h-5 shrink-0" aria-hidden="true">
+        <polygon points="12,2 21,12 12,22 3,12" fill="#0891B2" stroke="#E0F2FE" strokeWidth="1.5" strokeLinejoin="round" />
+        <polygon points="12,5 16.5,12 12,19 7.5,12" fill="#67E8F9" />
+      </svg>
+    );
+  }
   if (kind === 'warn') {
     return (
       <svg viewBox="0 0 28 28" fill="none" className="w-6 h-6 shrink-0" aria-hidden="true">

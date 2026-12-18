@@ -672,7 +672,7 @@ export const PackOpenerView: React.FC<{
               <CoreCoinIcon className="w-5 h-5" />
               <span>40 Cores</span>
               <span className="text-[#94A3B8] font-bold">·</span>
-              <span className="text-[#67E8F9] font-extrabold">+1 Insight</span>
+              <span className="text-[#E9D5FF] font-extrabold">2 Vessels</span>
             </div>
 
             <button
@@ -728,7 +728,7 @@ export const PackOpenerView: React.FC<{
               <span className="text-[#E9D5FF]">
                 {opened.totalDuplicateCores > 0
                   ? `2 Cards Added • Duplicates: +${opened.totalDuplicateCores} Cores`
-                  : '2 New Cards Added • +1 Insight'}
+                  : '2 New Cards Added to Arsenal'}
               </span>
               <span className="text-[#FDE68A] tabular-nums">{player.deck.length} Total</span>
             </div>
