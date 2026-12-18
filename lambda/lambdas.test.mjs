@@ -300,10 +300,13 @@ test('Lambda 6: store handles catalog, XTR star-invoice, verify-stars (paid & ca
 });
 
 test('Lambda 7: battle-engine supports me/mailbox/matchmaking-join/poll/bot-fallback and admin-bot supports bots/players/audit-logs', async () => {
-  await withTempDb(async () => {
-    const p1Init = makeInitData(778801, 'LambdaP1');
-    const p2Init = makeInitData(778802, 'LambdaP2');
-    const adminInit = makeInitData(999111, 'AdminLambda');
+  await withEnv(async () => {
+    const store = createLambdaStore();
+    const battleEngine = createBattleEngineHandler(store);
+    const adminBot = createAdminBotHandler(store);
+    const p1Init = makeSignedInitData(778801, 'LambdaP1');
+    const p2Init = makeSignedInitData(778802, 'LambdaP2');
+    const adminInit = makeSignedInitData(ADMIN_TG_ID, 'AdminLambda');
 
     // Register P1 and P2 via profile sync
     const me1 = await battleEngine({

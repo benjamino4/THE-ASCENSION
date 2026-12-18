@@ -1,16 +1,26 @@
 import crypto from 'node:crypto';
 import {
   EFFECT_TEMPLATES,
+  adminAdjustPlayerResources,
   adminAscendPlayer,
   adminBanPlayer,
+  adminCreateBot,
   adminCreateCard,
   adminCreateEffect,
+  adminDeleteBot,
+  adminEditBot,
   adminEditCard,
+  adminFlagPlayer,
+  adminGetAuditLogsPage,
+  adminGetBotsPage,
+  adminGetCardInstances,
   adminGetCardsPage,
+  adminGetPlayersPage,
   adminGiftPlayer,
   adminGiftStoreItem,
   adminResetDatabase,
   adminResetLeaderboard,
+  adminResetPlayerSeasonRank,
   adminResetSeason,
   adminSetStorePrice,
   adminToggleScenario,
@@ -19,6 +29,7 @@ import {
   adminUpdatePackConfig,
   adminUpdateSeason,
   adminUpsertScenario,
+  adminWipePlayer,
   appendAdminAuditLog,
   buildEconomyReport,
   buildPlayerReport,
@@ -154,10 +165,87 @@ export function createAdminBotHandler(store = createLambdaStore()) {
       const data = await store.readOnly((db) => adminGetCardsPage(db, page, pageSize));
       return jsonResponse(200, data);
     }
+    if (action === 'card-instances') {
+      const data = await store.readOnly((db) => adminGetCardInstances(db, String(body.cardId ?? '')));
+      return jsonResponse(200, data);
+    }
     if (action === 'edit-card') {
       const out = await store.runTransaction((db) =>
         adminEditCard(db, actor, String(body.cardId ?? ''), body.updates ?? body),
       );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'players') {
+      const page = Number.parseInt(String(body.page ?? '1'), 10) || 1;
+      const pageSize = Number.parseInt(String(body.pageSize ?? '20'), 10) || 20;
+      const data = await store.readOnly((db) => adminGetPlayersPage(db, page, pageSize));
+      return jsonResponse(200, data);
+    }
+    if (action === 'adjust-player') {
+      const payload = body.payload ?? body;
+      const out = await store.runTransaction((db) =>
+        adminAdjustPlayerResources(db, actor, {
+          telegramId: String(payload.telegramId ?? ''),
+          coresDelta: payload.coresDelta !== undefined ? Number(payload.coresDelta) : undefined,
+          rpDelta: payload.rpDelta !== undefined ? Number(payload.rpDelta) : undefined,
+          insightDelta: payload.insightDelta !== undefined ? Number(payload.insightDelta) : undefined,
+          starsDelta: payload.starsDelta !== undefined ? Number(payload.starsDelta) : undefined,
+          cores: payload.cores !== undefined ? Number(payload.cores) : undefined,
+          rp: payload.rp !== undefined ? Number(payload.rp) : undefined,
+          insight: payload.insight !== undefined ? Number(payload.insight) : undefined,
+          reason: typeof payload.reason === 'string' ? payload.reason : undefined,
+        }),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'flag-player') {
+      const out = await store.runTransaction((db) =>
+        adminFlagPlayer(
+          db,
+          actor,
+          String(body.telegramId ?? ''),
+          body.flagged !== false,
+          typeof body.reason === 'string' ? body.reason : undefined,
+        ),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'reset-player-rank') {
+      const out = await store.runTransaction((db) =>
+        adminResetPlayerSeasonRank(db, actor, String(body.telegramId ?? ''), String(body.confirmationPhrase ?? '')),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'wipe-player') {
+      const out = await store.runTransaction((db) =>
+        adminWipePlayer(
+          db,
+          actor,
+          String(body.telegramId ?? ''),
+          String(body.confirmationPhrase ?? ''),
+          String(body.secondConfirmationPhrase ?? ''),
+        ),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'bots') {
+      const page = Number.parseInt(String(body.page ?? '1'), 10) || 1;
+      const pageSize = Number.parseInt(String(body.pageSize ?? '20'), 10) || 20;
+      const data = await store.readOnly((db) => adminGetBotsPage(db, page, pageSize));
+      return jsonResponse(200, data);
+    }
+    if (action === 'create-bot') {
+      const out = await store.runTransaction((db) => adminCreateBot(db, actor, body.payload ?? body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'edit-bot') {
+      const out = await store.runTransaction((db) =>
+        adminEditBot(db, actor, String(body.botId ?? ''), body.updates ?? body),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'delete-bot') {
+      const out = await store.runTransaction((db) => adminDeleteBot(db, actor, String(body.botId ?? '')));
       return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
     }
     if (action === 'pack-config') {
@@ -245,6 +333,16 @@ export function createAdminBotHandler(store = createLambdaStore()) {
     }
     if (action === 'report-economy') {
       return jsonResponse(200, await store.readOnly((db) => buildEconomyReport(db)));
+    }
+    if (action === 'audit-logs') {
+      if (body.page !== undefined) {
+        const page = Number.parseInt(String(body.page ?? '1'), 10) || 1;
+        const pageSize = Number.parseInt(String(body.pageSize ?? '20'), 10) || 20;
+        const data = await store.readOnly((db) => adminGetAuditLogsPage(db, page, pageSize));
+        return jsonResponse(200, data);
+      }
+      const logs = await store.readOnly((db) => db.admin_audit_logs.slice(-200).reverse());
+      return jsonResponse(200, { logs });
     }
     if (action === 'delete-audit-logs') {
       await store.runTransaction((db) => {

@@ -37,16 +37,26 @@ export {
   unsealObsidianPack,
 } from '../src/gameState.ts';
 export {
+  adminAdjustPlayerResources,
   adminAscendPlayer,
   adminBanPlayer,
+  adminCreateBot,
   adminCreateCard,
   adminCreateEffect,
+  adminDeleteBot,
+  adminEditBot,
   adminEditCard,
+  adminFlagPlayer,
+  adminGetAuditLogsPage,
+  adminGetBotsPage,
+  adminGetCardInstances,
   adminGetCardsPage,
+  adminGetPlayersPage,
   adminGiftPlayer,
   adminGiftStoreItem,
   adminResetDatabase,
   adminResetLeaderboard,
+  adminResetPlayerSeasonRank,
   adminResetSeason,
   adminSetStorePrice,
   adminToggleScenario,
@@ -55,6 +65,7 @@ export {
   adminUpdatePackConfig,
   adminUpdateSeason,
   adminUpsertScenario,
+  adminWipePlayer,
   buildEconomyReport,
   buildPlayerReport,
   buildSeasonReport,
@@ -76,6 +87,12 @@ export {
   verifySessionToken,
 } from './auth.ts';
 export {
+  botFallbackServerMatchmaking,
+  cancelServerMatchmaking,
+  joinServerMatchmaking,
+  pollServerMatchmaking,
+} from './matchmaking.ts';
+export {
   EFFECT_TEMPLATES,
   computeScenarioRuleModifier,
 } from './registry.ts';
@@ -94,6 +111,9 @@ export {
   getActiveScenarioForPlayer,
   getAiRankProfile,
   getPlayerCombinedDeck,
+  hydrateDbDefaults,
+  pickRankMatchedBot,
+  pushPlayerMailboxNotification,
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
   upsertPlayerLeaderboardEntry,

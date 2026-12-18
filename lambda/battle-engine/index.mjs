@@ -5,6 +5,10 @@ import {
   applyColiseumOutcome,
   applyRequestedFormationSlots,
   appendLedgerEntry,
+  botFallbackServerMatchmaking,
+  buildAiOpponentPoolForRank,
+  buildServerSRankLeaderboard,
+  cancelServerMatchmaking,
   completeFinalTrial,
   computePlanChecksum,
   computeScenarioRuleModifier,
@@ -18,6 +22,10 @@ import {
   getPlayerSkillMonarchLevel,
   getTelegramBotToken,
   hasSovereignsEchoEquipped,
+  hydrateDbDefaults,
+  joinServerMatchmaking,
+  pickRankMatchedBot,
+  pollServerMatchmaking,
   runAnomalyScan,
   sanitizeDuelForClient,
   simulateDeterministicTurn,
@@ -62,7 +70,7 @@ function buildDynamicOpponentPool(db) {
   return picked.length >= 6 ? picked : undefined;
 }
 
-function resolveCallerIdentity(event, store) {
+async function resolveCallerIdentity(event, store, autoCreate = false) {
   const botToken = getTelegramBotToken();
   const rawInitData = getHeader(event, 'x-telegram-init-data') || (() => {
     const auth = getHeader(event, 'authorization');
@@ -70,18 +78,40 @@ function resolveCallerIdentity(event, store) {
   })();
   const authHeader = getHeader(event, 'authorization');
   const bearer = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+  const ip = getClientIp(event);
 
-  return store.readOnly((db) => {
-    if (rawInitData) {
-      if (!botToken) return { ok: false, status: 503, error: 'TELEGRAM_BOT_TOKEN not configured.' };
-      const verified = validateTelegramInitData(rawInitData, botToken);
-      if (!verified.ok) return { ok: false, status: 401, error: verified.reason };
+  if (rawInitData) {
+    if (!botToken) return { ok: false, status: 503, error: 'TELEGRAM_BOT_TOKEN not configured.' };
+    const verified = validateTelegramInitData(rawInitData, botToken);
+    if (!verified.ok) return { ok: false, status: 401, error: verified.reason };
+    if (autoCreate) {
+      return store.runTransaction((db) => {
+        hydrateDbDefaults(db);
+        const existingPid = db.telegramIndex[verified.data.telegramId];
+        const player = existingPid
+          ? db.players[existingPid]
+          : createInitialPlayerInDb(db, {
+              telegramId: verified.data.telegramId,
+              username: verified.data.username,
+              ip,
+              deviceFingerprint: 'lambda-battle-engine',
+              accountAgeDaysEstimate: verified.data.accountAgeDaysEstimate,
+            });
+        if (!player) return { ok: false, status: 401, error: 'Player not initialized.' };
+        if (player.banned) return { ok: false, status: 403, error: `Account banned: ${player.ban_reason ?? 'Admin enforcement'}` };
+        return { ok: true, playerId: player.player_id, telegramId: player.telegram_id };
+      });
+    }
+    return store.readOnly((db) => {
       const pid = db.telegramIndex[verified.data.telegramId];
       const player = pid ? db.players[pid] : null;
       if (!player) return { ok: false, status: 401, error: 'Player not initialized.' };
       if (player.banned) return { ok: false, status: 403, error: `Account banned: ${player.ban_reason ?? 'Admin enforcement'}` };
       return { ok: true, playerId: player.player_id, telegramId: player.telegram_id };
-    }
+    });
+  }
+
+  return store.readOnly((db) => {
     if (bearer) {
       const session = verifySessionToken(bearer);
       if (!session.ok) return { ok: false, status: 401, error: session.reason };
@@ -224,27 +254,121 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
       return jsonResponse(200, simResult);
     }
 
-    // Authenticated stateful battle operations ('start', 'assign', 'end-phase')
-    const auth = await resolveCallerIdentity(event, store);
+    // Authenticated stateful battle operations
+    const auth = await resolveCallerIdentity(event, store, action === 'me');
     if (!auth.ok) {
       return jsonResponse(auth.status, { error: auth.error });
     }
     const { playerId, telegramId } = auth;
     const ip = getClientIp(event);
 
+    if (action === 'me') {
+      const data = await store.readOnly((db) => {
+        hydrateDbDefaults(db);
+        const player = db.players[playerId];
+        if (!player) return null;
+        const board = buildServerSRankLeaderboard(db, playerId);
+        const mailboxUnreadCount = (db.player_mailboxes?.[playerId] ?? []).filter((n) => !n.read).length;
+        return {
+          player: toClientPlayerState(db, playerId),
+          shadowCards: db.shadow_cards[playerId] ?? [],
+          ledgerCount: db.ledger.filter((e) => e.player_id === playerId).length,
+          leaderboardPosition: board.position,
+          flaggedReview: player.flagged_review,
+          flagReason: player.flag_reason,
+          mailboxUnreadCount,
+        };
+      });
+      if (!data) {
+        return jsonResponse(404, { error: 'Player not found.' });
+      }
+      return jsonResponse(200, data);
+    }
+
+    if (action === 'mailbox') {
+      const out = await store.readOnly((db) => {
+        hydrateDbDefaults(db);
+        const notifications = db.player_mailboxes[playerId] ?? [];
+        return {
+          notifications,
+          unreadCount: notifications.filter((n) => !n.read).length,
+        };
+      });
+      return jsonResponse(200, out);
+    }
+
+    if (action === 'mailbox-read') {
+      const ids = Array.isArray(body.ids) ? new Set(body.ids.map(String)) : null;
+      const out = await store.runTransaction((db) => {
+        hydrateDbDefaults(db);
+        const notifications = db.player_mailboxes[playerId] ?? [];
+        for (const n of notifications) {
+          if (!ids || ids.has(n.id)) {
+            n.read = true;
+          }
+        }
+        return {
+          notifications,
+          unreadCount: notifications.filter((n) => !n.read).length,
+        };
+      });
+      return jsonResponse(200, out);
+    }
+
+    if (action === 'matchmaking-join') {
+      const mode = body.mode === '2v2' ? '2v2' : '1v1';
+      const fromScenario = Boolean(body.fromScenario);
+      const out = await store.runTransaction((db) =>
+        joinServerMatchmaking(db, playerId, { mode, fromScenario }),
+      );
+      return jsonResponse(out.ok ? 200 : out.status, out.ok ? out : { error: out.error });
+    }
+
+    if (action === 'matchmaking-poll') {
+      const out = await store.runTransaction((db) => pollServerMatchmaking(db, playerId));
+      return jsonResponse(out.ok ? 200 : out.status, out.ok ? out : { error: out.error });
+    }
+
+    if (action === 'matchmaking-cancel') {
+      const out = await store.runTransaction((db) => cancelServerMatchmaking(db, playerId));
+      return jsonResponse(200, out);
+    }
+
+    if (action === 'matchmaking-bot') {
+      const mode = body.mode === '2v2' ? '2v2' : '1v1';
+      const fromScenario = Boolean(body.fromScenario);
+      const botId = typeof body.botId === 'string' ? body.botId : undefined;
+      const out = await store.runTransaction((db) =>
+        botFallbackServerMatchmaking(db, playerId, { mode, fromScenario, botId }),
+      );
+      return jsonResponse(out.ok ? 200 : out.status, out.ok ? out : { error: out.error });
+    }
+
     if (action === 'start') {
       const mode = body.mode === '2v2' ? '2v2' : '1v1';
       const fromScenario = Boolean(body.fromScenario);
       const isFinalTrial = Boolean(body.isFinalTrial);
       const unlimitedTurns = body.unlimitedTurns !== false;
+      const requestedBotId = typeof body.botId === 'string' ? body.botId : undefined;
+      const requestedOpponent =
+        body.opponent && typeof body.opponent === 'object' ? body.opponent : undefined;
 
       const created = await store.runTransaction((db) => {
+        hydrateDbDefaults(db);
         const player = db.players[playerId];
         if (!player) return { status: 404, error: 'Player not found.' };
 
         const clientPlayer = toClientPlayerState(db, playerId);
         const activeScenarioRecord = fromScenario ? getActiveScenarioForPlayer(db, player) : null;
         const activeScenario = computeScenarioRuleModifier(activeScenarioRecord);
+        const matchedBot =
+          !isFinalTrial && (requestedBotId || requestedOpponent?.botId)
+            ? pickRankMatchedBot(db, clientPlayer.rank, requestedBotId ?? requestedOpponent?.botId)
+            : null;
+        const customOpponentPool = matchedBot
+          ? buildAiOpponentPoolForRank(db, matchedBot.rank, matchedBot.bot_id)
+          : buildDynamicOpponentPool(db);
+
         const duel = createBattleStateFromPlayer({
           deck: getPlayerCombinedDeck(db, playerId),
           shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
@@ -254,7 +378,10 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
           playerWinStreak: clientPlayer.streak,
           isFinalTrial,
           fromScenario,
-          customOpponentPool: buildDynamicOpponentPool(db),
+          customOpponentPool,
+          opponentName: matchedBot?.name ?? requestedOpponent?.name,
+          opponentRank: matchedBot?.rank ?? requestedOpponent?.rank,
+          opponentRankLabel: matchedBot ? `${matchedBot.rank}-RANK BOT · ${matchedBot.difficulty}` : undefined,
           activeScenario,
           unlimitedTurns,
           maxTurns: unlimitedTurns ? 999 : 4,

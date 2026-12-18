@@ -78,6 +78,7 @@ export interface CardInventoryRecord {
   max_upgrade_cap?: number;
   burn_value?: number;
   shadow_extractable?: boolean;
+  source_card_id?: string;
 }
 
 export function createAntiCheatLog(params: {

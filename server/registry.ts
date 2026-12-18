@@ -708,6 +708,31 @@ export function validateGameConfig(
   if (!Number.isInteger(seasonTotalDays) || seasonTotalDays < 15 || seasonTotalDays > 180) {
     return { ok: false, error: 'seasonTotalDays must be an integer between 15 and 180.' };
   }
+  const awakeningHpThreshold =
+    raw.awakeningHpThreshold !== undefined ? Number(raw.awakeningHpThreshold) : current.awakeningHpThreshold;
+  if (!Number.isInteger(awakeningHpThreshold) || awakeningHpThreshold < 1 || awakeningHpThreshold > 8) {
+    return { ok: false, error: 'awakeningHpThreshold must be an integer between 1 and 8.' };
+  }
+  const starScalingFactor =
+    raw.starScalingFactor !== undefined ? Number(raw.starScalingFactor) : current.starScalingFactor;
+  if (!Number.isFinite(starScalingFactor) || starScalingFactor < 0.5 || starScalingFactor > 2.0) {
+    return { ok: false, error: 'starScalingFactor must be between 0.5 and 2.0.' };
+  }
+  const statCapMultiplier =
+    raw.statCapMultiplier !== undefined ? Number(raw.statCapMultiplier) : current.statCapMultiplier;
+  if (!Number.isFinite(statCapMultiplier) || statCapMultiplier < 0.7 || statCapMultiplier > 1.5) {
+    return { ok: false, error: 'statCapMultiplier must be between 0.7 and 1.5.' };
+  }
+  const ascensionTopCap =
+    raw.ascensionTopCap !== undefined ? Number(raw.ascensionTopCap) : current.ascensionTopCap;
+  if (!Number.isInteger(ascensionTopCap) || ascensionTopCap < 5 || ascensionTopCap > 200) {
+    return { ok: false, error: 'ascensionTopCap must be an integer between 5 and 200.' };
+  }
+  const seasonNewGodsCap =
+    raw.seasonNewGodsCap !== undefined ? Number(raw.seasonNewGodsCap) : current.seasonNewGodsCap;
+  if (!Number.isInteger(seasonNewGodsCap) || seasonNewGodsCap < 1 || seasonNewGodsCap > 50) {
+    return { ok: false, error: 'seasonNewGodsCap must be an integer between 1 and 50.' };
+  }
   return {
     ok: true,
     config: {
@@ -718,6 +743,11 @@ export function validateGameConfig(
       perfectFitMageSpecial,
       liquidHpScale: Number(liquidHpScale.toFixed(2)),
       seasonTotalDays,
+      awakeningHpThreshold,
+      starScalingFactor: Number(starScalingFactor.toFixed(2)),
+      statCapMultiplier: Number(statCapMultiplier.toFixed(2)),
+      ascensionTopCap,
+      seasonNewGodsCap,
     },
   };
 }

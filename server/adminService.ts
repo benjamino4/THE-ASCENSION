@@ -5,13 +5,16 @@ import type { DynamicEffectDef } from '../src/arenaEngine.ts';
 import {
   DEFAULT_GAME_CONFIG,
   PANTHEON_DIVINE_RANKS,
+  RANK_TIERS,
   STORE_CATALOG,
   getCardDisplayHp,
   getEstimatedLadderRank,
   getRankForRp,
+  getRankOrderIndex,
   type DivinePantheonRank,
   type DynamicPackConfig,
   type GlobalGameConfig,
+  type PlayerRank,
   type ShadowCard,
   type StoreItemId,
 } from '../src/gameState.ts';
@@ -32,8 +35,12 @@ import {
   applyStoreUnlockToPlayerRecord,
   createEmptyDb,
   ensureStoreConfig,
+  hydrateDbDefaults,
+  pushPlayerMailboxNotification,
   shadowCardToInventoryRecord,
   upsertPlayerLeaderboardEntry,
+  type AdminAuditLogRecord,
+  type BotProfileRecord,
   type DatabaseState,
   type DbBackupRecord,
   type PlayerRecord,
@@ -80,12 +87,16 @@ export function getTelegramWebhookSecret(): string | null {
 }
 
 export function getAdminSummary(db: DatabaseState) {
+  hydrateDbDefaults(db);
   const players = Object.values(db.players);
   const bannedCount = players.filter((p) => p.banned).length;
   const flaggedCount = players.filter((p) => p.flagged_review).length;
   const activeCards = Object.values(db.global_cards).filter((c) => c.active);
   const enabledEffects = Object.values(db.effect_registry).filter((e) => e.enabled);
   const activeScenarios = Object.values(db.scenarios).filter((s) => s.active);
+  const allBots = Object.values(db.bots_registry ?? {});
+  const activeBots = allBots.filter((b) => b.active).length;
+  const queuedMatchmaking = Object.values(db.matchmaking_queue ?? {}).filter((e) => !e.matched_battle_id).length;
 
   return {
     totalPlayers: players.length,
@@ -96,6 +107,9 @@ export function getAdminSummary(db: DatabaseState) {
     totalEffects: Object.keys(db.effect_registry).length,
     enabledEffects: enabledEffects.length,
     activeScenarios: activeScenarios.length,
+    activeBots,
+    totalBots: allBots.length,
+    queuedMatchmaking,
     season: db.season_config,
     packConfig: db.pack_config,
     totalPackOpens: db.packs_openings.length,
@@ -202,7 +216,7 @@ export function adminEditCard(
   actor: AdminActorContext,
   cardId: string,
   updates: Record<string, unknown>,
-): AdminOpResult<{ card: GlobalCardRecord }> {
+): AdminOpResult<{ card: GlobalCardRecord; syncedInstances: number }> {
   const existing = db.global_cards[cardId];
   if (!existing) {
     const err = `Card '${cardId}' not found in global registry.`;
@@ -263,16 +277,54 @@ export function adminEditCard(
   };
   db.global_cards[cardId] = updatedCard;
 
+  // Sync edits across all live player inventory copies linked to this global card template
+  let syncedInstances = 0;
+  for (const invList of Object.values(db.cards_inventory)) {
+    for (const rec of invList) {
+      if (
+        rec.source_card_id === cardId ||
+        rec.card_id === cardId ||
+        rec.card_id.startsWith(`${cardId}-gift-`)
+      ) {
+        const lvl = rec.level ?? 0;
+        const baseHp = updatedCard.hp ?? getCardDisplayHp(updatedCard);
+        rec.name = updatedCard.name;
+        rec.rarity = updatedCard.rarity;
+        rec.class = updatedCard.classType;
+        rec.stats = {
+          atk: updatedCard.atk + lvl,
+          def: updatedCard.def + lvl,
+          hp: baseHp + lvl,
+          baseAtk: updatedCard.atk,
+          baseDef: updatedCard.def,
+          baseHp,
+        };
+        rec.special = updatedCard.special;
+        rec.star_tier = updatedCard.starTier;
+        rec.effect_id = updatedCard.effectId;
+        rec.source_card_id = updatedCard.id;
+        rec.art_motif_key = updatedCard.artMotifKey;
+        rec.visual_color = updatedCard.visualColor;
+        rec.mythic_penalty = updatedCard.mythicPenalty;
+        rec.penalty_tag = updatedCard.penaltyTag;
+        rec.max_upgrade_cap = updatedCard.maxUpgradeCap;
+        rec.burn_value = updatedCard.burnValue;
+        rec.shadow_extractable = updatedCard.shadowExtractable;
+        syncedInstances += 1;
+      }
+    }
+  }
+
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: 'EDIT_CARD',
     target: cardId,
-    payload: updates,
+    payload: { ...updates, syncedInstances },
     ip: actor.ip,
     result: 'SUCCESS',
   });
 
-  return { ok: true, status: 200, data: { card: updatedCard } };
+  return { ok: true, status: 200, data: { card: updatedCard, syncedInstances } };
 }
 
 export function adminGetCardsPage(
@@ -583,6 +635,7 @@ export function adminGiftPlayer(
     const newCard: ShadowCard = {
       ...template,
       id: `${template.id}-gift-${crypto.randomBytes(3).toString('hex')}`,
+      sourceCardId: template.id,
       equipped: false,
     };
     const inv = db.cards_inventory[player.player_id] ?? [];
@@ -667,6 +720,19 @@ export function adminGiftPlayer(
   }
 
   player.updated_at = new Date().toISOString();
+  const giftParts: string[] = [];
+  if (granted.cores) giftParts.push(`+${String(granted.cores)} Cores`);
+  if (granted.insight) giftParts.push(`+${String(granted.insight)} Insight`);
+  if (granted.rp) giftParts.push(`+${String(granted.rp)} RP`);
+  if (granted.cardName) giftParts.push(`Card: ${String(granted.cardName)}`);
+  if (granted.shadowCardName) giftParts.push(`Shadow: ${String(granted.shadowCardName)}`);
+  pushPlayerMailboxNotification(db, player.player_id, {
+    category: 'GIFT',
+    title: 'Commander Gift Received',
+    message: giftParts.join(' · '),
+    ...(payload.reason ? { details: payload.reason.slice(0, 120) } : {}),
+  });
+
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: 'GIFT_PLAYER',
@@ -842,6 +908,11 @@ export function adminAscendPlayer(
     });
   }
   upsertPlayerLeaderboardEntry(db, player);
+  pushPlayerMailboxNotification(db, player.player_id, {
+    category: 'RANK',
+    title: 'Pantheon Ascension Granted',
+    message: `Promoted to ASCENDED (${divineRank}) with ${player.rp} RP.`,
+  });
 
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
@@ -1145,6 +1216,9 @@ export async function adminResetDatabase(
   db.bot_sessions = fresh.bot_sessions;
   db.store_config = fresh.store_config;
   db.game_config = fresh.game_config;
+  db.matchmaking_queue = fresh.matchmaking_queue;
+  db.player_mailboxes = fresh.player_mailboxes;
+  db.bots_registry = fresh.bots_registry;
 
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
@@ -1422,8 +1496,17 @@ export function adminGiftStoreItem(
   let unlockedDirectly = false;
   const playerId = db.telegramIndex[tgId];
   if (!payload.freeOfferOnly && playerId && db.players[playerId]) {
-    applyStoreUnlockToPlayerRecord(db, playerId, item.id);
+    applyStoreUnlockToPlayerRecord(db, playerId, item.id, { gifted: true });
     unlockedDirectly = true;
+  }
+  if (playerId && db.players[playerId]) {
+    pushPlayerMailboxNotification(db, playerId, {
+      category: 'STORE',
+      title: `Store Gift: ${item.title}`,
+      message: unlockedDirectly
+        ? `${item.title} was gifted & unlocked directly in your Vault.`
+        : `${item.title} is now FREE FOR YOU in the Telegram Stars Store.`,
+    });
   }
 
   appendAdminAuditLog(db, {
@@ -1446,4 +1529,656 @@ export function adminGiftStoreItem(
     },
   };
 }
+
+export function adminGetPlayersPage(
+  db: DatabaseState,
+  page = 1,
+  pageSize = 8,
+): {
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  totalPlayers: number;
+  players: PlayerRecord[];
+} {
+  const all = Object.values(db.players).sort(
+    (a, b) => b.rp - a.rp || a.username.localeCompare(b.username),
+  );
+  const safeSize = Math.max(1, Math.min(25, Math.round(pageSize)));
+  const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
+  const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
+  const start = (safePage - 1) * safeSize;
+  return {
+    page: safePage,
+    pageSize: safeSize,
+    totalPages,
+    totalPlayers: all.length,
+    players: all.slice(start, start + safeSize),
+  };
+}
+
+export function adminAdjustPlayerResources(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  payload: {
+    telegramId: string;
+    coresDelta?: number;
+    rpDelta?: number;
+    insightDelta?: number;
+    starsDelta?: number;
+    cores?: number;
+    rp?: number;
+    insight?: number;
+    reason?: string;
+  },
+): AdminOpResult<{ playerId: string; telegramId: string; cores: number; rp: number; insight: number }> {
+  const tgId = String(payload.telegramId ?? '').trim();
+  const player = findPlayerByTelegramId(db, tgId);
+  if (!player) {
+    const err = `Player '${tgId}' not found.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'ADJUST_PLAYER_RESOURCES',
+      target: tgId,
+      payload,
+      ip: actor.ip,
+      result: 'FAILED',
+      details: err,
+    });
+    return { ok: false, status: 404, error: err };
+  }
+
+  const coresDelta = payload.coresDelta !== undefined
+    ? Math.round(Number(payload.coresDelta))
+    : payload.cores !== undefined
+      ? Math.round(Number(payload.cores))
+      : 0;
+  const rpDelta = payload.rpDelta !== undefined
+    ? Math.round(Number(payload.rpDelta))
+    : payload.rp !== undefined
+      ? Math.round(Number(payload.rp))
+      : 0;
+  const insightDelta = payload.insightDelta !== undefined
+    ? Math.round(Number(payload.insightDelta))
+    : payload.insight !== undefined
+      ? Math.round(Number(payload.insight))
+      : 0;
+  const starsDelta = payload.starsDelta !== undefined ? Math.round(Number(payload.starsDelta)) : 0;
+
+  if (
+    !Number.isFinite(coresDelta) || Math.abs(coresDelta) > 50_000 ||
+    !Number.isFinite(rpDelta) || Math.abs(rpDelta) > 10_000 ||
+    !Number.isFinite(insightDelta) || Math.abs(insightDelta) > 50
+  ) {
+    const err = 'Adjustment deltas out of bounds.';
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'ADJUST_PLAYER_RESOURCES',
+      target: tgId,
+      payload,
+      ip: actor.ip,
+      result: 'REJECTED',
+      details: err,
+    });
+    return { ok: false, status: 400, error: err };
+  }
+
+  const reason = `ADMIN_ADJUST:${actor.adminId}${payload.reason ? `:${payload.reason.slice(0, 40)}` : ''}`;
+  const parts: string[] = [];
+
+  if (coresDelta !== 0) {
+    const nextCores = Math.max(0, player.cores + coresDelta);
+    const actualDelta = nextCores - player.cores;
+    player.cores = nextCores;
+    if (actualDelta !== 0) {
+      appendLedgerEntry(db, {
+        player_id: player.player_id,
+        delta_type: 'CORES',
+        delta_amount: actualDelta,
+        balance_after: player.cores,
+        reason,
+      });
+      parts.push(`Cores ${actualDelta >= 0 ? '+' : ''}${actualDelta}`);
+    }
+  }
+
+  if (rpDelta !== 0) {
+    const nextRp = Math.max(0, player.rp + rpDelta);
+    const actualDelta = nextRp - player.rp;
+    player.rp = nextRp;
+    player.rank = getRankForRp(player.rp, player.ascension_status === 'ASCENDED');
+    player.peak_rp = Math.max(player.peak_rp, player.rp);
+    if (actualDelta !== 0) {
+      appendLedgerEntry(db, {
+        player_id: player.player_id,
+        delta_type: 'RP',
+        delta_amount: actualDelta,
+        balance_after: player.rp,
+        reason,
+      });
+      parts.push(`RP ${actualDelta >= 0 ? '+' : ''}${actualDelta}`);
+    }
+    upsertPlayerLeaderboardEntry(db, player);
+  }
+
+  if (insightDelta !== 0) {
+    const nextInsight = Math.max(0, player.insight + insightDelta);
+    const actualDelta = nextInsight - player.insight;
+    player.insight = nextInsight;
+    player.max_insight = Math.max(player.max_insight, player.insight);
+    if (actualDelta !== 0) {
+      appendLedgerEntry(db, {
+        player_id: player.player_id,
+        delta_type: 'INSIGHT',
+        delta_amount: actualDelta,
+        balance_after: player.insight,
+        reason,
+      });
+      parts.push(`Insight ${actualDelta >= 0 ? '+' : ''}${actualDelta}`);
+    }
+  }
+
+  if (starsDelta !== 0) {
+    parts.push(`Stars Bonus ${starsDelta >= 0 ? '+' : ''}${starsDelta}`);
+  }
+
+  player.updated_at = new Date().toISOString();
+  pushPlayerMailboxNotification(db, player.player_id, {
+    category: 'ADJUSTMENT',
+    title: 'Account Resources Adjusted',
+    message: parts.length > 0 ? parts.join(' · ') : 'Commander verified your account ledger.',
+    ...(payload.reason ? { details: payload.reason.slice(0, 120) } : {}),
+  });
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'ADJUST_PLAYER_RESOURCES',
+    target: tgId,
+    payload: { coresDelta, rpDelta, insightDelta, starsDelta },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      playerId: player.player_id,
+      telegramId: tgId,
+      cores: player.cores,
+      rp: player.rp,
+      insight: player.insight,
+    },
+  };
+}
+
+export function adminFlagPlayer(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  telegramId: string,
+  flagged: boolean,
+  reason?: string,
+): AdminOpResult<{ telegramId: string; flagged: boolean; reason: string | null }> {
+  const tgId = telegramId.trim();
+  const player = findPlayerByTelegramId(db, tgId);
+  if (!player) {
+    const err = `Player '${tgId}' not found.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'FLAG_PLAYER',
+      target: tgId,
+      payload: { flagged, reason },
+      ip: actor.ip,
+      result: 'FAILED',
+      details: err,
+    });
+    return { ok: false, status: 404, error: err };
+  }
+
+  player.flagged_review = Boolean(flagged);
+  player.flag_reason = flagged ? (reason?.trim() || 'Admin manual review').slice(0, 160) : null;
+  player.updated_at = new Date().toISOString();
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'FLAG_PLAYER',
+    target: tgId,
+    payload: { flagged: player.flagged_review, reason: player.flag_reason },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      telegramId: tgId,
+      flagged: player.flagged_review,
+      reason: player.flag_reason,
+    },
+  };
+}
+
+export function adminResetPlayerSeasonRank(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  telegramId: string,
+  confirmationPhrase: string,
+): AdminOpResult<{ telegramId: string; rank: PlayerRank; rp: number }> {
+  const tgId = telegramId.trim();
+  const expected = `CONFIRM RESET RANK ${tgId}`;
+  if (confirmationPhrase.trim() !== expected) {
+    const err = `Confirmation required. Provide exact phrase: "${expected}".`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'RESET_PLAYER_RANK',
+      target: tgId,
+      payload: { confirmationPhrase },
+      ip: actor.ip,
+      result: 'REJECTED',
+      details: err,
+    });
+    return { ok: false, status: 400, error: err };
+  }
+
+  const player = findPlayerByTelegramId(db, tgId);
+  if (!player) {
+    const err = `Player '${tgId}' not found.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'RESET_PLAYER_RANK',
+      target: tgId,
+      payload: {},
+      ip: actor.ip,
+      result: 'FAILED',
+      details: err,
+    });
+    return { ok: false, status: 404, error: err };
+  }
+
+  const rpDelta = -player.rp;
+  player.rp = 0;
+  player.rank = 'E';
+  player.streak = 0;
+  player.ascension_status = 'NONE';
+  player.ascension_eligible = false;
+  player.divine_rank = null;
+  player.last_duel_result = 'Season Rank reset to E-Rank (0 RP) by Commander.';
+  player.updated_at = new Date().toISOString();
+
+  if (rpDelta !== 0) {
+    appendLedgerEntry(db, {
+      player_id: player.player_id,
+      delta_type: 'RP',
+      delta_amount: rpDelta,
+      balance_after: 0,
+      reason: `ADMIN_RESET_RANK:${actor.adminId}`,
+    });
+  }
+  upsertPlayerLeaderboardEntry(db, player);
+  pushPlayerMailboxNotification(db, player.player_id, {
+    category: 'RANK',
+    title: 'Season Rank Reset',
+    message: 'Your season rank has been reset to E-Rank (0 RP).',
+  });
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'RESET_PLAYER_RANK',
+    target: tgId,
+    payload: { rpDelta },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return { ok: true, status: 200, data: { telegramId: tgId, rank: player.rank, rp: player.rp } };
+}
+
+export function adminWipePlayer(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  telegramId: string,
+  confirmationPhrase: string,
+  secondConfirmationPhrase: string,
+): AdminOpResult<{ telegramId: string; playerId: string; wiped: boolean }> {
+  const tgId = telegramId.trim();
+  const expected = `CONFIRM WIPE ${tgId}`;
+  if (confirmationPhrase.trim() !== expected || secondConfirmationPhrase.trim() !== expected) {
+    const err = `Double confirmation required. Provide exact phrase "${expected}".`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'WIPE_PLAYER',
+      target: tgId,
+      payload: { confirmationPhrase, secondConfirmationPhrase },
+      ip: actor.ip,
+      result: 'REJECTED',
+      details: err,
+    });
+    return { ok: false, status: 400, error: err };
+  }
+
+  const player = findPlayerByTelegramId(db, tgId);
+  if (!player) {
+    const err = `Player '${tgId}' not found.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'WIPE_PLAYER',
+      target: tgId,
+      payload: {},
+      ip: actor.ip,
+      result: 'FAILED',
+      details: err,
+    });
+    return { ok: false, status: 404, error: err };
+  }
+
+  const pid = player.player_id;
+  delete db.players[pid];
+  delete db.telegramIndex[tgId];
+  delete db.cards_inventory[pid];
+  delete db.shadow_cards[pid];
+  if (db.matchmaking_queue) delete db.matchmaking_queue[pid];
+  if (db.player_mailboxes) delete db.player_mailboxes[pid];
+  for (const [k, entry] of Object.entries(db.leaderboard_season)) {
+    if (entry.player_id === pid) {
+      delete db.leaderboard_season[k];
+    }
+  }
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'WIPE_PLAYER',
+    target: tgId,
+    payload: { playerId: pid },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return { ok: true, status: 200, data: { telegramId: tgId, playerId: pid, wiped: true } };
+}
+
+export function adminGetCardInstances(
+  db: DatabaseState,
+  cardId: string,
+): {
+  cardId: string;
+  instances: Array<{
+    card_id: string;
+    player_id: string;
+    telegram_id: string;
+    username: string;
+    level: number;
+    equipped: boolean;
+    isShadow: boolean;
+  }>;
+} {
+  const instances: Array<{
+    card_id: string;
+    player_id: string;
+    telegram_id: string;
+    username: string;
+    level: number;
+    equipped: boolean;
+    isShadow: boolean;
+  }> = [];
+
+  for (const [pid, inv] of Object.entries(db.cards_inventory)) {
+    const player = db.players[pid];
+    for (const rec of inv) {
+      if (
+        rec.source_card_id === cardId ||
+        rec.card_id === cardId ||
+        rec.card_id.startsWith(`${cardId}-gift-`)
+      ) {
+        instances.push({
+          card_id: rec.card_id,
+          player_id: pid,
+          telegram_id: player?.telegram_id ?? 'unknown',
+          username: player?.username ?? 'Unknown',
+          level: rec.level ?? 0,
+          equipped: Boolean(rec.equipped),
+          isShadow: false,
+        });
+      }
+    }
+  }
+
+  for (const [pid, shadows] of Object.entries(db.shadow_cards)) {
+    const player = db.players[pid];
+    for (const sh of shadows) {
+      if (sh.original_card_id === cardId) {
+        instances.push({
+          card_id: sh.monochrome_copy_data.id,
+          player_id: pid,
+          telegram_id: player?.telegram_id ?? 'unknown',
+          username: player?.username ?? 'Unknown',
+          level: sh.monochrome_copy_data.upgradeLevel ?? 0,
+          equipped: Boolean(sh.monochrome_copy_data.equipped),
+          isShadow: true,
+        });
+      }
+    }
+  }
+
+  return { cardId, instances };
+}
+
+export function adminGetAuditLogsPage(
+  db: DatabaseState,
+  page = 1,
+  pageSize = 8,
+): {
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  totalLogs: number;
+  logs: AdminAuditLogRecord[];
+} {
+  const all = [...db.admin_audit_logs].reverse();
+  const safeSize = Math.max(1, Math.min(50, Math.round(pageSize)));
+  const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
+  const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
+  const start = (safePage - 1) * safeSize;
+  return {
+    page: safePage,
+    pageSize: safeSize,
+    totalPages,
+    totalLogs: all.length,
+    logs: all.slice(start, start + safeSize),
+  };
+}
+
+export function adminGetBotsPage(
+  db: DatabaseState,
+  page = 1,
+  pageSize = 8,
+): {
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  totalBots: number;
+  bots: BotProfileRecord[];
+} {
+  hydrateDbDefaults(db);
+  const all = Object.values(db.bots_registry).sort(
+    (a, b) => getRankOrderIndex(a.rank) - getRankOrderIndex(b.rank) || a.name.localeCompare(b.name),
+  );
+  const safeSize = Math.max(1, Math.min(25, Math.round(pageSize)));
+  const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
+  const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
+  const start = (safePage - 1) * safeSize;
+  return {
+    page: safePage,
+    pageSize: safeSize,
+    totalPages,
+    totalBots: all.length,
+    bots: all.slice(start, start + safeSize),
+  };
+}
+
+function normalizeBotDifficulty(raw: unknown): BotProfileRecord['difficulty'] | null {
+  const upper = String(raw ?? 'MEDIUM').trim().toUpperCase();
+  if (upper === 'NORMAL') return 'MEDIUM';
+  if (upper === 'EASY' || upper === 'MEDIUM' || upper === 'HARD' || upper === 'ELITE') {
+    return upper;
+  }
+  return null;
+}
+
+export function adminCreateBot(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  payload: Record<string, unknown>,
+): AdminOpResult<{ bot: BotProfileRecord }> {
+  hydrateDbDefaults(db);
+  const name = String(payload.name ?? '').trim();
+  if (name.length < 2 || name.length > 40) {
+    return { ok: false, status: 400, error: 'Bot name must be 2..40 characters.' };
+  }
+  const rank = String(payload.rank ?? 'E').trim().toUpperCase() as PlayerRank;
+  if (!RANK_TIERS.some((r) => r.rank === rank)) {
+    return { ok: false, status: 400, error: `Invalid bot rank '${rank}'.` };
+  }
+  const difficulty = normalizeBotDifficulty(payload.difficulty);
+  if (!difficulty) {
+    return { ok: false, status: 400, error: 'Invalid bot difficulty (EASY, MEDIUM, HARD, ELITE).' };
+  }
+
+  let deckCardIds: string[] = Array.isArray(payload.deckCardIds)
+    ? payload.deckCardIds.map(String).filter((id) => Boolean(db.global_cards[id]))
+    : [];
+  if (deckCardIds.length === 0) {
+    const activeCards = Object.values(db.global_cards).filter((c) => c.active);
+    const ordered =
+      rank === 'E'
+        ? [...activeCards].sort((a, b) => a.atk - b.atk)
+        : [...activeCards].sort((a, b) => b.atk + b.def - (a.atk + a.def));
+    deckCardIds = ordered.slice(0, 5).map((c) => c.id);
+  }
+
+  const rp = payload.rp !== undefined && Number.isFinite(Number(payload.rp))
+    ? Math.max(0, Math.round(Number(payload.rp)))
+    : (RANK_TIERS.find((r) => r.rank === rank)?.minRp ?? 100) + 50;
+
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'bot';
+  const botId =
+    typeof payload.bot_id === 'string' && payload.bot_id.trim()
+      ? payload.bot_id.trim()
+      : `bot-${slug}-${crypto.randomBytes(2).toString('hex')}`;
+  const nowIso = new Date().toISOString();
+
+  const bot: BotProfileRecord = {
+    bot_id: botId,
+    name,
+    rank,
+    difficulty,
+    rp,
+    wins: Math.max(0, Math.round(Number(payload.wins ?? 0))),
+    losses: Math.max(0, Math.round(Number(payload.losses ?? 0))),
+    deckCardIds: deckCardIds.slice(0, 5),
+    active: payload.active !== undefined ? Boolean(payload.active) : true,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+  db.bots_registry[botId] = bot;
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'CREATE_BOT',
+    target: botId,
+    payload: { name, rank, difficulty, rp },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return { ok: true, status: 201, data: { bot } };
+}
+
+export function adminEditBot(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  botId: string,
+  updates: Record<string, unknown>,
+): AdminOpResult<{ bot: BotProfileRecord }> {
+  hydrateDbDefaults(db);
+  const bot = db.bots_registry[botId];
+  if (!bot) {
+    return { ok: false, status: 404, error: `Bot '${botId}' not found.` };
+  }
+
+  if (updates.name !== undefined) {
+    const clean = String(updates.name).trim();
+    if (clean.length < 2 || clean.length > 40) {
+      return { ok: false, status: 400, error: 'Bot name must be 2..40 characters.' };
+    }
+    bot.name = clean;
+  }
+  if (updates.rank !== undefined) {
+    const rank = String(updates.rank).trim().toUpperCase() as PlayerRank;
+    if (!RANK_TIERS.some((r) => r.rank === rank)) {
+      return { ok: false, status: 400, error: `Invalid bot rank '${rank}'.` };
+    }
+    bot.rank = rank;
+  }
+  if (updates.difficulty !== undefined) {
+    const diff = normalizeBotDifficulty(updates.difficulty);
+    if (!diff) {
+      return { ok: false, status: 400, error: 'Invalid bot difficulty.' };
+    }
+    bot.difficulty = diff;
+  }
+  if (updates.rp !== undefined && Number.isFinite(Number(updates.rp))) {
+    bot.rp = Math.max(0, Math.round(Number(updates.rp)));
+  }
+  if (updates.active !== undefined) {
+    bot.active = Boolean(updates.active);
+  }
+  if (updates.resetRecord) {
+    bot.wins = 0;
+    bot.losses = 0;
+  }
+  if (Array.isArray(updates.deckCardIds)) {
+    const valid = updates.deckCardIds.map(String).filter((id) => Boolean(db.global_cards[id]));
+    if (valid.length === 0) {
+      return { ok: false, status: 400, error: 'At least one valid card ID is required.' };
+    }
+    bot.deckCardIds = valid.slice(0, 5);
+  }
+  bot.updated_at = new Date().toISOString();
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'EDIT_BOT',
+    target: botId,
+    payload: updates,
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return { ok: true, status: 200, data: { bot } };
+}
+
+export function adminDeleteBot(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  botId: string,
+): AdminOpResult<{ botId: string; deleted: boolean }> {
+  hydrateDbDefaults(db);
+  if (!db.bots_registry[botId]) {
+    return { ok: false, status: 404, error: `Bot '${botId}' not found.` };
+  }
+  delete db.bots_registry[botId];
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'DELETE_BOT',
+    target: botId,
+    payload: {},
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return { ok: true, status: 200, data: { botId, deleted: true } };
+}
+
 

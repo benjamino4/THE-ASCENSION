@@ -44,16 +44,26 @@ import {
   type StoreItemId,
 } from '../src/gameState.ts';
 import {
+  adminAdjustPlayerResources,
   adminAscendPlayer,
   adminBanPlayer,
+  adminCreateBot,
   adminCreateCard,
   adminCreateEffect,
+  adminDeleteBot,
+  adminEditBot,
   adminEditCard,
+  adminFlagPlayer,
+  adminGetAuditLogsPage,
+  adminGetBotsPage,
+  adminGetCardInstances,
   adminGetCardsPage,
+  adminGetPlayersPage,
   adminGiftPlayer,
   adminGiftStoreItem,
   adminResetDatabase,
   adminResetLeaderboard,
+  adminResetPlayerSeasonRank,
   adminResetSeason,
   adminSetStorePrice,
   adminToggleScenario,
@@ -62,6 +72,7 @@ import {
   adminUpdatePackConfig,
   adminUpdateSeason,
   adminUpsertScenario,
+  adminWipePlayer,
   buildEconomyReport,
   buildPlayerReport,
   buildSeasonReport,
@@ -81,6 +92,12 @@ import {
   validateTelegramInitData,
   verifySessionToken,
 } from './auth.ts';
+import {
+  botFallbackServerMatchmaking,
+  cancelServerMatchmaking,
+  joinServerMatchmaking,
+  pollServerMatchmaking,
+} from './matchmaking.ts';
 import { SlidingWindowRateLimiter } from './rateLimit.ts';
 import {
   EFFECT_TEMPLATES,
@@ -90,12 +107,15 @@ import {
   appendAdminAuditLog,
   appendLedgerEntry,
   applyStoreUnlockToPlayerRecord,
+  buildAiOpponentPoolForRank,
   buildPlayerStoreCatalog,
   buildServerSRankLeaderboard,
   createInitialPlayerInDb,
   ensureStoreConfig,
   getActiveScenarioForPlayer,
   getPlayerCombinedDeck,
+  hydrateDbDefaults,
+  pickRankMatchedBot,
   ServerStore,
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
@@ -654,9 +674,11 @@ export function createServerApp(store = new ServerStore()): express.Express {
   app.get('/api/player/me', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
     const { playerId } = req.authCtx!;
     const data = await store.readOnly((db) => {
+      hydrateDbDefaults(db);
       const player = db.players[playerId];
       if (!player) return null;
       const board = buildServerSRankLeaderboard(db, playerId);
+      const mailboxUnreadCount = (db.player_mailboxes?.[playerId] ?? []).filter((n) => !n.read).length;
       return {
         player: toClientPlayerState(db, playerId),
         shadowCards: db.shadow_cards[playerId] ?? [],
@@ -664,6 +686,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
         leaderboardPosition: board.position,
         flaggedReview: player.flagged_review,
         flagReason: player.flag_reason,
+        mailboxUnreadCount,
       };
     });
     if (!data) {
@@ -671,6 +694,86 @@ export function createServerApp(store = new ServerStore()): express.Express {
       return;
     }
     res.json(data);
+  });
+
+  app.get('/api/player/mailbox', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const out = await store.readOnly((db) => {
+      hydrateDbDefaults(db);
+      const notifications = db.player_mailboxes[playerId] ?? [];
+      return {
+        notifications,
+        unreadCount: notifications.filter((n) => !n.read).length,
+      };
+    });
+    res.json(out);
+  });
+
+  app.post('/api/player/mailbox/read', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const ids = Array.isArray(req.body?.ids) ? new Set(req.body.ids.map(String)) : null;
+    const out = await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
+      const notifications = db.player_mailboxes[playerId] ?? [];
+      for (const n of notifications) {
+        if (!ids || ids.has(n.id)) {
+          n.read = true;
+        }
+      }
+      return {
+        notifications,
+        unreadCount: notifications.filter((n) => !n.read).length,
+      };
+    });
+    res.json(out);
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 2B. MATCHMAKING QUEUE & RANK-MATCHED BOT FALLBACK                  */
+  /* ------------------------------------------------------------------ */
+  app.post('/api/matchmaking/join', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const mode = req.body?.mode === '2v2' ? '2v2' : '1v1';
+    const fromScenario = Boolean(req.body?.fromScenario);
+    const out = await store.runTransaction((db) =>
+      joinServerMatchmaking(db, playerId, { mode, fromScenario }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.json(out);
+  });
+
+  app.post('/api/matchmaking/poll', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const out = await store.runTransaction((db) => pollServerMatchmaking(db, playerId));
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.json(out);
+  });
+
+  app.post('/api/matchmaking/cancel', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const out = await store.runTransaction((db) => cancelServerMatchmaking(db, playerId));
+    res.json(out);
+  });
+
+  app.post('/api/matchmaking/bot-fallback', requireAuth, enforceRateLimit('battle-start'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const mode = req.body?.mode === '2v2' ? '2v2' : '1v1';
+    const fromScenario = Boolean(req.body?.fromScenario);
+    const botId = typeof req.body?.botId === 'string' ? req.body.botId : undefined;
+    const out = await store.runTransaction((db) =>
+      botFallbackServerMatchmaking(db, playerId, { mode, fromScenario, botId }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.json(out);
   });
 
   /* ------------------------------------------------------------------ */
@@ -681,8 +784,14 @@ export function createServerApp(store = new ServerStore()): express.Express {
     const mode = req.body?.mode === '2v2' ? '2v2' : '1v1';
     const fromScenario = Boolean(req.body?.fromScenario);
     const requestedFinalTrial = Boolean(req.body?.isFinalTrial);
+    const requestedBotId = typeof req.body?.botId === 'string' ? req.body.botId : undefined;
+    const requestedOpponent =
+      req.body?.opponent && typeof req.body.opponent === 'object'
+        ? (req.body.opponent as { name?: string; rank?: PlayerRecord['rank']; botId?: string })
+        : undefined;
 
     const created = await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
       const player = db.players[playerId];
       if (!player) return { error: 'Player not found.' as const };
 
@@ -697,6 +806,14 @@ export function createServerApp(store = new ServerStore()): express.Express {
       const clientPlayer = toClientPlayerState(db, playerId);
       const activeScenarioRecord = fromScenario ? getActiveScenarioForPlayer(db, player) : null;
       const activeScenarioModifier = computeScenarioRuleModifier(activeScenarioRecord);
+      const matchedBot =
+        !requestedFinalTrial && (requestedBotId || requestedOpponent?.botId)
+          ? pickRankMatchedBot(db, clientPlayer.rank, requestedBotId ?? requestedOpponent?.botId)
+          : null;
+      const customOpponentPool = matchedBot
+        ? buildAiOpponentPoolForRank(db, matchedBot.rank, matchedBot.bot_id)
+        : buildDynamicOpponentPool(db);
+
       const duel = createBattleStateFromPlayer({
         deck: getPlayerCombinedDeck(db, playerId),
         shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
@@ -706,7 +823,10 @@ export function createServerApp(store = new ServerStore()): express.Express {
         playerWinStreak: clientPlayer.streak,
         isFinalTrial: requestedFinalTrial,
         fromScenario,
-        customOpponentPool: buildDynamicOpponentPool(db),
+        customOpponentPool,
+        opponentName: matchedBot?.name ?? requestedOpponent?.name,
+        opponentRank: matchedBot?.rank ?? requestedOpponent?.rank,
+        opponentRankLabel: matchedBot ? `${matchedBot.rank}-RANK BOT · ${matchedBot.difficulty}` : undefined,
         activeScenario: activeScenarioModifier,
         balanceConfig: db.game_config,
       });
@@ -2077,6 +2197,128 @@ export function createServerApp(store = new ServerStore()): express.Express {
     res.status(out.status).json(out.data);
   });
 
+  app.get('/api/admin/cards/:cardId/instances', async (req: AuthedRequest, res: Response) => {
+    const cardId = String(req.params.cardId ?? '');
+    const out = await store.readOnly((db) => adminGetCardInstances(db, cardId));
+    res.json(out);
+  });
+
+  app.get('/api/admin/players', async (req: AuthedRequest, res: Response) => {
+    const pageNum = Math.max(1, Number.parseInt(String(req.query?.page ?? '1'), 10) || 1);
+    const data = await store.readOnly((db) => adminGetPlayersPage(db, pageNum, 20));
+    res.json(data);
+  });
+
+  app.post('/api/admin/players/:telegramId/adjust', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const telegramId = String(req.params.telegramId ?? '');
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const out = await store.runTransaction((db) =>
+      adminAdjustPlayerResources(db, actor, {
+        telegramId,
+        coresDelta: body.coresDelta !== undefined ? Number(body.coresDelta) : undefined,
+        rpDelta: body.rpDelta !== undefined ? Number(body.rpDelta) : undefined,
+        insightDelta: body.insightDelta !== undefined ? Number(body.insightDelta) : undefined,
+        starsDelta: body.starsDelta !== undefined ? Number(body.starsDelta) : undefined,
+        cores: body.cores !== undefined ? Number(body.cores) : undefined,
+        rp: body.rp !== undefined ? Number(body.rp) : undefined,
+        insight: body.insight !== undefined ? Number(body.insight) : undefined,
+        reason: typeof body.reason === 'string' ? body.reason : undefined,
+      }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/players/:telegramId/flag', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const telegramId = String(req.params.telegramId ?? '');
+    const flagged = req.body?.flagged !== false;
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined;
+    const out = await store.runTransaction((db) =>
+      adminFlagPlayer(db, actor, telegramId, flagged, reason),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/players/:telegramId/reset-rank', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const telegramId = String(req.params.telegramId ?? '');
+    const confirmationPhrase = String(req.body?.confirmationPhrase ?? '');
+    const out = await store.runTransaction((db) =>
+      adminResetPlayerSeasonRank(db, actor, telegramId, confirmationPhrase),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/players/:telegramId/wipe', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const telegramId = String(req.params.telegramId ?? '');
+    const confirmationPhrase = String(req.body?.confirmationPhrase ?? '');
+    const secondConfirmationPhrase = String(req.body?.secondConfirmationPhrase ?? '');
+    const out = await store.runTransaction((db) =>
+      adminWipePlayer(db, actor, telegramId, confirmationPhrase, secondConfirmationPhrase),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.get('/api/admin/bots', async (req: AuthedRequest, res: Response) => {
+    const pageNum = Math.max(1, Number.parseInt(String(req.query?.page ?? '1'), 10) || 1);
+    const data = await store.readOnly((db) => adminGetBotsPage(db, pageNum, 20));
+    res.json(data);
+  });
+
+  app.post('/api/admin/bots', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const out = await store.runTransaction((db) =>
+      adminCreateBot(db, actor, (req.body ?? {}) as Record<string, unknown>),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.patch('/api/admin/bots/:botId', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const botId = String(req.params.botId ?? '');
+    const out = await store.runTransaction((db) =>
+      adminEditBot(db, actor, botId, (req.body ?? {}) as Record<string, unknown>),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.delete('/api/admin/bots/:botId', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const botId = String(req.params.botId ?? '');
+    const out = await store.runTransaction((db) => adminDeleteBot(db, actor, botId));
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
   app.get('/api/admin/pack-config', async (_req: AuthedRequest, res: Response) => {
     const packConfig = await store.readOnly((db) => db.pack_config);
     res.json({ packConfig });
@@ -2327,7 +2569,13 @@ export function createServerApp(store = new ServerStore()): express.Express {
     res.json(report);
   });
 
-  app.get('/api/admin/audit-logs', async (_req: AuthedRequest, res: Response) => {
+  app.get('/api/admin/audit-logs', async (req: AuthedRequest, res: Response) => {
+    if (req.query?.page !== undefined) {
+      const pageNum = Math.max(1, Number.parseInt(String(req.query.page), 10) || 1);
+      const data = await store.readOnly((db) => adminGetAuditLogsPage(db, pageNum, 20));
+      res.json(data);
+      return;
+    }
     const logs = await store.readOnly((db) => db.admin_audit_logs.slice(-200).reverse());
     res.json({ logs });
   });

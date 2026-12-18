@@ -95,7 +95,12 @@ var DEFAULT_GAME_CONFIG = {
   perfectFitSentinelDef: 1,
   perfectFitMageSpecial: 1,
   liquidHpScale: 1,
-  seasonTotalDays: SEASON_LENGTH_DAYS
+  seasonTotalDays: SEASON_LENGTH_DAYS,
+  awakeningHpThreshold: 3,
+  starScalingFactor: 1,
+  statCapMultiplier: 1,
+  ascensionTopCap: 50,
+  seasonNewGodsCap: SEASON_NEW_GODS_CAP
 };
 var ALL_CARD_ART_MOTIF_KEYS = [
   "sprinkles-donut-monk",
@@ -1201,7 +1206,8 @@ var DEFAULT_ARENA_BALANCE_CONFIG = {
   perfectFitWarriorAtk: 1,
   perfectFitSentinelDef: 1,
   perfectFitMageSpecial: 1,
-  liquidHpScale: 1
+  liquidHpScale: 1,
+  awakeningHpThreshold: 3
 };
 var RAW_FALLBACK_CARDS = [
   {
@@ -1739,6 +1745,10 @@ function createInitialColiseumState(deck, opts) {
   const pfSentinel = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitSentinelDef ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitSentinelDef)));
   const pfMage = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitMageSpecial ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitMageSpecial)));
   const liquidHpScale = Math.max(0.6, Math.min(1.5, Number(opts?.balanceConfig?.liquidHpScale ?? DEFAULT_ARENA_BALANCE_CONFIG.liquidHpScale) || 1));
+  const awakeningHpThreshold = Math.max(
+    1,
+    Math.min(8, Math.round(opts?.balanceConfig?.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3))
+  );
   const equippedFirst = [
     ...deck.filter((c) => c.equipped),
     ...deck.filter((c) => !c.equipped)
@@ -1753,14 +1763,16 @@ function createInitialColiseumState(deck, opts) {
   ) : { hand: [], reserve: [] };
   const oppSource = opts?.customOpponentPool && opts.customOpponentPool.length >= 6 ? opts.customOpponentPool.slice(0, 12) : RAW_VEX_POOL.slice(0, 6);
   const opponentPool = oppSource.slice(0, 6).map((raw) => hydrateCard(raw, "PLAYER", liquidHpScale));
-  const opponentRank = isFinalTrial ? "ASCENDED" : "B";
+  const is2v2 = mode === "2v2";
+  const opponentRank = isFinalTrial ? "ASCENDED" : opts?.opponentRank ?? "B";
+  const opponentName = opts?.opponentName ?? (isFinalTrial ? "@FirstShadow" : is2v2 ? "@Vex & @Riven" : "@Vex");
+  const opponentRankLabel = opts?.opponentRankLabel ?? (isFinalTrial ? "PANTHEON TRIAL" : is2v2 ? `${opponentRank}-RANK DUO` : `${opponentRank}-RANK`);
   const upsetBonus = opponentRank !== playerRank;
   const extractionChancePct = calculateShadowExtractionChance({
     upsetBonus,
     shadowMonarchLevel: opts?.shadowMonarchLevel ?? 0,
     turn: 1
   });
-  const is2v2 = mode === "2v2";
   return {
     mode,
     turn: 1,
@@ -1771,14 +1783,15 @@ function createInitialColiseumState(deck, opts) {
     perfectFitWarriorAtk: pfWarrior,
     perfectFitSentinelDef: pfSentinel,
     perfectFitMageSpecial: pfMage,
+    awakeningHpThreshold,
     phase: is2v2 ? "PRE_MATCH" : "PLANNING",
     playerName,
     playerRank,
     playerWinStreak,
     partnerName: "@Kael",
-    opponentName: isFinalTrial ? "@FirstShadow" : is2v2 ? "@Vex & @Riven" : "@Vex",
+    opponentName,
     opponentRank,
-    opponentRankLabel: isFinalTrial ? "PANTHEON TRIAL" : is2v2 ? "B-RANK DUO" : "B-RANK",
+    opponentRankLabel,
     isFinalTrial,
     leaderSide: "PLAYER",
     leaderDecision: null,
@@ -1808,10 +1821,10 @@ function createInitialColiseumState(deck, opts) {
     lastClash: null,
     combatLog: is2v2 ? [
       `PRE-MATCH (15s) \xB7 Flip Gate Rune Coin (Heads/Tails) or Auto-Choose Leader!`,
-      `${playerName} & @Kael face B-Rank @Vex & @Riven (Shared 12 HP).`
+      `${playerName} & @Kael face ${opponentRankLabel} ${opponentName} (Shared ${baseCoreHp} HP).`
     ] : [
       `${opts?.unlimitedTurns ? "Turn 1" : "Turn 1/4"} \xB7 Place cards into WARRIOR, SENTINEL & MAGE (class match = Perfect Fit).`,
-      `${isFinalTrial ? "@FirstShadow" : "@Vex"} is planning a hidden 3-card formation.`
+      `${opponentName} is planning a hidden 3-card formation.`
     ],
     winner: null,
     coresReward: 0,
@@ -2093,8 +2106,9 @@ function resolveFormationClash(state, opts) {
   const registry = opts?.effectRegistry;
   const scenarioMod = state.fromScenario ? opts?.activeScenario ?? null : null;
   const escalationActive = state.turn >= 3;
-  const playerAwakened = state.playerHp <= 3;
-  const opponentAwakened = state.opponentHp <= 3;
+  const awakenThresh = state.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3;
+  const playerAwakened = state.playerHp <= awakenThresh;
+  const opponentAwakened = state.opponentHp <= awakenThresh;
   const mageEscBonus = escalationActive ? 1 : 0;
   let nextPShadowFitUsed = Boolean(state.playerShadowPerfectFitUsed);
   let nextOShadowFitUsed = Boolean(state.opponentShadowPerfectFitUsed);
@@ -3000,7 +3014,7 @@ function advanceAfterClash(state, opts) {
     pendingOpponentFormation: null,
     combatLog: [
       nextTurn === 3 ? state.mode === "2v2" ? `TURN 3 ESCALATION \xB7 SWAP LEADER UNLOCKED (+2 WAR \xB7 +1 MAG \xB7 +2 SEN)` : `TURN 3 ESCALATION \xB7 WARRIOR +2 ATK \xB7 MAGE +1 BUFF \xB7 SENTINEL +2 DEF` : openSlots.length > 0 ? `Fill destroyed slot(s): ${openSlots.join(", ")}` : `Survivors hold! Tap LOCK & CLASH or swap wounded`,
-      state.playerHp <= 3 ? `AWAKENING ACTIVE! +2 ATK / +2 DEF surge on ${state.playerName}.` : state.lastClash?.logLines[0] ?? "Surviving cards stay on the board."
+      state.playerHp <= (state.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3) ? `AWAKENING ACTIVE! +2 ATK / +2 DEF surge on ${state.playerName}.` : state.lastClash?.logLines[0] ?? "Surviving cards stay on the board."
     ]
   };
   return seedAiPartnerTurnAssist(nextState);
@@ -3084,6 +3098,9 @@ function createBattleStateFromPlayer(opts) {
     isFinalTrial: opts.isFinalTrial,
     fromScenario: opts.fromScenario,
     customOpponentPool: opts.customOpponentPool,
+    opponentName: opts.opponentName,
+    opponentRank: opts.opponentRank,
+    opponentRankLabel: opts.opponentRankLabel,
     activeScenario: opts.activeScenario,
     maxTurns: opts.maxTurns,
     unlimitedTurns: opts.unlimitedTurns,
@@ -4050,6 +4067,26 @@ function validateGameConfig(raw, current = DEFAULT_GAME_CONFIG) {
   if (!Number.isInteger(seasonTotalDays) || seasonTotalDays < 15 || seasonTotalDays > 180) {
     return { ok: false, error: "seasonTotalDays must be an integer between 15 and 180." };
   }
+  const awakeningHpThreshold = raw.awakeningHpThreshold !== void 0 ? Number(raw.awakeningHpThreshold) : current.awakeningHpThreshold;
+  if (!Number.isInteger(awakeningHpThreshold) || awakeningHpThreshold < 1 || awakeningHpThreshold > 8) {
+    return { ok: false, error: "awakeningHpThreshold must be an integer between 1 and 8." };
+  }
+  const starScalingFactor = raw.starScalingFactor !== void 0 ? Number(raw.starScalingFactor) : current.starScalingFactor;
+  if (!Number.isFinite(starScalingFactor) || starScalingFactor < 0.5 || starScalingFactor > 2) {
+    return { ok: false, error: "starScalingFactor must be between 0.5 and 2.0." };
+  }
+  const statCapMultiplier = raw.statCapMultiplier !== void 0 ? Number(raw.statCapMultiplier) : current.statCapMultiplier;
+  if (!Number.isFinite(statCapMultiplier) || statCapMultiplier < 0.7 || statCapMultiplier > 1.5) {
+    return { ok: false, error: "statCapMultiplier must be between 0.7 and 1.5." };
+  }
+  const ascensionTopCap = raw.ascensionTopCap !== void 0 ? Number(raw.ascensionTopCap) : current.ascensionTopCap;
+  if (!Number.isInteger(ascensionTopCap) || ascensionTopCap < 5 || ascensionTopCap > 200) {
+    return { ok: false, error: "ascensionTopCap must be an integer between 5 and 200." };
+  }
+  const seasonNewGodsCap = raw.seasonNewGodsCap !== void 0 ? Number(raw.seasonNewGodsCap) : current.seasonNewGodsCap;
+  if (!Number.isInteger(seasonNewGodsCap) || seasonNewGodsCap < 1 || seasonNewGodsCap > 50) {
+    return { ok: false, error: "seasonNewGodsCap must be an integer between 1 and 50." };
+  }
   return {
     ok: true,
     config: {
@@ -4059,7 +4096,12 @@ function validateGameConfig(raw, current = DEFAULT_GAME_CONFIG) {
       perfectFitSentinelDef,
       perfectFitMageSpecial,
       liquidHpScale: Number(liquidHpScale.toFixed(2)),
-      seasonTotalDays
+      seasonTotalDays,
+      awakeningHpThreshold,
+      starScalingFactor: Number(starScalingFactor.toFixed(2)),
+      statCapMultiplier: Number(statCapMultiplier.toFixed(2)),
+      ascensionTopCap,
+      seasonNewGodsCap
     }
   };
 }
@@ -4227,7 +4269,84 @@ function getAiRankProfile(rank) {
   const normalized = String(rank ?? "B").toUpperCase();
   return AI_RANK_PROFILES[normalized] ?? AI_RANK_PROFILES.B;
 }
-function buildAiOpponentPoolForRank(db, rank) {
+function createDefaultBotsRegistry(globalCards) {
+  const active = Object.values(globalCards).filter((c) => c.active);
+  const lowAtkIds = [...active].filter((c) => c.atk <= 7).sort((a, b) => a.atk - b.atk || a.name.localeCompare(b.name)).slice(0, 5).map((c) => c.id);
+  const midIds = [...active].sort((a, b) => a.atk + a.def - (b.atk + b.def)).slice(0, 5).map((c) => c.id);
+  const highIds = [...active].sort((a, b) => b.atk + b.def - (a.atk + a.def)).slice(0, 5).map((c) => c.id);
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const specs = [
+    { bot_id: "bot-e-ember", name: "@EmberInitiate", rank: "E", difficulty: "EASY", rp: 110, wins: 6, losses: 7, deckCardIds: lowAtkIds.length >= 3 ? lowAtkIds : midIds },
+    { bot_id: "bot-d-ash", name: "@AshSentry", rank: "D", difficulty: "EASY", rp: 165, wins: 11, losses: 9, deckCardIds: lowAtkIds.length >= 3 ? lowAtkIds : midIds },
+    { bot_id: "bot-c-rune", name: "@Runewarden", rank: "C", difficulty: "MEDIUM", rp: 240, wins: 16, losses: 11, deckCardIds: midIds },
+    { bot_id: "bot-b-vex", name: "@Vex", rank: "B", difficulty: "MEDIUM", rp: 340, wins: 24, losses: 12, deckCardIds: midIds },
+    { bot_id: "bot-a-night", name: "@Nightblade", rank: "A", difficulty: "HARD", rp: 470, wins: 33, losses: 14, deckCardIds: highIds },
+    { bot_id: "bot-s-sovereign", name: "@SovereignEcho", rank: "S", difficulty: "ELITE", rp: 680, wins: 45, losses: 13, deckCardIds: highIds },
+    { bot_id: "bot-asc-first", name: "@FirstShadow", rank: "ASCENDED", difficulty: "ELITE", rp: 920, wins: 64, losses: 12, deckCardIds: highIds }
+  ];
+  const registry = {};
+  for (const s of specs) {
+    registry[s.bot_id] = {
+      ...s,
+      active: true,
+      created_at: nowIso,
+      updated_at: nowIso
+    };
+  }
+  return registry;
+}
+function hydrateDbDefaults(db) {
+  if (!db.matchmaking_queue || typeof db.matchmaking_queue !== "object") {
+    db.matchmaking_queue = {};
+  }
+  if (!db.player_mailboxes || typeof db.player_mailboxes !== "object") {
+    db.player_mailboxes = {};
+  }
+  if (!db.bots_registry || typeof db.bots_registry !== "object" || Object.keys(db.bots_registry).length === 0) {
+    db.bots_registry = createDefaultBotsRegistry(db.global_cards ?? {});
+  }
+  ensureStoreConfig(db);
+  db.game_config = {
+    ...DEFAULT_GAME_CONFIG,
+    ...db.game_config ?? {}
+  };
+  return db;
+}
+function pickRankMatchedBot(db, rank, preferredBotId) {
+  hydrateDbDefaults(db);
+  if (preferredBotId) {
+    const preferred = db.bots_registry[preferredBotId];
+    if (preferred && preferred.active) return preferred;
+  }
+  const activeBots = Object.values(db.bots_registry).filter((b) => b.active);
+  if (activeBots.length === 0) return null;
+  const exact = activeBots.find((b) => b.rank === rank);
+  if (exact) return exact;
+  const targetIdx = getRankOrderIndex(rank);
+  const sorted = [...activeBots].sort(
+    (a, b) => Math.abs(getRankOrderIndex(a.rank) - targetIdx) - Math.abs(getRankOrderIndex(b.rank) - targetIdx)
+  );
+  return sorted[0] ?? null;
+}
+function pushPlayerMailboxNotification(db, playerId, notif) {
+  hydrateDbDefaults(db);
+  const entry = {
+    id: notif.id ?? `mail-${crypto3.randomBytes(6).toString("hex")}`,
+    player_id: playerId,
+    category: notif.category,
+    title: notif.title,
+    message: notif.message,
+    ...notif.details ? { details: notif.details } : {},
+    created_at: notif.created_at ?? (/* @__PURE__ */ new Date()).toISOString(),
+    read: notif.read ?? false
+  };
+  const list = db.player_mailboxes[playerId] ?? [];
+  list.unshift(entry);
+  db.player_mailboxes[playerId] = list.slice(0, 50);
+  return entry;
+}
+function buildAiOpponentPoolForRank(db, rank, botId) {
+  hydrateDbDefaults(db);
   const profile = getAiRankProfile(rank);
   const active = Object.values(db.global_cards).filter((c) => c.active);
   const metaRates = db.ai_meta_snapshot?.card_win_rates ?? {};
@@ -4236,27 +4355,51 @@ function buildAiOpponentPoolForRank(db, rank) {
     const bScore = (metaRates[b.id]?.deltaWeight ?? 0) + b.atk + b.def;
     return profile.counterWeight >= 1 ? bScore - aScore : aScore - bScore;
   });
-  return sorted.slice(0, 6).map((c) => ({
-    id: c.id,
-    name: c.name,
-    rarity: c.rarity,
-    atk: Math.max(1, Math.round(c.atk * profile.statScale)),
-    def: Math.max(1, Math.round(c.def * profile.statScale)),
-    hp: c.hp,
-    special: c.special,
-    penaltyTag: c.penaltyTag,
-    mythicPenalty: c.mythicPenalty,
-    upgradeLevel: c.upgradeLevel,
-    sourceCardId: c.sourceCardId,
-    artSourceName: c.artSourceName,
-    effectId: c.effectId,
-    starTier: c.starTier,
-    artMotifKey: c.artMotifKey,
-    visualColor: c.visualColor,
-    shadowExtractable: c.shadowExtractable
-  }));
+  const bot = botId ? db.bots_registry[botId] : void 0;
+  const chosen = [];
+  const usedIds = /* @__PURE__ */ new Set();
+  if (bot && bot.deckCardIds.length > 0) {
+    for (const cid of bot.deckCardIds) {
+      const card = db.global_cards[cid];
+      if (card && card.active && !usedIds.has(card.id)) {
+        chosen.push(card);
+        usedIds.add(card.id);
+      }
+    }
+  }
+  for (const c of sorted) {
+    if (chosen.length >= 6) break;
+    if (!usedIds.has(c.id)) {
+      chosen.push(c);
+      usedIds.add(c.id);
+    }
+  }
+  return chosen.slice(0, 6).map((c) => {
+    const rawAtk = Math.max(1, Math.round(c.atk * profile.statScale));
+    const atk = rank === "E" ? Math.min(7, rawAtk) : rawAtk;
+    return {
+      id: c.id,
+      name: c.name,
+      rarity: c.rarity,
+      atk,
+      def: Math.max(1, Math.round(c.def * profile.statScale)),
+      hp: c.hp,
+      special: c.special,
+      penaltyTag: c.penaltyTag,
+      mythicPenalty: c.mythicPenalty,
+      upgradeLevel: c.upgradeLevel,
+      sourceCardId: c.sourceCardId ?? c.id,
+      artSourceName: c.artSourceName,
+      effectId: c.effectId,
+      starTier: c.starTier,
+      artMotifKey: c.artMotifKey,
+      visualColor: c.visualColor,
+      shadowExtractable: c.shadowExtractable
+    };
+  });
 }
 function createEmptyDb(preserveAuditLogs = [], preserveBackups = []) {
+  const globalCards = createDefaultGlobalCards();
   return {
     players: {},
     telegramIndex: {},
@@ -4269,7 +4412,7 @@ function createEmptyDb(preserveAuditLogs = [], preserveBackups = []) {
     anticheat_logs: [],
     packs_openings: [],
     lobbies_2v2: {},
-    global_cards: createDefaultGlobalCards(),
+    global_cards: globalCards,
     effect_registry: createDefaultEffectRegistry(),
     pack_config: structuredClone(DEFAULT_PACK_CONFIG),
     scenarios: createDefaultScenarios(),
@@ -4291,7 +4434,10 @@ function createEmptyDb(preserveAuditLogs = [], preserveBackups = []) {
       playerFreeGrants: {},
       pendingInvoices: {}
     },
-    game_config: { ...DEFAULT_GAME_CONFIG }
+    game_config: { ...DEFAULT_GAME_CONFIG },
+    matchmaking_queue: {},
+    player_mailboxes: {},
+    bots_registry: createDefaultBotsRegistry(globalCards)
   };
 }
 function cardRoleToInventoryClass(card) {
@@ -4326,6 +4472,7 @@ function shadowCardToInventoryRecord(playerId, card) {
     penalty_tag: card.penaltyTag,
     art_source_name: card.artSourceName,
     effect_id: card.effectId,
+    source_card_id: card.sourceCardId,
     star_tier: card.starTier,
     art_motif_key: card.artMotifKey,
     visual_color: card.visualColor,
@@ -4351,6 +4498,7 @@ function inventoryRecordToShadowCard(rec) {
     penaltyTag: rec.penalty_tag,
     mythicPenalty: rec.mythic_penalty,
     upgradeLevel: rec.level,
+    sourceCardId: rec.source_card_id,
     artSourceName: rec.art_source_name,
     classType: rec.class,
     starTier: rec.star_tier,
@@ -4376,12 +4524,15 @@ var ServerStore = class {
   async ensureLoaded() {
     if (this.loaded) return;
     this.loaded = true;
-    if (!this.filePath) return;
+    if (!this.filePath) {
+      hydrateDbDefaults(this.db);
+      return;
+    }
     try {
       const raw = await fs.readFile(this.filePath, "utf8");
       const parsed = JSON.parse(raw);
       const defaults = createEmptyDb();
-      this.db = {
+      this.db = hydrateDbDefaults({
         ...defaults,
         ...parsed,
         global_cards: parsed.global_cards && Object.keys(parsed.global_cards).length > 0 ? parsed.global_cards : defaults.global_cards,
@@ -4398,9 +4549,13 @@ var ServerStore = class {
         game_config: {
           ...DEFAULT_GAME_CONFIG,
           ...parsed.game_config ?? {}
-        }
-      };
+        },
+        matchmaking_queue: parsed.matchmaking_queue ?? {},
+        player_mailboxes: parsed.player_mailboxes ?? {},
+        bots_registry: parsed.bots_registry && Object.keys(parsed.bots_registry).length > 0 ? parsed.bots_registry : defaults.bots_registry
+      });
     } catch {
+      hydrateDbDefaults(this.db);
       await this.flushToDisk();
     }
   }
@@ -4853,12 +5008,16 @@ function getTelegramWebhookSecret() {
   return raw && raw.length >= 8 ? raw : null;
 }
 function getAdminSummary(db) {
+  hydrateDbDefaults(db);
   const players = Object.values(db.players);
   const bannedCount = players.filter((p) => p.banned).length;
   const flaggedCount = players.filter((p) => p.flagged_review).length;
   const activeCards = Object.values(db.global_cards).filter((c) => c.active);
   const enabledEffects = Object.values(db.effect_registry).filter((e) => e.enabled);
   const activeScenarios = Object.values(db.scenarios).filter((s) => s.active);
+  const allBots = Object.values(db.bots_registry ?? {});
+  const activeBots = allBots.filter((b) => b.active).length;
+  const queuedMatchmaking = Object.values(db.matchmaking_queue ?? {}).filter((e) => !e.matched_battle_id).length;
   return {
     totalPlayers: players.length,
     bannedPlayers: bannedCount,
@@ -4868,6 +5027,9 @@ function getAdminSummary(db) {
     totalEffects: Object.keys(db.effect_registry).length,
     enabledEffects: enabledEffects.length,
     activeScenarios: activeScenarios.length,
+    activeBots,
+    totalBots: allBots.length,
+    queuedMatchmaking,
     season: db.season_config,
     packConfig: db.pack_config,
     totalPackOpens: db.packs_openings.length,
@@ -5010,15 +5172,47 @@ function adminEditCard(db, actor, cardId, updates) {
     updated_at: (/* @__PURE__ */ new Date()).toISOString()
   };
   db.global_cards[cardId] = updatedCard;
+  let syncedInstances = 0;
+  for (const invList of Object.values(db.cards_inventory)) {
+    for (const rec of invList) {
+      if (rec.source_card_id === cardId || rec.card_id === cardId || rec.card_id.startsWith(`${cardId}-gift-`)) {
+        const lvl = rec.level ?? 0;
+        const baseHp = updatedCard.hp ?? getCardDisplayHp(updatedCard);
+        rec.name = updatedCard.name;
+        rec.rarity = updatedCard.rarity;
+        rec.class = updatedCard.classType;
+        rec.stats = {
+          atk: updatedCard.atk + lvl,
+          def: updatedCard.def + lvl,
+          hp: baseHp + lvl,
+          baseAtk: updatedCard.atk,
+          baseDef: updatedCard.def,
+          baseHp
+        };
+        rec.special = updatedCard.special;
+        rec.star_tier = updatedCard.starTier;
+        rec.effect_id = updatedCard.effectId;
+        rec.source_card_id = updatedCard.id;
+        rec.art_motif_key = updatedCard.artMotifKey;
+        rec.visual_color = updatedCard.visualColor;
+        rec.mythic_penalty = updatedCard.mythicPenalty;
+        rec.penalty_tag = updatedCard.penaltyTag;
+        rec.max_upgrade_cap = updatedCard.maxUpgradeCap;
+        rec.burn_value = updatedCard.burnValue;
+        rec.shadow_extractable = updatedCard.shadowExtractable;
+        syncedInstances += 1;
+      }
+    }
+  }
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: "EDIT_CARD",
     target: cardId,
-    payload: updates,
+    payload: { ...updates, syncedInstances },
     ip: actor.ip,
     result: "SUCCESS"
   });
-  return { ok: true, status: 200, data: { card: updatedCard } };
+  return { ok: true, status: 200, data: { card: updatedCard, syncedInstances } };
 }
 function adminGetCardsPage(db, page = 1, pageSize = 8) {
   const all = Object.values(db.global_cards).sort((a, b) => {
@@ -5260,6 +5454,7 @@ function adminGiftPlayer(db, actor, payload) {
     const newCard = {
       ...template,
       id: `${template.id}-gift-${crypto4.randomBytes(3).toString("hex")}`,
+      sourceCardId: template.id,
       equipped: false
     };
     const inv = db.cards_inventory[player.player_id] ?? [];
@@ -5341,6 +5536,18 @@ function adminGiftPlayer(db, actor, payload) {
     return { ok: false, status: 400, error: err };
   }
   player.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+  const giftParts = [];
+  if (granted.cores) giftParts.push(`+${String(granted.cores)} Cores`);
+  if (granted.insight) giftParts.push(`+${String(granted.insight)} Insight`);
+  if (granted.rp) giftParts.push(`+${String(granted.rp)} RP`);
+  if (granted.cardName) giftParts.push(`Card: ${String(granted.cardName)}`);
+  if (granted.shadowCardName) giftParts.push(`Shadow: ${String(granted.shadowCardName)}`);
+  pushPlayerMailboxNotification(db, player.player_id, {
+    category: "GIFT",
+    title: "Commander Gift Received",
+    message: giftParts.join(" \xB7 "),
+    ...payload.reason ? { details: payload.reason.slice(0, 120) } : {}
+  });
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: "GIFT_PLAYER",
@@ -5483,6 +5690,11 @@ function adminAscendPlayer(db, actor, telegramId, divineRankInput, confirmationP
     });
   }
   upsertPlayerLeaderboardEntry(db, player);
+  pushPlayerMailboxNotification(db, player.player_id, {
+    category: "RANK",
+    title: "Pantheon Ascension Granted",
+    message: `Promoted to ASCENDED (${divineRank}) with ${player.rp} RP.`
+  });
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: "ASCEND_PLAYER",
@@ -5735,6 +5947,9 @@ async function adminResetDatabase(db, storeFilePath, actor, confirmationPhrase, 
   db.bot_sessions = fresh.bot_sessions;
   db.store_config = fresh.store_config;
   db.game_config = fresh.game_config;
+  db.matchmaking_queue = fresh.matchmaking_queue;
+  db.player_mailboxes = fresh.player_mailboxes;
+  db.bots_registry = fresh.bots_registry;
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: "RESET_DATABASE",
@@ -5966,8 +6181,15 @@ function adminGiftStoreItem(db, actor, payload) {
   let unlockedDirectly = false;
   const playerId = db.telegramIndex[tgId];
   if (!payload.freeOfferOnly && playerId && db.players[playerId]) {
-    applyStoreUnlockToPlayerRecord(db, playerId, item.id);
+    applyStoreUnlockToPlayerRecord(db, playerId, item.id, { gifted: true });
     unlockedDirectly = true;
+  }
+  if (playerId && db.players[playerId]) {
+    pushPlayerMailboxNotification(db, playerId, {
+      category: "STORE",
+      title: `Store Gift: ${item.title}`,
+      message: unlockedDirectly ? `${item.title} was gifted & unlocked directly in your Vault.` : `${item.title} is now FREE FOR YOU in the Telegram Stars Store.`
+    });
   }
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
@@ -5987,6 +6209,483 @@ function adminGiftStoreItem(db, actor, payload) {
       freeForUser: true
     }
   };
+}
+function adminGetPlayersPage(db, page = 1, pageSize = 8) {
+  const all = Object.values(db.players).sort(
+    (a, b) => b.rp - a.rp || a.username.localeCompare(b.username)
+  );
+  const safeSize = Math.max(1, Math.min(25, Math.round(pageSize)));
+  const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
+  const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
+  const start = (safePage - 1) * safeSize;
+  return {
+    page: safePage,
+    pageSize: safeSize,
+    totalPages,
+    totalPlayers: all.length,
+    players: all.slice(start, start + safeSize)
+  };
+}
+function adminAdjustPlayerResources(db, actor, payload) {
+  const tgId = String(payload.telegramId ?? "").trim();
+  const player = findPlayerByTelegramId(db, tgId);
+  if (!player) {
+    const err = `Player '${tgId}' not found.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: "ADJUST_PLAYER_RESOURCES",
+      target: tgId,
+      payload,
+      ip: actor.ip,
+      result: "FAILED",
+      details: err
+    });
+    return { ok: false, status: 404, error: err };
+  }
+  const coresDelta = payload.coresDelta !== void 0 ? Math.round(Number(payload.coresDelta)) : payload.cores !== void 0 ? Math.round(Number(payload.cores)) : 0;
+  const rpDelta = payload.rpDelta !== void 0 ? Math.round(Number(payload.rpDelta)) : payload.rp !== void 0 ? Math.round(Number(payload.rp)) : 0;
+  const insightDelta = payload.insightDelta !== void 0 ? Math.round(Number(payload.insightDelta)) : payload.insight !== void 0 ? Math.round(Number(payload.insight)) : 0;
+  const starsDelta = payload.starsDelta !== void 0 ? Math.round(Number(payload.starsDelta)) : 0;
+  if (!Number.isFinite(coresDelta) || Math.abs(coresDelta) > 5e4 || !Number.isFinite(rpDelta) || Math.abs(rpDelta) > 1e4 || !Number.isFinite(insightDelta) || Math.abs(insightDelta) > 50) {
+    const err = "Adjustment deltas out of bounds.";
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: "ADJUST_PLAYER_RESOURCES",
+      target: tgId,
+      payload,
+      ip: actor.ip,
+      result: "REJECTED",
+      details: err
+    });
+    return { ok: false, status: 400, error: err };
+  }
+  const reason = `ADMIN_ADJUST:${actor.adminId}${payload.reason ? `:${payload.reason.slice(0, 40)}` : ""}`;
+  const parts = [];
+  if (coresDelta !== 0) {
+    const nextCores = Math.max(0, player.cores + coresDelta);
+    const actualDelta = nextCores - player.cores;
+    player.cores = nextCores;
+    if (actualDelta !== 0) {
+      appendLedgerEntry(db, {
+        player_id: player.player_id,
+        delta_type: "CORES",
+        delta_amount: actualDelta,
+        balance_after: player.cores,
+        reason
+      });
+      parts.push(`Cores ${actualDelta >= 0 ? "+" : ""}${actualDelta}`);
+    }
+  }
+  if (rpDelta !== 0) {
+    const nextRp = Math.max(0, player.rp + rpDelta);
+    const actualDelta = nextRp - player.rp;
+    player.rp = nextRp;
+    player.rank = getRankForRp(player.rp, player.ascension_status === "ASCENDED");
+    player.peak_rp = Math.max(player.peak_rp, player.rp);
+    if (actualDelta !== 0) {
+      appendLedgerEntry(db, {
+        player_id: player.player_id,
+        delta_type: "RP",
+        delta_amount: actualDelta,
+        balance_after: player.rp,
+        reason
+      });
+      parts.push(`RP ${actualDelta >= 0 ? "+" : ""}${actualDelta}`);
+    }
+    upsertPlayerLeaderboardEntry(db, player);
+  }
+  if (insightDelta !== 0) {
+    const nextInsight = Math.max(0, player.insight + insightDelta);
+    const actualDelta = nextInsight - player.insight;
+    player.insight = nextInsight;
+    player.max_insight = Math.max(player.max_insight, player.insight);
+    if (actualDelta !== 0) {
+      appendLedgerEntry(db, {
+        player_id: player.player_id,
+        delta_type: "INSIGHT",
+        delta_amount: actualDelta,
+        balance_after: player.insight,
+        reason
+      });
+      parts.push(`Insight ${actualDelta >= 0 ? "+" : ""}${actualDelta}`);
+    }
+  }
+  if (starsDelta !== 0) {
+    parts.push(`Stars Bonus ${starsDelta >= 0 ? "+" : ""}${starsDelta}`);
+  }
+  player.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+  pushPlayerMailboxNotification(db, player.player_id, {
+    category: "ADJUSTMENT",
+    title: "Account Resources Adjusted",
+    message: parts.length > 0 ? parts.join(" \xB7 ") : "Commander verified your account ledger.",
+    ...payload.reason ? { details: payload.reason.slice(0, 120) } : {}
+  });
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "ADJUST_PLAYER_RESOURCES",
+    target: tgId,
+    payload: { coresDelta, rpDelta, insightDelta, starsDelta },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      playerId: player.player_id,
+      telegramId: tgId,
+      cores: player.cores,
+      rp: player.rp,
+      insight: player.insight
+    }
+  };
+}
+function adminFlagPlayer(db, actor, telegramId, flagged, reason) {
+  const tgId = telegramId.trim();
+  const player = findPlayerByTelegramId(db, tgId);
+  if (!player) {
+    const err = `Player '${tgId}' not found.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: "FLAG_PLAYER",
+      target: tgId,
+      payload: { flagged, reason },
+      ip: actor.ip,
+      result: "FAILED",
+      details: err
+    });
+    return { ok: false, status: 404, error: err };
+  }
+  player.flagged_review = Boolean(flagged);
+  player.flag_reason = flagged ? (reason?.trim() || "Admin manual review").slice(0, 160) : null;
+  player.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "FLAG_PLAYER",
+    target: tgId,
+    payload: { flagged: player.flagged_review, reason: player.flag_reason },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      telegramId: tgId,
+      flagged: player.flagged_review,
+      reason: player.flag_reason
+    }
+  };
+}
+function adminResetPlayerSeasonRank(db, actor, telegramId, confirmationPhrase) {
+  const tgId = telegramId.trim();
+  const expected = `CONFIRM RESET RANK ${tgId}`;
+  if (confirmationPhrase.trim() !== expected) {
+    const err = `Confirmation required. Provide exact phrase: "${expected}".`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: "RESET_PLAYER_RANK",
+      target: tgId,
+      payload: { confirmationPhrase },
+      ip: actor.ip,
+      result: "REJECTED",
+      details: err
+    });
+    return { ok: false, status: 400, error: err };
+  }
+  const player = findPlayerByTelegramId(db, tgId);
+  if (!player) {
+    const err = `Player '${tgId}' not found.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: "RESET_PLAYER_RANK",
+      target: tgId,
+      payload: {},
+      ip: actor.ip,
+      result: "FAILED",
+      details: err
+    });
+    return { ok: false, status: 404, error: err };
+  }
+  const rpDelta = -player.rp;
+  player.rp = 0;
+  player.rank = "E";
+  player.streak = 0;
+  player.ascension_status = "NONE";
+  player.ascension_eligible = false;
+  player.divine_rank = null;
+  player.last_duel_result = "Season Rank reset to E-Rank (0 RP) by Commander.";
+  player.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+  if (rpDelta !== 0) {
+    appendLedgerEntry(db, {
+      player_id: player.player_id,
+      delta_type: "RP",
+      delta_amount: rpDelta,
+      balance_after: 0,
+      reason: `ADMIN_RESET_RANK:${actor.adminId}`
+    });
+  }
+  upsertPlayerLeaderboardEntry(db, player);
+  pushPlayerMailboxNotification(db, player.player_id, {
+    category: "RANK",
+    title: "Season Rank Reset",
+    message: "Your season rank has been reset to E-Rank (0 RP)."
+  });
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "RESET_PLAYER_RANK",
+    target: tgId,
+    payload: { rpDelta },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return { ok: true, status: 200, data: { telegramId: tgId, rank: player.rank, rp: player.rp } };
+}
+function adminWipePlayer(db, actor, telegramId, confirmationPhrase, secondConfirmationPhrase) {
+  const tgId = telegramId.trim();
+  const expected = `CONFIRM WIPE ${tgId}`;
+  if (confirmationPhrase.trim() !== expected || secondConfirmationPhrase.trim() !== expected) {
+    const err = `Double confirmation required. Provide exact phrase "${expected}".`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: "WIPE_PLAYER",
+      target: tgId,
+      payload: { confirmationPhrase, secondConfirmationPhrase },
+      ip: actor.ip,
+      result: "REJECTED",
+      details: err
+    });
+    return { ok: false, status: 400, error: err };
+  }
+  const player = findPlayerByTelegramId(db, tgId);
+  if (!player) {
+    const err = `Player '${tgId}' not found.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: "WIPE_PLAYER",
+      target: tgId,
+      payload: {},
+      ip: actor.ip,
+      result: "FAILED",
+      details: err
+    });
+    return { ok: false, status: 404, error: err };
+  }
+  const pid = player.player_id;
+  delete db.players[pid];
+  delete db.telegramIndex[tgId];
+  delete db.cards_inventory[pid];
+  delete db.shadow_cards[pid];
+  if (db.matchmaking_queue) delete db.matchmaking_queue[pid];
+  if (db.player_mailboxes) delete db.player_mailboxes[pid];
+  for (const [k, entry] of Object.entries(db.leaderboard_season)) {
+    if (entry.player_id === pid) {
+      delete db.leaderboard_season[k];
+    }
+  }
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "WIPE_PLAYER",
+    target: tgId,
+    payload: { playerId: pid },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return { ok: true, status: 200, data: { telegramId: tgId, playerId: pid, wiped: true } };
+}
+function adminGetCardInstances(db, cardId) {
+  const instances = [];
+  for (const [pid, inv] of Object.entries(db.cards_inventory)) {
+    const player = db.players[pid];
+    for (const rec of inv) {
+      if (rec.source_card_id === cardId || rec.card_id === cardId || rec.card_id.startsWith(`${cardId}-gift-`)) {
+        instances.push({
+          card_id: rec.card_id,
+          player_id: pid,
+          telegram_id: player?.telegram_id ?? "unknown",
+          username: player?.username ?? "Unknown",
+          level: rec.level ?? 0,
+          equipped: Boolean(rec.equipped),
+          isShadow: false
+        });
+      }
+    }
+  }
+  for (const [pid, shadows] of Object.entries(db.shadow_cards)) {
+    const player = db.players[pid];
+    for (const sh of shadows) {
+      if (sh.original_card_id === cardId) {
+        instances.push({
+          card_id: sh.monochrome_copy_data.id,
+          player_id: pid,
+          telegram_id: player?.telegram_id ?? "unknown",
+          username: player?.username ?? "Unknown",
+          level: sh.monochrome_copy_data.upgradeLevel ?? 0,
+          equipped: Boolean(sh.monochrome_copy_data.equipped),
+          isShadow: true
+        });
+      }
+    }
+  }
+  return { cardId, instances };
+}
+function adminGetAuditLogsPage(db, page = 1, pageSize = 8) {
+  const all = [...db.admin_audit_logs].reverse();
+  const safeSize = Math.max(1, Math.min(50, Math.round(pageSize)));
+  const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
+  const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
+  const start = (safePage - 1) * safeSize;
+  return {
+    page: safePage,
+    pageSize: safeSize,
+    totalPages,
+    totalLogs: all.length,
+    logs: all.slice(start, start + safeSize)
+  };
+}
+function adminGetBotsPage(db, page = 1, pageSize = 8) {
+  hydrateDbDefaults(db);
+  const all = Object.values(db.bots_registry).sort(
+    (a, b) => getRankOrderIndex(a.rank) - getRankOrderIndex(b.rank) || a.name.localeCompare(b.name)
+  );
+  const safeSize = Math.max(1, Math.min(25, Math.round(pageSize)));
+  const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
+  const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
+  const start = (safePage - 1) * safeSize;
+  return {
+    page: safePage,
+    pageSize: safeSize,
+    totalPages,
+    totalBots: all.length,
+    bots: all.slice(start, start + safeSize)
+  };
+}
+function normalizeBotDifficulty(raw) {
+  const upper = String(raw ?? "MEDIUM").trim().toUpperCase();
+  if (upper === "NORMAL") return "MEDIUM";
+  if (upper === "EASY" || upper === "MEDIUM" || upper === "HARD" || upper === "ELITE") {
+    return upper;
+  }
+  return null;
+}
+function adminCreateBot(db, actor, payload) {
+  hydrateDbDefaults(db);
+  const name = String(payload.name ?? "").trim();
+  if (name.length < 2 || name.length > 40) {
+    return { ok: false, status: 400, error: "Bot name must be 2..40 characters." };
+  }
+  const rank = String(payload.rank ?? "E").trim().toUpperCase();
+  if (!RANK_TIERS.some((r) => r.rank === rank)) {
+    return { ok: false, status: 400, error: `Invalid bot rank '${rank}'.` };
+  }
+  const difficulty = normalizeBotDifficulty(payload.difficulty);
+  if (!difficulty) {
+    return { ok: false, status: 400, error: "Invalid bot difficulty (EASY, MEDIUM, HARD, ELITE)." };
+  }
+  let deckCardIds = Array.isArray(payload.deckCardIds) ? payload.deckCardIds.map(String).filter((id) => Boolean(db.global_cards[id])) : [];
+  if (deckCardIds.length === 0) {
+    const activeCards = Object.values(db.global_cards).filter((c) => c.active);
+    const ordered = rank === "E" ? [...activeCards].sort((a, b) => a.atk - b.atk) : [...activeCards].sort((a, b) => b.atk + b.def - (a.atk + a.def));
+    deckCardIds = ordered.slice(0, 5).map((c) => c.id);
+  }
+  const rp = payload.rp !== void 0 && Number.isFinite(Number(payload.rp)) ? Math.max(0, Math.round(Number(payload.rp))) : (RANK_TIERS.find((r) => r.rank === rank)?.minRp ?? 100) + 50;
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 20) || "bot";
+  const botId = typeof payload.bot_id === "string" && payload.bot_id.trim() ? payload.bot_id.trim() : `bot-${slug}-${crypto4.randomBytes(2).toString("hex")}`;
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const bot = {
+    bot_id: botId,
+    name,
+    rank,
+    difficulty,
+    rp,
+    wins: Math.max(0, Math.round(Number(payload.wins ?? 0))),
+    losses: Math.max(0, Math.round(Number(payload.losses ?? 0))),
+    deckCardIds: deckCardIds.slice(0, 5),
+    active: payload.active !== void 0 ? Boolean(payload.active) : true,
+    created_at: nowIso,
+    updated_at: nowIso
+  };
+  db.bots_registry[botId] = bot;
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "CREATE_BOT",
+    target: botId,
+    payload: { name, rank, difficulty, rp },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return { ok: true, status: 201, data: { bot } };
+}
+function adminEditBot(db, actor, botId, updates) {
+  hydrateDbDefaults(db);
+  const bot = db.bots_registry[botId];
+  if (!bot) {
+    return { ok: false, status: 404, error: `Bot '${botId}' not found.` };
+  }
+  if (updates.name !== void 0) {
+    const clean = String(updates.name).trim();
+    if (clean.length < 2 || clean.length > 40) {
+      return { ok: false, status: 400, error: "Bot name must be 2..40 characters." };
+    }
+    bot.name = clean;
+  }
+  if (updates.rank !== void 0) {
+    const rank = String(updates.rank).trim().toUpperCase();
+    if (!RANK_TIERS.some((r) => r.rank === rank)) {
+      return { ok: false, status: 400, error: `Invalid bot rank '${rank}'.` };
+    }
+    bot.rank = rank;
+  }
+  if (updates.difficulty !== void 0) {
+    const diff = normalizeBotDifficulty(updates.difficulty);
+    if (!diff) {
+      return { ok: false, status: 400, error: "Invalid bot difficulty." };
+    }
+    bot.difficulty = diff;
+  }
+  if (updates.rp !== void 0 && Number.isFinite(Number(updates.rp))) {
+    bot.rp = Math.max(0, Math.round(Number(updates.rp)));
+  }
+  if (updates.active !== void 0) {
+    bot.active = Boolean(updates.active);
+  }
+  if (updates.resetRecord) {
+    bot.wins = 0;
+    bot.losses = 0;
+  }
+  if (Array.isArray(updates.deckCardIds)) {
+    const valid = updates.deckCardIds.map(String).filter((id) => Boolean(db.global_cards[id]));
+    if (valid.length === 0) {
+      return { ok: false, status: 400, error: "At least one valid card ID is required." };
+    }
+    bot.deckCardIds = valid.slice(0, 5);
+  }
+  bot.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "EDIT_BOT",
+    target: botId,
+    payload: updates,
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return { ok: true, status: 200, data: { bot } };
+}
+function adminDeleteBot(db, actor, botId) {
+  hydrateDbDefaults(db);
+  if (!db.bots_registry[botId]) {
+    return { ok: false, status: 404, error: `Bot '${botId}' not found.` };
+  }
+  delete db.bots_registry[botId];
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "DELETE_BOT",
+    target: botId,
+    payload: {},
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return { ok: true, status: 200, data: { botId, deleted: true } };
 }
 
 // server/auth.ts
@@ -6160,31 +6859,407 @@ function buildSignedTelegramInitDataForTest(fields, botToken) {
   return params.toString();
 }
 
+// server/matchmaking.ts
+import crypto6 from "node:crypto";
+var QUEUE_STALE_MS = 35e3;
+var QUEUE_MATCHED_TTL_MS = 12e4;
+var RANK_WIDEN_AFTER_MS = 1e4;
+function toSuggestedBotInfo(bot) {
+  if (!bot) return null;
+  return {
+    type: "BOT",
+    id: bot.bot_id,
+    botId: bot.bot_id,
+    name: bot.name,
+    rank: bot.rank,
+    rp: bot.rp ?? 100,
+    wins: bot.wins,
+    losses: bot.losses,
+    difficulty: bot.difficulty
+  };
+}
+function pruneStaleQueue(db, nowMs = Date.now()) {
+  hydrateDbDefaults(db);
+  const q = db.matchmaking_queue ?? {};
+  let removed = 0;
+  for (const [pid, entry] of Object.entries(q)) {
+    const hb = Date.parse(entry.last_heartbeat || entry.joined_at);
+    const age = Number.isFinite(hb) ? nowMs - hb : QUEUE_STALE_MS + 1;
+    if (entry.matched_battle_id) {
+      if (age > QUEUE_MATCHED_TTL_MS) {
+        delete q[pid];
+        removed += 1;
+      }
+    } else if (age > QUEUE_STALE_MS) {
+      delete q[pid];
+      removed += 1;
+    }
+  }
+  return removed;
+}
+function getRankTierDistance(rankA, rankB) {
+  return Math.abs(getRankOrderIndex(rankA) - getRankOrderIndex(rankB));
+}
+function buildPvpOpponentPool(db, targetPlayerId) {
+  const deck = getPlayerCombinedDeck(db, targetPlayerId);
+  const equipped = deck.filter((c) => c.equipped);
+  const source = equipped.length >= 3 ? equipped : deck;
+  if (source.length < 3) return void 0;
+  return source.slice(0, 6).map((c) => ({
+    id: c.id,
+    name: c.name,
+    rarity: c.rarity,
+    atk: c.atk,
+    def: c.def,
+    hp: c.hp,
+    special: c.special,
+    penaltyTag: c.penaltyTag,
+    mythicPenalty: c.mythicPenalty,
+    upgradeLevel: c.upgradeLevel,
+    sourceCardId: c.sourceCardId,
+    artSourceName: c.artSourceName,
+    effectId: c.effectId,
+    starTier: c.starTier,
+    artMotifKey: c.artMotifKey,
+    visualColor: c.visualColor,
+    shadowExtractable: c.shadowExtractable
+  }));
+}
+function createMatchedPvpBattle(db, ownerPlayerId, opponentPlayerId, mode, fromScenario) {
+  const owner = db.players[ownerPlayerId];
+  const opp = db.players[opponentPlayerId];
+  const clientPlayer = toClientPlayerState(db, ownerPlayerId);
+  const activeScenarioRecord = fromScenario ? getActiveScenarioForPlayer(db, owner) : null;
+  const activeScenario = computeScenarioRuleModifier(activeScenarioRecord);
+  const duel = createBattleStateFromPlayer({
+    deck: getPlayerCombinedDeck(db, ownerPlayerId),
+    shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
+    mode,
+    playerName: clientPlayer.username,
+    playerRank: clientPlayer.rank,
+    playerWinStreak: clientPlayer.streak,
+    isFinalTrial: false,
+    fromScenario,
+    customOpponentPool: buildPvpOpponentPool(db, opponentPlayerId) ?? buildAiOpponentPoolForRank(db, opp.rank),
+    opponentName: opp.username,
+    opponentRank: opp.rank,
+    opponentRankLabel: `${opp.rank}-RANK CHALLENGER`,
+    activeScenario,
+    unlimitedTurns: true,
+    maxTurns: 999,
+    balanceConfig: db.game_config
+  });
+  const battleId = `btl-pvp-${crypto6.randomBytes(8).toString("hex")}`;
+  const seed = crypto6.randomBytes(16).toString("hex");
+  const nonce = crypto6.randomBytes(8).toString("hex");
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  db.battles[battleId] = {
+    battle_id: battleId,
+    mode,
+    seed,
+    nonce,
+    player_ids: [ownerPlayerId, opponentPlayerId],
+    from_scenario: fromScenario,
+    is_final_trial: false,
+    deploy_state: null,
+    resolved_state: null,
+    duel_state: duel,
+    outcome_hash: null,
+    used_outcome_hashes: [],
+    status: duel.phase === "PRE_MATCH" ? "PRE_MATCH" : "PLANNING",
+    created_at: nowIso,
+    updated_at: nowIso
+  };
+  return {
+    battleId,
+    seed,
+    nonce,
+    duel: sanitizeDuelForClient(duel),
+    opponent: {
+      type: "PLAYER",
+      playerId: opp.player_id,
+      name: opp.username,
+      rank: opp.rank,
+      rp: opp.rp,
+      wins: opp.wins,
+      losses: opp.losses
+    }
+  };
+}
+function tryPairQueuedPlayer(db, seeker, nowMs) {
+  const q = db.matchmaking_queue ?? {};
+  const seekerWaited = Math.max(0, nowMs - Date.parse(seeker.joined_at));
+  const seekerTolerance = seekerWaited >= RANK_WIDEN_AFTER_MS ? 2 : 1;
+  const candidates = Object.values(q).filter(
+    (other) => other.player_id !== seeker.player_id && !other.matched_battle_id && other.mode === seeker.mode && Boolean(db.players[other.player_id]) && !db.players[other.player_id]?.banned
+  ).sort((a, b) => {
+    const distA = getRankTierDistance(seeker.rank, a.rank);
+    const distB = getRankTierDistance(seeker.rank, b.rank);
+    if (distA !== distB) return distA - distB;
+    return Date.parse(a.joined_at) - Date.parse(b.joined_at);
+  });
+  for (const partner of candidates) {
+    const partnerWaited = Math.max(0, nowMs - Date.parse(partner.joined_at));
+    const partnerTolerance = partnerWaited >= RANK_WIDEN_AFTER_MS ? 2 : 1;
+    const dist = getRankTierDistance(seeker.rank, partner.rank);
+    if (dist > Math.max(seekerTolerance, partnerTolerance)) {
+      continue;
+    }
+    const seekerBattle = createMatchedPvpBattle(
+      db,
+      seeker.player_id,
+      partner.player_id,
+      seeker.mode,
+      seeker.from_scenario
+    );
+    const partnerBattle = createMatchedPvpBattle(
+      db,
+      partner.player_id,
+      seeker.player_id,
+      partner.mode,
+      partner.from_scenario
+    );
+    partner.matched_battle_id = partnerBattle.battleId;
+    partner.matched_seed = partnerBattle.seed;
+    partner.matched_nonce = partnerBattle.nonce;
+    partner.matched_opponent = partnerBattle.opponent;
+    partner.last_heartbeat = new Date(nowMs).toISOString();
+    delete q[seeker.player_id];
+    return {
+      matchStatus: "MATCHED",
+      ...seekerBattle
+    };
+  }
+  return null;
+}
+function joinServerMatchmaking(db, playerId, opts = {}) {
+  hydrateDbDefaults(db);
+  const nowMs = opts.nowMs ?? Date.now();
+  pruneStaleQueue(db, nowMs);
+  const player = db.players[playerId];
+  if (!player) {
+    return { ok: false, status: 404, error: "Player not found." };
+  }
+  const mode = opts.mode === "2v2" ? "2v2" : "1v1";
+  const fromScenario = Boolean(opts.fromScenario);
+  const q = db.matchmaking_queue ?? (db.matchmaking_queue = {});
+  delete q[playerId];
+  const entry = {
+    queue_id: `mq-${crypto6.randomBytes(6).toString("hex")}`,
+    player_id: player.player_id,
+    telegram_id: player.telegram_id,
+    username: player.username,
+    rank: player.rank,
+    rp: player.rp,
+    wins: player.wins,
+    losses: player.losses,
+    mode,
+    from_scenario: fromScenario,
+    joined_at: new Date(nowMs).toISOString(),
+    last_heartbeat: new Date(nowMs).toISOString()
+  };
+  const immediate = tryPairQueuedPlayer(db, entry, nowMs);
+  const suggestedBot = toSuggestedBotInfo(pickRankMatchedBot(db, player.rank));
+  if (immediate) {
+    return {
+      ok: true,
+      status: 200,
+      matchStatus: immediate.matchStatus,
+      battleId: immediate.battleId,
+      seed: immediate.seed,
+      nonce: immediate.nonce,
+      duel: immediate.duel,
+      opponent: immediate.opponent,
+      waitedMs: 0,
+      suggestedBot
+    };
+  }
+  q[playerId] = entry;
+  return {
+    ok: true,
+    status: 200,
+    matchStatus: "WAITING",
+    queueId: entry.queue_id,
+    waitedMs: 0,
+    queueDepth: Object.values(q).filter((e) => !e.matched_battle_id && e.mode === mode).length,
+    suggestedBot
+  };
+}
+function pollServerMatchmaking(db, playerId, nowMs = Date.now()) {
+  hydrateDbDefaults(db);
+  pruneStaleQueue(db, nowMs);
+  const player = db.players[playerId];
+  if (!player) {
+    return { ok: false, status: 404, error: "Player not found." };
+  }
+  const q = db.matchmaking_queue ?? {};
+  const entry = q[playerId];
+  if (!entry) {
+    return { ok: false, status: 404, error: "Not currently in matchmaking queue." };
+  }
+  entry.last_heartbeat = new Date(nowMs).toISOString();
+  const suggestedBot = toSuggestedBotInfo(pickRankMatchedBot(db, player.rank));
+  const waitedMs = Math.max(0, nowMs - Date.parse(entry.joined_at));
+  if (entry.matched_battle_id && db.battles[entry.matched_battle_id]) {
+    const battle = db.battles[entry.matched_battle_id];
+    const out = {
+      ok: true,
+      status: 200,
+      matchStatus: "MATCHED",
+      battleId: battle.battle_id,
+      seed: battle.seed,
+      nonce: battle.nonce,
+      duel: sanitizeDuelForClient(battle.duel_state),
+      opponent: entry.matched_opponent ?? null,
+      waitedMs,
+      suggestedBot
+    };
+    delete q[playerId];
+    return out;
+  }
+  const matched = tryPairQueuedPlayer(db, entry, nowMs);
+  if (matched) {
+    return {
+      ok: true,
+      status: 200,
+      matchStatus: "MATCHED",
+      battleId: matched.battleId,
+      seed: matched.seed,
+      nonce: matched.nonce,
+      duel: matched.duel,
+      opponent: matched.opponent,
+      waitedMs,
+      suggestedBot
+    };
+  }
+  return {
+    ok: true,
+    status: 200,
+    matchStatus: "WAITING",
+    queueId: entry.queue_id,
+    waitedMs,
+    queueDepth: Object.values(q).filter((e) => !e.matched_battle_id && e.mode === entry.mode).length,
+    suggestedBot
+  };
+}
+function cancelServerMatchmaking(db, playerId) {
+  hydrateDbDefaults(db);
+  const q = db.matchmaking_queue ?? {};
+  const existed = Boolean(q[playerId]);
+  delete q[playerId];
+  return { ok: true, status: 200, cancelled: existed };
+}
+function botFallbackServerMatchmaking(db, playerId, opts = {}) {
+  hydrateDbDefaults(db);
+  const player = db.players[playerId];
+  if (!player) {
+    return { ok: false, status: 404, error: "Player not found." };
+  }
+  const q = db.matchmaking_queue ?? {};
+  delete q[playerId];
+  const mode = opts.mode === "2v2" ? "2v2" : "1v1";
+  const fromScenario = Boolean(opts.fromScenario);
+  const matchedBot = pickRankMatchedBot(db, player.rank, opts.botId);
+  const effectiveRank = matchedBot?.rank ?? player.rank;
+  const customOpponentPool = buildAiOpponentPoolForRank(db, effectiveRank, matchedBot?.bot_id);
+  const clientPlayer = toClientPlayerState(db, playerId);
+  const activeScenarioRecord = fromScenario ? getActiveScenarioForPlayer(db, player) : null;
+  const activeScenario = computeScenarioRuleModifier(activeScenarioRecord);
+  const duel = createBattleStateFromPlayer({
+    deck: getPlayerCombinedDeck(db, playerId),
+    shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
+    mode,
+    playerName: clientPlayer.username,
+    playerRank: clientPlayer.rank,
+    playerWinStreak: clientPlayer.streak,
+    isFinalTrial: false,
+    fromScenario,
+    customOpponentPool,
+    opponentName: matchedBot?.name ?? `@${effectiveRank}Bot`,
+    opponentRank: effectiveRank,
+    opponentRankLabel: matchedBot ? `${matchedBot.rank}-RANK BOT \xB7 ${matchedBot.difficulty}` : `${effectiveRank}-RANK BOT`,
+    activeScenario,
+    unlimitedTurns: true,
+    maxTurns: 999,
+    balanceConfig: db.game_config
+  });
+  const battleId = `btl-bot-${crypto6.randomBytes(8).toString("hex")}`;
+  const seed = crypto6.randomBytes(16).toString("hex");
+  const nonce = crypto6.randomBytes(8).toString("hex");
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  db.battles[battleId] = {
+    battle_id: battleId,
+    mode,
+    seed,
+    nonce,
+    player_ids: [playerId],
+    from_scenario: fromScenario,
+    is_final_trial: false,
+    deploy_state: null,
+    resolved_state: null,
+    duel_state: duel,
+    outcome_hash: null,
+    used_outcome_hashes: [],
+    status: duel.phase === "PRE_MATCH" ? "PRE_MATCH" : "PLANNING",
+    created_at: nowIso,
+    updated_at: nowIso
+  };
+  return {
+    ok: true,
+    status: 200,
+    matchStatus: "MATCHED",
+    battleId,
+    seed,
+    nonce,
+    duel: sanitizeDuelForClient(duel),
+    opponent: toSuggestedBotInfo(matchedBot) ?? {
+      type: "BOT",
+      name: duel.opponentName,
+      rank: duel.opponentRank,
+      rp: 100,
+      wins: 5,
+      losses: 5,
+      difficulty: "EASY"
+    }
+  };
+}
+
 // server/telegramBot.ts
+function assertCallbackLen(code) {
+  return Buffer.byteLength(code, "utf8") <= 64 ? code : code.slice(0, 64);
+}
+function btn(text, callback_data) {
+  return { text, callback_data: assertCallbackLen(callback_data) };
+}
+function withNav(rows, opts = {}) {
+  const out = [...rows];
+  if (opts.pagePrefix && opts.page && opts.totalPages && opts.totalPages > 1) {
+    const pRow = [];
+    if (opts.page > 1) {
+      pRow.push(btn("\u2190 Prev", `${opts.pagePrefix}${opts.page - 1}`));
+    }
+    pRow.push(btn(`Page ${opts.page}/${opts.totalPages}`, "m:noop"));
+    if (opts.page < opts.totalPages) {
+      pRow.push(btn("Next \u2192", `${opts.pagePrefix}${opts.page + 1}`));
+    }
+    out.push(pRow);
+  }
+  const navRow = [];
+  if (opts.back) navRow.push(btn("\u21A9 Back", opts.back));
+  if (opts.includeCancel !== false) navRow.push(btn("\u274C Cancel", "menu:cancel"));
+  navRow.push(btn("\u{1F3E0} Home", "menu:admin"));
+  out.push(navRow);
+  return { inline_keyboard: out };
+}
 function buildAdminMainMenu() {
   return {
     inline_keyboard: [
-      [
-        { text: "Summary", callback_data: "menu:admin" },
-        { text: "Help Guide", callback_data: "menu:help" },
-        { text: "Cards", callback_data: "menu:cards:1" }
-      ],
-      [
-        { text: "Global Stats", callback_data: "menu:stats" },
-        { text: "Economy", callback_data: "menu:economy" },
-        { text: "Season", callback_data: "menu:season" }
-      ],
-      [
-        { text: "Create Effect", callback_data: "menu:createeffect" },
-        { text: "Create Card", callback_data: "menu:createcard" }
-      ],
-      [
-        { text: "Pack Config", callback_data: "menu:packconfig" },
-        { text: "Scenarios", callback_data: "menu:scenario" }
-      ],
-      [
-        { text: "Cancel Active Wizard", callback_data: "menu:cancel" }
-      ]
+      [btn("\u{1F4CA} Summary", "menu:admin"), btn("\u{1F4D8} Help Guide", "menu:help"), btn("\u{1F0CF} Cards", "menu:cards:1")],
+      [btn("\u{1F465} Players", "pl:p:1"), btn("\u{1F916} Bots", "bt:p:1"), btn("\u2696\uFE0F Global Stats", "menu:stats")],
+      [btn("\u{1F4B0} Economy", "menu:economy"), btn("\u{1F3C6} Season", "menu:season"), btn("\u{1F392} Packs", "menu:packconfig")],
+      [btn("\u{1F311} Scenarios", "menu:scenario"), btn("\u2B50 Store Items", "st:m"), btn("\u{1F4DC} Audit Logs", "au:p:1")],
+      [btn("\u2728 Create Effect", "menu:createeffect"), btn("\u2795 Create Card", "menu:createcard")],
+      [btn("\u274C Cancel Wizard", "menu:cancel")]
     ]
   };
 }
@@ -6214,16 +7289,16 @@ function formatSummaryText(db) {
   const s = getAdminSummary(db);
   return [
     `THE ASCENDED \xB7 ADMIN CONSOLE`,
-    `Season ${s.season.season_id} \xB7 Day ${s.season.season_day}/${s.season.season_total_days} \xB7 New Gods: ${s.season.season_new_gods_ascended}/10`,
+    `Season ${s.season.season_id} \xB7 Day ${s.season.season_day}/${s.season.season_total_days} \xB7 New Gods: ${s.season.season_new_gods_ascended}/${db.game_config?.seasonNewGodsCap ?? 12}`,
     `Players: ${s.totalPlayers} (Banned: ${s.bannedPlayers}, Flagged: ${s.flaggedPlayers})`,
-    `Global Cards: ${s.activeGlobalCards}/${s.totalGlobalCards} active`,
-    `Effect Registry: ${s.enabledEffects}/${s.totalEffects} enabled`,
+    `Global Cards: ${s.activeGlobalCards}/${s.totalGlobalCards} active \xB7 Effects: ${s.enabledEffects}/${s.totalEffects}`,
+    `Active Bots: ${s.activeBots}/${s.totalBots} \xB7 Matchmaking Queue: ${s.queuedMatchmaking}`,
     `Active Scenarios: ${s.activeScenarios}`,
     `Pack Price: ${s.packConfig.packPrice} Cores (C ${s.packConfig.rarityWeights.COMMON}% / R ${s.packConfig.rarityWeights.RARE}% / M ${s.packConfig.rarityWeights.MYTHIC}% / S ${s.packConfig.rarityWeights.SHADOW}% / L ${s.packConfig.rarityWeights.LEGENDARY}%)`,
     `Pack Opens: ${s.totalPackOpens} \xB7 Battles: ${s.totalBattles}`,
     `Anti-Cheat Events: ${s.antiCheatEvents} \xB7 Audit Logs: ${s.auditLogCount}`,
     ``,
-    `Commands: /help /cards /stats /createeffect /createcard /editcard /packconfig /scenario /gift /giftitem /setprice /report /ban /unban /season /ascend /resetdb /economy`
+    `Tap a button below or use slash commands (/help for CLI reference).`
   ].join("\n");
 }
 function formatAdminHelpText() {
@@ -6231,50 +7306,95 @@ function formatAdminHelpText() {
   return [
     `THE ASCENDED \xB7 ADMIN COMMAND GUIDE`,
     ``,
-    `1. OVERVIEW & REPORTS`,
-    `\u2022 /admin \u2014 Dashboard summary & interactive menu`,
+    `GUIDED MENUS (BUTTON-FIRST)`,
+    `\u2022 /admin \u2014 Main Console with Cards, Players, Bots, Global Stats, Store, Season & Audit Logs`,
+    `\u2022 Tap any Card, Player, Bot, or Store Item to open actions + Confirmation summary (no manual ID typing needed!)`,
+    ``,
+    `SLASH COMMAND SHORTCUTS (CLI POWER TOOLS)`,
     `\u2022 /help or /adminhelp \u2014 This complete command reference`,
     `\u2022 /report <tg_id|season|economy> \u2014 Detailed player ledger or global report`,
     `\u2022 /economy \u2014 Cores flow, pack drop rates & drift audit`,
-    ``,
-    `2. CARDS & EFFECTS (0\u20135\u2605, 30 MOTIFS)`,
     `\u2022 /cards [page] \u2014 Paginated global cards with stars, ATK/DEF/HP, motif, supply & weight`,
-    `\u2022 /createcard \u2014 8-step guided card builder (or /createcard {JSON})`,
-    `\u2022 /editcard <id> key=val \u2014 Edit card: atk=6 def=4 hp=14 stars=0..5 weight=20 supply=100 motif=<key> effectId=<id> active=true|false`,
+    `\u2022 /createcard \u2014 8-step guided card builder (buttons or text)`,
+    `\u2022 /editcard <id> key=val \u2014 Edit stats/stars/motif/supply/effect`,
     `\u2022 /createeffect \u2014 Guided effect creator or /createeffect template=empower_atk`,
-    ``,
-    `3. BALANCE & STORE PRICING`,
-    `\u2022 /stats \u2014 View Core HP, Perfect Fit bonuses, Pack price, Season days & Store prices`,
-    `\u2022 /stats baseCoreHp=14 packPrice=35 perfectFitWarriorAtk=2 liquidHpScale=1.1 \u2014 Adjust live balance`,
+    `\u2022 /stats [key=val] \u2014 Adjust Core HP, Liquid HP, Perfect Fit bonuses, Awakening HP, Star/Stat Caps & Season Days`,
     `\u2022 /packconfig price=40 COMMON=38 RARE=30 MYTHIC=19 SHADOW=9 LEGENDARY=4 holo=25`,
     `\u2022 /setprice <item_id> <stars|free|priceless> [tg_id] \u2014 Set Telegram Stars price (0 = PRICELESS)`,
     `\u2022 /giftitem <tg_id> <item_id> \u2014 Instantly grant Store item (${itemIds})`,
-    ``,
-    `4. PLAYERS, SCENARIOS & SEASON`,
     `\u2022 /gift <tg_id> cores=100 insight=2 rp=50 card=<id> shadow=<id>`,
-    `\u2022 /scenario list | /scenario toggle <id> on|off | /scenario {JSON}`,
-    `\u2022 /season day=<N> days=<N> | /season reset | /season reset_leaderboard`,
+    `\u2022 /scenario list | toggle <id> on|off | /season day=<N> | reset | reset_leaderboard`,
     `\u2022 /ban <tg_id> [reason] | /unban <tg_id> | /ascend <tg_id> [rank] | /resetdb`,
     `\u2022 /cancel \u2014 Abort any active wizard`
   ].join("\n");
 }
-function formatCardsPageText(db, page = 1) {
+function formatCardsPage(db, page = 1) {
   const res = adminGetCardsPage(db, page, 8);
-  const lines = res.cards.map((c) => {
+  const lines = res.cards.map((c, idx) => {
     const supply = c.maxSupply ? `${c.mintedCount ?? 0}/${c.maxSupply}` : `${c.mintedCount ?? 0}/\u221E`;
-    return `\u2022 ${c.id} | ${c.name} [${c.classType}\xB7${c.rarity}\xB7${c.starTier}\u2605] ATK:${c.atk} DEF:${c.def} HP:${c.hp ?? "?"} Mot:${c.artMotifKey} Eff:${c.effectId ?? "none"} Wt:${c.packWeight} Sup:${supply}${c.active ? "" : " [OFF]"}`;
+    return `${idx + 1}. ${c.name} \u2022 ${c.classType} \u2022 ${c.rarity} \u2022 ${c.starTier}\u2605 \u2022 ${c.atk}/${c.def}/${c.hp ?? 10} \u2022 ${c.effectId ?? "none"} \u2022 ${c.artMotifKey} \u2022 Sup ${supply}${c.active ? "" : " [OFF]"}`;
   });
+  const rows = [];
+  for (let i = 0; i < res.cards.length; i += 2) {
+    const row = [];
+    const c1 = res.cards[i];
+    row.push(btn(`${i + 1}. ${c1.name.slice(0, 14)} (${c1.starTier}\u2605)`, `cd:s:${res.page}:${i}`));
+    const c2 = res.cards[i + 1];
+    if (c2) {
+      row.push(btn(`${i + 2}. ${c2.name.slice(0, 14)} (${c2.starTier}\u2605)`, `cd:s:${res.page}:${i + 1}`));
+    }
+    rows.push(row);
+  }
+  rows.push([btn("\u2795 Create New Card", "menu:createcard")]);
   const text = [
     `GLOBAL CARDS REGISTRY (Page ${res.page}/${res.totalPages} \xB7 Total ${res.totalCards})`,
-    ...lines,
-    ``,
-    `Usage: /cards <page> | /editcard <id> atk=6 def=4 hp=14 stars=3 motif=<key> weight=20 supply=50`,
-    `Available 30 Motifs: ${ALL_CARD_ART_MOTIF_KEYS.slice(0, 10).join(", ")} (+20 more)`
+    `Tap a card to inspect or edit:`,
+    ...lines
   ].join("\n");
-  return { text, totalPages: res.totalPages, page: res.page };
+  return {
+    text,
+    replyMarkup: withNav(rows, {
+      back: "menu:admin",
+      page: res.page,
+      totalPages: res.totalPages,
+      pagePrefix: "menu:cards:"
+    })
+  };
+}
+function formatCardDetail(db, cardId) {
+  const c = db.global_cards[cardId];
+  if (!c) {
+    return {
+      text: `Card '${cardId}' no longer exists.`,
+      replyMarkup: withNav([], { back: "menu:cards:1" })
+    };
+  }
+  const supply = c.maxSupply ? `${c.mintedCount ?? 0}/${c.maxSupply}` : `${c.mintedCount ?? 0}/Unlimited`;
+  const inst = adminGetCardInstances(db, cardId);
+  const text = [
+    `CARD DETAIL \xB7 ${c.name}`,
+    `ID: ${c.id}`,
+    `Class: ${c.classType} \xB7 Rarity: ${c.rarity} \xB7 Stars: ${c.starTier}\u2605`,
+    `Stats: ATK ${c.atk} / DEF ${c.def} / HP ${c.hp ?? 10}`,
+    `Effect: ${c.effectId ?? "None"} \xB7 Art Motif: ${c.artMotifKey}`,
+    `Weight: ${c.packWeight} \xB7 Supply: ${supply} \xB7 Active: ${c.active ? "YES" : "NO"}`,
+    `Live Player Copies: ${inst.instances.length} (Edits sync automatically)`
+  ].join("\n");
+  return {
+    text,
+    replyMarkup: withNav(
+      [
+        [btn("\u2694\uFE0F Edit Stats", "cd:st"), btn("\u2B50 Edit Stars", "cd:sr")],
+        [btn("\u{1F3A8} Edit Art", "cd:at:1"), btn("\u2728 Edit Effect", "cd:ef:1")],
+        [btn("\u{1F4E6} Edit Supply", "cd:su"), btn(c.active ? "\u{1F6AB} Disable Card" : "\u2705 Enable Card", "cd:tg")],
+        [btn(`\u{1F465} View Instances (${inst.instances.length})`, "cd:vi")]
+      ],
+      { back: "menu:cards:1" }
+    )
+  };
 }
 function formatGlobalStatsText(db) {
-  const gc = db.game_config ?? DEFAULT_GAME_CONFIG;
+  const gc = { ...DEFAULT_GAME_CONFIG, ...db.game_config ?? {} };
   const pc = db.pack_config;
   const sc = ensureStoreConfig(db);
   const storeLines = STORE_CATALOG.map((it) => {
@@ -6283,15 +7403,161 @@ function formatGlobalStatsText(db) {
   }).join(" | ");
   return [
     `GLOBAL GAME STATS & BALANCE CONFIG`,
-    `Core HP: ${gc.baseCoreHp} \xB7 Liquid HP Scale: ${gc.liquidHpScale}x`,
-    `Perfect Fit Bonuses: Warrior +${gc.perfectFitWarriorAtk} ATK \xB7 Sentinel +${gc.perfectFitSentinelDef} DEF \xB7 Mage +${gc.perfectFitMageSpecial}`,
-    `Pack Price: ${gc.packPrice} Cores \xB7 Holo Odds: ${pc.holoUnlockOddsPct}%`,
-    `Rarity Odds: C ${pc.rarityWeights.COMMON}% / R ${pc.rarityWeights.RARE}% / M ${pc.rarityWeights.MYTHIC}% / S ${pc.rarityWeights.SHADOW}% / L ${pc.rarityWeights.LEGENDARY}%`,
-    `Season Length: ${gc.seasonTotalDays} days (Season ${db.season_config.season_id} Day ${db.season_config.season_day})`,
-    `Store Stars: ${storeLines}`,
-    ``,
-    `Adjust: /stats baseCoreHp=14 packPrice=35 perfectFitWarriorAtk=2 perfectFitSentinelDef=2 perfectFitMageSpecial=2 liquidHpScale=1.1 seasonTotalDays=90`
+    `1. Core HP: ${gc.baseCoreHp} \xB7 2. Liquid HP Scale: ${gc.liquidHpScale}x`,
+    `3. PF Warrior: +${gc.perfectFitWarriorAtk} \xB7 4. PF Sentinel: +${gc.perfectFitSentinelDef} \xB7 5. PF Mage: +${gc.perfectFitMageSpecial}`,
+    `6. Pack Price: ${gc.packPrice} Cores \xB7 7. Season Days: ${gc.seasonTotalDays}d`,
+    `8. Awakening HP Threshold: <=${gc.awakeningHpThreshold} HP`,
+    `9. Star Scale: ${gc.starScalingFactor}x \xB7 10. Stat Cap Mult: ${gc.statCapMultiplier}x`,
+    `11. Ascension Top Cap: Top ${gc.ascensionTopCap} \xB7 12. New Gods Cap: ${gc.seasonNewGodsCap}`,
+    `Pack Odds: C ${pc.rarityWeights.COMMON}% / R ${pc.rarityWeights.RARE}% / M ${pc.rarityWeights.MYTHIC}% / S ${pc.rarityWeights.SHADOW}% / L ${pc.rarityWeights.LEGENDARY}%`,
+    `Store Stars: ${storeLines}`
   ].join("\n");
+}
+var GAME_STAT_FIELDS = [
+  { key: "baseCoreHp", label: "Core HP", step: 1, min: 6, max: 30 },
+  { key: "liquidHpScale", label: "Liquid HP", step: 0.1, min: 0.6, max: 1.5 },
+  { key: "perfectFitWarriorAtk", label: "PF Warrior", step: 1, min: 0, max: 5 },
+  { key: "perfectFitSentinelDef", label: "PF Sentinel", step: 1, min: 0, max: 5 },
+  { key: "perfectFitMageSpecial", label: "PF Mage", step: 1, min: 0, max: 5 },
+  { key: "packPrice", label: "Pack Price", step: 5, min: 10, max: 500 },
+  { key: "seasonTotalDays", label: "Season Days", step: 5, min: 15, max: 180 },
+  { key: "awakeningHpThreshold", label: "Awaken HP", step: 1, min: 1, max: 8 },
+  { key: "starScalingFactor", label: "Star Scale", step: 0.1, min: 0.5, max: 2 },
+  { key: "statCapMultiplier", label: "Stat Cap", step: 0.1, min: 0.7, max: 1.5 },
+  { key: "ascensionTopCap", label: "Ascend Cap", step: 5, min: 5, max: 200 },
+  { key: "seasonNewGodsCap", label: "New Gods Cap", step: 1, min: 1, max: 50 }
+];
+function buildGlobalStatsMenu() {
+  const rows = [];
+  for (let i = 0; i < GAME_STAT_FIELDS.length; i += 3) {
+    const row = [];
+    for (let j = 0; j < 3 && i + j < GAME_STAT_FIELDS.length; j += 1) {
+      const f = GAME_STAT_FIELDS[i + j];
+      row.push(btn(f.label, `gs:f:${i + j}`));
+    }
+    rows.push(row);
+  }
+  return withNav(rows, { back: "menu:admin" });
+}
+function formatPlayersPage(db, page = 1) {
+  const res = adminGetPlayersPage(db, page, 8);
+  const lines = res.players.map(
+    (p, idx) => `${idx + 1}. ${p.username} (${p.telegram_id}) \u2022 ${p.rank} (${p.rp} RP) \u2022 ${p.wins}W/${p.losses}L \u2022 ${p.cores} Cores${p.banned ? " [BANNED]" : p.flagged_review ? " [FLAG]" : ""}`
+  );
+  const rows = [];
+  for (let i = 0; i < res.players.length; i += 2) {
+    const row = [];
+    const p1 = res.players[i];
+    row.push(btn(`${i + 1}. ${p1.username.slice(0, 12)} (${p1.rank})`, `pl:s:${res.page}:${i}`));
+    const p2 = res.players[i + 1];
+    if (p2) {
+      row.push(btn(`${i + 2}. ${p2.username.slice(0, 12)} (${p2.rank})`, `pl:s:${res.page}:${i + 1}`));
+    }
+    rows.push(row);
+  }
+  return {
+    text: [
+      `PLAYERS DIRECTORY (Page ${res.page}/${res.totalPages} \xB7 Total ${res.totalPlayers})`,
+      res.players.length > 0 ? "Select a player to view profile & actions:" : "No registered players yet.",
+      ...lines
+    ].join("\n"),
+    replyMarkup: withNav(rows, {
+      back: "menu:admin",
+      page: res.page,
+      totalPages: res.totalPages,
+      pagePrefix: "pl:p:"
+    })
+  };
+}
+function formatPlayerDetail(db, tgId) {
+  const pr = buildPlayerReport(db, tgId);
+  if (!pr) {
+    return {
+      text: `Player ${tgId} not found.`,
+      replyMarkup: withNav([], { back: "pl:p:1" })
+    };
+  }
+  const p = pr.player;
+  const text = [
+    `PLAYER PROFILE \xB7 ${p.username} (${p.telegram_id})`,
+    `Rank: ${p.rank} (${p.rp} RP \xB7 Ladder #${p.ladderRank}) \xB7 W/L: ${p.wins}/${p.losses} \xB7 Streak: ${p.streak}`,
+    `Cores: ${p.cores} \xB7 Insight: ${p.insight} \xB7 Ascension: ${p.ascension_status}${p.divine_rank ? ` (${p.divine_rank})` : ""}`,
+    `Inventory: ${pr.cardsCount} Cards \xB7 ${pr.shadowCardsCount} Shadows \xB7 Battles: ${pr.battles.length}`,
+    `Status: ${p.banned ? `BANNED (${p.ban_reason})` : "ACTIVE"} \xB7 Flagged: ${p.flagged_review ? p.flag_reason : "NO"}`,
+    `Ledger Drift: ${pr.ledgerDrift.hasDrift ? "ALERT" : "CLEAN"}`
+  ].join("\n");
+  return {
+    text,
+    replyMarkup: withNav(
+      [
+        [btn("\u{1F48E} Edit RP/Cores/Insight", "pl:ed"), btn("\u{1F381} Gift Card", "pl:gc:1")],
+        [btn("\u{1F311} Gift Shadow Card", "pl:gs:1"), btn("\u2B50 Gift Store Item", "pl:gi")],
+        [
+          btn(p.flagged_review ? "\u{1F3F3}\uFE0F Unflag" : "\u{1F6A9} Flag Review", "pl:fl"),
+          btn(p.banned ? "\u{1F513} Unban Player" : "\u26D4 Ban Player", p.banned ? "pl:ub" : "pl:bn")
+        ],
+        [btn("\u{1F451} Ascend God", "pl:as"), btn("\u{1F504} Reset Season Rank", "pl:rs")],
+        [btn("\u{1F5D1}\uFE0F Wipe Player Data", "pl:wp")]
+      ],
+      { back: "pl:p:1" }
+    )
+  };
+}
+function formatBotsPage(db, page = 1) {
+  const res = adminGetBotsPage(db, page, 8);
+  const lines = res.bots.map(
+    (b, idx) => `${idx + 1}. ${b.name} \u2022 ${b.rank} \u2022 ${b.difficulty} \u2022 Deck ${b.deckCardIds.length}/5 \u2022 ${b.wins}W/${b.losses}L \u2022 ${b.active ? "ACTIVE" : "OFF"}`
+  );
+  const rows = [];
+  for (let i = 0; i < res.bots.length; i += 2) {
+    const row = [];
+    const b1 = res.bots[i];
+    row.push(btn(`${i + 1}. ${b1.name.slice(0, 12)} (${b1.rank})`, `bt:s:${res.page}:${i}`));
+    const b2 = res.bots[i + 1];
+    if (b2) {
+      row.push(btn(`${i + 2}. ${b2.name.slice(0, 12)} (${b2.rank})`, `bt:s:${res.page}:${i + 1}`));
+    }
+    rows.push(row);
+  }
+  rows.push([btn("\u2795 Create New Bot", "bt:new")]);
+  return {
+    text: [
+      `ARENA BOTS ROSTER (Page ${res.page}/${res.totalPages} \xB7 Total ${res.totalBots})`,
+      `Active bots serve Matchmaking 20s fallback & rank-scaled duels:`,
+      ...lines
+    ].join("\n"),
+    replyMarkup: withNav(rows, {
+      back: "menu:admin",
+      page: res.page,
+      totalPages: res.totalPages,
+      pagePrefix: "bt:p:"
+    })
+  };
+}
+function formatBotDetail(db, botId) {
+  hydrateDbDefaults(db);
+  const b = db.bots_registry?.[botId];
+  if (!b) {
+    return { text: `Bot '${botId}' not found.`, replyMarkup: withNav([], { back: "bt:p:1" }) };
+  }
+  const deckNames = b.deckCardIds.map((id) => db.global_cards[id]?.name ?? id).join(", ");
+  return {
+    text: [
+      `BOT PROFILE \xB7 ${b.name}`,
+      `ID: ${b.bot_id}`,
+      `Rank: ${b.rank} \xB7 Difficulty: ${b.difficulty} \xB7 Active: ${b.active ? "YES" : "NO"}`,
+      `Record: ${b.wins}W / ${b.losses}L`,
+      `5-Card Deck: ${deckNames}`
+    ].join("\n"),
+    replyMarkup: withNav(
+      [
+        [btn("\u{1F3C5} Edit Rank", "bt:er"), btn("\u2699\uFE0F Edit Difficulty", "bt:ed")],
+        [btn("\u{1F0CF} Edit 5-Card Deck", "bt:dk:1"), btn(b.active ? "\u{1F6AB} Disable Bot" : "\u2705 Enable Bot", "bt:tg")],
+        [btn("\u{1F504} Reset W/L", "bt:rw"), btn("\u{1F5D1}\uFE0F Delete Bot", "bt:dl")]
+      ],
+      { back: "bt:p:1" }
+    )
+  };
 }
 function formatEconomyText(db) {
   const r = buildEconomyReport(db);
@@ -6318,6 +7584,36 @@ ${topList || "None yet"}`,
     ``,
     `Usage: /season day=<N> | /season days=<N> | /season reset | /season reset_leaderboard`
   ].join("\n");
+}
+function formatAuditLogsPage(db, page = 1) {
+  const res = adminGetAuditLogsPage(db, page, 8);
+  const lines = res.logs.map(
+    (l, i) => `${i + 1}. [${l.result}] ${l.action} -> ${l.target} by ${l.admin_id} (${l.timestamp.slice(0, 16).replace("T", " ")})`
+  );
+  return {
+    text: [
+      `ADMIN AUDIT LOGS (Page ${res.page}/${res.totalPages} \xB7 Total ${res.totalLogs})`,
+      ...lines
+    ].join("\n"),
+    replyMarkup: withNav([], {
+      back: "menu:admin",
+      page: res.page,
+      totalPages: res.totalPages,
+      pagePrefix: "au:p:"
+    })
+  };
+}
+function buildCreateCardPreviewText(draft) {
+  return [
+    `CREATE CARD \xB7 CONFIRMATION SUMMARY`,
+    `Name: ${String(draft.name ?? "Unnamed")}`,
+    `Class: ${String(draft.classType ?? "WARRIOR")} \xB7 Rarity: ${String(draft.rarity ?? "COMMON")} \xB7 Stars: ${String(draft.starTier ?? 0)}\u2605`,
+    `Stats: ATK ${String(draft.atk ?? "?")} / DEF ${String(draft.def ?? "?")} / HP ${String(draft.hp ?? "?")}`,
+    `Art Motif: ${String(draft.artMotifKey ?? "auto")}`,
+    `Effect: ${String(draft.effectId ?? "None")}`,
+    `Pack Weight: ${String(draft.packWeight ?? 10)} \xB7 Supply: ${draft.maxSupply ? String(draft.maxSupply) : "Unlimited"}`,
+    draft.mythicPenalty ? `Mythic Penalty: ${String(draft.mythicPenalty)}` : null
+  ].filter(Boolean).join("\n");
 }
 function isAuthorizedAdminChat(chat, senderId) {
   if (!isAdminTelegramId(senderId)) {
@@ -6420,6 +7716,7 @@ async function handleTelegramWebhookUpdate(opts) {
     let grantText = "Payment verified, but item could not be matched.";
     let grantedOk = false;
     await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
       try {
         const parsed = JSON.parse(String(sp.invoice_payload ?? "{}"));
         const cfg = ensureStoreConfig(db);
@@ -6484,6 +7781,7 @@ async function handleTelegramWebhookUpdate(opts) {
   const sessionKey = `${senderId}:${chatId}`;
   const replies = [];
   await store.runTransaction(async (db) => {
+    hydrateDbDefaults(db);
     const reply = (text, replyMarkup) => {
       replies.push({ chatId, text, replyMarkup });
     };
@@ -6503,56 +7801,18 @@ async function handleTelegramWebhookUpdate(opts) {
     const trimmed = rawText.trim();
     if (callbackQuery?.data) {
       const data = callbackQuery.data;
+      const wiz2 = db.bot_sessions[sessionKey];
+      if (data === "m:noop") {
+        return;
+      }
       if (data === "menu:admin") {
+        clearWizard();
         reply(formatSummaryText(db), buildAdminMainMenu());
         return;
       }
       if (data === "menu:help") {
-        reply(formatAdminHelpText(), buildAdminMainMenu());
-        return;
-      }
-      if (data.startsWith("menu:cards:")) {
-        const pageNum = Math.max(1, Number(data.slice("menu:cards:".length)) || 1);
-        const pageView = formatCardsPageText(db, pageNum);
-        const navRow = [];
-        if (pageView.page > 1) {
-          navRow.push({ text: "\u2190 Prev", callback_data: `menu:cards:${pageView.page - 1}` });
-        }
-        if (pageView.page < pageView.totalPages) {
-          navRow.push({ text: "Next \u2192", callback_data: `menu:cards:${pageView.page + 1}` });
-        }
-        navRow.push({ text: "Admin Menu", callback_data: "menu:admin" });
-        reply(pageView.text, { inline_keyboard: [navRow] });
-        return;
-      }
-      if (data === "menu:stats") {
-        reply(formatGlobalStatsText(db), buildAdminMainMenu());
-        return;
-      }
-      if (data === "menu:economy") {
-        reply(formatEconomyText(db), buildAdminMainMenu());
-        return;
-      }
-      if (data === "menu:season") {
-        reply(formatSeasonText(db), {
-          inline_keyboard: [
-            [
-              { text: "Reset Season (Confirm)", callback_data: "season:prompt_reset" },
-              { text: "Reset Leaderboard", callback_data: "season:prompt_lb" }
-            ],
-            [{ text: "Back to Admin", callback_data: "menu:admin" }]
-          ]
-        });
-        return;
-      }
-      if (data === "season:prompt_reset") {
-        setWizard("season", 1, { action: "reset_season" });
-        reply("DESTRUCTIVE ACTION: Reply with exact phrase:\nCONFIRM RESET SEASON");
-        return;
-      }
-      if (data === "season:prompt_lb") {
-        setWizard("season", 1, { action: "reset_leaderboard" });
-        reply("DESTRUCTIVE ACTION: Reply with exact phrase:\nCONFIRM RESET LEADERBOARD");
+        clearWizard();
+        reply(formatAdminHelpText(), withNav([], { back: "menu:admin", includeCancel: false }));
         return;
       }
       if (data === "menu:cancel") {
@@ -6560,26 +7820,1181 @@ async function handleTelegramWebhookUpdate(opts) {
         reply("Active wizard cancelled.", buildAdminMainMenu());
         return;
       }
+      if (data.startsWith("menu:cards:")) {
+        const pageNum = Math.max(1, Number(data.slice("menu:cards:".length)) || 1);
+        const view = formatCardsPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (data.startsWith("cd:s:")) {
+        const [, , pStr, idxStr] = data.split(":");
+        const pageRes = adminGetCardsPage(db, Number(pStr) || 1, 8);
+        const card = pageRes.cards[Number(idxStr) || 0];
+        if (!card) {
+          reply("Card no longer on page.", buildAdminMainMenu());
+          return;
+        }
+        setWizard("editcard", 0, { cardId: card.id });
+        const detail = formatCardDetail(db, card.id);
+        reply(detail.text, detail.replyMarkup);
+        return;
+      }
+      if (data === "cd:d" && wiz2?.draft.cardId) {
+        const detail = formatCardDetail(db, String(wiz2.draft.cardId));
+        reply(detail.text, detail.replyMarkup);
+        return;
+      }
+      if (data === "cd:st" && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const b = CARD_STAT_BUDGETS[card.rarity]?.[card.starTier] ?? CARD_STAT_BUDGETS.COMMON[0];
+        setWizard("editcard", 10, { cardId: card.id });
+        reply(
+          `EDIT STATS \xB7 ${card.name} (${card.rarity} ${card.starTier}\u2605)
+Current: ATK ${card.atk} / DEF ${card.def} / HP ${card.hp ?? 10}
+Allowed Budget: Total ${b.minTotal}..${b.maxTotal} (Max ATK ${b.maxAtk}, DEF ${b.maxDef}, HP ${b.maxHp})
+Tap a preset or type "ATK DEF HP":`,
+          withNav(
+            [
+              [btn("Low Budget", "cd:sp:low"), btn("Balanced", "cd:sp:mid"), btn("Max Budget", "cd:sp:high")]
+            ],
+            { back: "cd:d" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("cd:sp:") && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const b = CARD_STAT_BUDGETS[card.rarity]?.[card.starTier] ?? CARD_STAT_BUDGETS.COMMON[0];
+        const tier = data.slice("cd:sp:".length);
+        const atk = tier === "low" ? Math.max(2, b.maxAtk - 2) : tier === "high" ? b.maxAtk : Math.max(2, b.maxAtk - 1);
+        const def = tier === "low" ? Math.max(2, b.maxDef - 2) : tier === "high" ? b.maxDef : Math.max(2, b.maxDef - 1);
+        const hp = Math.min(b.maxHp, Math.max(6, (tier === "high" ? b.maxTotal : Math.round((b.minTotal + b.maxTotal) / 2)) - atk - def));
+        setWizard("editcard", 99, { cardId: card.id, pendingPatch: { atk, def, hp }, summary: `Stats -> ATK ${atk} / DEF ${def} / HP ${hp}` });
+        reply(
+          `CONFIRM CARD EDIT
+Card: ${card.name}
+Change: ATK ${atk} / DEF ${def} / HP ${hp}
+(Live player instances will sync automatically)`,
+          withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (data === "cd:sr" && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        reply(
+          `EDIT STARS \xB7 ${card.name} (Current: ${card.starTier}\u2605)`,
+          withNav(
+            [
+              [btn("0\u2605", "cd:sr:0"), btn("1\u2605", "cd:sr:1"), btn("2\u2605", "cd:sr:2")],
+              [btn("3\u2605", "cd:sr:3"), btn("4\u2605", "cd:sr:4"), btn("5\u2605", "cd:sr:5")]
+            ],
+            { back: "cd:d" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("cd:sr:") && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const stars = Number(data.slice("cd:sr:".length));
+        setWizard("editcard", 99, { cardId: card.id, pendingPatch: { starTier: stars }, summary: `Star Tier -> ${stars}\u2605` });
+        reply(
+          `CONFIRM CARD EDIT
+Card: ${card.name}
+Change: Star Tier -> ${stars}\u2605`,
+          withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (data.startsWith("cd:at:") && wiz2?.draft.cardId) {
+        const pageNum = Math.max(1, Number(data.slice("cd:at:".length)) || 1);
+        const perPage = 6;
+        const totalPages = Math.max(1, Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perPage));
+        const safeP = Math.min(totalPages, pageNum);
+        const slice = ALL_CARD_ART_MOTIF_KEYS.slice((safeP - 1) * perPage, safeP * perPage);
+        const rows = [];
+        for (let i = 0; i < slice.length; i += 2) {
+          const row = [btn(slice[i], `cd:as:${(safeP - 1) * perPage + i}`)];
+          if (slice[i + 1]) row.push(btn(slice[i + 1], `cd:as:${(safeP - 1) * perPage + i + 1}`));
+          rows.push(row);
+        }
+        reply(
+          `CHOOSE ART MOTIF (Page ${safeP}/${totalPages}):`,
+          withNav(rows, { back: "cd:d", page: safeP, totalPages, pagePrefix: "cd:at:" })
+        );
+        return;
+      }
+      if (data.startsWith("cd:as:") && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        const motif = ALL_CARD_ART_MOTIF_KEYS[Number(data.slice("cd:as:".length))];
+        if (!card || !motif) return;
+        setWizard("editcard", 99, { cardId: card.id, pendingPatch: { artMotifKey: motif }, summary: `Art Motif -> ${motif}` });
+        reply(
+          `CONFIRM CARD EDIT
+Card: ${card.name}
+Change: Art Motif -> ${motif}`,
+          withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (data.startsWith("cd:ef:") && wiz2?.draft.cardId) {
+        const pageNum = Math.max(1, Number(data.slice("cd:ef:".length)) || 1);
+        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+        const perPage = 6;
+        const totalPages = Math.max(1, Math.ceil(effs.length / perPage));
+        const safeP = Math.min(totalPages, pageNum);
+        const slice = effs.slice((safeP - 1) * perPage, safeP * perPage);
+        const rows = slice.map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cd:es:${(safeP - 1) * perPage + i}`)]);
+        rows.push([btn("\u{1F6AB} Remove Effect (None)", "cd:es:none")]);
+        reply(
+          `CHOOSE EFFECT (Page ${safeP}/${totalPages}):`,
+          withNav(rows, { back: "cd:d", page: safeP, totalPages, pagePrefix: "cd:ef:" })
+        );
+        return;
+      }
+      if (data.startsWith("cd:es:") && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const sel = data.slice("cd:es:".length);
+        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+        const eff = sel === "none" ? null : effs[Number(sel)];
+        const patch = eff ? { effectId: eff.effect_id } : { effectId: void 0 };
+        if (card.rarity === "MYTHIC" && eff && !card.mythicPenalty) {
+          patch.mythicPenalty = "Recoil -1 Core";
+        }
+        setWizard("editcard", 99, {
+          cardId: card.id,
+          pendingPatch: patch,
+          summary: `Effect -> ${eff ? eff.name : "None"}`
+        });
+        reply(
+          `CONFIRM CARD EDIT
+Card: ${card.name}
+Change: Effect -> ${eff ? eff.effect_id : "None"}`,
+          withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (data === "cd:su" && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        reply(
+          `EDIT SUPPLY CAP \xB7 ${card.name}
+Current: ${card.mintedCount ?? 0} / ${card.maxSupply ?? "\u221E"}`,
+          withNav(
+            [
+              [btn("25", "cd:su:25"), btn("50", "cd:su:50"), btn("100", "cd:su:100")],
+              [btn("250", "cd:su:250"), btn("Unlimited (\u221E)", "cd:su:null")]
+            ],
+            { back: "cd:d" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("cd:su:") && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const val = data.slice("cd:su:".length);
+        const maxSupply = val === "null" ? null : Number(val);
+        setWizard("editcard", 99, { cardId: card.id, pendingPatch: { maxSupply }, summary: `Max Supply -> ${maxSupply ?? "Unlimited"}` });
+        reply(
+          `CONFIRM CARD EDIT
+Card: ${card.name}
+Change: Max Supply -> ${maxSupply ?? "Unlimited"}`,
+          withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (data === "cd:tg" && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const nextActive = !card.active;
+        setWizard("editcard", 99, { cardId: card.id, pendingPatch: { active: nextActive }, summary: `Active -> ${nextActive ? "ON" : "OFF"}` });
+        reply(
+          `CONFIRM CARD TOGGLE
+Card: ${card.name}
+New Status: ${nextActive ? "ACTIVE" : "DISABLED"}`,
+          withNav([[btn("\u2705 Confirm Toggle", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (data === "cd:vi" && wiz2?.draft.cardId) {
+        const cardId = String(wiz2.draft.cardId);
+        const inst = adminGetCardInstances(db, cardId);
+        const list = inst.instances.slice(0, 15).map((it) => `\u2022 ${it.username} (${it.telegram_id}) Lv.${it.level}${it.equipped ? " [EQUIPPED]" : ""}`);
+        reply(
+          `LIVE CARD INSTANCES (${inst.instances.length})
+Card: ${cardId}
+${list.join("\n") || "No player copies owned yet."}`,
+          withNav([], { back: "cd:d" })
+        );
+        return;
+      }
+      if (data === "cd:ok" && wiz2?.draft.cardId && wiz2.draft.pendingPatch) {
+        const cardId = String(wiz2.draft.cardId);
+        const res = adminEditCard(db, actor, cardId, wiz2.draft.pendingPatch);
+        if (!res.ok) {
+          reply(`Card edit rejected: ${res.error}`, withNav([], { back: "cd:d" }));
+          return;
+        }
+        setWizard("editcard", 0, { cardId });
+        const detail = formatCardDetail(db, cardId);
+        reply(
+          `Card Updated & Synced (${res.data.syncedInstances} live player copies updated)!
+
+${detail.text}`,
+          detail.replyMarkup
+        );
+        return;
+      }
+      if (data === "menu:createcard") {
+        setWizard("createcard", 1, {});
+        reply(
+          `CREATE CARD (Step 1/8) \xB7 Enter new Card Name (2\u201348 chars), or tap a quick template name:`,
+          withNav(
+            [
+              [btn("Fridge Paladin", "cw:nm:0"), btn("Teapot Pyromancer", "cw:nm:1")],
+              [btn("Rubber Duck Reaper", "cw:nm:2")]
+            ],
+            { back: "menu:cards:1" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("cw:nm:") && wiz2?.flow === "createcard") {
+        const samples = ["Fridge Paladin", "Teapot Pyromancer", "Rubber Duck Reaper"];
+        wiz2.draft.name = samples[Number(data.slice("cw:nm:".length))] ?? "Abyssal Vessel";
+        wiz2.step = 2;
+        reply(
+          `CREATE CARD (Step 2/8) \xB7 Name: ${String(wiz2.draft.name)}
+Choose Class:`,
+          withNav(
+            [[btn("\u2694\uFE0F WARRIOR", "cw:cl:WARRIOR"), btn("\u{1F6E1}\uFE0F SENTINEL", "cw:cl:SENTINEL")], [btn("\u2728 MAGE", "cw:cl:MAGE"), btn("\u{1F311} SHADOW", "cw:cl:SHADOW")]],
+            { back: "menu:createcard" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("cw:cl:") && wiz2?.flow === "createcard") {
+        wiz2.draft.classType = data.slice("cw:cl:".length);
+        wiz2.step = 3;
+        reply(
+          `CREATE CARD (Step 3/8) \xB7 Class: ${String(wiz2.draft.classType)}
+Choose Rarity:`,
+          withNav(
+            [
+              [btn("COMMON", "cw:rr:COMMON"), btn("RARE", "cw:rr:RARE")],
+              [btn("MYTHIC", "cw:rr:MYTHIC"), btn("LEGENDARY", "cw:rr:LEGENDARY")],
+              [btn("SHADOW", "cw:rr:SHADOW")]
+            ],
+            { back: "menu:createcard" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("cw:rr:") && wiz2?.flow === "createcard") {
+        wiz2.draft.rarity = data.slice("cw:rr:".length);
+        wiz2.step = 4;
+        reply(
+          `CREATE CARD (Step 4/8) \xB7 Rarity: ${String(wiz2.draft.rarity)}
+Choose Star Tier (0\u2605\u20135\u2605):`,
+          withNav(
+            [
+              [btn("0\u2605", "cw:st:0"), btn("1\u2605", "cw:st:1"), btn("2\u2605", "cw:st:2")],
+              [btn("3\u2605", "cw:st:3"), btn("4\u2605", "cw:st:4"), btn("5\u2605", "cw:st:5")]
+            ],
+            { back: "menu:createcard" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("cw:st:") && wiz2?.flow === "createcard") {
+        const stars = Number(data.slice("cw:st:".length));
+        wiz2.draft.starTier = stars;
+        wiz2.step = 5;
+        const rarity = String(wiz2.draft.rarity ?? "COMMON");
+        const b = CARD_STAT_BUDGETS[rarity]?.[stars] ?? CARD_STAT_BUDGETS.COMMON[0];
+        reply(
+          `CREATE CARD (Step 5/8) \xB7 ${rarity} ${stars}\u2605
+Budget: Total ${b.minTotal}..${b.maxTotal} (Max ${b.maxAtk}/${b.maxDef}/${b.maxHp})
+Tap a preset or type "ATK DEF HP":`,
+          withNav(
+            [[btn("Low", "cw:sp:low"), btn("Balanced", "cw:sp:mid"), btn("Max", "cw:sp:high")]],
+            { back: "menu:createcard" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("cw:sp:") && wiz2?.flow === "createcard") {
+        const rarity = String(wiz2.draft.rarity ?? "COMMON");
+        const stars = Number(wiz2.draft.starTier ?? 0);
+        const b = CARD_STAT_BUDGETS[rarity]?.[stars] ?? CARD_STAT_BUDGETS.COMMON[0];
+        const tier = data.slice("cw:sp:".length);
+        const atk = tier === "low" ? Math.max(2, b.maxAtk - 2) : tier === "high" ? b.maxAtk : Math.max(2, b.maxAtk - 1);
+        const def = tier === "low" ? Math.max(2, b.maxDef - 2) : tier === "high" ? b.maxDef : Math.max(2, b.maxDef - 1);
+        const hp = Math.min(b.maxHp, Math.max(6, (tier === "high" ? b.maxTotal : Math.round((b.minTotal + b.maxTotal) / 2)) - atk - def));
+        wiz2.draft.atk = atk;
+        wiz2.draft.def = def;
+        wiz2.draft.hp = hp;
+        wiz2.step = 6;
+        const slice = ALL_CARD_ART_MOTIF_KEYS.slice(0, 6);
+        const rows = [];
+        for (let i = 0; i < slice.length; i += 2) {
+          const r = [btn(slice[i], `cw:ak:${i}`)];
+          if (slice[i + 1]) r.push(btn(slice[i + 1], `cw:ak:${i + 1}`));
+          rows.push(r);
+        }
+        rows.push([btn("\u2728 Auto Match", "cw:ak:auto")]);
+        reply(
+          `CREATE CARD (Step 6/8) \xB7 Stats ${atk}/${def}/${hp}
+Choose Drawn Art Motif:`,
+          withNav(rows, { back: "menu:createcard", page: 1, totalPages: Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / 6), pagePrefix: "cw:ap:" })
+        );
+        return;
+      }
+      if (data.startsWith("cw:ap:") && wiz2?.flow === "createcard") {
+        const pageNum = Math.max(1, Number(data.slice("cw:ap:".length)) || 1);
+        const perPage = 6;
+        const totalPages = Math.max(1, Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perPage));
+        const safeP = Math.min(totalPages, pageNum);
+        const slice = ALL_CARD_ART_MOTIF_KEYS.slice((safeP - 1) * perPage, safeP * perPage);
+        const rows = [];
+        for (let i = 0; i < slice.length; i += 2) {
+          const r = [btn(slice[i], `cw:ak:${(safeP - 1) * perPage + i}`)];
+          if (slice[i + 1]) r.push(btn(slice[i + 1], `cw:ak:${(safeP - 1) * perPage + i + 1}`));
+          rows.push(r);
+        }
+        rows.push([btn("\u2728 Auto Match", "cw:ak:auto")]);
+        reply(
+          `CREATE CARD (Step 6/8) \xB7 Choose Drawn Art Motif (Page ${safeP}/${totalPages}):`,
+          withNav(rows, { back: "menu:createcard", page: safeP, totalPages, pagePrefix: "cw:ap:" })
+        );
+        return;
+      }
+      if (data.startsWith("cw:ak:") && wiz2?.flow === "createcard") {
+        const key = data.slice("cw:ak:".length);
+        if (key !== "auto") {
+          const motif = ALL_CARD_ART_MOTIF_KEYS[Number(key)];
+          if (motif) wiz2.draft.artMotifKey = motif;
+        }
+        wiz2.step = 7;
+        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+        const slice = effs.slice(0, 6);
+        const rows = slice.map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ek:${i}`)]);
+        rows.push([btn("None (No Effect)", "cw:ek:none")]);
+        reply(
+          `CREATE CARD (Step 7/8) \xB7 Choose Effect:`,
+          withNav(rows, { back: "menu:createcard", page: 1, totalPages: Math.max(1, Math.ceil(effs.length / 6)), pagePrefix: "cw:ep:" })
+        );
+        return;
+      }
+      if (data.startsWith("cw:ep:") && wiz2?.flow === "createcard") {
+        const pageNum = Math.max(1, Number(data.slice("cw:ep:".length)) || 1);
+        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+        const perPage = 6;
+        const totalPages = Math.max(1, Math.ceil(effs.length / perPage));
+        const safeP = Math.min(totalPages, pageNum);
+        const slice = effs.slice((safeP - 1) * perPage, safeP * perPage);
+        const rows = slice.map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ek:${(safeP - 1) * perPage + i}`)]);
+        rows.push([btn("None (No Effect)", "cw:ek:none")]);
+        reply(
+          `CREATE CARD (Step 7/8) \xB7 Choose Effect (Page ${safeP}/${totalPages}):`,
+          withNav(rows, { back: "menu:createcard", page: safeP, totalPages, pagePrefix: "cw:ep:" })
+        );
+        return;
+      }
+      if (data.startsWith("cw:ek:") && wiz2?.flow === "createcard") {
+        const sel = data.slice("cw:ek:".length);
+        if (sel === "none") {
+          delete wiz2.draft.effectId;
+        } else {
+          const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+          const eff = effs[Number(sel)];
+          if (eff) wiz2.draft.effectId = eff.effect_id;
+        }
+        if (wiz2.draft.rarity === "MYTHIC" && wiz2.draft.effectId && !wiz2.draft.mythicPenalty) {
+          wiz2.draft.mythicPenalty = "Recoil -1 Core";
+        }
+        wiz2.step = 8;
+        reply(
+          `CREATE CARD (Step 8/8) \xB7 Choose Pack Weight & Supply Cap:`,
+          withNav(
+            [
+              [btn("Standard (Wt 12, \u221E)", "cw:ws:std"), btn("Rare Drop (Wt 5, \u221E)", "cw:ws:rare")],
+              [btn("Limited 50 (Wt 8)", "cw:ws:lim50"), btn("Limited 25 (Wt 4)", "cw:ws:lim25")]
+            ],
+            { back: "menu:createcard" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("cw:ws:") && wiz2?.flow === "createcard") {
+        const preset = data.slice("cw:ws:".length);
+        wiz2.draft.packWeight = preset === "rare" ? 5 : preset === "lim50" ? 8 : preset === "lim25" ? 4 : 12;
+        wiz2.draft.maxSupply = preset === "lim50" ? 50 : preset === "lim25" ? 25 : null;
+        wiz2.step = 9;
+        reply(
+          buildCreateCardPreviewText(wiz2.draft),
+          withNav([[btn("\u2705 Confirm Create Card", "cw:ok")]], { back: "menu:createcard" })
+        );
+        return;
+      }
+      if (data === "cw:ok" && wiz2?.flow === "createcard") {
+        const res = adminCreateCard(db, actor, wiz2.draft);
+        clearWizard();
+        if (!res.ok) {
+          reply(`Card creation rejected: ${res.error}`, buildAdminMainMenu());
+          return;
+        }
+        const c = res.data.card;
+        reply(
+          `Card Registered!
+ID: ${c.id}
+Name: ${c.name} (${c.rarity} ${c.starTier}\u2605)
+Stats: ATK ${c.atk} DEF ${c.def} HP ${c.hp}
+Motif: ${c.artMotifKey} \xB7 Supply: ${c.maxSupply ?? "\u221E"}
+Effect: ${c.effectId ?? "None"}
+Global Pool Count: ${res.data.totalCards}`,
+          buildAdminMainMenu()
+        );
+        return;
+      }
+      if (data === "menu:stats") {
+        setWizard("gamestats", 0, { pending: { ...DEFAULT_GAME_CONFIG, ...db.game_config ?? {} } });
+        reply(formatGlobalStatsText(db), buildGlobalStatsMenu());
+        return;
+      }
+      if (data.startsWith("gs:f:")) {
+        const idx = Number(data.slice("gs:f:".length));
+        const f = GAME_STAT_FIELDS[idx];
+        if (!f) return;
+        const pending = wiz2?.flow === "gamestats" && wiz2.draft.pending ? wiz2.draft.pending : { ...DEFAULT_GAME_CONFIG, ...db.game_config ?? {} };
+        setWizard("gamestats", 1, { fieldIdx: idx, pending });
+        const curVal = pending[f.key];
+        reply(
+          `EDIT GLOBAL STAT \xB7 ${f.label}
+Current: ${curVal} (Allowed: ${f.min}..${f.max})
+Tap +/- to adjust, then Confirm:`,
+          withNav(
+            [
+              [btn(`- ${f.step}`, `gs:d:${idx}:dec`), btn(`+ ${f.step}`, `gs:d:${idx}:inc`)],
+              [btn(`Reset Default (${DEFAULT_GAME_CONFIG[f.key]})`, `gs:d:${idx}:def`)],
+              [btn("\u2705 Confirm Save Config", "gs:ok")]
+            ],
+            { back: "menu:stats" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("gs:d:")) {
+        const [, , idxStr, dir] = data.split(":");
+        const idx = Number(idxStr);
+        const f = GAME_STAT_FIELDS[idx];
+        if (!f) return;
+        const pending = wiz2?.flow === "gamestats" && wiz2.draft.pending ? { ...wiz2.draft.pending } : { ...DEFAULT_GAME_CONFIG, ...db.game_config ?? {} };
+        const rawNext = dir === "def" ? DEFAULT_GAME_CONFIG[f.key] : dir === "inc" ? Number(pending[f.key]) + f.step : Number(pending[f.key]) - f.step;
+        const clamped = Math.max(f.min, Math.min(f.max, Number(rawNext.toFixed(2))));
+        pending[f.key] = clamped;
+        setWizard("gamestats", 1, { fieldIdx: idx, pending });
+        reply(
+          `CONFIRM GLOBAL STAT
+${f.label}: ${clamped} (Pending Save)`,
+          withNav(
+            [
+              [btn(`- ${f.step}`, `gs:d:${idx}:dec`), btn(`+ ${f.step}`, `gs:d:${idx}:inc`)],
+              [btn("\u2705 Confirm Save Config", "gs:ok")]
+            ],
+            { back: "menu:stats" }
+          )
+        );
+        return;
+      }
+      if (data === "gs:ok" && wiz2?.flow === "gamestats" && wiz2.draft.pending) {
+        const res = adminUpdateGameConfig(db, actor, wiz2.draft.pending);
+        clearWizard();
+        reply(
+          res.ok ? `Global Stats Saved!
+
+${formatGlobalStatsText(db)}` : `Rejected: ${res.error}`,
+          buildGlobalStatsMenu()
+        );
+        return;
+      }
+      if (data.startsWith("pl:p:")) {
+        const pageNum = Math.max(1, Number(data.slice("pl:p:".length)) || 1);
+        const view = formatPlayersPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (data.startsWith("pl:s:")) {
+        const [, , pStr, idxStr] = data.split(":");
+        const pageRes = adminGetPlayersPage(db, Number(pStr) || 1, 8);
+        const target = pageRes.players[Number(idxStr) || 0];
+        if (!target) {
+          reply("Player no longer on page.", buildAdminMainMenu());
+          return;
+        }
+        setWizard("player", 0, { telegramId: target.telegram_id });
+        const detail = formatPlayerDetail(db, target.telegram_id);
+        reply(detail.text, detail.replyMarkup);
+        return;
+      }
+      if (data === "pl:d" && wiz2?.draft.telegramId) {
+        const detail = formatPlayerDetail(db, String(wiz2.draft.telegramId));
+        reply(detail.text, detail.replyMarkup);
+        return;
+      }
+      if (data === "pl:ed" && wiz2?.draft.telegramId) {
+        const tgId = String(wiz2.draft.telegramId);
+        setWizard("player", 10, { telegramId: tgId });
+        reply(
+          `ADJUST RESOURCES \xB7 Player ${tgId}
+Choose a delta preset or type "cores=100 rp=50 insight=1":`,
+          withNav(
+            [
+              [btn("+100 Cores", "pl:ad:c:100"), btn("+500 Cores", "pl:ad:c:500"), btn("-100 Cores", "pl:ad:c:-100")],
+              [btn("+50 RP", "pl:ad:r:50"), btn("-50 RP", "pl:ad:r:-50"), btn("+3 Insight", "pl:ad:i:3")]
+            ],
+            { back: "pl:d" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("pl:ad:") && wiz2?.draft.telegramId) {
+        const [, , kind, valStr] = data.split(":");
+        const tgId = String(wiz2.draft.telegramId);
+        const delta = Number(valStr);
+        const payload = kind === "c" ? { coresDelta: delta } : kind === "r" ? { rpDelta: delta } : { insightDelta: delta };
+        const label = kind === "c" ? `Cores ${delta >= 0 ? "+" : ""}${delta}` : kind === "r" ? `RP ${delta >= 0 ? "+" : ""}${delta}` : `Insight ${delta >= 0 ? "+" : ""}${delta}`;
+        setWizard("player", 99, { telegramId: tgId, pendingOp: "adjust", pendingPayload: payload, summary: label });
+        reply(
+          `CONFIRM RESOURCE ADJUSTMENT
+Target: ${tgId}
+Change: ${label}
+(Player Mailbox will be notified)`,
+          withNav([[btn("\u2705 Confirm Adjustment", "pl:ok")]], { back: "pl:d" })
+        );
+        return;
+      }
+      if ((data.startsWith("pl:gc:") || data.startsWith("pl:gs:")) && wiz2?.draft.telegramId) {
+        const isShadow = data.startsWith("pl:gs:");
+        const pageNum = Math.max(1, Number(data.split(":")[2]) || 1);
+        const cardsPage = adminGetCardsPage(db, pageNum, 8);
+        const rows = [];
+        for (let i = 0; i < cardsPage.cards.length; i += 2) {
+          const r = [];
+          const c1 = cardsPage.cards[i];
+          r.push(btn(c1.name.slice(0, 16), `${isShadow ? "pl:gss:" : "pl:gcs:"}${pageNum}:${i}`));
+          const c2 = cardsPage.cards[i + 1];
+          if (c2) r.push(btn(c2.name.slice(0, 16), `${isShadow ? "pl:gss:" : "pl:gcs:"}${pageNum}:${i + 1}`));
+          rows.push(r);
+        }
+        reply(
+          `${isShadow ? "GIFT SHADOW CARD" : "GIFT CARD"} \xB7 Player ${String(wiz2.draft.telegramId)} (Page ${cardsPage.page}/${cardsPage.totalPages})`,
+          withNav(rows, {
+            back: "pl:d",
+            page: cardsPage.page,
+            totalPages: cardsPage.totalPages,
+            pagePrefix: isShadow ? "pl:gs:" : "pl:gc:"
+          })
+        );
+        return;
+      }
+      if ((data.startsWith("pl:gcs:") || data.startsWith("pl:gss:")) && wiz2?.draft.telegramId) {
+        const isShadow = data.startsWith("pl:gss:");
+        const [, , pStr, idxStr] = data.split(":");
+        const cardsPage = adminGetCardsPage(db, Number(pStr) || 1, 8);
+        const card = cardsPage.cards[Number(idxStr) || 0];
+        if (!card) return;
+        const tgId = String(wiz2.draft.telegramId);
+        setWizard("player", 99, {
+          telegramId: tgId,
+          pendingOp: "gift",
+          pendingPayload: isShadow ? { shadowCardId: card.id } : { cardId: card.id }
+        });
+        reply(
+          `CONFIRM GIFT
+Target: ${tgId}
+Item: ${isShadow ? "Shadow " : ""}${card.name} (${card.rarity} ${card.starTier}\u2605)`,
+          withNav([[btn("\u2705 Confirm Gift", "pl:ok")]], { back: "pl:d" })
+        );
+        return;
+      }
+      if (data === "pl:gi" && wiz2?.draft.telegramId) {
+        const rows = STORE_CATALOG.map((it, idx) => [btn(`${it.title} (${it.defaultStars}\u2605)`, `pl:gis:${idx}`)]);
+        reply(
+          `GIFT STORE ITEM \xB7 Player ${String(wiz2.draft.telegramId)}`,
+          withNav(rows, { back: "pl:d" })
+        );
+        return;
+      }
+      if (data.startsWith("pl:gis:") && wiz2?.draft.telegramId) {
+        const item = STORE_CATALOG[Number(data.slice("pl:gis:".length))];
+        if (!item) return;
+        const tgId = String(wiz2.draft.telegramId);
+        setWizard("player", 99, { telegramId: tgId, pendingOp: "giftstore", pendingPayload: { itemId: item.id } });
+        reply(
+          `CONFIRM STORE GIFT
+Target: ${tgId}
+Unlock Instantly: ${item.title}`,
+          withNav([[btn("\u2705 Confirm Store Gift", "pl:ok")]], { back: "pl:d" })
+        );
+        return;
+      }
+      if (data === "pl:fl" && wiz2?.draft.telegramId) {
+        const tgId = String(wiz2.draft.telegramId);
+        const pid = db.telegramIndex[tgId];
+        const nextFlag = !(pid && db.players[pid]?.flagged_review);
+        setWizard("player", 99, { telegramId: tgId, pendingOp: "flag", pendingPayload: { flagged: nextFlag } });
+        reply(
+          `CONFIRM ${nextFlag ? "FLAG" : "UNFLAG"}
+Target: ${tgId}`,
+          withNav([[btn(`\u2705 Confirm ${nextFlag ? "Flag" : "Unflag"}`, "pl:ok")]], { back: "pl:d" })
+        );
+        return;
+      }
+      if ((data === "pl:bn" || data === "pl:ub") && wiz2?.draft.telegramId) {
+        const tgId = String(wiz2.draft.telegramId);
+        const isUnban = data === "pl:ub";
+        setWizard("player", 99, { telegramId: tgId, pendingOp: isUnban ? "unban" : "ban" });
+        reply(
+          `CONFIRM ${isUnban ? "UNBAN" : "BAN"}
+Target: ${tgId}
+${isUnban ? "Restore account access." : "Player will be blocked from playing immediately."}`,
+          withNav([[btn(`\u2705 Confirm ${isUnban ? "Unban" : "Ban"}`, "pl:ok")]], { back: "pl:d" })
+        );
+        return;
+      }
+      if (data === "pl:as" && wiz2?.draft.telegramId) {
+        const rows = PANTHEON_DIVINE_RANKS.map((r, i) => [btn(`\u{1F451} ${r}`, `pl:asd:${i}`)]);
+        reply(
+          `ASCEND PLAYER ${String(wiz2.draft.telegramId)} \xB7 Choose Divine Pantheon Tier:`,
+          withNav(rows, { back: "pl:d" })
+        );
+        return;
+      }
+      if (data.startsWith("pl:asd:") && wiz2?.draft.telegramId) {
+        const divineRank = PANTHEON_DIVINE_RANKS[Number(data.slice("pl:asd:".length))] ?? "Watchers";
+        const tgId = String(wiz2.draft.telegramId);
+        setWizard("player", 99, { telegramId: tgId, pendingOp: "ascend", pendingPayload: { divineRank } });
+        reply(
+          `CONFIRM ASCENSION
+Target: ${tgId}
+Divine Tier: ${divineRank} (Sets ASCENDED & >=7000 RP)`,
+          withNav([[btn("\u2705 Confirm Ascend", "pl:ok")]], { back: "pl:d" })
+        );
+        return;
+      }
+      if (data === "pl:rs" && wiz2?.draft.telegramId) {
+        const tgId = String(wiz2.draft.telegramId);
+        setWizard("player", 99, { telegramId: tgId, pendingOp: "resetrank" });
+        reply(
+          `CONFIRM SEASON RANK RESET
+Target: ${tgId}
+Resets player to Rank E (0 RP).`,
+          withNav([[btn("\u2705 Confirm Reset Rank", "pl:ok")]], { back: "pl:d" })
+        );
+        return;
+      }
+      if (data === "pl:wp" && wiz2?.draft.telegramId) {
+        const tgId = String(wiz2.draft.telegramId);
+        setWizard("player", 98, { telegramId: tgId, pendingOp: "wipe1" });
+        reply(
+          `\u26A0\uFE0F DANGER: WIPE PLAYER (Step 1/2)
+Target: ${tgId}
+This permanently deletes their profile, inventory, shadows & leaderboard entry.`,
+          withNav([[btn("\u26A0\uFE0F Proceed to Final Confirm", "pl:wp2")]], { back: "pl:d" })
+        );
+        return;
+      }
+      if (data === "pl:wp2" && wiz2?.draft.telegramId) {
+        const tgId = String(wiz2.draft.telegramId);
+        setWizard("player", 99, { telegramId: tgId, pendingOp: "wipe2" });
+        reply(
+          `\u26A0\uFE0F FINAL WIPE CONFIRMATION (Step 2/2)
+Target: ${tgId}
+Tap Confirm Wipe below or reply "CONFIRM WIPE ${tgId}":`,
+          withNav([[btn("\u{1F5D1}\uFE0F CONFIRM WIPE PLAYER", "pl:ok")]], { back: "pl:d" })
+        );
+        return;
+      }
+      if (data === "pl:ok" && wiz2?.draft.telegramId && wiz2.draft.pendingOp) {
+        const tgId = String(wiz2.draft.telegramId);
+        const op = String(wiz2.draft.pendingOp);
+        const pld = wiz2.draft.pendingPayload ?? {};
+        let msgOut = "Action completed.";
+        if (op === "adjust") {
+          const r = adminAdjustPlayerResources(db, actor, { telegramId: tgId, ...pld, reason: "Admin Bot" });
+          msgOut = r.ok ? `Adjusted ${tgId}: Cores ${r.data.cores}, RP ${r.data.rp}, Insight ${r.data.insight}` : `Failed: ${r.error}`;
+        } else if (op === "gift") {
+          const r = adminGiftPlayer(db, actor, { telegramId: tgId, ...pld, reason: "Admin Bot" });
+          msgOut = r.ok ? `Gift delivered to ${tgId}!` : `Failed: ${r.error}`;
+        } else if (op === "giftstore") {
+          const r = adminGiftStoreItem(db, actor, { telegramId: tgId, itemId: String(pld.itemId) });
+          msgOut = r.ok ? `Store item unlocked for ${tgId}!` : `Failed: ${r.error}`;
+        } else if (op === "flag") {
+          const r = adminFlagPlayer(db, actor, tgId, Boolean(pld.flagged));
+          msgOut = r.ok ? `Player ${tgId} ${r.data.flagged ? "flagged" : "unflagged"}.` : `Failed: ${r.error}`;
+        } else if (op === "ban") {
+          const r = adminBanPlayer(db, actor, tgId, "Admin Console Ban", `CONFIRM BAN ${tgId}`);
+          msgOut = r.ok ? `Player ${tgId} BANNED.` : `Failed: ${r.error}`;
+        } else if (op === "unban") {
+          const r = adminUnbanPlayer(db, actor, tgId);
+          msgOut = r.ok ? `Player ${tgId} unbanned.` : `Failed: ${r.error}`;
+        } else if (op === "ascend") {
+          const r = adminAscendPlayer(db, actor, tgId, String(pld.divineRank ?? "Watchers"), `CONFIRM ASCEND ${tgId}`);
+          msgOut = r.ok ? `Player ${tgId} Ascended (${r.data.divineRank})!` : `Failed: ${r.error}`;
+        } else if (op === "resetrank") {
+          const r = adminResetPlayerSeasonRank(db, actor, tgId, `CONFIRM RESET RANK ${tgId}`);
+          msgOut = r.ok ? `Player ${tgId} Season Rank reset to E (0 RP).` : `Failed: ${r.error}`;
+        } else if (op === "wipe2") {
+          const phrase = `CONFIRM WIPE ${tgId}`;
+          const r = adminWipePlayer(db, actor, tgId, phrase, phrase);
+          clearWizard();
+          reply(r.ok ? `Player ${tgId} wiped permanently.` : `Failed: ${r.error}`, withNav([], { back: "pl:p:1" }));
+          return;
+        }
+        setWizard("player", 0, { telegramId: tgId });
+        const detail = formatPlayerDetail(db, tgId);
+        reply(`${msgOut}
+
+${detail.text}`, detail.replyMarkup);
+        return;
+      }
+      if (data.startsWith("bt:p:")) {
+        const pageNum = Math.max(1, Number(data.slice("bt:p:".length)) || 1);
+        const view = formatBotsPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (data.startsWith("bt:s:")) {
+        const [, , pStr, idxStr] = data.split(":");
+        const pageRes = adminGetBotsPage(db, Number(pStr) || 1, 8);
+        const bot = pageRes.bots[Number(idxStr) || 0];
+        if (!bot) {
+          reply("Bot not found.", buildAdminMainMenu());
+          return;
+        }
+        setWizard("bot", 0, { botId: bot.bot_id });
+        const detail = formatBotDetail(db, bot.bot_id);
+        reply(detail.text, detail.replyMarkup);
+        return;
+      }
+      if (data === "bt:d" && wiz2?.draft.botId) {
+        const detail = formatBotDetail(db, String(wiz2.draft.botId));
+        reply(detail.text, detail.replyMarkup);
+        return;
+      }
+      if (data === "bt:new") {
+        setWizard("bot", 1, { mode: "create", deckCardIds: [] });
+        reply(
+          `CREATE BOT (Step 1/4) \xB7 Enter Bot Name (or tap a sample name):`,
+          withNav([[btn("@CipherBot", "bt:nm:CipherBot"), btn("@ObsidianGuard", "bt:nm:ObsidianGuard")]], { back: "bt:p:1" })
+        );
+        return;
+      }
+      if (data.startsWith("bt:nm:") && wiz2?.flow === "bot") {
+        wiz2.draft.name = data.slice("bt:nm:".length);
+        wiz2.step = 2;
+        const rows = [
+          RANK_TIERS.slice(0, 4).map((r) => btn(r.rank, `bt:rk:${r.rank}`)),
+          RANK_TIERS.slice(4).map((r) => btn(r.rank, `bt:rk:${r.rank}`))
+        ];
+        reply(`CREATE BOT (Step 2/4) \xB7 Name: ${String(wiz2.draft.name)}
+Choose Rank Tier:`, withNav(rows, { back: "bt:p:1" }));
+        return;
+      }
+      if (data === "bt:er" && wiz2?.draft.botId) {
+        const rows = [
+          RANK_TIERS.slice(0, 4).map((r) => btn(r.rank, `bt:rk:${r.rank}`)),
+          RANK_TIERS.slice(4).map((r) => btn(r.rank, `bt:rk:${r.rank}`))
+        ];
+        reply(`EDIT BOT RANK \xB7 ${String(wiz2.draft.botId)}`, withNav(rows, { back: "bt:d" }));
+        return;
+      }
+      if (data.startsWith("bt:rk:") && wiz2?.flow === "bot") {
+        const rank = data.slice("bt:rk:".length);
+        if (wiz2.draft.mode === "create") {
+          wiz2.draft.rank = rank;
+          wiz2.step = 3;
+          reply(
+            `CREATE BOT (Step 3/4) \xB7 Rank: ${rank}
+Choose AI Difficulty:`,
+            withNav(
+              [[btn("EASY", "bt:df:EASY"), btn("MEDIUM", "bt:df:MEDIUM")], [btn("HARD", "bt:df:HARD"), btn("ELITE", "bt:df:ELITE")]],
+              { back: "bt:p:1" }
+            )
+          );
+          return;
+        }
+        const botId = String(wiz2.draft.botId);
+        wiz2.draft.pendingOp = "edit";
+        wiz2.draft.pendingUpdates = { rank };
+        reply(
+          `CONFIRM BOT UPDATE
+Bot: ${botId}
+Rank -> ${rank}`,
+          withNav([[btn("\u2705 Confirm Save", "bt:ok")]], { back: "bt:d" })
+        );
+        return;
+      }
+      if (data === "bt:ed" && wiz2?.draft.botId) {
+        reply(
+          `EDIT BOT DIFFICULTY \xB7 ${String(wiz2.draft.botId)}`,
+          withNav(
+            [[btn("EASY", "bt:df:EASY"), btn("MEDIUM", "bt:df:MEDIUM")], [btn("HARD", "bt:df:HARD"), btn("ELITE", "bt:df:ELITE")]],
+            { back: "bt:d" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("bt:df:") && wiz2?.flow === "bot") {
+        const difficulty = data.slice("bt:df:".length);
+        if (wiz2.draft.mode === "create") {
+          wiz2.draft.difficulty = difficulty;
+          wiz2.draft.deckCardIds = [];
+          wiz2.step = 4;
+          const cardsPage = adminGetCardsPage(db, 1, 8);
+          const rows = cardsPage.cards.map((c, i) => [btn(`${c.name} (${c.rarity})`, `bt:dkt:${i}`)]);
+          reply(
+            `CREATE BOT (Step 4/4) \xB7 Pick 5 Cards for Deck (0/5 selected):`,
+            withNav(rows, { back: "bt:p:1", page: cardsPage.page, totalPages: cardsPage.totalPages, pagePrefix: "bt:dk:" })
+          );
+          return;
+        }
+        const botId = String(wiz2.draft.botId);
+        wiz2.draft.pendingOp = "edit";
+        wiz2.draft.pendingUpdates = { difficulty };
+        reply(
+          `CONFIRM BOT UPDATE
+Bot: ${botId}
+Difficulty -> ${difficulty}`,
+          withNav([[btn("\u2705 Confirm Save", "bt:ok")]], { back: "bt:d" })
+        );
+        return;
+      }
+      if (data.startsWith("bt:dk:") && wiz2?.flow === "bot") {
+        const pageNum = Math.max(1, Number(data.slice("bt:dk:".length)) || 1);
+        const existingBot = wiz2.draft.botId ? db.bots_registry?.[String(wiz2.draft.botId)] : null;
+        if (!Array.isArray(wiz2.draft.deckCardIds)) {
+          wiz2.draft.deckCardIds = existingBot ? [...existingBot.deckCardIds] : [];
+        }
+        const picked = new Set(wiz2.draft.deckCardIds);
+        const cardsPage = adminGetCardsPage(db, pageNum, 8);
+        wiz2.draft.dkPage = cardsPage.page;
+        const rows = cardsPage.cards.map((c, i) => [
+          btn(`${picked.has(c.id) ? "\u2713 " : ""}${c.name} (${c.classType}\xB7${c.rarity})`, `bt:dkt:${i}`)
+        ]);
+        if (picked.size === 5) {
+          rows.push([btn("\u2705 Confirm 5-Card Deck", "bt:dks")]);
+        }
+        reply(
+          `BOT DECK PICKER (${picked.size}/5 selected) \xB7 Tap cards to toggle:`,
+          withNav(rows, {
+            back: wiz2.draft.botId ? "bt:d" : "bt:p:1",
+            page: cardsPage.page,
+            totalPages: cardsPage.totalPages,
+            pagePrefix: "bt:dk:"
+          })
+        );
+        return;
+      }
+      if (data.startsWith("bt:dkt:") && wiz2?.flow === "bot") {
+        const pageNum = Number(wiz2.draft.dkPage ?? 1);
+        const cardsPage = adminGetCardsPage(db, pageNum, 8);
+        const card = cardsPage.cards[Number(data.slice("bt:dkt:".length))];
+        if (!card) return;
+        const picked = new Set(wiz2.draft.deckCardIds ?? []);
+        if (picked.has(card.id)) picked.delete(card.id);
+        else if (picked.size < 5) picked.add(card.id);
+        wiz2.draft.deckCardIds = Array.from(picked);
+        const rows = cardsPage.cards.map((c, i) => [
+          btn(`${picked.has(c.id) ? "\u2713 " : ""}${c.name} (${c.classType}\xB7${c.rarity})`, `bt:dkt:${i}`)
+        ]);
+        if (picked.size === 5) {
+          rows.push([btn("\u2705 Continue to Confirm (5/5)", "bt:dks")]);
+        }
+        reply(
+          `BOT DECK PICKER (${picked.size}/5 selected)
+Selected: ${wiz2.draft.deckCardIds.map((id) => db.global_cards[id]?.name ?? id).join(", ") || "None"}`,
+          withNav(rows, {
+            back: wiz2.draft.botId ? "bt:d" : "bt:p:1",
+            page: cardsPage.page,
+            totalPages: cardsPage.totalPages,
+            pagePrefix: "bt:dk:"
+          })
+        );
+        return;
+      }
+      if (data === "bt:dks" && wiz2?.flow === "bot") {
+        const deckIds = wiz2.draft.deckCardIds ?? [];
+        if (deckIds.length !== 5) return;
+        if (wiz2.draft.mode === "create") {
+          wiz2.draft.pendingOp = "create";
+          reply(
+            `CONFIRM CREATE BOT
+Name: ${String(wiz2.draft.name)}
+Rank: ${String(wiz2.draft.rank)} \xB7 Difficulty: ${String(wiz2.draft.difficulty)}
+Deck: ${deckIds.map((id) => db.global_cards[id]?.name ?? id).join(", ")}`,
+            withNav([[btn("\u2705 Confirm Create Bot", "bt:ok")]], { back: "bt:p:1" })
+          );
+        } else {
+          wiz2.draft.pendingOp = "edit";
+          wiz2.draft.pendingUpdates = { deckCardIds: deckIds };
+          reply(
+            `CONFIRM BOT DECK UPDATE
+Bot: ${String(wiz2.draft.botId)}
+Deck: ${deckIds.map((id) => db.global_cards[id]?.name ?? id).join(", ")}`,
+            withNav([[btn("\u2705 Confirm Save Deck", "bt:ok")]], { back: "bt:d" })
+          );
+        }
+        return;
+      }
+      if ((data === "bt:tg" || data === "bt:rw" || data === "bt:dl") && wiz2?.draft.botId) {
+        const bot = db.bots_registry?.[String(wiz2.draft.botId)];
+        if (!bot) return;
+        if (data === "bt:tg") {
+          wiz2.draft.pendingOp = "edit";
+          wiz2.draft.pendingUpdates = { active: !bot.active };
+          reply(`CONFIRM TOGGLE BOT
+Bot: ${bot.name}
+Active -> ${!bot.active ? "YES" : "NO"}`, withNav([[btn("\u2705 Confirm", "bt:ok")]], { back: "bt:d" }));
+        } else if (data === "bt:rw") {
+          wiz2.draft.pendingOp = "edit";
+          wiz2.draft.pendingUpdates = { resetRecord: true };
+          reply(`CONFIRM RESET BOT RECORD
+Bot: ${bot.name}
+Reset W/L to 0/0.`, withNav([[btn("\u2705 Confirm", "bt:ok")]], { back: "bt:d" }));
+        } else {
+          wiz2.draft.pendingOp = "delete";
+          reply(`\u26A0\uFE0F CONFIRM DELETE BOT
+Bot: ${bot.name} (${bot.bot_id})`, withNav([[btn("\u{1F5D1}\uFE0F Confirm Delete", "bt:ok")]], { back: "bt:d" }));
+        }
+        return;
+      }
+      if (data === "bt:ok" && wiz2?.flow === "bot") {
+        const op = String(wiz2.draft.pendingOp ?? "");
+        if (op === "create") {
+          const res2 = adminCreateBot(db, actor, {
+            name: String(wiz2.draft.name),
+            rank: String(wiz2.draft.rank),
+            difficulty: String(wiz2.draft.difficulty),
+            deckCardIds: wiz2.draft.deckCardIds ?? []
+          });
+          clearWizard();
+          reply(res2.ok ? `Bot Created: ${res2.data.bot.name} (${res2.data.bot.rank} \xB7 ${res2.data.bot.difficulty})` : `Failed: ${res2.error}`, formatBotsPage(db, 1).replyMarkup);
+          return;
+        }
+        const botId = String(wiz2.draft.botId);
+        if (op === "delete") {
+          const res2 = adminDeleteBot(db, actor, botId);
+          clearWizard();
+          reply(res2.ok ? `Bot '${botId}' deleted.` : `Failed: ${res2.error}`, formatBotsPage(db, 1).replyMarkup);
+          return;
+        }
+        const res = adminEditBot(db, actor, botId, wiz2.draft.pendingUpdates ?? {});
+        setWizard("bot", 0, { botId });
+        const detail = formatBotDetail(db, botId);
+        reply(res.ok ? `Bot Updated!
+
+${detail.text}` : `Failed: ${res.error}`, detail.replyMarkup);
+        return;
+      }
+      if (data === "st:m") {
+        const sc = ensureStoreConfig(db);
+        const lines = STORE_CATALOG.map((it, idx) => {
+          const p = sc.priceOverrides[it.id] ?? it.defaultStars;
+          return `${idx + 1}. ${it.title} \u2014 ${p === 0 ? "PRICELESS (0\u2605)" : `${p}\u2605`}`;
+        });
+        const rows = STORE_CATALOG.map((it, idx) => [btn(`${it.title} (${sc.priceOverrides[it.id] ?? it.defaultStars}\u2605)`, `st:i:${idx}`)]);
+        reply(`STORE ITEMS MANAGER
+${lines.join("\n")}`, withNav(rows, { back: "menu:admin" }));
+        return;
+      }
+      if (data.startsWith("st:i:")) {
+        const item = STORE_CATALOG[Number(data.slice("st:i:".length))];
+        if (!item) return;
+        const sc = ensureStoreConfig(db);
+        const p = sc.priceOverrides[item.id] ?? item.defaultStars;
+        setWizard("store", 0, { itemId: item.id });
+        reply(
+          `STORE ITEM \xB7 ${item.title}
+Current Global Price: ${p === 0 ? "PRICELESS (0\u2605)" : `${p}\u2605`}`,
+          withNav(
+            [
+              [btn("0\u2605 (PRICELESS)", "st:gp:0"), btn("50\u2605", "st:gp:50"), btn("100\u2605", "st:gp:100"), btn("250\u2605", "st:gp:250")],
+              [btn("\u{1F381} Free Gift to Player", "st:g:1"), btn("\u{1F464} Set Price for Player", "st:pl:1")]
+            ],
+            { back: "st:m" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("st:gp:") && wiz2?.draft.itemId) {
+        const stars = Number(data.slice("st:gp:".length));
+        const itemId = String(wiz2.draft.itemId);
+        setWizard("store", 99, { itemId, op: "globalPrice", stars });
+        reply(
+          `CONFIRM GLOBAL STORE PRICE
+Item: ${itemId}
+New Price: ${stars === 0 ? "PRICELESS (0\u2605)" : `${stars}\u2605`}`,
+          withNav([[btn("\u2705 Confirm Price", "st:ok")]], { back: "st:m" })
+        );
+        return;
+      }
+      if ((data.startsWith("st:g:") || data.startsWith("st:pl:")) && wiz2?.draft.itemId) {
+        const isGift = data.startsWith("st:g:");
+        const pageNum = Math.max(1, Number(data.split(":")[2]) || 1);
+        const pPage = adminGetPlayersPage(db, pageNum, 8);
+        const rows = pPage.players.map((p, i) => [
+          btn(`${p.username} (${p.telegram_id})`, `${isGift ? "st:gs:" : "st:pls:"}${pageNum}:${i}`)
+        ]);
+        reply(
+          `${isGift ? "GIFT STORE ITEM" : "SET 0\u2605 PRICELESS FOR PLAYER"} \xB7 ${String(wiz2.draft.itemId)}`,
+          withNav(rows, {
+            back: "st:m",
+            page: pPage.page,
+            totalPages: pPage.totalPages,
+            pagePrefix: isGift ? "st:g:" : "st:pl:"
+          })
+        );
+        return;
+      }
+      if ((data.startsWith("st:gs:") || data.startsWith("st:pls:")) && wiz2?.draft.itemId) {
+        const isGift = data.startsWith("st:gs:");
+        const [, , pStr, idxStr] = data.split(":");
+        const pPage = adminGetPlayersPage(db, Number(pStr) || 1, 8);
+        const p = pPage.players[Number(idxStr) || 0];
+        if (!p) return;
+        const itemId = String(wiz2.draft.itemId);
+        setWizard("store", 99, { itemId, telegramId: p.telegram_id, op: isGift ? "gift" : "playerZero" });
+        reply(
+          `CONFIRM ${isGift ? "STORE GIFT" : "PLAYER 0\u2605 OVERRIDE"}
+Player: ${p.username} (${p.telegram_id})
+Item: ${itemId}`,
+          withNav([[btn("\u2705 Confirm", "st:ok")]], { back: "st:m" })
+        );
+        return;
+      }
+      if (data === "st:ok" && wiz2?.flow === "store") {
+        const op = String(wiz2.draft.op);
+        const itemId = String(wiz2.draft.itemId);
+        if (op === "globalPrice") {
+          const r = adminSetStorePrice(db, actor, { itemId, stars: Number(wiz2.draft.stars) });
+          clearWizard();
+          reply(r.ok ? `Global price updated: ${itemId} = ${r.data.stars}\u2605` : `Failed: ${r.error}`, buildAdminMainMenu());
+        } else if (op === "playerZero") {
+          const r = adminSetStorePrice(db, actor, { itemId, stars: 0, telegramId: String(wiz2.draft.telegramId) });
+          clearWizard();
+          reply(r.ok ? `Player override set: ${itemId} = PRICELESS (0\u2605)` : `Failed: ${r.error}`, buildAdminMainMenu());
+        } else if (op === "gift") {
+          const r = adminGiftStoreItem(db, actor, { telegramId: String(wiz2.draft.telegramId), itemId });
+          clearWizard();
+          reply(r.ok ? `Gifted ${itemId} to ${String(wiz2.draft.telegramId)}!` : `Failed: ${r.error}`, buildAdminMainMenu());
+        }
+        return;
+      }
+      if (data === "menu:packconfig") {
+        const p = db.pack_config;
+        reply(
+          `PACK CONFIG
+Price: ${p.packPrice} Cores \xB7 Holo Odds: ${p.holoUnlockOddsPct}%
+Odds: C ${p.rarityWeights.COMMON}% / R ${p.rarityWeights.RARE}% / M ${p.rarityWeights.MYTHIC}% / S ${p.rarityWeights.SHADOW}% / L ${p.rarityWeights.LEGENDARY}%`,
+          withNav(
+            [
+              [btn("Price 25", "pk:p:25"), btn("Price 40", "pk:p:40"), btn("Price 60", "pk:p:60")],
+              [btn("Holo 15%", "pk:h:15"), btn("Holo 30%", "pk:h:30")],
+              [btn("Standard Odds", "pk:o:std"), btn("Mythic Festival", "pk:o:fest")]
+            ],
+            { back: "menu:admin" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("pk:")) {
+        const [, kind, val] = data.split(":");
+        const patch = kind === "p" ? { packPrice: Number(val) } : kind === "h" ? { holoUnlockOddsPct: Number(val) } : val === "fest" ? { rarityWeights: { COMMON: 30, RARE: 30, MYTHIC: 20, SHADOW: 10, LEGENDARY: 10 } } : { rarityWeights: { COMMON: 45, RARE: 30, MYTHIC: 13, SHADOW: 7, LEGENDARY: 5 } };
+        const res = adminUpdatePackConfig(db, actor, patch);
+        reply(
+          res.ok ? `Pack Config Updated!
+Price: ${res.data.packConfig.packPrice} Cores \xB7 Holo: ${res.data.packConfig.holoUnlockOddsPct}%` : `Pack Config rejected: ${res.error}`,
+          buildAdminMainMenu()
+        );
+        return;
+      }
+      if (data === "menu:scenario") {
+        const all = Object.values(db.scenarios);
+        const lines = all.map(
+          (sc, i) => `${i + 1}. ${sc.title} (Days ${sc.day_start}-${sc.day_end}) [${sc.active ? "ACTIVE" : "OFF"}]`
+        );
+        const rows = all.map((sc, i) => [btn(`${sc.active ? "\u2705" : "\u{1F6AB}"} Toggle: ${sc.title.slice(0, 18)}`, `sc:t:${i}`)]);
+        setWizard("scenario", 1, {});
+        reply(
+          `SCENARIOS
+${lines.join("\n") || "None"}
+
+Tap to toggle or enter Title to create a Scenario:`,
+          withNav(rows, { back: "menu:admin" })
+        );
+        return;
+      }
+      if (data.startsWith("sc:t:")) {
+        const all = Object.values(db.scenarios);
+        const sc = all[Number(data.slice("sc:t:".length))];
+        if (!sc) return;
+        const res = adminToggleScenario(db, actor, sc.scenario_id, !sc.active);
+        reply(res.ok ? `Scenario '${sc.title}' active=${res.data.scenario.active}` : `Failed: ${res.error}`, buildAdminMainMenu());
+        return;
+      }
+      if (data === "menu:economy") {
+        reply(formatEconomyText(db), withNav([], { back: "menu:admin", includeCancel: false }));
+        return;
+      }
+      if (data === "menu:season") {
+        reply(
+          formatSeasonText(db),
+          withNav(
+            [
+              [btn("\u26A0\uFE0F Reset Season", "season:prompt_reset"), btn("\u26A0\uFE0F Reset Leaderboard", "season:prompt_lb")]
+            ],
+            { back: "menu:admin", includeCancel: false }
+          )
+        );
+        return;
+      }
+      if (data === "season:prompt_reset") {
+        setWizard("season", 1, { action: "reset_season" });
+        reply("DESTRUCTIVE ACTION: Reply with exact phrase:\nCONFIRM RESET SEASON", withNav([], { back: "menu:season" }));
+        return;
+      }
+      if (data === "season:prompt_lb") {
+        setWizard("season", 1, { action: "reset_leaderboard" });
+        reply("DESTRUCTIVE ACTION: Reply with exact phrase:\nCONFIRM RESET LEADERBOARD", withNav([], { back: "menu:season" }));
+        return;
+      }
+      if (data.startsWith("au:p:")) {
+        const pageNum = Math.max(1, Number(data.slice("au:p:".length)) || 1);
+        const view = formatAuditLogsPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
       if (data === "menu:createeffect") {
         const rows = [];
         for (let i = 0; i < EFFECT_TEMPLATES.length; i += 2) {
           const row = [];
-          row.push({
-            text: `Clone: ${EFFECT_TEMPLATES[i].name}`,
-            callback_data: `tpl:${EFFECT_TEMPLATES[i].key}`
-          });
+          row.push(btn(`Clone: ${EFFECT_TEMPLATES[i].name}`, `tpl:${EFFECT_TEMPLATES[i].key}`));
           if (EFFECT_TEMPLATES[i + 1]) {
-            row.push({
-              text: `Clone: ${EFFECT_TEMPLATES[i + 1].name}`,
-              callback_data: `tpl:${EFFECT_TEMPLATES[i + 1].key}`
-            });
+            row.push(btn(`Clone: ${EFFECT_TEMPLATES[i + 1].name}`, `tpl:${EFFECT_TEMPLATES[i + 1].key}`));
           }
           rows.push(row);
         }
         setWizard("createeffect", 1, {});
         reply(
           "CREATE EFFECT \xB7 Choose a safe template below to clone or send effect Name (step 1 of guided flow):",
-          { inline_keyboard: rows }
+          withNav(rows, { back: "menu:admin" })
         );
         return;
       }
@@ -6599,38 +9014,6 @@ Total Effects: ${res.data.totalEffects}`,
             buildAdminMainMenu()
           );
         }
-        return;
-      }
-      if (data === "menu:createcard") {
-        setWizard("createcard", 1, {});
-        reply("CREATE CARD (Step 1/8) \xB7 Enter the new card Name (2\u201348 chars):");
-        return;
-      }
-      if (data === "menu:packconfig") {
-        const p = db.pack_config;
-        reply(
-          `PACK CONFIG
-Price: ${p.packPrice} Cores
-Odds: ${JSON.stringify(p.rarityWeights)}
-Holo Odds: ${p.holoUnlockOddsPct}%
-Overrides: ${JSON.stringify(p.cardWeightOverrides)}
-
-Update via /packconfig price=40 COMMON=45 RARE=30 MYTHIC=13 SHADOW=7 LEGENDARY=5 holo=10`,
-          buildAdminMainMenu()
-        );
-        return;
-      }
-      if (data === "menu:scenario") {
-        const lines = Object.values(db.scenarios).map(
-          (sc) => `\u2022 ${sc.scenario_id} | ${sc.title} (Days ${sc.day_start}-${sc.day_end}) [${sc.active ? "ACTIVE" : "OFF"}]`
-        );
-        setWizard("scenario", 1, {});
-        reply(
-          `SCENARIOS
-${lines.join("\n") || "None"}
-
-To create a Scenario, enter Title (or /scenario toggle <id> on|off):`
-        );
         return;
       }
     }
@@ -6653,18 +9036,28 @@ To create a Scenario, enter Title (or /scenario toggle <id> on|off):`
         reply(formatAdminHelpText(), buildAdminMainMenu());
         return;
       }
+      if (cmd === "/players") {
+        const pageNum = Math.max(1, Number(restTokens[0] ?? 1) || 1);
+        const view = formatPlayersPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (cmd === "/bots") {
+        const pageNum = Math.max(1, Number(restTokens[0] ?? 1) || 1);
+        const view = formatBotsPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (cmd === "/audit" || cmd === "/logs") {
+        const pageNum = Math.max(1, Number(restTokens[0] ?? 1) || 1);
+        const view = formatAuditLogsPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
       if (cmd === "/cards") {
         const pageNum = Math.max(1, Number(restTokens[0] ?? 1) || 1);
-        const pageView = formatCardsPageText(db, pageNum);
-        const navRow = [];
-        if (pageView.page > 1) {
-          navRow.push({ text: "\u2190 Prev", callback_data: `menu:cards:${pageView.page - 1}` });
-        }
-        if (pageView.page < pageView.totalPages) {
-          navRow.push({ text: "Next \u2192", callback_data: `menu:cards:${pageView.page + 1}` });
-        }
-        navRow.push({ text: "Admin Menu", callback_data: "menu:admin" });
-        reply(pageView.text, { inline_keyboard: [navRow] });
+        const view = formatCardsPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
         return;
       }
       if (cmd === "/stats") {
@@ -6673,7 +9066,8 @@ To create a Scenario, enter Title (or /scenario toggle <id> on|off):`
           const res = adminUpdateGameConfig(db, actor, jsonPayload);
           reply(
             res.ok ? `Global Stats Updated!
-${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`
+${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`,
+            buildGlobalStatsMenu()
           );
           return;
         }
@@ -6687,14 +9081,20 @@ ${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`
           if (kvs.perfectFitMageSpecial) patch.perfectFitMageSpecial = Number(kvs.perfectFitMageSpecial);
           if (kvs.liquidHpScale) patch.liquidHpScale = Number(kvs.liquidHpScale);
           if (kvs.seasonTotalDays) patch.seasonTotalDays = Number(kvs.seasonTotalDays);
+          if (kvs.awakeningHpThreshold) patch.awakeningHpThreshold = Number(kvs.awakeningHpThreshold);
+          if (kvs.starScalingFactor) patch.starScalingFactor = Number(kvs.starScalingFactor);
+          if (kvs.statCapMultiplier) patch.statCapMultiplier = Number(kvs.statCapMultiplier);
+          if (kvs.ascensionTopCap) patch.ascensionTopCap = Number(kvs.ascensionTopCap);
+          if (kvs.seasonNewGodsCap) patch.seasonNewGodsCap = Number(kvs.seasonNewGodsCap);
           const res = adminUpdateGameConfig(db, actor, patch);
           reply(
             res.ok ? `Global Stats Updated!
-${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`
+${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`,
+            buildGlobalStatsMenu()
           );
           return;
         }
-        reply(formatGlobalStatsText(db), buildAdminMainMenu());
+        reply(formatGlobalStatsText(db), buildGlobalStatsMenu());
         return;
       }
       if (cmd === "/economy") {
@@ -6747,7 +9147,7 @@ ${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`
         }
         setWizard("createeffect", 1, {});
         const rows = EFFECT_TEMPLATES.slice(0, 6).map((t) => [
-          { text: `Clone: ${t.name}`, callback_data: `tpl:${t.key}` }
+          btn(`Clone: ${t.name}`, `tpl:${t.key}`)
         ]);
         reply(
           "CREATE EFFECT (Step 1/4) \xB7 Enter custom Effect Name (or tap a safe template to clone):",
@@ -6771,9 +9171,8 @@ ${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`
       if (cmd === "/editcard") {
         const cardId = restTokens[0];
         if (!cardId) {
-          const sample = Object.values(db.global_cards).slice(-6).map((c) => `${c.id} (${c.name})`).join(", ");
-          reply(`Usage: /editcard <card_id> [JSON or key=value]
-Recent cards: ${sample}`);
+          const view = formatCardsPage(db, 1);
+          reply(view.text, view.replyMarkup);
           return;
         }
         const card = db.global_cards[cardId];
@@ -6817,11 +9216,9 @@ Recent cards: ${sample}`);
           );
           return;
         }
-        setWizard("editcard", 1, { cardId });
-        reply(
-          `EDITING ${card.id} (${card.name}, ${card.classType}, ${card.rarity} ${card.starTier}\u2605, ATK ${card.atk}/DEF ${card.def}/HP ${card.hp ?? 10}, Motif: ${card.artMotifKey}, Effect: ${card.effectId ?? "none"}, Weight: ${card.packWeight}, Supply: ${card.maxSupply ?? "\u221E"}).
-Send JSON patch or key=value pairs (e.g. atk=6 def=4 stars=3 motif=hoodie-void-kid weight=20 supply=100):`
-        );
+        setWizard("editcard", 0, { cardId });
+        const detail = formatCardDetail(db, cardId);
+        reply(detail.text, detail.replyMarkup);
         return;
       }
       if (cmd === "/packconfig") {
@@ -6858,8 +9255,8 @@ Send JSON patch or key=value pairs (e.g. atk=6 def=4 stars=3 motif=hoodie-void-k
         reply(
           `PACK CONFIG
 Price: ${p.packPrice} Cores \xB7 Cards/Pack: ${p.cardsPerPack} \xB7 Holo Odds: ${p.holoUnlockOddsPct}%
-Rarity Weights: ${JSON.stringify(p.rarityWeights)}
-Usage: /packconfig price=50 COMMON=45 RARE=30 MYTHIC=13 SHADOW=7 LEGENDARY=5 holo=12`
+Rarity Weights: ${JSON.stringify(p.rarityWeights)}`,
+          buildAdminMainMenu()
         );
         return;
       }
@@ -6882,13 +9279,8 @@ Usage: /packconfig price=50 COMMON=45 RARE=30 MYTHIC=13 SHADOW=7 LEGENDARY=5 hol
           const list = Object.values(db.scenarios).map(
             (s) => `\u2022 ${s.scenario_id}: ${s.title} (Days ${s.day_start}-${s.day_end}) [${s.active ? "ACTIVE" : "OFF"}] \u2014 ${s.hidden_rule_text}`
           );
-          reply(
-            `SCENARIOS
-${list.join("\n") || "None"}
-
-Create via JSON: /scenario {"title":"...","day_start":1,"day_end":7,"hidden_rule_text":"...","rule_modifier":{"warriorAtkDelta":1},"rewards":{"cores":30,"rp":20}}
-Or toggle: /scenario toggle <id> on|off`
-          );
+          reply(`SCENARIOS
+${list.join("\n") || "None"}`, buildAdminMainMenu());
           return;
         }
         setWizard("scenario", 1, {});
@@ -6898,7 +9290,9 @@ Or toggle: /scenario toggle <id> on|off`
       if (cmd === "/gift") {
         const targetTg = restTokens[0];
         if (!targetTg) {
-          reply("Usage: /gift <telegram_id> cores=100 insight=2 rp=50 card=<card_id> shadow=<card_id> reason=event");
+          const view = formatPlayersPage(db, 1);
+          reply(`Select a player to Gift:
+${view.text}`, view.replyMarkup);
           return;
         }
         const kvs = parseInlineKeyValues(restTokens.slice(1));
@@ -6926,7 +9320,9 @@ Or toggle: /scenario toggle <id> on|off`
       if (cmd === "/ban") {
         const targetTg = restTokens[0];
         if (!targetTg) {
-          reply("Usage: /ban <telegram_id> [reason]");
+          const view = formatPlayersPage(db, 1);
+          reply(`Select a player from Players menu:
+${view.text}`, view.replyMarkup);
           return;
         }
         const reason = restTokens.slice(1).join(" ").trim() || "Admin policy violation";
@@ -6999,7 +9395,7 @@ CONFIRM ASCEND ${targetTg}`
         const itemId = restTokens[1] || "living-card-art";
         const freeOfferOnly = restTokens.includes("free");
         if (!targetTg) {
-          reply("Usage: /giftitem <telegram_id> <item_id> [free]\nItems: living-card-art, holo-foil-bundle, elite-aura, extra-emotes, founder-bundle");
+          reply("Usage: /giftitem <telegram_id> <item_id> [free]");
           return;
         }
         const res = adminGiftStoreItem(db, actor, {
@@ -7007,12 +9403,6 @@ CONFIRM ASCEND ${targetTg}`
           itemId,
           freeOfferOnly
         });
-        if (!freeOfferOnly && res.ok) {
-          const pid = db.telegramIndex[targetTg.trim()];
-          if (pid && db.players[pid]) {
-            applyStoreUnlockToPlayerRecord(db, pid, itemId, { gifted: true });
-          }
-        }
         reply(
           res.ok ? `Store gift applied for ${targetTg}: ${res.data.itemId} (${res.data.unlockedDirectly ? "GIFTED & unlocked" : "FREE FOR YOU in Store"})` : `Store gift rejected: ${res.error}`
         );
@@ -7064,7 +9454,7 @@ CONFIRM FULL DB RESET`
         );
         return;
       }
-      reply(`Unknown admin command '${cmd}'. Use /admin for menu.`);
+      reply(`Unknown admin command '${cmd}'. Use /admin for menu.`, buildAdminMainMenu());
       return;
     }
     const wiz = db.bot_sessions[sessionKey];
@@ -7120,25 +9510,43 @@ Total Effects: ${res.data.totalEffects}` : `Effect rejected: ${res.error}`
       if (wiz.step === 1) {
         wiz.draft.name = trimmed;
         wiz.step = 2;
-        reply("CREATE CARD (Step 2/8) \xB7 Choose Class: WARRIOR, SENTINEL, MAGE, or SHADOW");
+        reply(
+          "CREATE CARD (Step 2/8) \xB7 Choose Class: WARRIOR, SENTINEL, MAGE, or SHADOW",
+          withNav(
+            [[btn("\u2694\uFE0F WARRIOR", "cw:cl:WARRIOR"), btn("\u{1F6E1}\uFE0F SENTINEL", "cw:cl:SENTINEL")], [btn("\u2728 MAGE", "cw:cl:MAGE"), btn("\u{1F311} SHADOW", "cw:cl:SHADOW")]],
+            { back: "menu:cards:1" }
+          )
+        );
         return;
       }
       if (wiz.step === 2) {
         wiz.draft.classType = trimmed.toUpperCase();
         wiz.step = 3;
-        reply("CREATE CARD (Step 3/8) \xB7 Choose Rarity: COMMON, RARE, MYTHIC, LEGENDARY, or SHADOW");
+        reply(
+          "CREATE CARD (Step 3/8) \xB7 Choose Rarity: COMMON, RARE, MYTHIC, LEGENDARY, or SHADOW",
+          withNav(
+            [[btn("COMMON", "cw:rr:COMMON"), btn("RARE", "cw:rr:RARE")], [btn("MYTHIC", "cw:rr:MYTHIC"), btn("LEGENDARY", "cw:rr:LEGENDARY")], [btn("SHADOW", "cw:rr:SHADOW")]],
+            { back: "menu:createcard" }
+          )
+        );
         return;
       }
       if (wiz.step === 3) {
         wiz.draft.rarity = trimmed.toUpperCase();
         wiz.step = 4;
-        reply("CREATE CARD (Step 4/8) \xB7 Enter Star Tier (0 to 5):");
+        reply(
+          "CREATE CARD (Step 4/8) \xB7 Enter Star Tier (0 to 5):",
+          withNav([[btn("0\u2605", "cw:st:0"), btn("1\u2605", "cw:st:1"), btn("2\u2605", "cw:st:2")], [btn("3\u2605", "cw:st:3"), btn("4\u2605", "cw:st:4"), btn("5\u2605", "cw:st:5")]], { back: "menu:createcard" })
+        );
         return;
       }
       if (wiz.step === 4) {
         wiz.draft.starTier = Number(trimmed);
         wiz.step = 5;
-        reply('CREATE CARD (Step 5/8) \xB7 Enter ATK DEF HP (space-separated, e.g. "6 4 13"):');
+        reply(
+          'CREATE CARD (Step 5/8) \xB7 Enter ATK DEF HP (space-separated, e.g. "6 4 13"):',
+          withNav([[btn("Low", "cw:sp:low"), btn("Balanced", "cw:sp:mid"), btn("Max", "cw:sp:high")]], { back: "menu:createcard" })
+        );
         return;
       }
       if (wiz.step === 5) {
@@ -7208,6 +9616,23 @@ Global Pool Count: ${res.data.totalCards}` : `Card validation failed: ${res.erro
     }
     if (wiz.flow === "editcard") {
       const cardId = String(wiz.draft.cardId);
+      if (wiz.step === 10) {
+        const nums = trimmed.split(/\s+/).map(Number);
+        if (nums.length === 3 && nums.every((n) => Number.isInteger(n))) {
+          setWizard("editcard", 99, {
+            cardId,
+            pendingPatch: { atk: nums[0], def: nums[1], hp: nums[2] },
+            summary: `Stats -> ATK ${nums[0]} / DEF ${nums[1]} / HP ${nums[2]}`
+          });
+          reply(
+            `CONFIRM CARD EDIT
+Card: ${cardId}
+Stats -> ATK ${nums[0]} / DEF ${nums[1]} / HP ${nums[2]}`,
+            withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+          );
+          return;
+        }
+      }
       const jsonPayload = tryParseJsonTail(trimmed);
       const patch = jsonPayload ?? (() => {
         const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
@@ -7229,6 +9654,42 @@ Global Pool Count: ${res.data.totalCards}` : `Card validation failed: ${res.erro
       const res = adminEditCard(db, actor, cardId, patch);
       clearWizard();
       reply(res.ok ? `Card '${cardId}' updated.` : `Edit failed: ${res.error}`);
+      return;
+    }
+    if (wiz.flow === "player") {
+      const tgId = String(wiz.draft.telegramId);
+      if (wiz.step === 10) {
+        const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
+        const res = adminAdjustPlayerResources(db, actor, {
+          telegramId: tgId,
+          ...kvs.cores !== void 0 ? { cores: Number(kvs.cores) } : {},
+          ...kvs.rp !== void 0 ? { rp: Number(kvs.rp) } : {},
+          ...kvs.insight !== void 0 ? { insight: Number(kvs.insight) } : {},
+          reason: kvs.reason ?? "Admin Bot"
+        });
+        setWizard("player", 0, { telegramId: tgId });
+        const detail = formatPlayerDetail(db, tgId);
+        reply(res.ok ? `Adjusted ${tgId}!
+
+${detail.text}` : `Adjust failed: ${res.error}`, detail.replyMarkup);
+        return;
+      }
+      if (wiz.step === 99 && wiz.draft.pendingOp === "wipe2") {
+        const res = adminWipePlayer(db, actor, tgId, `CONFIRM WIPE ${tgId}`, trimmed);
+        clearWizard();
+        reply(res.ok ? `Player ${tgId} wiped permanently.` : `Wipe aborted: ${res.error}`, buildAdminMainMenu());
+        return;
+      }
+    }
+    if (wiz.flow === "bot" && wiz.step === 1 && wiz.draft.mode === "create") {
+      wiz.draft.name = trimmed;
+      wiz.step = 2;
+      const rows = [
+        RANK_TIERS.slice(0, 4).map((r) => btn(r.rank, `bt:rk:${r.rank}`)),
+        RANK_TIERS.slice(4).map((r) => btn(r.rank, `bt:rk:${r.rank}`))
+      ];
+      reply(`CREATE BOT (Step 2/4) \xB7 Name: ${trimmed}
+Choose Rank Tier:`, withNav(rows, { back: "bt:p:1" }));
       return;
     }
     if (wiz.flow === "scenario") {
@@ -7370,16 +9831,26 @@ export {
   RANK_TIERS,
   ROLE_SLOTS,
   ServerStore,
+  adminAdjustPlayerResources,
   adminAscendPlayer,
   adminBanPlayer,
+  adminCreateBot,
   adminCreateCard,
   adminCreateEffect,
+  adminDeleteBot,
+  adminEditBot,
   adminEditCard,
+  adminFlagPlayer,
+  adminGetAuditLogsPage,
+  adminGetBotsPage,
+  adminGetCardInstances,
   adminGetCardsPage,
+  adminGetPlayersPage,
   adminGiftPlayer,
   adminGiftStoreItem,
   adminResetDatabase,
   adminResetLeaderboard,
+  adminResetPlayerSeasonRank,
   adminResetSeason,
   adminSetStorePrice,
   adminToggleScenario,
@@ -7388,6 +9859,7 @@ export {
   adminUpdatePackConfig,
   adminUpdateSeason,
   adminUpsertScenario,
+  adminWipePlayer,
   advanceAfterClash,
   appendAdminAuditLog,
   appendLedgerEntry,
@@ -7395,6 +9867,7 @@ export {
   applyRequestedFormationSlots,
   applyStoreUnlockToPlayerRecord,
   autoAssignTimeoutFormation,
+  botFallbackServerMatchmaking,
   buildAiOpponentPoolForRank,
   buildEconomyReport,
   buildPlayerReport,
@@ -7402,6 +9875,7 @@ export {
   buildSeasonReport,
   buildServerSRankLeaderboard,
   buildSignedTelegramInitDataForTest,
+  cancelServerMatchmaking,
   checkLedgerDrift,
   chooseSeededOpponentFormation,
   completeFinalTrial,
@@ -7430,8 +9904,13 @@ export {
   getTelegramWebhookSecret,
   handleTelegramWebhookUpdate,
   hasSovereignsEchoEquipped,
+  hydrateDbDefaults,
   isAdminTelegramId,
   issueSessionToken,
+  joinServerMatchmaking,
+  pickRankMatchedBot,
+  pollServerMatchmaking,
+  pushPlayerMailboxNotification,
   resolveFormationClash,
   resolveSeededPreMatchLeader,
   runAnomalyScan,

@@ -163,11 +163,48 @@ export const INITIAL_PANTHEON_GODS: PantheonGodEntry[] = [
   { username: '@SlumberingStar', divineRank: 'Dormant', seasonAscended: 0, rp: 7020 },
 ];
 
+export interface MailboxNotification {
+  id: string;
+  player_id: string;
+  category: 'GIFT' | 'STORE' | 'ADJUSTMENT' | 'RANK' | 'SYSTEM';
+  title: string;
+  message: string;
+  details?: string;
+  created_at: string;
+  read: boolean;
+}
+
+export interface MatchmakingOpponentInfo {
+  type: 'BOT' | 'PLAYER';
+  id?: string;
+  botId?: string;
+  playerId?: string;
+  name: string;
+  rank: PlayerRank;
+  rp: number;
+  wins: number;
+  losses: number;
+  difficulty?: 'EASY' | 'MEDIUM' | 'HARD' | 'ELITE';
+}
+
 export type ActiveWindow =
   | null
   | { type: 'scenario' }
   | { type: 'arena'; fromScenario?: boolean; mode?: ArenaMode }
-  | { type: 'coliseum'; fromScenario?: boolean; mode?: ArenaMode }
+  | {
+      type: 'coliseum';
+      fromScenario?: boolean;
+      mode?: ArenaMode;
+      botId?: string;
+      opponent?: MatchmakingOpponentInfo;
+      matchedBattle?: {
+        battleId: string;
+        seed: string;
+        nonce: string;
+        duel: unknown;
+        lobbyId?: string;
+      };
+    }
   | { type: 'deck' }
   | { type: 'store' }
   | { type: 'status' }
@@ -209,6 +246,11 @@ export interface GlobalGameConfig {
   perfectFitMageSpecial: number;
   liquidHpScale: number;
   seasonTotalDays: number;
+  awakeningHpThreshold: number;
+  starScalingFactor: number;
+  statCapMultiplier: number;
+  ascensionTopCap: number;
+  seasonNewGodsCap: number;
 }
 
 export const DEFAULT_GAME_CONFIG: GlobalGameConfig = {
@@ -219,6 +261,11 @@ export const DEFAULT_GAME_CONFIG: GlobalGameConfig = {
   perfectFitMageSpecial: 1,
   liquidHpScale: 1,
   seasonTotalDays: SEASON_LENGTH_DAYS,
+  awakeningHpThreshold: 3,
+  starScalingFactor: 1,
+  statCapMultiplier: 1,
+  ascensionTopCap: 50,
+  seasonNewGodsCap: SEASON_NEW_GODS_CAP,
 };
 
 export const ALL_CARD_ART_MOTIF_KEYS = [

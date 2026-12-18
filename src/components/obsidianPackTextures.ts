@@ -1,3 +1,5 @@
+import obsidianPackTextureUrl from '../assets/images/obsidian_pack_texture_1797594325227.jpg';
+
 let cachedPackDataUrl: string | null = null;
 let cachedCardBackDataUrl: string | null = null;
 
@@ -31,6 +33,7 @@ function drawPolygonPath(
 }
 
 export function createObsidianPackTextureDataUrl(): string {
+  if (obsidianPackTextureUrl) return obsidianPackTextureUrl;
   if (cachedPackDataUrl) return cachedPackDataUrl;
 
   const { canvas, ctx } = createCanvas2d();

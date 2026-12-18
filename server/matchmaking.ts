@@ -30,6 +30,7 @@ export function toSuggestedBotInfo(bot: BotProfileRecord | null): MatchmakingOpp
   if (!bot) return null;
   return {
     type: 'BOT',
+    id: bot.bot_id,
     botId: bot.bot_id,
     name: bot.name,
     rank: bot.rank,

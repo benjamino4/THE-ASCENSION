@@ -12,6 +12,7 @@ import {
   getCardDisplayHp,
   getCardRole,
   getEstimatedLadderRank,
+  getRankOrderIndex,
   getS_RankLeaderboard,
   isPlayerAscensionEligible,
   isStoreItemOwned,
@@ -21,6 +22,8 @@ import {
   type DynamicPackConfig,
   type GlobalGameConfig,
   type LeaderboardEntry,
+  type MailboxNotification,
+  type MatchmakingOpponentInfo,
   type PlayerRank,
   type PlayerState,
   type ShadowCard,
@@ -216,10 +219,57 @@ export interface DbBackupRecord {
 export interface BotWizardSession {
   admin_id: string;
   chat_id: string;
-  flow: 'createcard' | 'createeffect' | 'editcard' | 'packconfig' | 'scenario' | 'gift' | 'ban' | 'season' | 'ascend' | 'resetdb';
+  flow:
+    | 'createcard'
+    | 'createeffect'
+    | 'editcard'
+    | 'packconfig'
+    | 'scenario'
+    | 'gift'
+    | 'ban'
+    | 'season'
+    | 'ascend'
+    | 'resetdb'
+    | 'gamestats'
+    | 'player'
+    | 'bot'
+    | 'store';
   step: number;
   draft: Record<string, unknown>;
   updated_at: string;
+}
+
+export interface BotProfileRecord {
+  bot_id: string;
+  name: string;
+  rank: PlayerRank;
+  difficulty: 'EASY' | 'MEDIUM' | 'HARD' | 'ELITE';
+  rp: number;
+  wins: number;
+  losses: number;
+  deckCardIds: string[];
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MatchmakingQueueEntry {
+  queue_id: string;
+  player_id: string;
+  telegram_id: string;
+  username: string;
+  rank: PlayerRank;
+  rp: number;
+  wins: number;
+  losses: number;
+  mode: ArenaMode;
+  from_scenario: boolean;
+  joined_at: string;
+  last_heartbeat: string;
+  matched_battle_id?: string;
+  matched_seed?: string;
+  matched_nonce?: string;
+  matched_opponent?: MatchmakingOpponentInfo;
 }
 
 export interface AiRankProfile {
@@ -302,12 +352,132 @@ export interface DatabaseState {
   ai_meta_snapshot?: AiMetaSnapshotRecord;
   store_config?: StoreConfigRecord;
   game_config?: GlobalGameConfig;
+  matchmaking_queue: Record<string, MatchmakingQueueEntry>;
+  player_mailboxes: Record<string, MailboxNotification[]>;
+  bots_registry: Record<string, BotProfileRecord>;
+}
+
+export function createDefaultBotsRegistry(
+  globalCards: Record<string, GlobalCardRecord>,
+): Record<string, BotProfileRecord> {
+  const active = Object.values(globalCards).filter((c) => c.active);
+  const lowAtkIds = [...active]
+    .filter((c) => c.atk <= 7)
+    .sort((a, b) => a.atk - b.atk || a.name.localeCompare(b.name))
+    .slice(0, 5)
+    .map((c) => c.id);
+  const midIds = [...active]
+    .sort((a, b) => a.atk + a.def - (b.atk + b.def))
+    .slice(0, 5)
+    .map((c) => c.id);
+  const highIds = [...active]
+    .sort((a, b) => b.atk + b.def - (a.atk + a.def))
+    .slice(0, 5)
+    .map((c) => c.id);
+  const nowIso = new Date().toISOString();
+
+  const specs: Array<{
+    bot_id: string;
+    name: string;
+    rank: PlayerRank;
+    difficulty: BotProfileRecord['difficulty'];
+    rp: number;
+    wins: number;
+    losses: number;
+    deckCardIds: string[];
+  }> = [
+    { bot_id: 'bot-e-ember', name: '@EmberInitiate', rank: 'E', difficulty: 'EASY', rp: 110, wins: 6, losses: 7, deckCardIds: lowAtkIds.length >= 3 ? lowAtkIds : midIds },
+    { bot_id: 'bot-d-ash', name: '@AshSentry', rank: 'D', difficulty: 'EASY', rp: 165, wins: 11, losses: 9, deckCardIds: lowAtkIds.length >= 3 ? lowAtkIds : midIds },
+    { bot_id: 'bot-c-rune', name: '@Runewarden', rank: 'C', difficulty: 'MEDIUM', rp: 240, wins: 16, losses: 11, deckCardIds: midIds },
+    { bot_id: 'bot-b-vex', name: '@Vex', rank: 'B', difficulty: 'MEDIUM', rp: 340, wins: 24, losses: 12, deckCardIds: midIds },
+    { bot_id: 'bot-a-night', name: '@Nightblade', rank: 'A', difficulty: 'HARD', rp: 470, wins: 33, losses: 14, deckCardIds: highIds },
+    { bot_id: 'bot-s-sovereign', name: '@SovereignEcho', rank: 'S', difficulty: 'ELITE', rp: 680, wins: 45, losses: 13, deckCardIds: highIds },
+    { bot_id: 'bot-asc-first', name: '@FirstShadow', rank: 'ASCENDED', difficulty: 'ELITE', rp: 920, wins: 64, losses: 12, deckCardIds: highIds },
+  ];
+
+  const registry: Record<string, BotProfileRecord> = {};
+  for (const s of specs) {
+    registry[s.bot_id] = {
+      ...s,
+      active: true,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+  }
+  return registry;
+}
+
+export function hydrateDbDefaults(db: DatabaseState): DatabaseState {
+  if (!db.matchmaking_queue || typeof db.matchmaking_queue !== 'object') {
+    db.matchmaking_queue = {};
+  }
+  if (!db.player_mailboxes || typeof db.player_mailboxes !== 'object') {
+    db.player_mailboxes = {};
+  }
+  if (!db.bots_registry || typeof db.bots_registry !== 'object' || Object.keys(db.bots_registry).length === 0) {
+    db.bots_registry = createDefaultBotsRegistry(db.global_cards ?? {});
+  }
+  ensureStoreConfig(db);
+  db.game_config = {
+    ...DEFAULT_GAME_CONFIG,
+    ...(db.game_config ?? {}),
+  };
+  return db;
+}
+
+export function pickRankMatchedBot(
+  db: DatabaseState,
+  rank: PlayerRank,
+  preferredBotId?: string,
+): BotProfileRecord | null {
+  hydrateDbDefaults(db);
+  if (preferredBotId) {
+    const preferred = db.bots_registry[preferredBotId];
+    if (preferred && preferred.active) return preferred;
+  }
+  const activeBots = Object.values(db.bots_registry).filter((b) => b.active);
+  if (activeBots.length === 0) return null;
+  const exact = activeBots.find((b) => b.rank === rank);
+  if (exact) return exact;
+  const targetIdx = getRankOrderIndex(rank);
+  const sorted = [...activeBots].sort(
+    (a, b) => Math.abs(getRankOrderIndex(a.rank) - targetIdx) - Math.abs(getRankOrderIndex(b.rank) - targetIdx),
+  );
+  return sorted[0] ?? null;
+}
+
+export function pushPlayerMailboxNotification(
+  db: DatabaseState,
+  playerId: string,
+  notif: Omit<MailboxNotification, 'id' | 'player_id' | 'created_at' | 'read'> & {
+    id?: string;
+    created_at?: string;
+    read?: boolean;
+  },
+): MailboxNotification {
+  hydrateDbDefaults(db);
+  const entry: MailboxNotification = {
+    id: notif.id ?? `mail-${crypto.randomBytes(6).toString('hex')}`,
+    player_id: playerId,
+    category: notif.category,
+    title: notif.title,
+    message: notif.message,
+    ...(notif.details ? { details: notif.details } : {}),
+    created_at: notif.created_at ?? new Date().toISOString(),
+    read: notif.read ?? false,
+  };
+  const list = db.player_mailboxes[playerId] ?? [];
+  list.unshift(entry);
+  db.player_mailboxes[playerId] = list.slice(0, 50);
+  return entry;
 }
 
 export function buildAiOpponentPoolForRank(
   db: DatabaseState,
   rank: PlayerRank,
+  botId?: string,
 ): (Omit<ArenaCard, 'maxHp' | 'currentHp'> & { hp?: number })[] {
+  hydrateDbDefaults(db);
   const profile = getAiRankProfile(rank);
   const active = Object.values(db.global_cards).filter((c) => c.active);
   const metaRates = db.ai_meta_snapshot?.card_win_rates ?? {};
@@ -316,28 +486,54 @@ export function buildAiOpponentPoolForRank(
     const bScore = (metaRates[b.id]?.deltaWeight ?? 0) + b.atk + b.def;
     return profile.counterWeight >= 1.0 ? bScore - aScore : aScore - bScore;
   });
-  return sorted.slice(0, 6).map((c) => ({
-    id: c.id,
-    name: c.name,
-    rarity: c.rarity,
-    atk: Math.max(1, Math.round(c.atk * profile.statScale)),
-    def: Math.max(1, Math.round(c.def * profile.statScale)),
-    hp: c.hp,
-    special: c.special,
-    penaltyTag: c.penaltyTag,
-    mythicPenalty: c.mythicPenalty,
-    upgradeLevel: c.upgradeLevel,
-    sourceCardId: c.sourceCardId,
-    artSourceName: c.artSourceName,
-    effectId: c.effectId,
-    starTier: c.starTier,
-    artMotifKey: c.artMotifKey,
-    visualColor: c.visualColor,
-    shadowExtractable: c.shadowExtractable,
-  }));
+
+  const bot = botId ? db.bots_registry[botId] : undefined;
+  const chosen: GlobalCardRecord[] = [];
+  const usedIds = new Set<string>();
+  if (bot && bot.deckCardIds.length > 0) {
+    for (const cid of bot.deckCardIds) {
+      const card = db.global_cards[cid];
+      if (card && card.active && !usedIds.has(card.id)) {
+        chosen.push(card);
+        usedIds.add(card.id);
+      }
+    }
+  }
+  for (const c of sorted) {
+    if (chosen.length >= 6) break;
+    if (!usedIds.has(c.id)) {
+      chosen.push(c);
+      usedIds.add(c.id);
+    }
+  }
+
+  return chosen.slice(0, 6).map((c) => {
+    const rawAtk = Math.max(1, Math.round(c.atk * profile.statScale));
+    const atk = rank === 'E' ? Math.min(7, rawAtk) : rawAtk;
+    return {
+      id: c.id,
+      name: c.name,
+      rarity: c.rarity,
+      atk,
+      def: Math.max(1, Math.round(c.def * profile.statScale)),
+      hp: c.hp,
+      special: c.special,
+      penaltyTag: c.penaltyTag,
+      mythicPenalty: c.mythicPenalty,
+      upgradeLevel: c.upgradeLevel,
+      sourceCardId: c.sourceCardId ?? c.id,
+      artSourceName: c.artSourceName,
+      effectId: c.effectId,
+      starTier: c.starTier,
+      artMotifKey: c.artMotifKey,
+      visualColor: c.visualColor,
+      shadowExtractable: c.shadowExtractable,
+    };
+  });
 }
 
 export function createEmptyDb(preserveAuditLogs: AdminAuditLogRecord[] = [], preserveBackups: DbBackupRecord[] = []): DatabaseState {
+  const globalCards = createDefaultGlobalCards();
   return {
     players: {},
     telegramIndex: {},
@@ -350,7 +546,7 @@ export function createEmptyDb(preserveAuditLogs: AdminAuditLogRecord[] = [], pre
     anticheat_logs: [],
     packs_openings: [],
     lobbies_2v2: {},
-    global_cards: createDefaultGlobalCards(),
+    global_cards: globalCards,
     effect_registry: createDefaultEffectRegistry(),
     pack_config: structuredClone(DEFAULT_PACK_CONFIG),
     scenarios: createDefaultScenarios(),
@@ -373,6 +569,9 @@ export function createEmptyDb(preserveAuditLogs: AdminAuditLogRecord[] = [], pre
       pendingInvoices: {},
     },
     game_config: { ...DEFAULT_GAME_CONFIG },
+    matchmaking_queue: {},
+    player_mailboxes: {},
+    bots_registry: createDefaultBotsRegistry(globalCards),
   };
 }
 
@@ -409,6 +608,7 @@ export function shadowCardToInventoryRecord(playerId: string, card: ShadowCard):
     penalty_tag: card.penaltyTag,
     art_source_name: card.artSourceName,
     effect_id: card.effectId,
+    source_card_id: card.sourceCardId,
     star_tier: card.starTier,
     art_motif_key: card.artMotifKey,
     visual_color: card.visualColor,
@@ -435,6 +635,7 @@ export function inventoryRecordToShadowCard(rec: CardInventoryRecord): ShadowCar
     penaltyTag: rec.penalty_tag,
     mythicPenalty: rec.mythic_penalty,
     upgradeLevel: rec.level,
+    sourceCardId: rec.source_card_id,
     artSourceName: rec.art_source_name,
     classType: rec.class,
     starTier: rec.star_tier,
@@ -465,12 +666,15 @@ export class ServerStore {
   private async ensureLoaded(): Promise<void> {
     if (this.loaded) return;
     this.loaded = true;
-    if (!this.filePath) return;
+    if (!this.filePath) {
+      hydrateDbDefaults(this.db);
+      return;
+    }
     try {
       const raw = await fs.readFile(this.filePath, 'utf8');
       const parsed = JSON.parse(raw) as Partial<DatabaseState>;
       const defaults = createEmptyDb();
-      this.db = {
+      this.db = hydrateDbDefaults({
         ...defaults,
         ...parsed,
         global_cards: parsed.global_cards && Object.keys(parsed.global_cards).length > 0 ? parsed.global_cards : defaults.global_cards,
@@ -488,8 +692,12 @@ export class ServerStore {
           ...DEFAULT_GAME_CONFIG,
           ...(parsed.game_config ?? {}),
         },
-      };
+        matchmaking_queue: parsed.matchmaking_queue ?? {},
+        player_mailboxes: parsed.player_mailboxes ?? {},
+        bots_registry: parsed.bots_registry && Object.keys(parsed.bots_registry).length > 0 ? parsed.bots_registry : defaults.bots_registry,
+      });
     } catch {
+      hydrateDbDefaults(this.db);
       await this.flushToDisk();
     }
   }

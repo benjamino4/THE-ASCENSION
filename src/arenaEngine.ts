@@ -125,6 +125,7 @@ export interface ArenaBalanceConfig {
   perfectFitSentinelDef: number;
   perfectFitMageSpecial: number;
   liquidHpScale: number;
+  awakeningHpThreshold?: number;
 }
 
 export const DEFAULT_ARENA_BALANCE_CONFIG: ArenaBalanceConfig = {
@@ -133,6 +134,7 @@ export const DEFAULT_ARENA_BALANCE_CONFIG: ArenaBalanceConfig = {
   perfectFitSentinelDef: 1,
   perfectFitMageSpecial: 1,
   liquidHpScale: 1,
+  awakeningHpThreshold: 3,
 };
 
 export type FormationSlots = Record<RoleSlot, ArenaCard | null>;
@@ -335,6 +337,7 @@ export interface ColiseumDuelState {
   perfectFitWarriorAtk?: number;
   perfectFitSentinelDef?: number;
   perfectFitMageSpecial?: number;
+  awakeningHpThreshold?: number;
 }
 
 const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
@@ -937,6 +940,9 @@ export function createInitialColiseumState(
     isFinalTrial?: boolean;
     fromScenario?: boolean;
     customOpponentPool?: (Omit<ArenaCard, 'maxHp' | 'currentHp'> & { hp?: number })[];
+    opponentName?: string;
+    opponentRank?: PlayerRank;
+    opponentRankLabel?: string;
     activeScenario?: ScenarioRuleModifier | null;
     maxTurns?: number;
     unlimitedTurns?: boolean;
@@ -953,6 +959,10 @@ export function createInitialColiseumState(
   const pfSentinel = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitSentinelDef ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitSentinelDef)));
   const pfMage = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitMageSpecial ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitMageSpecial)));
   const liquidHpScale = Math.max(0.6, Math.min(1.5, Number(opts?.balanceConfig?.liquidHpScale ?? DEFAULT_ARENA_BALANCE_CONFIG.liquidHpScale) || 1));
+  const awakeningHpThreshold = Math.max(
+    1,
+    Math.min(8, Math.round(opts?.balanceConfig?.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3)),
+  );
 
   const equippedFirst = [
     ...deck.filter((c) => c.equipped),
@@ -976,15 +986,19 @@ export function createInitialColiseumState(
       ? opts.customOpponentPool.slice(0, 12)
       : RAW_VEX_POOL.slice(0, 6);
   const opponentPool = oppSource.slice(0, 6).map((raw) => hydrateCard(raw, 'PLAYER', liquidHpScale));
-  const opponentRank: PlayerRank = isFinalTrial ? 'ASCENDED' : 'B';
+  const is2v2 = mode === '2v2';
+  const opponentRank: PlayerRank = isFinalTrial ? 'ASCENDED' : (opts?.opponentRank ?? 'B');
+  const opponentName =
+    opts?.opponentName ?? (isFinalTrial ? '@FirstShadow' : is2v2 ? '@Vex & @Riven' : '@Vex');
+  const opponentRankLabel =
+    opts?.opponentRankLabel ??
+    (isFinalTrial ? 'PANTHEON TRIAL' : is2v2 ? `${opponentRank}-RANK DUO` : `${opponentRank}-RANK`);
   const upsetBonus = opponentRank !== playerRank;
   const extractionChancePct = calculateShadowExtractionChance({
     upsetBonus,
     shadowMonarchLevel: opts?.shadowMonarchLevel ?? 0,
     turn: 1,
   });
-
-  const is2v2 = mode === '2v2';
 
   return {
     mode,
@@ -996,14 +1010,15 @@ export function createInitialColiseumState(
     perfectFitWarriorAtk: pfWarrior,
     perfectFitSentinelDef: pfSentinel,
     perfectFitMageSpecial: pfMage,
+    awakeningHpThreshold,
     phase: is2v2 ? 'PRE_MATCH' : 'PLANNING',
     playerName,
     playerRank,
     playerWinStreak,
     partnerName: '@Kael',
-    opponentName: isFinalTrial ? '@FirstShadow' : is2v2 ? '@Vex & @Riven' : '@Vex',
+    opponentName,
     opponentRank,
-    opponentRankLabel: isFinalTrial ? 'PANTHEON TRIAL' : is2v2 ? 'B-RANK DUO' : 'B-RANK',
+    opponentRankLabel,
     isFinalTrial,
     leaderSide: 'PLAYER',
     leaderDecision: null,
@@ -1034,11 +1049,11 @@ export function createInitialColiseumState(
     combatLog: is2v2
       ? [
           `PRE-MATCH (15s) · Flip Gate Rune Coin (Heads/Tails) or Auto-Choose Leader!`,
-          `${playerName} & @Kael face B-Rank @Vex & @Riven (Shared 12 HP).`,
+          `${playerName} & @Kael face ${opponentRankLabel} ${opponentName} (Shared ${baseCoreHp} HP).`,
         ]
       : [
           `${opts?.unlimitedTurns ? 'Turn 1' : 'Turn 1/4'} · Place cards into WARRIOR, SENTINEL & MAGE (class match = Perfect Fit).`,
-          `${isFinalTrial ? '@FirstShadow' : '@Vex'} is planning a hidden 3-card formation.`,
+          `${opponentName} is planning a hidden 3-card formation.`,
         ],
     winner: null,
     coresReward: 0,
@@ -1662,8 +1677,9 @@ export function resolveFormationClash(
   const scenarioMod = state.fromScenario ? opts?.activeScenario ?? null : null;
 
   const escalationActive = state.turn >= 3;
-  const playerAwakened = state.playerHp <= 3;
-  const opponentAwakened = state.opponentHp <= 3;
+  const awakenThresh = state.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3;
+  const playerAwakened = state.playerHp <= awakenThresh;
+  const opponentAwakened = state.opponentHp <= awakenThresh;
   const mageEscBonus = escalationActive ? 1 : 0;
 
   let nextPShadowFitUsed = Boolean(state.playerShadowPerfectFitUsed);
@@ -2828,7 +2844,7 @@ export function advanceAfterClash(
         : openSlots.length > 0
           ? `Fill destroyed slot(s): ${openSlots.join(', ')}`
           : `Survivors hold! Tap LOCK & CLASH or swap wounded`,
-      state.playerHp <= 3
+      state.playerHp <= (state.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3)
         ? `AWAKENING ACTIVE! +2 ATK / +2 DEF surge on ${state.playerName}.`
         : state.lastClash?.logLines[0] ?? 'Surviving cards stay on the board.',
     ],

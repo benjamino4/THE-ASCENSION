@@ -103,6 +103,9 @@ export function createBattleStateFromPlayer(opts: {
   isFinalTrial?: boolean;
   fromScenario?: boolean;
   customOpponentPool?: (Omit<ArenaCard, 'maxHp' | 'currentHp'> & { hp?: number })[];
+  opponentName?: string;
+  opponentRank?: PlayerRank;
+  opponentRankLabel?: string;
   activeScenario?: ScenarioRuleModifier | null;
   maxTurns?: number;
   unlimitedTurns?: boolean;
@@ -117,6 +120,9 @@ export function createBattleStateFromPlayer(opts: {
     isFinalTrial: opts.isFinalTrial,
     fromScenario: opts.fromScenario,
     customOpponentPool: opts.customOpponentPool,
+    opponentName: opts.opponentName,
+    opponentRank: opts.opponentRank,
+    opponentRankLabel: opts.opponentRankLabel,
     activeScenario: opts.activeScenario,
     maxTurns: opts.maxTurns,
     unlimitedTurns: opts.unlimitedTurns,
