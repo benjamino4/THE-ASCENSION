@@ -1524,17 +1524,42 @@ export function createServerApp(store = new ServerStore()): express.Express {
       return;
     }
 
+    const uniqueFodderIds = Array.from(new Set(requestedFodderIds));
+    if (uniqueFodderIds.includes(targetCardId)) {
+      res.status(400).json({ error: 'Cannot burn a card into itself.' });
+      return;
+    }
+
     const outcome = await store.runTransaction((db) => {
       const player = db.players[playerId];
       if (!player) return { status: 404 as const, error: 'Player not found.' };
 
       const clientPlayer = toClientPlayerState(db, playerId);
-      const multiRes = burnMultipleCardsToUpgrade(clientPlayer, targetCardId, requestedFodderIds);
+      const ownedIds = new Set(clientPlayer.deck.map((c) => c.id));
+      if (!ownedIds.has(targetCardId)) {
+        return { status: 404 as const, error: 'Target card not owned by player.' };
+      }
+      const missingFuel = uniqueFodderIds.find((id) => !ownedIds.has(id));
+      if (missingFuel) {
+        return { status: 404 as const, error: `Fuel card ${missingFuel} not found in inventory.` };
+      }
+
+      const multiRes = burnMultipleCardsToUpgrade(clientPlayer, targetCardId, uniqueFodderIds);
       if (multiRes.error || multiRes.burnedCards.length === 0 || !multiRes.updatedCard) {
         return { status: 400 as const, error: multiRes.error ?? 'Card burn rejected.' };
       }
 
       applyLedgerSyncedState(db, player, multiRes.nextState, 'CARD_BURN_UPGRADE');
+
+      // Double-enforce permanent destruction of burned fuel IDs across inventory, shadows, and deck slots
+      const burnedSet = new Set(multiRes.burnedCards.map((bc) => bc.id));
+      db.cards_inventory[playerId] = (db.cards_inventory[playerId] ?? []).filter(
+        (r) => !burnedSet.has(r.card_id),
+      );
+      db.shadow_cards[playerId] = (db.shadow_cards[playerId] ?? []).filter(
+        (s) => !burnedSet.has(s.monochrome_copy_data.id),
+      );
+      player.deck_slots = player.deck_slots.map((id) => (id && burnedSet.has(id) ? null : id));
 
       // Record burned fodder IDs on target card record in cards_inventory
       const invTarget = (db.cards_inventory[playerId] ?? []).find(
@@ -1545,6 +1570,15 @@ export function createServerApp(store = new ServerStore()): express.Express {
           invTarget.burned_from.push(bc.id);
         }
       }
+
+      // Append durable burn ledger log (zero delta keeps checkLedgerDrift exact)
+      appendLedgerEntry(db, {
+        player_id: player.player_id,
+        delta_type: 'CORES',
+        delta_amount: 0,
+        balance_after: player.cores,
+        reason: `CARD_BURN:${targetCardId}:${Array.from(burnedSet).join(',')}`.slice(0, 120),
+      });
 
       const anomalies = runAnomalyScan({
         player,

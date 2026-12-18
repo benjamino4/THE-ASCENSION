@@ -42,6 +42,7 @@ import {
 import {
   AuraRingEmblemIcon,
   BurnAshShatterSvg,
+  CardArchetypeArt,
   CardMiniCrestSvg,
   CardRarityGem,
   CardShatterShardsSvg,
@@ -90,7 +91,7 @@ const DeckScreenView: React.FC<{
   const [showFoilsDrawer, setShowFoilsDrawer] = useState(false);
   const [swapSlotCardId, setSwapSlotCardId] = useState<string | null>(null);
   const [burnerTargetId, setBurnerTargetId] = useState<string | null>(null);
-  const [burnerFodderIds, setBurnerFodderIds] = useState<string[]>([]);
+  const [selectedFuelIds, setSelectedFuelIds] = useState<Set<string>>(() => new Set());
   const [burningFodderIds, setBurningFodderIds] = useState<string[]>([]);
   const [repairingCardId, setRepairingCardId] = useState<string | null>(null);
   const [pulsedUpgradeCardId, setPulsedUpgradeCardId] = useState<string | null>(null);
@@ -100,7 +101,8 @@ const DeckScreenView: React.FC<{
   const scrollRafRef = useRef<number | null>(null);
   const lastTapRef = useRef<{ cardId: string; ts: number } | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
-  const pointerOriginRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
+  const pointerOriginRef = useRef<{ pointerId: number; x: number; y: number; dragged: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
   const burnTimersRef = useRef<number[]>([]);
 
   const deck = player.deck;
@@ -112,9 +114,9 @@ const DeckScreenView: React.FC<{
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (burnerTargetId) {
+        if (burnerTargetId && burningFodderIds.length === 0) {
           setBurnerTargetId(null);
-          setBurnerFodderIds([]);
+          setSelectedFuelIds(new Set());
         } else if (showFoilsDrawer) {
           setShowFoilsDrawer(false);
         } else if (swapSlotCardId) {
@@ -126,7 +128,7 @@ const DeckScreenView: React.FC<{
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose, burnerTargetId, showFoilsDrawer, swapSlotCardId]);
+  }, [onClose, burnerTargetId, burningFodderIds.length, showFoilsDrawer, swapSlotCardId]);
 
   useEffect(() => {
     if (activeIndex !== safeIndex) {
@@ -158,6 +160,9 @@ const DeckScreenView: React.FC<{
   };
 
   const handleTrackScroll = () => {
+    // Scroll/snap gestures must NEVER mutate deckSlots or trigger equip/unequip
+    cancelLongPressBurner();
+    lastTapRef.current = null;
     if (scrollRafRef.current !== null) return;
     scrollRafRef.current = window.requestAnimationFrame(() => {
       scrollRafRef.current = null;
@@ -221,15 +226,17 @@ const DeckScreenView: React.FC<{
   };
 
   const handleCardTapInteraction = (cardId: string, idx: number, source: 'carousel' | 'list') => {
-    if (pointerOriginRef.current?.dragged) {
+    if (suppressClickRef.current || pointerOriginRef.current?.dragged) {
+      suppressClickRef.current = false;
       pointerOriginRef.current = null;
+      lastTapRef.current = null;
       return;
     }
     const now = Date.now();
     const prevTap = lastTapRef.current;
-    if (prevTap && prevTap.cardId === cardId && now - prevTap.ts < 500) {
+    if (prevTap && prevTap.cardId === cardId && now - prevTap.ts < 420) {
       lastTapRef.current = null;
-      handleEquipForCard(cardId);
+      void handleEquipForCard(cardId);
       return;
     }
     lastTapRef.current = { cardId, ts: now };
@@ -254,7 +261,7 @@ const DeckScreenView: React.FC<{
       return;
     }
     setBurnerTargetId(target.id);
-    setBurnerFodderIds([]);
+    setSelectedFuelIds(new Set());
   };
 
   const toggleBurnerFodder = (fodderId: string) => {
@@ -266,19 +273,22 @@ const DeckScreenView: React.FC<{
       1,
       Math.min(MAX_CARD_UPGRADE_LEVEL, target.maxUpgradeCap ?? MAX_CARD_UPGRADE_LEVEL) - (target.upgradeLevel ?? 0),
     );
-    setBurnerFodderIds((cur) => {
-      if (cur.includes(fodderId)) {
-        return cur.filter((id) => id !== fodderId);
+    setSelectedFuelIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(fodderId)) {
+        next.delete(fodderId);
+        return next;
       }
-      if (cur.length >= maxAdditional) {
+      if (next.size >= maxAdditional) {
         onNotice(`Can select up to ${maxAdditional} fuel card(s) for remaining rune slots.`);
-        return cur;
+        return prev;
       }
-      if (deck.length - (cur.length + 1) < 1) {
+      if (deck.length - (next.size + 1) < 1) {
         onNotice('At least 1 card must remain in your collection.');
-        return cur;
+        return prev;
       }
-      return [...cur, fodderId];
+      next.add(fodderId);
+      return next;
     });
   };
 
@@ -290,33 +300,52 @@ const DeckScreenView: React.FC<{
   };
 
   const handleCardPointerDown = (cardId: string, e: React.PointerEvent) => {
-    pointerOriginRef.current = { x: e.clientX, y: e.clientY, dragged: false };
+    suppressClickRef.current = false;
+    pointerOriginRef.current = {
+      pointerId: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      dragged: false,
+    };
     startLongPressBurner(cardId);
   };
 
   const handleCardPointerMove = (e: React.PointerEvent) => {
     const orig = pointerOriginRef.current;
-    if (!orig) return;
-    if (Math.abs(e.clientX - orig.x) > 8 || Math.abs(e.clientY - orig.y) > 8) {
+    if (!orig || orig.pointerId !== e.pointerId) return;
+    if (Math.abs(e.clientX - orig.x) > 6 || Math.abs(e.clientY - orig.y) > 6) {
       orig.dragged = true;
+      suppressClickRef.current = true;
+      lastTapRef.current = null;
       cancelLongPressBurner();
     }
+  };
+
+  const handleCardPointerEnd = () => {
+    cancelLongPressBurner();
+    if (pointerOriginRef.current?.dragged) {
+      suppressClickRef.current = true;
+      lastTapRef.current = null;
+    }
+    pointerOriginRef.current = null;
   };
 
   const startLongPressBurner = (cardId: string) => {
     cancelLongPressBurner();
     longPressTimerRef.current = window.setTimeout(() => {
       longPressTimerRef.current = null;
-      if (pointerOriginRef.current?.dragged) return;
+      if (pointerOriginRef.current?.dragged || suppressClickRef.current) return;
       openBurnerForTarget(cardId);
     }, 520);
   };
 
   const handleConfirmBurn = () => {
-    if (!burnerTargetId || burnerFodderIds.length === 0 || burningFodderIds.length > 0) return;
+    if (!burnerTargetId || selectedFuelIds.size === 0 || burningFodderIds.length > 0) return;
     const targetCard = deck.find((c) => c.id === burnerTargetId);
     if (!targetCard) return;
-    const validIds = burnerFodderIds.filter((id) => id !== targetCard.id && deck.some((c) => c.id === id));
+    const validIds = Array.from(selectedFuelIds).filter(
+      (id) => id !== targetCard.id && deck.some((c) => c.id === id),
+    );
     if (validIds.length === 0) {
       onNotice('Select at least 1 valid fuel card.');
       return;
@@ -333,7 +362,7 @@ const DeckScreenView: React.FC<{
         const outcome = await burnServerCards(targetCard.id, validIds, player);
         setPlayer(outcome.player);
         setBurningFodderIds([]);
-        setBurnerFodderIds([]);
+        setSelectedFuelIds(new Set());
         setPulsedUpgradeCardId(targetCard.id);
         const parts = [
           outcome.gainAtk > 0 ? `+${outcome.gainAtk} ATK` : null,
@@ -352,7 +381,7 @@ const DeckScreenView: React.FC<{
         setBurningFodderIds([]);
         onNotice(err instanceof Error ? err.message : 'Burn failed.');
       }
-    }, 460);
+    }, 420);
     burnTimersRef.current.push(execTimer);
   };
 
@@ -385,12 +414,15 @@ const DeckScreenView: React.FC<{
           ? 'radial-gradient(circle, rgba(56, 189, 248, 0.9) 0%, transparent 72%)'
           : 'radial-gradient(circle, rgba(245, 158, 11, 0.85) 0%, transparent 72%)';
   const burnerTargetCard = burnerTargetId ? deck.find((c) => c.id === burnerTargetId) ?? null : null;
+  const burnerSelectedIdsArray = burnerTargetCard
+    ? Array.from(selectedFuelIds).filter((id) => id !== burnerTargetCard.id && deck.some((c) => c.id === id))
+    : [];
   const burnerSelectedCards = burnerTargetCard
-    ? deck.filter((c) => c.id !== burnerTargetCard.id && burnerFodderIds.includes(c.id))
+    ? deck.filter((c) => c.id !== burnerTargetCard.id && selectedFuelIds.has(c.id))
     : [];
   const burnerPreview =
-    burnerTargetCard && burnerSelectedCards.length > 0
-      ? previewMultiCardBurnUpgrade(player, burnerTargetCard.id, burnerFodderIds)
+    burnerTargetCard && burnerSelectedIdsArray.length > 0
+      ? previewMultiCardBurnUpgrade(player, burnerTargetCard.id, burnerSelectedIdsArray)
       : null;
 
   const activeCurrentHp = getCardCurrentHp(activeCard);
@@ -655,9 +687,9 @@ const DeckScreenView: React.FC<{
                   onClick={() => handleCardTapInteraction(card.id, idx, 'carousel')}
                   onPointerDown={(e) => handleCardPointerDown(card.id, e)}
                   onPointerMove={handleCardPointerMove}
-                  onPointerUp={cancelLongPressBurner}
-                  onPointerLeave={cancelLongPressBurner}
-                  onPointerCancel={cancelLongPressBurner}
+                  onPointerUp={handleCardPointerEnd}
+                  onPointerLeave={handleCardPointerEnd}
+                  onPointerCancel={handleCardPointerEnd}
                   className={`relative shrink-0 w-[196px] mx-1.5 snap-center flex items-center justify-center transition-[transform,opacity] duration-200 ease-out cursor-pointer ${opacityClass}`}
                   style={{ transform: transformStr }}
                 >
@@ -828,7 +860,7 @@ const DeckScreenView: React.FC<{
             {isEquipped && <CheckRuneIcon className="w-4.5 h-4.5 text-[#FDE68A]" />}
             <span className="text-xs font-black tracking-[0.16em] uppercase text-white">
               {isEquipped
-                ? 'EQUIPPED'
+                ? 'UNEQUIP'
                 : isShadowReplace
                   ? 'REPLACE SLOT'
                   : allSlotsFull
@@ -837,7 +869,7 @@ const DeckScreenView: React.FC<{
             </span>
             <span className="text-[10px] font-bold text-white/85">
               {isEquipped
-                ? `· Slot ${equippedSlotIdx + 1}`
+                ? `· Equipped S${equippedSlotIdx + 1}`
                 : typeof preferredSlot === 'number'
                   ? `· Target S${preferredSlot + 1}`
                   : ''}
@@ -969,6 +1001,7 @@ const DeckScreenView: React.FC<{
 
               const isLegRow = card.rarity === 'LEGENDARY';
 
+              const rowSlotIdx = slots.indexOf(card.id);
               return (
                 <button
                   key={card.id}
@@ -978,9 +1011,9 @@ const DeckScreenView: React.FC<{
                   onClick={() => handleCardTapInteraction(card.id, idx, 'list')}
                   onPointerDown={(e) => handleCardPointerDown(card.id, e)}
                   onPointerMove={handleCardPointerMove}
-                  onPointerUp={cancelLongPressBurner}
-                  onPointerLeave={cancelLongPressBurner}
-                  onPointerCancel={cancelLongPressBurner}
+                  onPointerUp={handleCardPointerEnd}
+                  onPointerLeave={handleCardPointerEnd}
+                  onPointerCancel={handleCardPointerEnd}
                   className={`wallet-stack-card relative w-full rounded-[16px] p-2.5 pb-4 flex items-center justify-between gap-2 text-left cursor-pointer active:scale-[0.99] transition-transform ${
                     idx > 0 ? '-mt-2.5' : ''
                   } ${inDeck ? 'ring-1.5 ring-[#34D399]' : ''}`}
@@ -1080,7 +1113,7 @@ const DeckScreenView: React.FC<{
                             : 'bg-black/45 text-white/90 border border-white/25'
                       }`}
                     >
-                      {inDeck ? 'EQUIPPED' : '2x EQUIP'}
+                      {inDeck ? `EQUIPPED · S${rowSlotIdx + 1}` : '2x EQUIP'}
                     </span>
                   </div>
                 </button>
@@ -1102,10 +1135,10 @@ const DeckScreenView: React.FC<{
           <div className="df-liquid-panel w-full rounded-2xl p-4 flex flex-col gap-3">
             <div className="text-center">
               <p className="text-xs font-black tracking-[0.18em] text-[#67E8F9] uppercase">
-                SWAP SLOT (5/5 FULL)
+                DECK FULL (5/5) — REPLACE WHICH SLOT?
               </p>
               <p className="mt-1 text-xs font-bold text-white">
-                Select a slot to replace with{' '}
+                Tap a slot below to replace with{' '}
                 {deck.find((c) => c.id === swapSlotCardId)?.name ?? 'Card'}
               </p>
             </div>
@@ -1241,22 +1274,23 @@ const DeckScreenView: React.FC<{
         </div>
       )}
 
-      {/* CARVED DARK-VIOLET CARD BURNER TRAY */}
+      {/* CARVED DARK-VIOLET CARD BURNER TRAY — DETERMINISTIC STATE MACHINE + CLEAR CARD WALL */}
       {burnerTargetCard && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Card Burning Upgrade Tray"
           data-testid="burner-tray"
-          className="absolute inset-0 z-50 bg-[#070212] p-3 flex flex-col justify-between gap-2.5 animate-window-enter"
+          className="absolute inset-0 z-50 bg-[#070212] p-3 flex flex-col justify-between gap-2 animate-window-enter overflow-hidden"
         >
-          <div className="shrink-0 flex items-center justify-between border-b border-[#7C3AED]/45 pb-2">
-            <div>
+          {/* Header */}
+          <div className="shrink-0 flex items-center justify-between border-b border-[#7C3AED]/45 pb-1.5">
+            <div className="min-w-0">
               <p className="text-[11px] font-black tracking-[0.16em] text-[#FDE68A] uppercase">
                 CARD BURNER TRAY
               </p>
-              <p className="text-[9.5px] font-bold text-[#C4B5FD]">
-                Sacrifice an extra card permanently (+{burnerTargetCard.upgradeLevel ?? 0}/{MAX_CARD_UPGRADE_LEVEL} Runes · Cap +25%)
+              <p className="text-[9.5px] font-bold text-[#C4B5FD] truncate">
+                Sacrifice extra cards permanently (+{burnerTargetCard.upgradeLevel ?? 0}/{MAX_CARD_UPGRADE_LEVEL} Runes • Cap +25%)
               </p>
             </div>
             <button
@@ -1269,18 +1303,16 @@ const DeckScreenView: React.FC<{
                   navigator.vibrate(10);
                 }
                 setBurnerTargetId(null);
-                setBurnerFodderIds([]);
+                setSelectedFuelIds(new Set());
               }}
-              className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer hover:scale-105 active:scale-90 transition-transform"
+              className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer hover:scale-105 active:scale-90 transition-transform disabled:opacity-40"
             >
               <CloseRuneIcon className="w-6.5 h-6.5" />
             </button>
           </div>
 
-          {/* Target Card + Stat Upgrade Preview */}
-          <div
-            className="df-liquid-panel shrink-0 rounded-2xl p-2.5 flex items-center gap-3"
-          >
+          {/* Step A & C: Target Card Panel + Exact Upgrade Preview */}
+          <div className="df-liquid-panel shrink-0 rounded-2xl p-2 flex items-center gap-2.5">
             <div className={`shrink-0 ${pulsedUpgradeCardId === burnerTargetCard.id ? 'animate-upgrade-pulse' : ''}`}>
               <RpgCard
                 cardId={burnerTargetCard.id}
@@ -1306,109 +1338,194 @@ const DeckScreenView: React.FC<{
 
             <div className="min-w-0 flex-1 flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-1">
-                <span className="text-xs font-black text-white truncate">{burnerTargetCard.name}</span>
+                <span className="text-[11.5px] font-black text-white truncate">{burnerTargetCard.name}</span>
                 <span className="text-[9px] font-black text-[#FDE68A] tabular-nums shrink-0">
-                  LV {burnerTargetCard.upgradeLevel ?? 0}/5
+                  {burnerTargetCard.upgradeLevel ?? 0}/5
                   {burnerPreview?.allowed ? ` → ${burnerPreview.nextLevel}/5` : ''}
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5 text-center tabular-nums">
-                <div className="rounded-lg bg-[#090315] border border-white/10 py-1 px-1">
-                  <span className="block text-[7.5px] font-bold text-[#94A3B8] uppercase">ATK</span>
-                  <span className="text-[11px] font-black text-[#FCA5A5]">
+              {/* Burn pips */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1" aria-label={`Burn runes ${burnerTargetCard.upgradeLevel ?? 0} of 5`}>
+                  {[0, 1, 2, 3, 4].map((pip) => {
+                    const curLv = burnerTargetCard.upgradeLevel ?? 0;
+                    const projLv = burnerPreview?.allowed ? burnerPreview.nextLevel : curLv;
+                    return (
+                      <span
+                        key={pip}
+                        className={`block w-2 h-2 rotate-45 border ${
+                          pip < curLv
+                            ? 'bg-[#67E8F9] border-white'
+                            : pip < projLv
+                              ? 'bg-[#FDE68A] border-[#F59E0B]'
+                              : 'bg-[#090315] border-[#475569]'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+                <span className="text-[8.5px] font-black text-[#C4B5FD] uppercase tracking-wider">
+                  {burnerSelectedCards.length > 0 ? `${burnerSelectedCards.length} SELECTED` : 'PICK FUEL'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1 text-center tabular-nums">
+                <div className="rounded-lg bg-[#090315] border border-white/12 py-1 px-0.5">
+                  <span className="block text-[7px] font-bold text-[#94A3B8] uppercase">ATK</span>
+                  <span className="text-[10.5px] font-black text-[#FCA5A5]">
                     {burnerTargetCard.atk}
                     {burnerPreview?.allowed && burnerPreview.gainAtk > 0 && (
-                      <span data-testid="preview-gain-atk" className="text-[#34D399]"> → {burnerPreview.nextAtk}</span>
+                      <span data-testid="preview-gain-atk" className="text-[#34D399]"> +{burnerPreview.gainAtk}</span>
                     )}
                   </span>
                 </div>
-                <div className="rounded-lg bg-[#090315] border border-white/10 py-1 px-1">
-                  <span className="block text-[7.5px] font-bold text-[#94A3B8] uppercase">DEF</span>
-                  <span className="text-[11px] font-black text-[#93C5FD]">
+                <div className="rounded-lg bg-[#090315] border border-white/12 py-1 px-0.5">
+                  <span className="block text-[7px] font-bold text-[#94A3B8] uppercase">DEF</span>
+                  <span className="text-[10.5px] font-black text-[#93C5FD]">
                     {burnerTargetCard.def}
                     {burnerPreview?.allowed && burnerPreview.gainDef > 0 && (
-                      <span data-testid="preview-gain-def" className="text-[#34D399]"> → {burnerPreview.nextDef}</span>
+                      <span data-testid="preview-gain-def" className="text-[#34D399]"> +{burnerPreview.gainDef}</span>
                     )}
                   </span>
                 </div>
-                <div className="rounded-lg bg-[#090315] border border-white/10 py-1 px-1">
-                  <span className="block text-[7.5px] font-bold text-[#94A3B8] uppercase">HP</span>
-                  <span className="text-[11px] font-black text-[#FEF3C7]">
+                <div className="rounded-lg bg-[#090315] border border-white/12 py-1 px-0.5">
+                  <span className="block text-[7px] font-bold text-[#94A3B8] uppercase">HP</span>
+                  <span className="text-[10.5px] font-black text-[#FEF3C7]">
                     {getCardDisplayHp(burnerTargetCard)}
                     {burnerPreview?.allowed && burnerPreview.gainHp > 0 && (
-                      <span data-testid="preview-gain-hp" className="text-[#34D399]"> → {burnerPreview.nextHp}</span>
+                      <span data-testid="preview-gain-hp" className="text-[#34D399]"> +{burnerPreview.gainHp}</span>
                     )}
                   </span>
                 </div>
               </div>
 
-              <p className="text-[9.5px] font-bold text-[#CBD5E1] leading-tight">
+              <p className="text-[9px] font-bold text-[#CBD5E1] leading-tight">
                 {burnerPreview?.allowed
-                  ? `Ready (${burnerSelectedCards.length} fuel): +${burnerPreview.gainAtk} ATK / +${burnerPreview.gainDef} DEF / +${burnerPreview.gainHp} HP (Rune ${burnerPreview.nextLevel}/5)`
+                  ? `Gain: +${burnerPreview.gainAtk} ATK / +${burnerPreview.gainDef} DEF / +${burnerPreview.gainHp} HP · Rune ${burnerPreview.nextLevel}/5${burnerPreview.nextLevel >= MAX_CARD_UPGRADE_LEVEL ? ' (MAX CAP)' : ''}`
                   : burnerPreview?.reason
                     ? burnerPreview.reason
                     : burnerTargetCard.rarity === 'LEGENDARY'
-                      ? 'Select 1+ Legendary or Mythic cards below to burn.'
-                      : 'Select 1 or more extra cards below to preview upgrade.'}
+                      ? 'Legendary rule: select 1+ Legendary or Mythic card below.'
+                      : 'Tap cards in the wall below to select fuel.'}
               </p>
             </div>
           </div>
 
-          {/* Selectable Fodder Cards Grid (Multi-Select) */}
+          {/* Step B: Card Wall — Scrollable 2-Column Grid with Mini Weird Art */}
+          <div className="shrink-0 flex items-center justify-between px-0.5">
+            <span className="text-[9.5px] font-black tracking-[0.14em] text-[#E9D5FF] uppercase">
+              Burnable Cards ({deck.filter((c) => c.id !== burnerTargetCard.id).length})
+            </span>
+            <span className="text-[8.5px] font-bold text-[#FDE68A] uppercase">
+              Selected: {burnerSelectedCards.length}
+            </span>
+          </div>
+
           <div
             data-scrollable="true"
-            className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none grid grid-cols-2 gap-2 content-start"
+            data-testid="burner-card-wall"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none grid grid-cols-2 gap-2 content-start pb-1"
           >
             {deck
               .filter((c) => c.id !== burnerTargetCard.id)
               .map((fodder) => {
                 const check = canBurnCardToUpgrade(burnerTargetCard, fodder, deck.length);
-                const isSelected = burnerFodderIds.includes(fodder.id);
+                const isSelected = selectedFuelIds.has(fodder.id);
                 const isBurningThis = burningFodderIds.includes(fodder.id);
                 const theme = RARITY_THEME[fodder.rarity];
+                const role = getCardRole(fodder.special);
+                const roleTheme = ROLE_BODY_THEME[role];
                 const gainPct = Math.round((BURN_RARITY_GAIN_PCT[fodder.rarity] ?? 0.01) * 1000) / 10;
+                const equippedIdx = slots.indexOf(fodder.id);
+                const starCount = Math.max(1, Math.min(5, fodder.starTier ?? (fodder.rarity === 'LEGENDARY' ? 5 : fodder.rarity === 'MYTHIC' ? 4 : fodder.rarity === 'EPIC' ? 3 : fodder.rarity === 'RARE' ? 2 : 1)));
 
                 return (
                   <button
                     key={fodder.id}
                     type="button"
                     data-testid={`burner-fodder-${fodder.id}`}
+                    aria-pressed={isSelected}
                     disabled={!check.allowed || burningFodderIds.length > 0}
                     onClick={() => toggleBurnerFodder(fodder.id)}
-                    className={`relative rounded-xl p-2.5 text-left flex flex-col gap-1 transition-transform cursor-pointer disabled:opacity-40 ${
-                      isSelected ? 'scale-[0.98]' : ''
+                    className={`relative rounded-xl p-1.5 text-left flex flex-col gap-1 transition-transform cursor-pointer disabled:opacity-40 overflow-hidden ${
+                      isSelected ? 'scale-[0.985]' : ''
                     } ${isBurningThis ? 'animate-ash-shatter' : ''}`}
                     style={{
                       background:
                         fodder.rarity === 'SHADOW'
-                          ? 'linear-gradient(145deg, #27272A 0%, #09090B 100%)'
+                          ? 'linear-gradient(155deg, #27272A 0%, #09090B 100%)'
                           : isSelected
-                            ? 'linear-gradient(145deg, #3B0764 0%, #1E1038 100%)'
-                            : 'linear-gradient(145deg, #1B0D34 0%, #0B0518 100%)',
+                            ? 'linear-gradient(155deg, #4C1D95 0%, #1E1038 65%, #0F0620 100%)'
+                            : 'linear-gradient(155deg, #1A0E32 0%, #0B0518 100%)',
                       border: isSelected
                         ? '2px solid #FDE68A'
-                        : `1.5px solid ${theme.accentHex}`,
+                        : `1.5px solid ${fodder.rarity === 'SHADOW' ? '#71717A' : roleTheme.borderTop}`,
                     }}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[11px] font-black text-white truncate">{fodder.name}</span>
-                      {isSelected ? (
-                        <CheckRuneIcon className="w-4 h-4 text-[#FDE68A] shrink-0" />
-                      ) : (
-                        <CardRarityGem rarity={fodder.rarity} className="w-3.5 h-3.5 shrink-0" />
+                    {/* Mini pop-surreal card face window */}
+                    <div
+                      className="relative w-full h-[66px] rounded-lg overflow-hidden border border-black/60"
+                      style={{ background: roleTheme.gradient }}
+                    >
+                      <CardArchetypeArt
+                        name={fodder.artSourceName ?? fodder.name}
+                        special={fodder.special}
+                        rarity={fodder.rarity}
+                        artMotifKey={fodder.artMotifKey}
+                        livingCardArt={false}
+                        className="w-full h-full object-cover"
+                      />
+
+                      {/* Burn value badge */}
+                      <span className="absolute top-1 left-1 rounded px-1 py-[1px] bg-black/80 border border-[#FDE68A]/70 text-[8px] font-black text-[#FDE68A] tabular-nums">
+                        +{gainPct}% STAT
+                      </span>
+
+                      {/* Equipped slot tag if in deck */}
+                      {equippedIdx >= 0 && (
+                        <span className="absolute bottom-1 left-1 rounded px-1 py-[1px] bg-[#10B981] border border-white/80 text-[7.5px] font-black text-[#022C22]">
+                          S{equippedIdx + 1}
+                        </span>
+                      )}
+
+                      {/* Selected checkmark or rarity gem */}
+                      <span className="absolute top-1 right-1 flex items-center justify-center">
+                        {isSelected ? (
+                          <span className="w-5 h-5 rounded-full bg-[#FDE68A] border border-[#78350F] flex items-center justify-center">
+                            <CheckRuneIcon className="w-3.5 h-3.5 text-[#18181B]" />
+                          </span>
+                        ) : (
+                          <CardRarityGem rarity={fodder.rarity} className="w-4 h-4" />
+                        )}
+                      </span>
+
+                      {/* Star tier pips */}
+                      <span className="absolute bottom-1 right-1 flex items-center gap-[1.5px] rounded px-1 py-[1px] bg-black/70">
+                        {Array.from({ length: starCount }).map((_, si) => (
+                          <span key={si} className="block w-1.5 h-1.5 rotate-45 bg-[#FDE68A]" />
+                        ))}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1 px-0.5">
+                      <span className="text-[10.5px] font-black text-white truncate">{fodder.name}</span>
+                      <span className="text-[7.5px] font-extrabold uppercase shrink-0" style={{ color: theme.metalTop }}>
+                        {fodder.rarity}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between px-0.5 text-[8.5px] font-bold text-[#CBD5E1] tabular-nums">
+                      <span>A{fodder.atk} · D{fodder.def} · H{getCardDisplayHp(fodder)}</span>
+                      {!check.allowed && (
+                        <span className="text-[7px] font-black text-[#FCA5A5] uppercase truncate max-w-[54px]">
+                          {burnerTargetCard.rarity === 'LEGENDARY' ? 'LEG/MYTH' : 'LOCKED'}
+                        </span>
                       )}
                     </div>
-                    <div className="flex items-center justify-between text-[9px] font-extrabold tabular-nums">
-                      <span style={{ color: theme.metalTop }}>{fodder.rarity}</span>
-                      <span className="text-[#FDE68A]">+{gainPct}% STAT</span>
-                    </div>
-                    <span className="text-[8.5px] font-bold text-[#94A3B8] tabular-nums">
-                      ATK {fodder.atk} · DEF {fodder.def} · HP {getCardDisplayHp(fodder)}
-                    </span>
 
                     {isBurningThis && (
-                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/50">
                         <BurnAshShatterSvg className="w-16 h-20" />
                       </div>
                     )}
@@ -1417,19 +1534,48 @@ const DeckScreenView: React.FC<{
               })}
           </div>
 
-          <button
-            type="button"
-            data-testid="confirm-burn-btn"
-            disabled={!burnerPreview?.allowed || burningFodderIds.length > 0}
-            onClick={handleConfirmBurn}
-            className="shrink-0 h-11 rounded-2xl bg-gradient-to-r from-[#B45309] via-[#EF4444] to-[#7C3AED] border border-[#FEF3C7]/80 text-xs font-black tracking-[0.16em] text-white uppercase cursor-pointer disabled:opacity-40 active:scale-[0.98]"
-          >
-            {burningFodderIds.length > 0
-              ? 'BURNING INTO ASHES...'
-              : burnerSelectedCards.length > 0
-                ? `CONFIRM BURN (${burnerSelectedCards.length} FUEL)`
-                : 'SELECT FUEL CARD(S)'}
-          </button>
+          {/* Step D: Bottom Confirm Bar */}
+          <div className="shrink-0 flex flex-col gap-1.5 pt-1 border-t border-white/10">
+            <div className="flex items-center justify-between text-[9px] font-bold px-0.5 tabular-nums">
+              <span className="text-[#94A3B8]">
+                {burnerPreview?.allowed
+                  ? `Projected Total Gain:`
+                  : 'Permanent destruction — cannot be undone'}
+              </span>
+              {burnerPreview?.allowed && (
+                <span className="text-[#34D399] font-black">
+                  +{burnerPreview.gainAtk} ATK · +{burnerPreview.gainDef} DEF · +{burnerPreview.gainHp} HP
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                data-testid="cancel-burn-btn"
+                disabled={burningFodderIds.length > 0}
+                onClick={() => {
+                  setBurnerTargetId(null);
+                  setSelectedFuelIds(new Set());
+                }}
+                className="col-span-1 h-11 rounded-2xl bg-white/10 border border-white/25 text-[11px] font-black tracking-[0.12em] text-white uppercase cursor-pointer disabled:opacity-40 active:scale-[0.98]"
+              >
+                CANCEL
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-burn-btn"
+                disabled={!burnerPreview?.allowed || burningFodderIds.length > 0}
+                onClick={handleConfirmBurn}
+                className="col-span-2 h-11 rounded-2xl bg-gradient-to-r from-[#B45309] via-[#EF4444] to-[#7C3AED] border border-[#FEF3C7]/85 text-[11px] font-black tracking-[0.12em] text-white uppercase cursor-pointer disabled:opacity-40 active:scale-[0.98]"
+              >
+                {burningFodderIds.length > 0
+                  ? 'BURNING INTO ASHES...'
+                  : burnerSelectedCards.length > 0
+                    ? `CONFIRM BURN (${burnerSelectedCards.length} ${burnerSelectedCards.length === 1 ? 'card' : 'cards'})`
+                    : 'SELECT FUEL CARD(S)'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

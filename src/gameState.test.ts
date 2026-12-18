@@ -597,7 +597,7 @@ test('5-slot deck strictly caps at 5, blocks 6th without overwriting existing sl
   assert.deepEqual(getNormalizedDeckSlots(duped), ['i1', null, 'i2', null, 'i3']);
 });
 
-test('equip 5 cards -> simulate 10 carousel swipes -> all 5 remain equipped unchanged', () => {
+test('equip 5 cards -> simulate 20 carousel swipes left/right + tab switches -> all 5 remain equipped unchanged', () => {
   const mk = (id: string, name: string) => ({
     id,
     name,
@@ -620,18 +620,21 @@ test('equip 5 cards -> simulate 10 carousel swipes -> all 5 remain equipped unch
   }
   assert.deepEqual(state.deckSlots, ['eq1', 'eq2', 'eq3', 'eq4', 'eq5']);
 
-  // Simulate 10 carousel swipes/index changes & re-normalizations (swiping must never mutate deckSlots)
+  // Simulate 20 carousel swipes left/right & tab changes (must never mutate deckSlots)
   let focusedIndex = 0;
-  for (let swipe = 0; swipe < 10; swipe++) {
-    focusedIndex = (focusedIndex + 1) % state.deck.length;
+  for (let swipe = 0; swipe < 20; swipe++) {
+    const dir = swipe % 2 === 0 ? 1 : -1;
+    focusedIndex = (focusedIndex + dir + state.deck.length) % state.deck.length;
+    const activeTab = getActiveDockTab(swipe % 3 === 0 ? { type: 'store' } : { type: 'deck' });
+    assert.ok(activeTab === 'store' || activeTab === 'base');
     const normalized = getNormalizedDeckSlots(state);
     assert.deepEqual(normalized, ['eq1', 'eq2', 'eq3', 'eq4', 'eq5']);
   }
-  assert.equal(focusedIndex, 4);
+  assert.equal(focusedIndex, 0);
   assert.deepEqual(state.deckSlots, ['eq1', 'eq2', 'eq3', 'eq4', 'eq5']);
 });
 
-test('multi-card burn removes all selected fuel cards atomically and enforces Legendary/Shadow/max-5 caps', () => {
+test('multi-card burn removes all selected fuel cards atomically, clears equipped fuel slots, and enforces Legendary/Shadow/max-5 caps', () => {
   const make = (id: string, rarity: 'COMMON' | 'RARE' | 'MYTHIC' | 'LEGENDARY' | 'SHADOW', atk = 6, def = 4, hp = 12) => ({
     id,
     name: `${rarity}-${id}`,
@@ -654,7 +657,7 @@ test('multi-card burn removes all selected fuel cards atomically and enforces Le
       make('shadow-t', 'SHADOW', 8, 4, 14),
       make('leg-t', 'LEGENDARY', 10, 7, 20),
     ],
-    deckSlots: ['target-r', null, null, null, null] as (string | null)[],
+    deckSlots: ['target-r', 'f1', null, null, null] as (string | null)[],
   };
 
   const preview = previewMultiCardBurnUpgrade(baseState, 'target-r', ['f1', 'f2']);
@@ -667,6 +670,9 @@ test('multi-card burn removes all selected fuel cards atomically and enforces Le
   assert.equal(burned.burnedCards.length, 2);
   assert.equal(burned.nextState.deck.some((c) => c.id === 'f1'), false);
   assert.equal(burned.nextState.deck.some((c) => c.id === 'f2'), false);
+  // Equipped fuel card 'f1' must have its deck slot cleared while 'target-r' stays in slot 0
+  assert.equal(burned.nextState.deckSlots[0], 'target-r');
+  assert.equal(burned.nextState.deckSlots[1], null);
   const upgraded = burned.nextState.deck.find((c) => c.id === 'target-r')!;
   assert.equal(upgraded.upgradeLevel, 2);
 
@@ -678,4 +684,5 @@ test('multi-card burn removes all selected fuel cards atomically and enforces Le
   const legTry = previewMultiCardBurnUpgrade(baseState, 'leg-t', ['f1']);
   assert.equal(legTry.allowed, false);
 });
+
 

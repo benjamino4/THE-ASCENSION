@@ -1026,21 +1026,36 @@ test('Server deck slots and atomic multi-card burn persist permanently across re
     const burnRes = await fetch(`${baseUrl}/api/cards/burn`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ targetCardId: targetId, fodderCardIds: ['fuel-test-1', 'fuel-test-2'] }),
+      body: JSON.stringify({ targetCardId: targetId, fodderCardIds: ['fuel-test-1', 'fuel-test-2', 'fuel-test-3'] }),
     });
     assert.equal(burnRes.status, 200);
     const burnJson = (await burnRes.json()) as { player: typeof INITIAL_PLAYER_STATE };
     assert.equal(burnJson.player.deck.some((c) => c.id === 'fuel-test-1'), false);
     assert.equal(burnJson.player.deck.some((c) => c.id === 'fuel-test-2'), false);
+    assert.equal(burnJson.player.deck.some((c) => c.id === 'fuel-test-3'), false);
+    assert.equal(burnJson.player.deckSlots.includes('fuel-test-3'), false);
     const upgradedAfter = burnJson.player.deck.find((c) => c.id === targetId)!;
-    assert.ok((upgradedAfter.upgradeLevel ?? 0) >= 1);
+    assert.ok((upgradedAfter.upgradeLevel ?? 0) >= 3);
 
-    // Reload -> burned fuel cards must NEVER reappear
+    // Reload -> burned fuel cards must NEVER reappear and deck slot stays cleared
     const me2Res = await fetch(`${baseUrl}/api/player/me`, { headers });
     const me2 = (await me2Res.json()) as { player: typeof INITIAL_PLAYER_STATE };
     assert.equal(me2.player.deck.some((c) => c.id === 'fuel-test-1'), false);
     assert.equal(me2.player.deck.some((c) => c.id === 'fuel-test-2'), false);
+    assert.equal(me2.player.deck.some((c) => c.id === 'fuel-test-3'), false);
+    assert.equal(me2.player.deckSlots.includes('fuel-test-3'), false);
     assert.equal('insight' in me2.player, false);
+
+    // Verify CARD_BURN ledger entry recorded with zero ledger drift
+    const burnAudit = await store.readOnly((db) => {
+      const pid = db.telegramIndex['663355']!;
+      return {
+        drift: checkLedgerDrift(db.players[pid]!, db.ledger),
+        hasBurnLog: db.ledger.some((l) => l.player_id === pid && l.reason.startsWith(`CARD_BURN:${targetId}:`)),
+      };
+    });
+    assert.equal(burnAudit.drift.hasDrift, false);
+    assert.equal(burnAudit.hasBurnLog, true);
   } finally {
     if (prevToken === undefined) {
       delete process.env.TELEGRAM_BOT_TOKEN;

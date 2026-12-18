@@ -276,15 +276,15 @@ export default function App() {
     const bootSeq = localMutationSeqRef.current;
     void authenticateSession()
       .then((authRes) => {
-        if (!cancelled && localMutationSeqRef.current === bootSeq) {
+        if (cancelled) return;
+        if (authRes.fromServer && localMutationSeqRef.current === bootSeq) {
           setPlayer(authRes.player);
         }
+        return syncLiveProfileAndMailbox({ notifyNew: false });
       })
       .catch(() => {
-        // Ignore session initialization errors outside Telegram
+        // Keep persisted local state if server is unreachable
       });
-
-    void syncLiveProfileAndMailbox({ notifyNew: false });
 
     const syncIntervalId = window.setInterval(() => {
       if (!cancelled) {

@@ -126,9 +126,94 @@ async function apiRequest<T>(
   return json;
 }
 
+const LOCAL_SESSION_STORAGE_KEY = 'ascended_session_token_v1';
+let cachedLocalSessionToken: string | null = null;
+let inflightSessionPromise: Promise<AuthSessionResponse> | null = null;
+
+function readStoredSessionToken(): string {
+  if (cachedLocalSessionToken) return cachedLocalSessionToken;
+  if (typeof window === 'undefined') return '';
+  try {
+    const val = window.localStorage.getItem(LOCAL_SESSION_STORAGE_KEY) || '';
+    cachedLocalSessionToken = val || null;
+    return val;
+  } catch {
+    return '';
+  }
+}
+
+export function clearLocalSessionToken(): void {
+  cachedLocalSessionToken = null;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(LOCAL_SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+function storeLocalSessionToken(token: string | null | undefined): void {
+  if (!token || typeof token !== 'string') return;
+  cachedLocalSessionToken = token;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(LOCAL_SESSION_STORAGE_KEY, token);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+}
+
+function buildLocalAuthHeaders(includeJson = false): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (includeJson) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const initData = getRawTelegramInitData();
+  if (initData) {
+    headers['X-Telegram-Init-Data'] = initData;
+  }
+  const token = readStoredSessionToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+async function fetchLocalWithAuth(
+  path: string,
+  init: { method?: 'GET' | 'POST'; body?: unknown } = {},
+): Promise<Response> {
+  const method = init.method ?? 'GET';
+  const hasBody = init.body !== undefined;
+  if (!readStoredSessionToken() && !getRawTelegramInitData()) {
+    await authenticateSession().catch(() => null);
+  }
+  let res = await fetch(path, {
+    method,
+    headers: buildLocalAuthHeaders(hasBody),
+    body: hasBody ? JSON.stringify(init.body) : undefined,
+  });
+  if (res.status === 401) {
+    clearLocalSessionToken();
+    const refreshed = await authenticateSession().catch(() => null);
+    if (refreshed?.fromServer) {
+      res = await fetch(path, {
+        method,
+        headers: buildLocalAuthHeaders(hasBody),
+        body: hasBody ? JSON.stringify(init.body) : undefined,
+      });
+    }
+  }
+  return res;
+}
+
 export interface AuthSessionResponse {
   authMode: 'telegram' | 'preview';
   player: PlayerState;
+  fromServer?: boolean;
+  sessionToken?: string;
 }
 
 export async function authenticateSession(): Promise<AuthSessionResponse> {
@@ -140,30 +225,78 @@ export async function authenticateSession(): Promise<AuthSessionResponse> {
   const username = waUser?.username
     ? `@${waUser.username}`
     : waUser?.first_name || INITIAL_PLAYER_STATE.username;
+
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    try {
-      const res = await fetch('/api/player/me', {
-        method: 'GET',
-        headers: {
-          'X-Telegram-Init-Data': initData,
-        },
-      });
-      if (res.ok) {
-        const json = (await res.json()) as { player?: PlayerState };
-        if (json?.player) {
-          return {
-            authMode: initData ? 'telegram' : 'preview',
-            player: json.player,
-          };
+    if (inflightSessionPromise) return inflightSessionPromise;
+    inflightSessionPromise = (async (): Promise<AuthSessionResponse> => {
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        if (initData) {
+          headers['X-Telegram-Init-Data'] = initData;
         }
+        const authRes = await fetch('/api/auth/telegram', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(
+            initData
+              ? { initData }
+              : { previewMode: true, previewId: 'sungjin-preview' },
+          ),
+        });
+        if (authRes.ok) {
+          const json = (await authRes.json()) as {
+            sessionToken?: string;
+            authMode?: 'telegram' | 'preview';
+            player?: PlayerState;
+          };
+          if (json.sessionToken) {
+            storeLocalSessionToken(json.sessionToken);
+          }
+          if (json.player) {
+            return {
+              authMode: json.authMode ?? (initData ? 'telegram' : 'preview'),
+              player: json.player,
+              fromServer: true,
+              sessionToken: json.sessionToken,
+            };
+          }
+        }
+        // Fallback: try GET /api/player/me if an existing valid token or initData is present
+        if (readStoredSessionToken() || initData) {
+          const meRes = await fetch('/api/player/me', {
+            method: 'GET',
+            headers: buildLocalAuthHeaders(false),
+          });
+          if (meRes.ok) {
+            const json = (await meRes.json()) as { player?: PlayerState };
+            if (json?.player) {
+              return {
+                authMode: initData ? 'telegram' : 'preview',
+                player: json.player,
+                fromServer: true,
+              };
+            }
+          }
+        }
+      } catch {
+        // Fallback below when server unreachable
+      } finally {
+        inflightSessionPromise = null;
       }
-    } catch {
-      // Fallback below when server unreachable
-    }
+      return {
+        authMode: initData ? 'telegram' : 'preview',
+        player: { ...INITIAL_PLAYER_STATE, username },
+        fromServer: false,
+      };
+    })();
+    return inflightSessionPromise;
   }
   return {
     authMode: initData ? 'telegram' : 'preview',
     player: { ...INITIAL_PLAYER_STATE, username },
+    fromServer: false,
   };
 }
 
@@ -384,13 +517,9 @@ export async function burnServerCard(
   player: PlayerState;
 }> {
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    const res = await fetch('/api/cards/burn', {
+    const res = await fetchLocalWithAuth('/api/cards/burn', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
-      body: JSON.stringify({ targetCardId, fodderCardId }),
+      body: { targetCardId, fodderCardId },
     });
     const json = (await res.json().catch(() => ({}))) as {
       error?: string;
@@ -443,13 +572,9 @@ export async function burnServerCards(
   player: PlayerState;
 }> {
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    const res = await fetch('/api/cards/burn', {
+    const res = await fetchLocalWithAuth('/api/cards/burn', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
-      body: JSON.stringify({ targetCardId, fodderCardIds }),
+      body: { targetCardId, fodderCardIds },
     });
     const json = (await res.json().catch(() => ({}))) as {
       error?: string;
@@ -509,13 +634,9 @@ export async function repairServerCard(
       // Fall back to local state update when offline/preview
     }
   } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    const res = await fetch('/api/card/repair', {
+    const res = await fetchLocalWithAuth('/api/card/repair', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
-      body: JSON.stringify({ cardId }),
+      body: { cardId },
     });
     const json = (await res.json().catch(() => ({}))) as {
       error?: string;
@@ -561,17 +682,13 @@ export async function equipOrUpgradeServerSkill(params: {
 }> {
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
-      const res = await fetch('/api/skills/equip', {
+      const res = await fetchLocalWithAuth('/api/skills/equip', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Telegram-Init-Data': getRawTelegramInitData(),
-        },
-        body: JSON.stringify({
+        body: {
           action: params.action,
           skillId: params.skillId,
           replaceSlotIdx: params.replaceSlotIdx,
-        }),
+        },
       });
       const json = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -632,9 +749,8 @@ export async function fetchServerSRankLeaderboard(
 }> {
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
-      const res = await fetch('/api/leaderboard/s-rank', {
+      const res = await fetchLocalWithAuth('/api/leaderboard/s-rank', {
         method: 'GET',
-        headers: { 'X-Telegram-Init-Data': getRawTelegramInitData() },
       });
       if (res.ok) {
         const json = (await res.json()) as {
@@ -690,17 +806,13 @@ export async function updateServerDeckSlot(params: {
   player: PlayerState;
 }> {
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    const res = await fetch('/api/player/deck-slot', {
+    const res = await fetchLocalWithAuth('/api/player/deck-slot', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
-      body: JSON.stringify({
+      body: {
         action: params.action,
         cardId: params.cardId,
         preferredSlotIdx: params.preferredSlotIdx,
-      }),
+      },
     });
     const json = (await res.json().catch(() => ({}))) as {
       error?: string;
@@ -748,13 +860,9 @@ export async function unlockOrEquipServerFoil(
   player: PlayerState;
 }> {
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    const res = await fetch('/api/player/foil', {
+    const res = await fetchLocalWithAuth('/api/player/foil', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
-      body: JSON.stringify({ foilId }),
+      body: { foilId },
     });
     const json = (await res.json().catch(() => ({}))) as {
       error?: string;
@@ -779,13 +887,9 @@ export async function runServerScenarioAction(
   player: PlayerState;
 }> {
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    const res = await fetch('/api/player/scenario', {
+    const res = await fetchLocalWithAuth('/api/player/scenario', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
-      body: JSON.stringify({ action }),
+      body: { action },
     });
     const json = (await res.json().catch(() => ({}))) as { error?: string; player?: PlayerState };
     if (!res.ok) {
@@ -804,13 +908,9 @@ export async function runServerAscensionAction(
   currentPlayer?: PlayerState,
 ): Promise<{ player: PlayerState }> {
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    const res = await fetch('/api/player/ascension', {
+    const res = await fetchLocalWithAuth('/api/player/ascension', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
-      body: JSON.stringify({ action }),
+      body: { action },
     });
     const json = (await res.json().catch(() => ({}))) as { error?: string; player?: PlayerState };
     if (res.ok && json.player) return { player: json.player };
@@ -830,13 +930,9 @@ export async function updateServerSettings(
   currentPlayer?: PlayerState,
 ): Promise<{ player: PlayerState }> {
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    const res = await fetch('/api/player/settings', {
+    const res = await fetchLocalWithAuth('/api/player/settings', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
-      body: JSON.stringify(params),
+      body: params,
     });
     const json = (await res.json().catch(() => ({}))) as { error?: string; player?: PlayerState };
     if (res.ok && json.player) return { player: json.player };
@@ -1045,11 +1141,8 @@ export async function fetchPlayerProfile(): Promise<PlayerProfileSyncResponse | 
     });
   }
   try {
-    const res = await fetch('/api/player/me', {
+    const res = await fetchLocalWithAuth('/api/player/me', {
       method: 'GET',
-      headers: {
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
     });
     if (!res.ok) return null;
     return (await res.json()) as PlayerProfileSyncResponse;
@@ -1073,11 +1166,8 @@ export async function fetchPlayerMailbox(): Promise<MailboxListResponse | null> 
     });
   }
   try {
-    const res = await fetch('/api/player/mailbox', {
+    const res = await fetchLocalWithAuth('/api/player/mailbox', {
       method: 'GET',
-      headers: {
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
     });
     if (!res.ok) return null;
     return (await res.json()) as MailboxListResponse;
@@ -1096,13 +1186,9 @@ export async function markMailboxRead(ids?: string[]): Promise<MailboxListRespon
     });
   }
   try {
-    const res = await fetch('/api/player/mailbox/read', {
+    const res = await fetchLocalWithAuth('/api/player/mailbox/read', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
-      body: JSON.stringify({ ids }),
+      body: { ids },
     });
     if (!res.ok) return null;
     return (await res.json()) as MailboxListResponse;
@@ -1155,16 +1241,12 @@ export async function joinMatchmaking(params: {
     return { matchStatus: 'OFFLINE', waitedMs: 0 };
   }
   try {
-    const res = await fetch('/api/matchmaking/join', {
+    const res = await fetchLocalWithAuth('/api/matchmaking/join', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
-      body: JSON.stringify({
+      body: {
         mode: params.mode,
         fromScenario: Boolean(params.fromScenario),
-      }),
+      },
     });
     if (!res.ok) return { matchStatus: 'OFFLINE', waitedMs: 0 };
     return (await res.json()) as MatchmakingResponse;
@@ -1187,13 +1269,9 @@ export async function pollMatchmaking(): Promise<MatchmakingResponse> {
     return { matchStatus: 'OFFLINE', waitedMs: 0 };
   }
   try {
-    const res = await fetch('/api/matchmaking/poll', {
+    const res = await fetchLocalWithAuth('/api/matchmaking/poll', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
-      body: JSON.stringify({}),
+      body: {},
     });
     if (!res.ok) return { matchStatus: 'OFFLINE', waitedMs: 0 };
     return (await res.json()) as MatchmakingResponse;
@@ -1212,13 +1290,9 @@ export async function cancelMatchmaking(): Promise<void> {
     return;
   }
   if (typeof fetch !== 'function') return;
-  await fetch('/api/matchmaking/cancel', {
+  await fetchLocalWithAuth('/api/matchmaking/cancel', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Telegram-Init-Data': getRawTelegramInitData(),
-    },
-    body: JSON.stringify({}),
+    body: {},
   }).catch(() => {});
 }
 
@@ -1245,17 +1319,13 @@ export async function acceptMatchmakingBotFallback(params: {
     return { matchStatus: 'OFFLINE', waitedMs: 0 };
   }
   try {
-    const res = await fetch('/api/matchmaking/bot-fallback', {
+    const res = await fetchLocalWithAuth('/api/matchmaking/bot-fallback', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': getRawTelegramInitData(),
-      },
-      body: JSON.stringify({
+      body: {
         mode: params.mode,
         fromScenario: Boolean(params.fromScenario),
         botId: params.botId,
-      }),
+      },
     });
     if (!res.ok) return { matchStatus: 'OFFLINE', waitedMs: 0 };
     return (await res.json()) as MatchmakingResponse;
