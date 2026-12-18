@@ -2190,6 +2190,41 @@
   animation: endTurnReadyPulse 2.2s ease-in-out infinite;
 }
 
+@keyframes artBreatheIdle {
+  0%, 100% {
+    transform: scale(1.16) translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: scale(1.22) translate3d(0, -1.5px, 0);
+  }
+}
+
+@keyframes artHitFlash {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.78;
+  }
+  55% {
+    opacity: 0.28;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-art-breathe {
+  will-change: transform;
+  transform-origin: center 44%;
+  animation: artBreatheIdle 2.9s ease-in-out infinite;
+}
+
+.animate-art-hit-flash {
+  will-change: opacity;
+  animation: artHitFlash 360ms ease-out 1 forwards;
+}
+
 .df-caustic-blob-b {
   will-change: transform, opacity;
   animation: liquidCausticDriftB 13.5s ease-in-out infinite;
@@ -2277,7 +2312,9 @@
   .animate-slash-sweep,
   .animate-core-vignette,
   .animate-grave-bounce,
-  .animate-end-turn-ready {
+  .animate-end-turn-ready,
+  .animate-art-breathe,
+  .animate-art-hit-flash {
     animation: none;
   }
 }

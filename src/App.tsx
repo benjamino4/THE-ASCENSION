@@ -398,13 +398,14 @@ export default function App() {
             />
           )}
 
-        {/* 4) SLEEK DARK-METAL BOTTOM NAV DOCK */}
-        <nav
-          aria-label="Main navigation"
-          className={`${
-            activeDock === 'arena' ? 'arena-nav-deep' : 'df-nav-dock'
-          } rpg-contain h-[58px] shrink-0 grid grid-cols-4 items-center px-2 z-45`}
-        >
+        {/* 4) SLEEK DARK-METAL BOTTOM NAV DOCK (hidden during full-screen 100dvh Arena duel) */}
+        {activeWindow?.type !== 'coliseum' && activeWindow?.type !== 'trial' && (
+          <nav
+            aria-label="Main navigation"
+            className={`${
+              activeDock === 'arena' ? 'arena-nav-deep' : 'df-nav-dock'
+            } rpg-contain h-[58px] shrink-0 grid grid-cols-4 items-center px-2 z-45`}
+          >
           {(
             [
               { id: 'base', label: 'Base', Icon: BaseCitadelIcon, win: null },
@@ -440,7 +441,8 @@ export default function App() {
               </button>
             );
           })}
-        </nav>
+          </nav>
+        )}
       </div>
 
       {/* Global dark vignette + top-left warm key light shaft + bottom-right magenta bounce */}

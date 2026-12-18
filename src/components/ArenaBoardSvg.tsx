@@ -13,6 +13,7 @@ interface ArenaBoardProps {
   shattering: boolean;
   revealing: boolean;
   resolving: boolean;
+  contentClassName?: string;
   children?: React.ReactNode;
 }
 
@@ -24,6 +25,7 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
   shattering,
   revealing,
   resolving,
+  contentClassName = 'pt-[58px] pb-[208px] px-2',
   children,
 }) => {
   return (
@@ -125,7 +127,7 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
         </div>
       )}
 
-      <div className="relative z-10 flex-1 min-h-0 w-full flex flex-col items-center justify-between py-1 px-2">
+      <div className={`relative z-10 flex-1 min-h-0 w-full flex flex-col items-center justify-between ${contentClassName}`}>
         {children}
       </div>
     </div>
@@ -717,7 +719,7 @@ export const CrackedEmptySocket: React.FC<{ roleLabel?: string }> = ({ roleLabel
   return (
     <div
       data-testid="cracked-empty-socket"
-      className="relative w-[96px] h-[84px] rounded-[12px] flex flex-col items-center justify-between p-1.5 overflow-hidden border border-white/10"
+      className="relative w-[78px] h-[102px] rounded-[11px] flex flex-col items-center justify-between p-1.5 overflow-hidden border border-white/10"
       style={{
         background: 'linear-gradient(165deg, rgba(16, 14, 24, 0.72) 0%, rgba(6, 5, 11, 0.86) 100%)',
         boxShadow: 'inset 0 2px 6px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06)',

@@ -33,6 +33,7 @@ export interface RpgCardProps {
   selected?: boolean;
   drained?: boolean;
   suppressHalo?: boolean;
+  livingState?: 'idle' | 'attack' | 'hit' | 'cast' | null;
   className?: string;
 }
 
@@ -213,6 +214,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   selected = false,
   drained = false,
   suppressHalo = false,
+  livingState = null,
   className = '',
 }) => {
   const isCommon = rarity === 'COMMON';
@@ -320,7 +322,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
     <div
       className={`relative ${outerSizeClass} transition-transform duration-150 ${selectedStateClass} ${
         isShattered ? 'grayscale opacity-75' : ''
-      } ${className}`}
+      } ${livingState === 'hit' ? 'animate-card-hit-shake' : ''} ${className}`}
     >
       {/* Clean Solid Cardstock Cast Shadow (ZERO blur) */}
       <div
@@ -629,7 +631,19 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   'inset 2px 2px 0 rgba(0, 0, 0, 0.82), inset -1px -1px 0 rgba(255, 255, 255, 0.16), 0 1px 0 rgba(255, 255, 255, 0.2)',
               }}
             >
-              <div className={`w-full h-full ${isShadow ? 'grayscale contrast-125' : ''}`}>
+              <div
+                className={`w-full h-full transition-transform duration-200 ${
+                  isShadow ? 'grayscale contrast-125' : ''
+                } ${
+                  livingState === 'idle'
+                    ? 'animate-art-breathe'
+                    : livingState === 'attack' || livingState === 'cast'
+                      ? 'scale-[1.26] -translate-y-[2px]'
+                      : livingState === 'hit'
+                        ? 'scale-[1.12]'
+                        : ''
+                }`}
+              >
                 <CardArchetypeArt
                   name={artSourceName ?? name}
                   special={special}
@@ -637,6 +651,17 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   className="w-full h-full"
                 />
               </div>
+
+              {livingState === 'hit' && (
+                <div
+                  aria-hidden="true"
+                  className="animate-art-hit-flash pointer-events-none absolute inset-0 z-25"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 50% 48%, rgba(255, 255, 255, 0.92) 0%, rgba(239, 68, 68, 0.72) 55%, rgba(127, 29, 29, 0.85) 100%)',
+                  }}
+                />
+              )}
 
               {/* Subtle Inner Glass Sheen (Brighter on Selected/Pack/Hero) */}
               <svg
