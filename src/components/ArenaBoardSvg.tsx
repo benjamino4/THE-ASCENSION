@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import type { ClashSummary } from '../arenaEngine';
 import { PixelSpellFxOverlay, type PixelSpellKind } from './PixelSpellFxOverlay';
 
@@ -1111,37 +1111,12 @@ export const GateRuneCoin3D: React.FC<{
   targetFace: 'HEADS' | 'TAILS';
   className?: string;
 }> = ({ phase, targetFace, className = '' }) => {
-  const [spinDeg, setSpinDeg] = useState(0);
-
-  useEffect(() => {
-    if (phase === 'IDLE') {
-      setSpinDeg(0);
-      return;
-    }
-    if (phase === 'FLIPPING') {
-      setSpinDeg(0);
-      let raf2 = 0;
-      const raf1 = window.requestAnimationFrame(() => {
-        raf2 = window.requestAnimationFrame(() => {
-          setSpinDeg(targetFace === 'HEADS' ? 1800 : 1980);
-        });
-      });
-      return () => {
-        window.cancelAnimationFrame(raf1);
-        window.cancelAnimationFrame(raf2);
-      };
-    }
-    setSpinDeg(targetFace === 'HEADS' ? 1800 : 1980);
-  }, [phase, targetFace]);
-
-  const coinTransform =
-    phase === 'IDLE'
-      ? 'rotateX(12deg) rotateY(-12deg)'
-      : `rotateY(${spinDeg}deg)`;
+  const isTailsShown = phase !== 'IDLE' && targetFace === 'TAILS';
+  const coinScaleX = phase === 'FLIPPING' ? 0.14 : 1;
 
   return (
     <div
-      data-testid="coin-3d-stage"
+      data-testid="coin-2d-stage"
       data-coin-phase={phase}
       data-coin-face={targetFace}
       className={`relative flex flex-col items-center justify-center ${className}`}
@@ -1170,29 +1145,15 @@ export const GateRuneCoin3D: React.FC<{
           <div
             className="coin"
             style={{
-              transform: coinTransform,
-              transition: phase === 'IDLE' ? 'none' : 'transform 2.2s ease-out',
+              transform: `scaleX(${coinScaleX})`,
+              transition: phase === 'IDLE' ? 'none' : 'transform 220ms ease-in-out',
             }}
           >
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-[2px] rounded-full bg-[#7A450A] border border-[#FFB84D]/70"
-              style={{ transform: 'translateZ(-2px)' }}
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-[2px] rounded-full bg-[#3E1F04] border border-[#FFE08A]/50"
-              style={{ transform: 'translateZ(-4px)' }}
-            />
-
-            <div className="coin-face coin-heads" style={{ transform: 'translateZ(2px)' }}>
+            <div className={`coin-face ${isTailsShown ? 'opacity-0' : 'opacity-100'}`}>
               <GateRuneCoinSvg face="HEADS" />
             </div>
 
-            <div
-              className="coin-face coin-tails"
-              style={{ transform: 'rotateY(180deg) translateZ(2px)' }}
-            >
+            <div className={`coin-face ${isTailsShown ? 'opacity-100' : 'opacity-0'}`}>
               <GateRuneCoinSvg face="TAILS" />
             </div>
           </div>

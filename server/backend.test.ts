@@ -18,7 +18,7 @@ import {
   validateTelegramInitData,
   verifySessionToken,
 } from './auth.ts';
-import { ServerStore } from './store.ts';
+import { ServerStore, shadowCardToInventoryRecord } from './store.ts';
 
 const TEST_BOT_TOKEN = '999999999:AAFakeTestBotTokenForHmacVerificationOnly';
 
@@ -1364,5 +1364,126 @@ test('Passive Skill backend APIs: catalog, cooldown persistence on activate, per
     await close();
   }
 });
+
+test('Deck slots stay equipped across mailbox/reload and atomic burn removes equipped fuel permanently; foil endpoint returns 410', async () => {
+  const prevToken = process.env.TELEGRAM_BOT_TOKEN;
+  process.env.TELEGRAM_BOT_TOKEN = TEST_BOT_TOKEN;
+  const { baseUrl, store, close } = await startTestServer();
+
+  try {
+    const authRes = await fetch(`${baseUrl}/api/auth/telegram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': makeSignedInitData(881199, 'BurnTester'),
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(authRes.status, 200);
+    const { sessionToken } = (await authRes.json()) as { sessionToken: string };
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sessionToken}`,
+    };
+
+    // Seed 6 distinct card instances directly in authoritative server inventory
+    await store.runTransaction((db) => {
+      const pid = db.telegramIndex['881199']!;
+      const player = db.players[pid]!;
+      db.cards_inventory[pid] = ['u1', 'u2', 'u3', 'u4', 'u5', 'u6'].map((id) =>
+        shadowCardToInventoryRecord(pid, {
+          id,
+          sourceCardId: id,
+          name: `Unit ${id}`,
+          rarity: 'RARE',
+          cost: 2,
+          power: 'ATK 8',
+          atk: 8,
+          def: 5,
+          hp: 16,
+          baseAtk: 8,
+          baseDef: 5,
+          baseHp: 16,
+          special: 'Pierce',
+          upgradeLevel: 0,
+          equipped: false,
+        }),
+      );
+      player.deck_slots = [null, null, null, null, null];
+    });
+
+    // Equip 5 distinct instances explicitly
+    for (let i = 0; i < 5; i++) {
+      const r = await fetch(`${baseUrl}/api/player/deck-slot`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action: 'toggle', cardId: `u${i + 1}`, preferredSlotIdx: i }),
+      });
+      assert.equal(r.status, 200);
+    }
+
+    // Mailbox poll and profile reload must preserve all 5 equipped instance IDs
+    const mailRes = await fetch(`${baseUrl}/api/player/mailbox`, { headers });
+    assert.equal(mailRes.status, 200);
+    const me1Res = await fetch(`${baseUrl}/api/player/me`, { headers });
+    const me1 = (await me1Res.json()) as { player: { deckSlots: (string | null)[] } };
+    assert.deepEqual(me1.player.deckSlots, ['u1', 'u2', 'u3', 'u4', 'u5']);
+
+    // Foil endpoint is permanently disabled
+    const foilRes = await fetch(`${baseUrl}/api/player/foil`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ foilId: 'foil' }),
+    });
+    assert.equal(foilRes.status, 410);
+
+    // Reject unowned fuel ID cleanly
+    const badBurn = await fetch(`${baseUrl}/api/cards/burn`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ targetCardId: 'u1', fodderCardIds: ['ghost-id'] }),
+    });
+    assert.equal(badBurn.status, 404);
+
+    // Burn equipped fuel 'u2' into 'u1' (even if duplicated in request payload)
+    const burnRes = await fetch(`${baseUrl}/api/cards/burn`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ targetCardId: 'u1', fodderCardIds: ['u2', 'u2'] }),
+    });
+    assert.equal(burnRes.status, 200);
+    const burnJson = (await burnRes.json()) as {
+      player: { deck: Array<{ id: string; upgradeLevel?: number }>; deckSlots: (string | null)[] };
+    };
+    assert.equal(burnJson.player.deck.some((c) => c.id === 'u2'), false);
+    assert.deepEqual(burnJson.player.deckSlots, ['u1', null, 'u3', 'u4', 'u5']);
+    assert.equal(burnJson.player.deck.find((c) => c.id === 'u1')?.upgradeLevel, 1);
+
+    // Reload after burn -> fuel stays gone, slot 1 stays empty, burned_from deduplicated
+    const me2Res = await fetch(`${baseUrl}/api/player/me`, { headers });
+    const me2 = (await me2Res.json()) as {
+      player: { deck: Array<{ id: string }>; deckSlots: (string | null)[] };
+    };
+    assert.equal(me2.player.deck.some((c) => c.id === 'u2'), false);
+    assert.deepEqual(me2.player.deckSlots, ['u1', null, 'u3', 'u4', 'u5']);
+
+    const audit = await store.readOnly((db) => {
+      const pid = db.telegramIndex['881199']!;
+      const invTarget = (db.cards_inventory[pid] ?? []).find((c) => c.card_id === 'u1');
+      const hasLog = db.ledger.some((l) => l.player_id === pid && l.reason.startsWith('CARD_BURN:u1:u2'));
+      return { burnedFrom: invTarget?.burned_from ?? [], hasLog };
+    });
+    assert.deepEqual(audit.burnedFrom, ['u2']);
+    assert.equal(audit.hasLog, true);
+  } finally {
+    if (prevToken === undefined) {
+      delete process.env.TELEGRAM_BOT_TOKEN;
+    } else {
+      process.env.TELEGRAM_BOT_TOKEN = prevToken;
+    }
+    await close();
+  }
+});
+
 
 

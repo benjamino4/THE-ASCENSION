@@ -366,23 +366,6 @@
   }
 }
 
-@keyframes packSheenSweep {
-  0% {
-    transform: translate3d(-120%, 0, 0);
-    opacity: 0;
-  }
-  25% {
-    opacity: 0.55;
-  }
-  60% {
-    opacity: 0.55;
-  }
-  100% {
-    transform: translate3d(160%, 0, 0);
-    opacity: 0;
-  }
-}
-
 @keyframes rarityBurstExpand {
   0% {
     transform: scale(0.35);
@@ -1072,15 +1055,6 @@
   }
 }
 
-.rpg-backface-hidden {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.rpg-rotate-y-180 {
-  transform: rotateY(180deg);
-}
-
 .rpg-engraved-title {
   font-family: var(--font-display);
   text-shadow: 0 2px 3px rgba(0, 0, 0, 0.92);
@@ -1149,11 +1123,6 @@
 .animate-pack-plasma {
   will-change: transform, opacity;
   animation: packPlasmaBurst 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-pack-sheen {
-  will-change: transform, opacity;
-  animation: packSheenSweep 3.4s ease-in-out infinite;
 }
 
 .animate-rarity-burst {
@@ -1383,25 +1352,8 @@
   animation: woundedFramePulse 1.4s ease-in-out infinite;
 }
 
-.rpg-card-flip-inner {
-  transform-style: preserve-3d;
-  transition: transform 450ms ease-out;
-}
-
-.rpg-card-face {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.rpg-card-face-back {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  transform: rotateY(180deg);
-}
-
-/* Physical 3D CSS Coin Flip & Matchmaking / Pack Animations (GPU-ONLY transform + opacity) */
+/* Pure 2D Coin Toss & Matchmaking / Pack Animations (GPU-ONLY transform + opacity) */
 .coin-scene {
-  perspective: 600px;
   width: 140px;
   height: 140px;
 }
@@ -1410,21 +1362,15 @@
   position: relative;
   width: 100%;
   height: 100%;
-  transform-style: preserve-3d;
   will-change: transform;
-  transition: transform 2.2s ease-out;
+  transition: transform 220ms ease-in-out;
 }
 
 .coin-face {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.coin-tails {
-  transform: rotateY(180deg);
+  transition: opacity 120ms ease-in-out;
 }
 
 @keyframes coinVerticalArc {
@@ -2532,13 +2478,13 @@
 
 @keyframes coinFlipTap {
   0% {
-    transform: scale(1) rotateY(0deg);
+    transform: scale(1) scaleX(1);
   }
   45% {
-    transform: scale(1.18) rotateY(160deg);
+    transform: scale(1.18) scaleX(0.18);
   }
   100% {
-    transform: scale(1) rotateY(360deg);
+    transform: scale(1) scaleX(1);
   }
 }
 
@@ -3133,7 +3079,6 @@
   .animate-pack-top-fly,
   .animate-pack-bot-fly,
   .animate-pack-plasma,
-  .animate-pack-sheen,
   .animate-rarity-burst,
   .animate-collect-left,
   .animate-collect-right,

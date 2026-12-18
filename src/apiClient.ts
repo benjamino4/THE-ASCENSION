@@ -610,7 +610,7 @@ export async function burnServerCards(
       method: 'POST',
       body: { action: 'burn-cards', targetCardId, fodderCardIds },
     });
-    if (!out?.player || !out.updatedCard) {
+    if (!out?.player || !Array.isArray(out.player.deck) || !Array.isArray(out.player.deckSlots)) {
       throw new Error('Server did not return updated inventory after burn.');
     }
     return {
@@ -1010,228 +1010,6 @@ export async function claimServerSkillReward(
   };
 }
 
-export async function fetchServerSkillCatalog(currentPlayer?: PlayerState): Promise<{
-  skills: DynamicSkillDef[];
-}> {
-  if (isAwsBackendConfigured() && hasTelegramInitData()) {
-    try {
-      const out = await apiRequest<{ skills?: DynamicSkillDef[] }>('/battle-engine', {
-        method: 'POST',
-        body: { action: 'skills-catalog' },
-      });
-      if (Array.isArray(out.skills)) {
-        return { skills: out.skills };
-      }
-    } catch {
-      // Fallback below
-    }
-  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    try {
-      const res = await fetchLocalWithAuth('/api/skills/catalog', { method: 'GET' });
-      if (res.ok) {
-        const json = (await res.json()) as { skills?: DynamicSkillDef[] };
-        if (Array.isArray(json.skills)) return { skills: json.skills };
-      }
-    } catch {
-      // Fallback below
-    }
-  }
-  return { skills: getAllDynamicSkillsForPlayer(currentPlayer ?? INITIAL_PLAYER_STATE) };
-}
-
-export interface ActivateSkillResponse {
-  ok: boolean;
-  activation: DuelSkillActivationRecord;
-  duel: ColiseumDuelState;
-  player: PlayerState;
-  cooldownUntilMs: number | null;
-  cooldownStartedSec: number;
-}
-
-export async function activateServerSkill(params: {
-  skillId: string;
-  battleId?: string | null;
-  duel: ColiseumDuelState;
-  player: PlayerState;
-  friendlyCardIds?: string[];
-  playerSlotRole?: RoleSlot;
-  enemySlotRole?: RoleSlot;
-  enemyCardId?: string;
-  nerfStat?: SkillBoostStat;
-}): Promise<ActivateSkillResponse> {
-  if (isAwsBackendConfigured() && hasTelegramInitData()) {
-    try {
-      const out = await apiRequest<ActivateSkillResponse>('/battle-engine', {
-        method: 'POST',
-        body: {
-          action: 'activate-skill',
-          skillId: params.skillId,
-          battleId: params.battleId ?? undefined,
-          duel: params.battleId ? undefined : params.duel,
-          friendlyCardIds: params.friendlyCardIds,
-          playerSlotRole: params.playerSlotRole,
-          enemySlotRole: params.enemySlotRole,
-          enemyCardId: params.enemyCardId,
-          nerfStat: params.nerfStat,
-        },
-      });
-      if (out?.ok && out.duel && out.player) return out;
-    } catch (err) {
-      if (err instanceof Error && !/Failed to fetch|NetworkError/i.test(err.message)) {
-        throw err;
-      }
-    }
-  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    try {
-      const res = await fetchLocalWithAuth('/api/skills/activate', {
-        method: 'POST',
-        body: {
-          skillId: params.skillId,
-          battleId: params.battleId ?? undefined,
-          duel: params.battleId ? undefined : params.duel,
-          friendlyCardIds: params.friendlyCardIds,
-          playerSlotRole: params.playerSlotRole,
-          enemySlotRole: params.enemySlotRole,
-          enemyCardId: params.enemyCardId,
-          nerfStat: params.nerfStat,
-        },
-      });
-      const json = (await res.json().catch(() => ({}))) as Partial<ActivateSkillResponse> & {
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(json?.error || `Skill activation failed (${res.status})`);
-      }
-      if (json.ok && json.duel && json.activation && json.player) {
-        return json as ActivateSkillResponse;
-      }
-    } catch (err) {
-      if (err instanceof Error && !/Failed to fetch|NetworkError/i.test(err.message)) {
-        throw err;
-      }
-    }
-  }
-
-  // Offline / preview local deterministic fallback
-  const catalog = getAllDynamicSkillsForPlayer(params.player);
-  const skill = catalog.find((s) => s.skill_id === params.skillId);
-  if (!skill) {
-    throw new Error(`Skill '${params.skillId}' not found.`);
-  }
-  const nowMs = Date.now();
-  const localRes = activateSkillInDuel(params.duel, {
-    skill,
-    friendlyCardIds: params.friendlyCardIds,
-    playerSlotRole: params.playerSlotRole,
-    enemySlotRole: params.enemySlotRole,
-    enemyCardId: params.enemyCardId,
-    nerfStat: params.nerfStat,
-    cooldownReadyAtMs: params.player.skillCooldowns?.[skill.skill_id],
-    nowMs,
-  });
-  if (!localRes.ok || !localRes.activation) {
-    throw new Error(localRes.error || 'Skill activation failed.');
-  }
-  const nextCooldowns = { ...(params.player.skillCooldowns ?? {}) };
-  const cooldownStartedSec = localRes.activation.cooldownStartedSec ?? 0;
-  const cooldownUntilMs: number | null =
-    localRes.cooldownUntilMs ?? (cooldownStartedSec > 0 ? nowMs + cooldownStartedSec * 1000 : null);
-  if (cooldownUntilMs !== null) {
-    nextCooldowns[skill.skill_id] = cooldownUntilMs;
-  }
-  return {
-    ok: true,
-    activation: localRes.activation,
-    duel: localRes.nextDuel,
-    player: { ...params.player, skillCooldowns: nextCooldowns },
-    cooldownUntilMs,
-    cooldownStartedSec,
-  };
-}
-
-export async function pickServerRankSkill(
-  rank: PlayerRank,
-  skillId: string,
-  currentPlayer?: PlayerState,
-): Promise<{ player: PlayerState; skillId: string; rank: PlayerRank }> {
-  if (isAwsBackendConfigured() && hasTelegramInitData()) {
-    const out = await apiRequest<{ player: PlayerState; skillId: string; rank: PlayerRank }>('/battle-engine', {
-      method: 'POST',
-      body: { action: 'pick-rank-skill', rank, skillId },
-    });
-    if (out?.player) return out;
-  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    const res = await fetchLocalWithAuth('/api/skills/pick-rank', {
-      method: 'POST',
-      body: { rank, skillId },
-    });
-    const json = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      player?: PlayerState;
-      skillId?: string;
-      rank?: PlayerRank;
-    };
-    if (!res.ok) {
-      throw new Error(json?.error || `Rank skill pick failed (${res.status})`);
-    }
-    if (json.player) {
-      return { player: json.player, skillId: json.skillId ?? skillId, rank: json.rank ?? rank };
-    }
-  }
-  const base = currentPlayer ?? INITIAL_PLAYER_STATE;
-  if (base.rankSkillChoices?.[rank]) {
-    throw new Error(`Rank ${rank} skill already permanently chosen.`);
-  }
-  const owned = new Set(base.ownedSkillIds ?? []);
-  owned.add(skillId);
-  return {
-    rank,
-    skillId,
-    player: {
-      ...base,
-      ownedSkillIds: Array.from(owned),
-      rankSkillChoices: { ...(base.rankSkillChoices ?? {}), [rank]: skillId },
-    },
-  };
-}
-
-export async function claimServerSkillReward(
-  skillId: string,
-  sourceId = 'quest-reward',
-  currentPlayer?: PlayerState,
-): Promise<{ player: PlayerState; skillId: string }> {
-  if (isAwsBackendConfigured() && hasTelegramInitData()) {
-    const out = await apiRequest<{ player: PlayerState; skillId: string }>('/battle-engine', {
-      method: 'POST',
-      body: { action: 'claim-skill-reward', skillId, sourceId },
-    });
-    if (out?.player) return out;
-  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    const res = await fetchLocalWithAuth('/api/skills/claim-reward', {
-      method: 'POST',
-      body: { skillId, sourceId },
-    });
-    const json = (await res.json().catch(() => ({}))) as {
-      error?: string;
-      player?: PlayerState;
-      skillId?: string;
-    };
-    if (!res.ok) {
-      throw new Error(json?.error || `Skill reward claim failed (${res.status})`);
-    }
-    if (json.player) {
-      return { player: json.player, skillId: json.skillId ?? skillId };
-    }
-  }
-  const base = currentPlayer ?? INITIAL_PLAYER_STATE;
-  const owned = new Set(base.ownedSkillIds ?? []);
-  owned.add(skillId);
-  return {
-    skillId,
-    player: { ...base, ownedSkillIds: Array.from(owned) },
-  };
-}
-
 export async function fetchServerSRankLeaderboard(
   currentPlayer?: PlayerState,
 ): Promise<{
@@ -1313,7 +1091,7 @@ export async function updateServerDeckSlot(params: {
       method: 'POST',
       body: {
         action: 'deck-slot',
-        slotAction: params.action,
+        op: params.action,
         cardId: params.cardId,
         preferredSlotIdx: params.preferredSlotIdx,
       },
@@ -1456,22 +1234,26 @@ function resolveStoreEndpoint(apiPath: string, awsPath: string): string {
 export async function fetchStoreCatalog(currentPlayer?: PlayerState): Promise<{
   items: StoreItemDef[];
   player: PlayerState;
+  fromServer?: boolean;
 }> {
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
-      const res = await fetch(resolveStoreEndpoint('/api/store/catalog', '/store/catalog'), {
-        method: 'GET',
-        headers: {
-          'X-Telegram-Init-Data': getRawTelegramInitData(),
-        },
-      });
+      const res = isAwsBackendConfigured()
+        ? await fetch(resolveStoreEndpoint('/api/store/catalog', '/store/catalog'), {
+            method: 'GET',
+            headers: {
+              'X-Telegram-Init-Data': getRawTelegramInitData(),
+            },
+          })
+        : await fetchLocalWithAuth('/api/store/catalog', { method: 'GET' });
       if (res.ok) {
         const json = (await res.json()) as { items?: StoreItemDef[]; player?: PlayerState };
         if (Array.isArray(json.items)) {
           return {
             items: json.items,
             player: json.player ?? basePlayer,
+            fromServer: Boolean(json.player),
           };
         }
       }
@@ -1482,6 +1264,7 @@ export async function fetchStoreCatalog(currentPlayer?: PlayerState): Promise<{
   return {
     items: buildLocalStoreCatalog(basePlayer),
     player: basePlayer,
+    fromServer: false,
   };
 }
 
@@ -1508,14 +1291,19 @@ export async function createStoreStarInvoice(
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
-      const res = await fetch(resolveStoreEndpoint('/api/store/star-invoice', '/store/star-invoice'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Telegram-Init-Data': getRawTelegramInitData(),
-        },
-        body: JSON.stringify({ item_id: itemId, itemId }),
-      });
+      const res = isAwsBackendConfigured()
+        ? await fetch(resolveStoreEndpoint('/api/store/star-invoice', '/store/star-invoice'), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Telegram-Init-Data': getRawTelegramInitData(),
+            },
+            body: JSON.stringify({ item_id: itemId, itemId }),
+          })
+        : await fetchLocalWithAuth('/api/store/star-invoice', {
+            method: 'POST',
+            body: { item_id: itemId, itemId },
+          });
       if (res.ok) {
         return (await res.json()) as CreateStoreInvoiceResponse;
       }
@@ -1568,20 +1356,26 @@ export async function verifyStoreStarsPurchase(
   const resolvedStatus = (params.status ?? params.telegramStatus ?? 'paid').toLowerCase();
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
-      const res = await fetch(resolveStoreEndpoint('/api/store/verify-stars', '/store/verify-stars'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Telegram-Init-Data': getRawTelegramInitData(),
-        },
-        body: JSON.stringify({
-          invoiceId: params.invoiceId,
-          payload: params.payload,
-          itemId: params.itemId,
-          status: resolvedStatus,
-          previewToken: params.previewToken,
-        }),
-      });
+      const reqBody = {
+        invoiceId: params.invoiceId,
+        payload: params.payload,
+        itemId: params.itemId,
+        status: resolvedStatus,
+        previewToken: params.previewToken,
+      };
+      const res = isAwsBackendConfigured()
+        ? await fetch(resolveStoreEndpoint('/api/store/verify-stars', '/store/verify-stars'), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Telegram-Init-Data': getRawTelegramInitData(),
+            },
+            body: JSON.stringify(reqBody),
+          })
+        : await fetchLocalWithAuth('/api/store/verify-stars', {
+            method: 'POST',
+            body: reqBody,
+          });
       if (res.ok) {
         return (await res.json()) as VerifyStarsResponse;
       }

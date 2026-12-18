@@ -88,7 +88,6 @@ import { RpgCard } from './RpgCard';
 import { TornPaperRip } from './TornPaperRip';
 import { CardVectorIllustration } from './CardIllustrations';
 import { ArenaSkillBubbles, SkillActivationFxOverlay } from './ArenaSkillBubbles';
-import { ArenaSkillBubbles, SkillActivationFxOverlay } from './ArenaSkillBubbles';
 
 type SpiritAnimState = 'idle' | 'lunge' | 'guard' | 'cast' | 'hit' | 'shatter';
 
@@ -1766,78 +1765,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     const pending = pendingTurnRef.current;
     if (pending) {
       setDuel(pending.nextDuel);
-    }
-  };
-
-  const equippedDynamicSkills = React.useMemo(() => {
-    const catalog = getAllDynamicSkillsForPlayer(player);
-    const ids = (player.equippedSkillIds ?? []).slice(0, 2);
-    return ids
-      .map((id) => catalog.find((s) => s.skill_id === id))
-      .filter((s): s is DynamicSkillDef => Boolean(s));
-  }, [player]);
-
-  const anyEquippedSkillCoolingDown = React.useMemo(() => {
-    const cds = player.skillCooldowns ?? {};
-    return equippedDynamicSkills.some((s) => (cds[s.skill_id] ?? 0) > skillNowMs);
-  }, [equippedDynamicSkills, player.skillCooldowns, skillNowMs]);
-
-  useEffect(() => {
-    if (!anyEquippedSkillCoolingDown) return;
-    const id = window.setInterval(() => setSkillNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [anyEquippedSkillCoolingDown]);
-
-  useEffect(() => {
-    return () => {
-      if (skillFxTimerRef.current !== null) {
-        window.clearTimeout(skillFxTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleActivateSkill = async (payload: {
-    skill: DynamicSkillDef;
-    friendlyCardIds?: string[];
-    playerSlotRole?: RoleSlot;
-    enemySlotRole?: RoleSlot;
-    enemyCardId?: string;
-    nerfStat?: SkillBoostStat;
-  }) => {
-    if (activatingSkillId || duel.phase !== 'PLANNING') return;
-    setActivatingSkillId(payload.skill.skill_id);
-    try {
-      const res = await activateServerSkill({
-        skillId: payload.skill.skill_id,
-        battleId: serverSessionRef.current?.battleId ?? null,
-        duel: duelRef.current,
-        player,
-        friendlyCardIds: payload.friendlyCardIds,
-        playerSlotRole: payload.playerSlotRole,
-        enemySlotRole: payload.enemySlotRole,
-        enemyCardId: payload.enemyCardId,
-        nerfStat: payload.nerfStat,
-      });
-      setDuel(res.duel);
-      setPlayer(res.player);
-      setSkillNowMs(Date.now());
-      setActiveSkillFx(res.activation);
-      if (skillFxTimerRef.current !== null) {
-        window.clearTimeout(skillFxTimerRef.current);
-      }
-      skillFxTimerRef.current = window.setTimeout(() => setActiveSkillFx(null), 1350);
-      if (payload.skill.effect_type === 'HEALING' && (payload.skill.core_heal ?? 0) > 0) {
-        setCoreHealFlash(true);
-        window.setTimeout(() => setCoreHealFlash(false), 650);
-      }
-      onNotice(`Skill Activated: ${res.activation.skillName} — ${res.activation.summary}`);
-      if (res.cooldownStartedSec > 0) {
-        onNotice(`${res.activation.skillName} cooldown: ${formatSkillCooldownDuration(res.cooldownStartedSec)}`);
-      }
-    } catch (err) {
-      onNotice(err instanceof Error ? err.message : 'Unable to activate skill.');
-    } finally {
-      setActivatingSkillId(null);
     }
   };
 

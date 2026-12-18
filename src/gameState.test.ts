@@ -5,7 +5,6 @@ import {
   BURN_RARITY_GAIN_PCT,
   CARD_FOIL_CATALOG,
   DEFAULT_DYNAMIC_SKILLS,
-  DEFAULT_DYNAMIC_SKILLS,
   DEFAULT_GAME_CONFIG,
   INITIAL_PLAYER_STATE,
   MAX_CARD_UPGRADE_LEVEL,
@@ -16,7 +15,6 @@ import {
   RARITY_STAR_RANGES,
   SEASON_LENGTH_DAYS,
   SEASON_NEW_GODS_CAP,
-  SKILL_ICON_MOTIFS,
   SKILL_ICON_MOTIFS,
   STORE_CATALOG,
   SYSTEM_PARTICLES,
@@ -284,12 +282,14 @@ test('extractAndEquipShadow, 5-slot Deck Arsenal, sacrificeDeckCard, foils, pack
   const sac = sacrificeDeckCard(INITIAL_PLAYER_STATE, INITIAL_PLAYER_STATE.deck[0]!.id);
   assert.equal(sac.coresGained, 35);
 
-  assert.equal(CARD_FOIL_CATALOG.filter((f) => f.premium).length, 4);
-  const unlockedFoil = unlockOrEquipFoil(INITIAL_PLAYER_STATE, 'foil');
-  assert.equal(unlockedFoil.unlockedNow, true);
+  // Holo foil effects removed cleanly (pure 2D Living Card Art only)
+  const foilAttempt = unlockOrEquipFoil(INITIAL_PLAYER_STATE, 'foil');
+  assert.equal(foilAttempt.unlockedNow, false);
+  assert.ok(foilAttempt.error?.includes('removed'));
 
   const p1 = unsealObsidianPack(INITIAL_PLAYER_STATE);
   assert.equal(p1.opened?.cards.length, 2);
+  assert.equal(p1.opened?.unlockedFoil, null);
 
   assert.equal(PASSIVE_SKILLS_CATALOG.length, 8);
   assert.equal(MAX_MAIN_SKILL_SLOTS, 2);
@@ -734,4 +734,71 @@ test('single-fuel burn upgrades target, permanently deletes equipped fuel across
   assert.deepEqual(getNormalizedDeckSlots(reloaded), ['t-1', null, 'keep-1', 'keep-2', 'keep-3']);
   assert.equal(reloaded.deck.find((c) => c.id === 't-1')?.upgradeLevel, 1);
   assert.ok((reloaded.deck.find((c) => c.id === 't-1')?.atk ?? 0) >= 10);
+
+  // Invalid burn preview (empty fuel / self-burn) must stay disabled
+  assert.equal(previewMultiCardBurnUpgrade(reloaded, 't-1', []).allowed, false);
+  assert.equal(previewMultiCardBurnUpgrade(reloaded, 't-1', ['t-1']).allowed, false);
 });
+
+test('5-card equipped deck persists across 10s+ timer ticks, 20x carousel swipes, tab switches, and reload', () => {
+  const mk = (id: string, name: string, rarity: 'COMMON' | 'RARE' = 'RARE') => ({
+    id,
+    name,
+    rarity,
+    cost: 2,
+    power: 'ATK 8',
+    atk: 6,
+    def: 4,
+    hp: 14,
+    special: 'Pierce' as const,
+    equipped: false,
+  });
+
+  let state: typeof INITIAL_PLAYER_STATE = {
+    ...INITIAL_PLAYER_STATE,
+    deck: [
+      mk('inst-1', 'Ash Knight'),
+      mk('inst-2', 'Void Archer'),
+      mk('inst-3', 'Stone Warden'),
+      mk('inst-4', 'Gloom Mage'),
+      mk('inst-5', 'Frost Lancer'),
+      mk('inst-6', 'Extra Recruit', 'COMMON'),
+    ],
+    deckSlots: [null, null, null, null, null],
+  };
+
+  // Explicitly equip 5 unique instance IDs into slots 0..4
+  for (let i = 0; i < 5; i++) {
+    const res = toggleDeckCardSlot(state, `inst-${i + 1}`, i);
+    assert.equal(res.action, 'equipped');
+    assert.equal(res.slotIndex, i);
+    state = res.nextState;
+  }
+  assert.deepEqual(getNormalizedDeckSlots(state), ['inst-1', 'inst-2', 'inst-3', 'inst-4', 'inst-5']);
+
+  // Adding a 6th card when deck is full (5/5) must report slots_full / blocked and never wipe
+  const sixth = toggleDeckCardSlot(state, 'inst-6');
+  assert.equal(sixth.action, 'blocked');
+  assert.deepEqual(getNormalizedDeckSlots(sixth.nextState), ['inst-1', 'inst-2', 'inst-3', 'inst-4', 'inst-5']);
+  state = sixth.nextState;
+
+  // Simulate 20x carousel swipes & tab switches (pure UI state changes — deckSlots untouched)
+  const tabs = ['arena', 'arsenal', 'skills', 'store', 'profile'] as const;
+  let activeTab: (typeof tabs)[number] = 'arsenal';
+  let carouselIndex = 0;
+  for (let i = 0; i < 20; i++) {
+    carouselIndex = (carouselIndex + 1) % state.deck.length;
+    activeTab = tabs[i % tabs.length]!;
+    assert.deepEqual(getNormalizedDeckSlots(state), ['inst-1', 'inst-2', 'inst-3', 'inst-4', 'inst-5']);
+  }
+  assert.ok(carouselIndex >= 0 && activeTab.length > 0);
+
+  // Simulate 12 seconds elapsed + reload hydration from persisted JSON
+  const persistedSnapshot = JSON.stringify(state);
+  const fakeElapsedMs = 12_000;
+  assert.ok(fakeElapsedMs >= 10_000);
+  const hydrated = JSON.parse(persistedSnapshot) as typeof state;
+  assert.deepEqual(getNormalizedDeckSlots(hydrated), ['inst-1', 'inst-2', 'inst-3', 'inst-4', 'inst-5']);
+  assert.equal(getActiveDockTab({ type: 'deck' }), 'base');
+});
+

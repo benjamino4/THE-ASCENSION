@@ -88,7 +88,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
     void fetchStoreCatalog(player).then((res) => {
       if (!cancelled) {
         setItems(res.items);
-        if (res.player) {
+        if (res.fromServer && res.player) {
           setPlayer(res.player);
         }
       }
@@ -256,7 +256,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
         </div>
       </header>
 
-      {/* Cosmetic Promise Pill + Interactive 3D Foil Showcase */}
+      {/* Cosmetic Promise Pill + Pure 2D Living Card Art Showcase */}
       <div data-fall-panel="true" className="mx-3 mt-2 shrink-0 flex items-center justify-between gap-2 px-1">
         <span className="text-[9.5px] font-extrabold tracking-wider text-[#B8B0D0] uppercase">
           Pure Visual Upgrades · Zero Pay-to-Win

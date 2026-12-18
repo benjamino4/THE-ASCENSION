@@ -576,17 +576,24 @@ export const PackOpenerView: React.FC<{
                     onClick={() => handleFlipCard(cardIdx)}
                     className="relative z-10 w-[152px] h-[214px] cursor-pointer focus:outline-none"
                   >
-                    <div
-                      className="rpg-card-flip-inner relative w-full h-full"
-                      style={{
-                        transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
-                      }}
-                    >
-                      <div className="rpg-backface-hidden absolute inset-0 w-full h-full">
+                    <div className="relative w-full h-full">
+                      <div
+                        className={`absolute inset-0 w-full h-full transition-[transform,opacity] duration-250 ease-out ${
+                          isFlipped
+                            ? 'opacity-0 scale-95 pointer-events-none'
+                            : 'opacity-100 scale-100'
+                        }`}
+                      >
                         <CardBackFoilSvg className="w-full h-full" />
                       </div>
 
-                      <div className="rpg-backface-hidden rpg-rotate-y-180 absolute inset-0 w-full h-full">
+                      <div
+                        className={`absolute inset-0 w-full h-full transition-[transform,opacity] duration-300 ease-out ${
+                          isFlipped
+                            ? 'opacity-100 scale-100'
+                            : 'opacity-0 scale-90 pointer-events-none'
+                        }`}
+                      >
                         <RpgCard
                           cardId={drop.card.id}
                           name={drop.card.name}

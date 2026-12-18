@@ -89,6 +89,7 @@ const DeckScreenView: React.FC<{
   const [burnerTargetId, setBurnerTargetId] = useState<string | null>(null);
   const [selectedFuelIds, setSelectedFuelIds] = useState<Set<string>>(() => new Set());
   const [burningFodderIds, setBurningFodderIds] = useState<string[]>([]);
+  const [recentBurnAshFx, setRecentBurnAshFx] = useState<{ count: number; targetName: string } | null>(null);
   const [repairingCardId, setRepairingCardId] = useState<string | null>(null);
   const [pulsedUpgradeCardId, setPulsedUpgradeCardId] = useState<string | null>(null);
 
@@ -129,6 +130,28 @@ const DeckScreenView: React.FC<{
       setActiveIndex(safeIndex);
     }
   }, [activeIndex, safeIndex]);
+
+  useEffect(() => {
+    if (!burnerTargetId) return;
+    const validDeckIds = new Set(deck.map((c) => c.id));
+    if (!validDeckIds.has(burnerTargetId)) {
+      setBurnerTargetId(null);
+      setSelectedFuelIds(new Set());
+      return;
+    }
+    setSelectedFuelIds((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (id !== burnerTargetId && validDeckIds.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [deck, burnerTargetId]);
 
   useEffect(() => {
     return () => {
@@ -358,18 +381,22 @@ const DeckScreenView: React.FC<{
       setBurningFodderIds([]);
       setSelectedFuelIds(new Set());
       setPulsedUpgradeCardId(targetCard.id);
+      setRecentBurnAshFx({ count: outcome.burnedCards.length, targetName: targetCard.name });
       const parts = [
         outcome.gainAtk > 0 ? `+${outcome.gainAtk} ATK` : null,
         outcome.gainDef > 0 ? `+${outcome.gainDef} DEF` : null,
         outcome.gainHp > 0 ? `+${outcome.gainHp} HP` : null,
       ].filter(Boolean);
-      onNotice(
-        `Burned ${outcome.burnedCards.length} fuel card(s) -> ${targetCard.name} (${parts.join(' ')})`,
-      );
+      onNotice({
+        title: `Burned ${outcome.burnedCards.length} Fuel Card${outcome.burnedCards.length === 1 ? '' : 's'}`,
+        subtitle: `${targetCard.name} upgraded (${parts.join(' ')})`,
+        kind: 'shield',
+      });
 
       const clearPulseTimer = window.setTimeout(() => {
         setPulsedUpgradeCardId((cur) => (cur === targetCard.id ? null : cur));
-      }, 540);
+        setRecentBurnAshFx(null);
+      }, 620);
       burnTimersRef.current.push(clearPulseTimer);
     } catch (err) {
       setBurningFodderIds([]);
@@ -1199,7 +1226,16 @@ const DeckScreenView: React.FC<{
           </div>
 
           {/* Step A & C: Target Card Panel + Exact Upgrade Preview */}
-          <div className="df-liquid-panel shrink-0 rounded-2xl p-2 flex items-center gap-2.5">
+          <div className="df-liquid-panel shrink-0 rounded-2xl p-2 flex items-center gap-2.5 relative overflow-hidden">
+            {recentBurnAshFx && (
+              <div
+                aria-hidden="true"
+                data-testid="burn-ash-confirmation-fx"
+                className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#090315]/75 animate-ash-shatter"
+              >
+                <BurnAshShatterSvg className="w-20 h-20" />
+              </div>
+            )}
             <div className={`shrink-0 ${pulsedUpgradeCardId === burnerTargetCard.id ? 'animate-upgrade-pulse' : ''}`}>
               <RpgCard
                 cardId={burnerTargetCard.id}

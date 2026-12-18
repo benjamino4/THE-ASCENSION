@@ -88,6 +88,7 @@ function loadInitialPlayerState(): PlayerState {
 
 export default function App() {
   const [player, setPlayer] = useState<PlayerState>(loadInitialPlayerState);
+  const [authBootReady, setAuthBootReady] = useState(false);
   const [activeWindow, setActiveWindow] = useState<ActiveWindow>(null);
   const [toasts, setToasts] = useState<StackedToastEntry[]>([]);
   const [seasonOpen, setSeasonOpen] = useState(false);
@@ -262,11 +263,12 @@ export default function App() {
   const handleRefreshMailbox = useCallback(async () => {
     setMailboxLoading(true);
     try {
-      await syncLiveProfileAndMailbox({ notifyNew: false, forceDeckRefresh: true });
+      // Refresh mailbox notifications only — never overwrite deckSlots or inventory
+      await syncMailboxOnly({ notifyNew: false });
     } finally {
       setMailboxLoading(false);
     }
-  }, [syncLiveProfileAndMailbox]);
+  }, [syncMailboxOnly]);
 
   const handleMarkMailboxRead = useCallback(async (ids?: string[]) => {
     const idSet = ids ? new Set(ids) : null;
@@ -307,12 +309,20 @@ export default function App() {
         if (cancelled) return;
         if (authRes.fromServer && localMutationSeqRef.current === bootSeq) {
           setPlayer(authRes.player);
+          setAuthBootReady(true);
           return syncMailboxOnly({ notifyNew: false });
         }
-        return syncLiveProfileAndMailbox({ notifyNew: false, forceDeckRefresh: true });
+        if (localMutationSeqRef.current === bootSeq && hasTelegramInitData()) {
+          return syncLiveProfileAndMailbox({ notifyNew: false, forceDeckRefresh: true }).finally(() => {
+            if (!cancelled) setAuthBootReady(true);
+          });
+        }
+        setAuthBootReady(true);
+        return syncMailboxOnly({ notifyNew: false });
       })
       .catch(() => {
         // Keep persisted local state if server is unreachable
+        if (!cancelled) setAuthBootReady(true);
       });
 
     // Background polling syncs ONLY mailbox unread notifications — never mutates deckSlots or inventory
@@ -353,6 +363,8 @@ export default function App() {
   }, [apiConfigured, flashNotice, syncLiveProfileAndMailbox, syncMailboxOnly]);
 
   useEffect(() => {
+    // Never overwrite cached deck/inventory with seed defaults before authoritative hydration completes
+    if (!authBootReady) return;
     try {
       window.localStorage.setItem(
         LOCAL_DECK_STORAGE_KEY,
@@ -361,7 +373,7 @@ export default function App() {
     } catch {
       // Ignore storage quota or private-mode restrictions
     }
-  }, [player.deck, player.deckSlots]);
+  }, [authBootReady, player.deck, player.deckSlots]);
 
   const rankInfo = getRankTierInfo(player.rank);
   const nextThreshold =
@@ -380,8 +392,14 @@ export default function App() {
       <div
         className="realm-abyssal-rift w-full max-w-[430px] h-full mx-auto flex flex-col overflow-hidden relative md:border-x md:border-white/10"
       >
-        {/* BASE SCREEN: completely unmounted while any floating SystemWindow is active */}
-        {!isWindowOpen ? (
+        {!authBootReady ? (
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
+            <RankCrestShield rank={player.rank} className="w-12 h-14" />
+            <p className="text-xs font-black tracking-[0.2em] uppercase text-[#E9D5FF]">
+              Synchronizing Arsenal...
+            </p>
+          </div>
+        ) : !isWindowOpen ? (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
             {/* 1) COMPACT TOP IDENTITY CAPSULE + INTERACTIVE CURRENCY BAR + CARVED SEASON MEDALLION */}
             <header
@@ -753,9 +771,14 @@ export default function App() {
               transition={player.lastRankTransition}
               rp={player.rp}
               onDismiss={() => {
-                setPlayer((prev) => dismissRankTransition(prev));
+                const dismissSeq = localMutationSeqRef.current + 1;
+                updatePlayer((prev) => dismissRankTransition(prev));
                 void runServerAscensionAction('dismiss-transition', player)
-                  .then((res) => setPlayer(res.player))
+                  .then((res) => {
+                    if (localMutationSeqRef.current === dismissSeq) {
+                      setPlayer(res.player);
+                    }
+                  })
                   .catch(() => {});
               }}
             />

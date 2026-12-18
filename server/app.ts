@@ -42,10 +42,8 @@ import {
   startNewSeason,
   toggleDeckCardSlot,
   unequipPassiveSkill,
-  unlockOrEquipFoil,
   unsealObsidianPack,
   upgradePassiveSkill,
-  type CardFoilId,
   type PlayerRank,
   type SkillBoostStat,
   type StoreItemId,
@@ -1680,7 +1678,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
           isDuplicate: drop.isDuplicate,
         })),
         duplicate_cores: packRes.opened.totalDuplicateCores,
-        holo_unlock: packRes.opened.unlockedFoil?.id ?? null,
+        holo_unlock: null,
         timestamp: new Date().toISOString(),
       });
 
@@ -1764,8 +1762,12 @@ export function createServerApp(store = new ServerStore()): express.Express {
         (r) => r.card_id === targetCardId,
       );
       if (invTarget) {
+        const existingBurned = new Set(invTarget.burned_from);
         for (const bc of multiRes.burnedCards) {
-          invTarget.burned_from.push(bc.id);
+          if (!existingBurned.has(bc.id)) {
+            existingBurned.add(bc.id);
+            invTarget.burned_from.push(bc.id);
+          }
         }
       }
 
@@ -2136,39 +2138,8 @@ export function createServerApp(store = new ServerStore()): express.Express {
     res.json(result);
   });
 
-  app.post('/api/player/foil', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
-    const { playerId } = req.authCtx!;
-    const { foilId } = req.body ?? {};
-    if (!isValidIdString(foilId, 32)) {
-      res.status(400).json({ error: 'Invalid foilId.' });
-      return;
-    }
-    const result = await store.runTransaction((db) => {
-      const player = db.players[playerId];
-      if (!player) return { status: 404 as const, error: 'Player not found.' };
-      const clientPlayer = toClientPlayerState(db, playerId);
-      const resFoil = unlockOrEquipFoil(clientPlayer, foilId as CardFoilId);
-      if (resFoil.error) {
-        return { status: 400 as const, error: resFoil.error };
-      }
-      applyLedgerSyncedState(
-        db,
-        player,
-        resFoil.nextState,
-        resFoil.unlockedNow ? `FOIL_UNLOCK:${foilId}` : `FOIL_EQUIP:${foilId}`,
-      );
-      return {
-        status: 200 as const,
-        unlockedNow: resFoil.unlockedNow,
-        player: toClientPlayerState(db, playerId),
-      };
-    });
-
-    if (result.status !== 200) {
-      res.status(result.status).json({ error: result.error });
-      return;
-    }
-    res.json(result);
+  app.post('/api/player/foil', requireAuth, enforceRateLimit('default'), async (_req: AuthedRequest, res: Response) => {
+    res.status(410).json({ error: 'Holo foil effects have been removed.' });
   });
 
   app.post('/api/player/scenario', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {

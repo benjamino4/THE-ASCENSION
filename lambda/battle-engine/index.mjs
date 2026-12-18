@@ -684,7 +684,8 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
     }
 
     if (action === 'deck-slot') {
-      const slotAction = body.slotAction === 'sacrifice' ? 'sacrifice' : 'toggle';
+      const rawOp = body.op ?? body.slotAction;
+      const slotAction = rawOp === 'sacrifice' ? 'sacrifice' : 'toggle';
       const cardId = typeof body.cardId === 'string' ? body.cardId.trim() : '';
       if (!cardId) return jsonResponse(400, { error: 'cardId is required.' });
       const preferredSlotIdx =
@@ -779,8 +780,12 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
         player.deck_slots = player.deck_slots.map((id) => (id && burnedSet.has(id) ? null : id));
         const invTarget = (db.cards_inventory[playerId] ?? []).find((r) => r.card_id === targetCardId);
         if (invTarget) {
+          const existingBurned = new Set(invTarget.burned_from);
           for (const bc of multiRes.burnedCards) {
-            invTarget.burned_from.push(bc.id);
+            if (!existingBurned.has(bc.id)) {
+              existingBurned.add(bc.id);
+              invTarget.burned_from.push(bc.id);
+            }
           }
         }
         appendLedgerEntry(db, {

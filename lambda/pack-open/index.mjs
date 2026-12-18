@@ -111,8 +111,7 @@ export function createPackOpenHandler(store = createLambdaStore()) {
       const coreDelta = packRes.nextState.cores - player.cores;
       player.cores = packRes.nextState.cores;
       player.pack_open_count = packRes.nextState.packOpenCount;
-      player.unlocked_foils = [...packRes.nextState.unlockedFoils];
-      player.equipped_foil = packRes.nextState.equippedFoil;
+      player.equipped_foil = 'none';
       player.deck_slots = [...packRes.nextState.deckSlots];
       player.updated_at = new Date().toISOString();
 
@@ -140,7 +139,7 @@ export function createPackOpenHandler(store = createLambdaStore()) {
           isDuplicate: drop.isDuplicate,
         })),
         duplicate_cores: packRes.opened.totalDuplicateCores,
-        holo_unlock: packRes.opened.unlockedFoil?.id ?? null,
+        holo_unlock: null,
         timestamp: new Date().toISOString(),
       });
 

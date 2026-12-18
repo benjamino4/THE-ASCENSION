@@ -472,24 +472,19 @@ test('Lambda 9: battle-engine deck-slot and burn-cards persist atomically and ke
     const deck = meBody.player.deck;
     assert.ok(deck.length >= 5);
 
-    // Explicitly equip first 5 card instance IDs into slots 0..4
+    // Explicitly equip the first 5 card instance IDs (respecting minimum 1 equipped card rule)
     let currentSlots = [...meBody.player.deckSlots];
-    // Unequip all currently equipped first
-    for (const cid of [...currentSlots].filter(Boolean)) {
-      const r = await battleEngine({
-        headers: { 'X-Telegram-Init-Data': pInit },
-        body: JSON.stringify({ action: 'deck-slot', op: 'toggle', cardId: cid }),
-      });
-      assert.equal(r.statusCode, 200);
-    }
     const target5 = deck.slice(0, 5).map((c) => c.id);
     for (let i = 0; i < 5; i += 1) {
-      const r = await battleEngine({
-        headers: { 'X-Telegram-Init-Data': pInit },
-        body: JSON.stringify({ action: 'deck-slot', op: 'toggle', cardId: target5[i], preferredSlotIdx: i }),
-      });
-      assert.equal(r.statusCode, 200);
-      currentSlots = JSON.parse(r.body).player.deckSlots;
+      const cid = target5[i];
+      if (!currentSlots.includes(cid)) {
+        const r = await battleEngine({
+          headers: { 'X-Telegram-Init-Data': pInit },
+          body: JSON.stringify({ action: 'deck-slot', op: 'toggle', cardId: cid, preferredSlotIdx: i }),
+        });
+        assert.equal(r.statusCode, 200);
+        currentSlots = JSON.parse(r.body).player.deckSlots;
+      }
     }
     assert.deepEqual(currentSlots, target5);
 
@@ -500,11 +495,13 @@ test('Lambda 9: battle-engine deck-slot and burn-cards persist atomically and ke
     })).body);
     assert.deepEqual(reload1.player.deckSlots, target5);
 
-    // Find a valid non-Shadow target and equipped fuel card
-    const targetCard = reload1.player.deck.find((c) => c.id === target5[0] && c.rarity !== 'SHADOW')
+    // Find a valid non-Shadow/non-Legendary target and a distinct equipped fuel card
+    const targetCard = reload1.player.deck.find((c) => target5.includes(c.id) && c.rarity !== 'SHADOW' && c.rarity !== 'LEGENDARY')
       || reload1.player.deck.find((c) => c.rarity !== 'SHADOW' && c.rarity !== 'LEGENDARY');
-    const fuelCard = reload1.player.deck.find((c) => c.id === target5[1] && c.id !== targetCard.id);
+    const fuelCard = reload1.player.deck.find((c) => target5.includes(c.id) && c.id !== targetCard?.id);
     assert.ok(targetCard && fuelCard);
+    const fuelSlotIdx = reload1.player.deckSlots.indexOf(fuelCard.id);
+    assert.ok(fuelSlotIdx >= 0);
 
     // Atomic burn-cards
     const burnRes = await battleEngine({
@@ -528,7 +525,7 @@ test('Lambda 9: battle-engine deck-slot and burn-cards persist atomically and ke
       body: JSON.stringify({ action: 'me' }),
     })).body);
     assert.equal(reload2.player.deck.some((c) => c.id === fuelCard.id), false);
-    assert.equal(reload2.player.deckSlots[1], null);
+    assert.equal(reload2.player.deckSlots[fuelSlotIdx], null);
 
     // Zero ledger drift
     const drift = await store.readOnly((db) => {
