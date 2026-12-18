@@ -195,6 +195,8 @@ export interface StoreItemDef {
   defaultStars: number;
   effectiveStars?: number;
   isGiftedFree?: boolean;
+  isPriceless?: boolean;
+  gifted?: boolean;
   owned?: boolean;
   cosmeticOnly: true;
 }
@@ -249,6 +251,24 @@ export const STORE_CATALOG: StoreItemDef[] = [
 
 export type DynamicCardClass = 'WARRIOR' | 'SENTINEL' | 'MAGE' | 'SHADOW';
 
+export type CardStarTier = 0 | 1 | 2 | 3 | 4 | 5;
+
+export function getDefaultStarTierForRarity(rarity: CardRarity): CardStarTier {
+  switch (rarity) {
+    case 'COMMON':
+      return 0;
+    case 'RARE':
+      return 1;
+    case 'MYTHIC':
+    case 'EPIC':
+      return 3;
+    case 'SHADOW':
+      return 4;
+    case 'LEGENDARY':
+      return 5;
+  }
+}
+
 export interface ShadowCard {
   id: string;
   name: string;
@@ -268,13 +288,15 @@ export interface ShadowCard {
   sourceCardId?: string;
   artSourceName?: string;
   classType?: DynamicCardClass;
-  starTier?: 1 | 2 | 3 | 4 | 5;
+  starTier?: CardStarTier;
   effectId?: string;
   artMotifKey?: string;
   visualColor?: string;
   packWeight?: number;
   maxUpgradeCap?: number;
   burnValue?: number;
+  maxSupply?: number | null;
+  mintedCount?: number;
   shadowExtractable?: boolean;
   equipped: boolean;
 }
@@ -423,6 +445,7 @@ export interface PlayerState {
   packOpenCount: number;
   livingCardArt?: boolean;
   storeUnlocks?: string[];
+  storeGiftedItems?: string[];
   eliteAuraUnlocked?: boolean;
   emotePackUnlocked?: boolean;
   founderBundleUnlocked?: boolean;
@@ -512,6 +535,7 @@ export const INITIAL_DECK: ShadowCard[] = [
     special: 'Double Attack',
     penaltyTag: 'FROZEN -20%',
     artSourceName: 'No-Color Dog',
+    starTier: 4,
     upgradeLevel: 0,
     equipped: true,
   },
@@ -526,6 +550,7 @@ export const INITIAL_DECK: ShadowCard[] = [
     hp: 12,
     special: 'Drain',
     mythicPenalty: 'Recoil -1 Core',
+    starTier: 3,
     upgradeLevel: 0,
     equipped: true,
   },
@@ -539,6 +564,7 @@ export const INITIAL_DECK: ShadowCard[] = [
     def: 5,
     hp: 14,
     special: 'Shield',
+    starTier: 2,
     upgradeLevel: 0,
     equipped: true,
   },
@@ -552,6 +578,7 @@ export const INITIAL_DECK: ShadowCard[] = [
     def: 2,
     hp: 10,
     special: 'Pierce',
+    starTier: 0,
     upgradeLevel: 0,
     equipped: false,
   },
@@ -565,6 +592,7 @@ export const INITIAL_DECK: ShadowCard[] = [
     def: 4,
     hp: 12,
     special: 'Heal',
+    starTier: 1,
     upgradeLevel: 0,
     equipped: false,
   },
@@ -619,6 +647,7 @@ export const INITIAL_PLAYER_STATE: PlayerState = {
   packOpenCount: 0,
   livingCardArt: false,
   storeUnlocks: [],
+  storeGiftedItems: [],
   eliteAuraUnlocked: false,
   emotePackUnlocked: false,
   founderBundleUnlocked: false,
@@ -1624,6 +1653,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 2,
     hp: 10,
     special: 'Pierce',
+    starTier: 0,
   },
   {
     id: 'pack-common-sentinel',
@@ -1635,6 +1665,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 4,
     hp: 11,
     special: 'Shield',
+    starTier: 0,
   },
   {
     id: 'pack-rare-lancer',
@@ -1646,6 +1677,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 3,
     hp: 12,
     special: 'Pierce',
+    starTier: 2,
   },
   {
     id: 'pack-rare-oracle',
@@ -1657,6 +1689,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 5,
     hp: 13,
     special: 'Shield',
+    starTier: 1,
   },
   {
     id: 'pack-mythic-blade',
@@ -1669,6 +1702,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     hp: 14,
     special: 'Double Attack',
     mythicPenalty: 'Recoil -1 Core',
+    starTier: 3,
   },
   {
     id: 'pack-mythic-syphon',
@@ -1681,6 +1715,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     hp: 13,
     special: 'Drain',
     mythicPenalty: 'Expose -1 DEF',
+    starTier: 3,
   },
   {
     id: 'pack-shadow-tank',
@@ -1694,6 +1729,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     special: 'Shield',
     penaltyTag: 'FROZEN -20%',
     artSourceName: 'Paper-Bag Phantom',
+    starTier: 4,
   },
   {
     id: 'pack-legendary-monarch',
@@ -1705,6 +1741,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 5,
     hp: 15,
     special: 'Double Attack',
+    starTier: 5,
   },
   {
     id: 'pack-warrior-yama',
@@ -1716,6 +1753,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 3,
     hp: 12,
     special: 'Pierce',
+    starTier: 2,
   },
   {
     id: 'pack-sentinel-goldfish',
@@ -1727,6 +1765,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 4,
     hp: 12,
     special: 'Shield',
+    starTier: 1,
   },
   {
     id: 'pack-sentinel-door',
@@ -1739,6 +1778,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     hp: 14,
     special: 'Shield',
     mythicPenalty: 'Recoil -1 Core',
+    starTier: 3,
   },
   {
     id: 'pack-mage-jelly',
@@ -1750,6 +1790,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 4,
     hp: 14,
     special: 'Heal',
+    starTier: 5,
   },
   {
     id: 'pack-mage-tv',
@@ -1762,6 +1803,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     hp: 13,
     special: 'Steal',
     mythicPenalty: 'Expose -1 DEF',
+    starTier: 3,
   },
   {
     id: 'pack-shadow-cat',
@@ -1775,6 +1817,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     special: 'Pierce',
     penaltyTag: 'FROZEN -20%',
     artSourceName: 'Inverted Cat',
+    starTier: 4,
   },
   {
     id: 'pack-shadow-spiral',
@@ -1788,6 +1831,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     special: 'Drain',
     penaltyTag: 'FROZEN -20%',
     artSourceName: 'Spiral-Eye Mask',
+    starTier: 4,
   },
   {
     id: 'pack-shadow-statue',
@@ -1801,6 +1845,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     special: 'Heal',
     penaltyTag: 'FROZEN -20%',
     artSourceName: 'Cracked Statue',
+    starTier: 3,
   },
   {
     id: 'pack-donut-monk',
@@ -1812,6 +1857,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 4,
     hp: 13,
     special: 'Heal',
+    starTier: 2,
   },
   {
     id: 'pack-duck-reaper',
@@ -1825,6 +1871,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     special: 'Drain',
     penaltyTag: 'FROZEN -20%',
     artSourceName: 'Rubber Duck Reaper',
+    starTier: 4,
   },
   {
     id: 'pack-cactus-cowboy',
@@ -1836,6 +1883,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 3,
     hp: 12,
     special: 'Double Attack',
+    starTier: 2,
   },
   {
     id: 'pack-sock-sorcerer',
@@ -1847,6 +1895,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 3,
     hp: 11,
     special: 'Steal',
+    starTier: 1,
   },
   {
     id: 'pack-boba-cyclops',
@@ -1859,6 +1908,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     hp: 14,
     special: 'Drain',
     mythicPenalty: 'Expose -1 DEF',
+    starTier: 3,
   },
   {
     id: 'pack-paperclip-crab',
@@ -1870,6 +1920,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 2,
     hp: 10,
     special: 'Pierce',
+    starTier: 0,
   },
   {
     id: 'pack-vending-mimic',
@@ -1881,6 +1932,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 6,
     hp: 15,
     special: 'Shield',
+    starTier: 5,
   },
   {
     id: 'pack-tp-mummy',
@@ -1892,6 +1944,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 4,
     hp: 11,
     special: 'Shield',
+    starTier: 0,
   },
   {
     id: 'pack-cone-knight',
@@ -1903,6 +1956,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     def: 5,
     hp: 13,
     special: 'Shield',
+    starTier: 1,
   },
   {
     id: 'pack-clock-demon',
@@ -1915,6 +1969,7 @@ export const PACK_CARD_POOL: Omit<ShadowCard, 'equipped'>[] = [
     hp: 13,
     special: 'Double Attack',
     mythicPenalty: 'Recoil -1 Core',
+    starTier: 4,
   },
 ];
 
@@ -2026,7 +2081,13 @@ export function unsealObsidianPack(
     return { nextState: state, opened: null, error: `Need ${cost} Cores to unseal pack.` };
   }
 
-  const activePool = opts?.cardPool && opts.cardPool.length >= 2 ? opts.cardPool : PACK_CARD_POOL;
+  const supplyFiltered =
+    opts?.cardPool && opts.cardPool.length >= 2
+      ? opts.cardPool.filter(
+          (c) => typeof c.maxSupply !== 'number' || c.maxSupply <= 0 || (c.mintedCount ?? 0) < c.maxSupply,
+        )
+      : PACK_CARD_POOL;
+  const activePool = supplyFiltered.length >= 2 ? supplyFiltered : PACK_CARD_POOL;
   const packIdx = state.packOpenCount ?? 0;
   const hasSeed = typeof opts?.seed === 'number';
 
@@ -2088,7 +2149,10 @@ export function unsealObsidianPack(
       const dupCores = Math.round(baseDup * dupMultiplier);
       totalDuplicateCores += dupCores;
       return {
-        card: { ...existing },
+        card: {
+          ...existing,
+          starTier: existing.starTier ?? getDefaultStarTierForRarity(existing.rarity),
+        },
         isDuplicate: true,
         duplicateCores: dupCores,
       };
@@ -2096,6 +2160,8 @@ export function unsealObsidianPack(
     const newCard: ShadowCard = {
       ...template,
       id: `${template.id}-${packIdx + 1}-${idx + 1}`,
+      sourceCardId: template.sourceCardId ?? template.id,
+      starTier: template.starTier ?? getDefaultStarTierForRarity(template.rarity),
       equipped: false,
     };
     workingDeck = [...workingDeck, newCard];

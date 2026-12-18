@@ -11,6 +11,7 @@ import {
   resolveFormationClash,
   resolvePreMatchCoinFlip,
   unassignRoleSlot,
+  type ArenaBalanceConfig,
   type ArenaCard,
   type CoinFace,
   type ColiseumDuelState,
@@ -105,6 +106,7 @@ export function createBattleStateFromPlayer(opts: {
   activeScenario?: ScenarioRuleModifier | null;
   maxTurns?: number;
   unlimitedTurns?: boolean;
+  balanceConfig?: Partial<ArenaBalanceConfig>;
 }): ColiseumDuelState {
   return createInitialColiseumState(opts.deck, {
     shadowMonarchLevel: opts.shadowMonarchLevel,
@@ -118,6 +120,7 @@ export function createBattleStateFromPlayer(opts: {
     activeScenario: opts.activeScenario,
     maxTurns: opts.maxTurns,
     unlimitedTurns: opts.unlimitedTurns,
+    balanceConfig: opts.balanceConfig,
   });
 }
 

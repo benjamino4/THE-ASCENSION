@@ -119,6 +119,22 @@ export interface ArenaCard {
   resonanceBonus?: number;
 }
 
+export interface ArenaBalanceConfig {
+  baseCoreHp: number;
+  perfectFitWarriorAtk: number;
+  perfectFitSentinelDef: number;
+  perfectFitMageSpecial: number;
+  liquidHpScale: number;
+}
+
+export const DEFAULT_ARENA_BALANCE_CONFIG: ArenaBalanceConfig = {
+  baseCoreHp: 12,
+  perfectFitWarriorAtk: 1,
+  perfectFitSentinelDef: 1,
+  perfectFitMageSpecial: 1,
+  liquidHpScale: 1,
+};
+
 export type FormationSlots = Record<RoleSlot, ArenaCard | null>;
 export type LockedSlotsMap = Record<RoleSlot, boolean>;
 
@@ -316,6 +332,9 @@ export interface ColiseumDuelState {
   fromScenario?: boolean;
   activeScenarioTitle?: string;
   activeScenarioRuleText?: string;
+  perfectFitWarriorAtk?: number;
+  perfectFitSentinelDef?: number;
+  perfectFitMageSpecial?: number;
 }
 
 const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
@@ -918,6 +937,7 @@ export function createInitialColiseumState(
     activeScenario?: ScenarioRuleModifier | null;
     maxTurns?: number;
     unlimitedTurns?: boolean;
+    balanceConfig?: Partial<ArenaBalanceConfig>;
   },
 ): ColiseumDuelState {
   const mode: ArenaMode = opts?.mode ?? '1v1';
@@ -925,6 +945,10 @@ export function createInitialColiseumState(
   const playerRank: PlayerRank = opts?.playerRank ?? 'E';
   const playerWinStreak = opts?.playerWinStreak ?? 0;
   const isFinalTrial = Boolean(opts?.isFinalTrial);
+  const baseCoreHp = Math.max(6, Math.min(30, Math.round(opts?.balanceConfig?.baseCoreHp ?? DEFAULT_ARENA_BALANCE_CONFIG.baseCoreHp)));
+  const pfWarrior = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitWarriorAtk ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitWarriorAtk)));
+  const pfSentinel = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitSentinelDef ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitSentinelDef)));
+  const pfMage = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitMageSpecial ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitMageSpecial)));
 
   const equippedFirst = [
     ...deck.filter((c) => c.equipped),
@@ -965,6 +989,9 @@ export function createInitialColiseumState(
     unlimitedTurns: Boolean(opts?.unlimitedTurns),
     playerShadowPerfectFitUsed: false,
     opponentShadowPerfectFitUsed: false,
+    perfectFitWarriorAtk: pfWarrior,
+    perfectFitSentinelDef: pfSentinel,
+    perfectFitMageSpecial: pfMage,
     phase: is2v2 ? 'PRE_MATCH' : 'PLANNING',
     playerName,
     playerRank,
@@ -978,10 +1005,10 @@ export function createInitialColiseumState(
     leaderDecision: null,
     canSwapLeader: false,
     leaderSwappedAfterTurn2: false,
-    playerHp: 12,
-    playerMaxHp: 12,
-    opponentHp: 12,
-    opponentMaxHp: 12,
+    playerHp: baseCoreHp,
+    playerMaxHp: baseCoreHp,
+    opponentHp: baseCoreHp,
+    opponentMaxHp: baseCoreHp,
     playerShield: 0,
     opponentShield: 0,
     playerHand,
@@ -1678,8 +1705,9 @@ export function resolveFormationClash(
   // 1) MAGE PHASE
   const pMage = pForm.MAGE;
   const oMage = oForm.MAGE;
-  const pMageFitBonus = pMageFit.perfectFit ? 1 : 0;
-  const oMageFitBonus = oMageFit.perfectFit ? 1 : 0;
+  const pfMageBonus = state.perfectFitMageSpecial ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitMageSpecial;
+  const pMageFitBonus = pMageFit.perfectFit ? pfMageBonus : 0;
+  const oMageFitBonus = oMageFit.perfectFit ? pfMageBonus : 0;
 
   let pHeal = 0;
   let oHeal = 0;
@@ -1985,8 +2013,11 @@ export function resolveFormationClash(
   const pSen = pForm.SENTINEL;
   const oSen = oForm.SENTINEL;
 
+  const pfWarAtk = state.perfectFitWarriorAtk ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitWarriorAtk;
+  const pfSenDef = state.perfectFitSentinelDef ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitSentinelDef;
+
   const pWarFrozenDelta = pWar?.penaltyTag ? getEffectiveCardAtk(pWar) - pWar.atk : 0;
-  const pWarRoleDelta = pWarFit.perfectFit ? 1 : 0;
+  const pWarRoleDelta = pWarFit.perfectFit ? pfWarAtk : 0;
   const pWarEscDelta = pWar && escalationActive ? 2 : 0;
   const pWarAwakeDelta = pWar && playerAwakened ? 2 : 0;
   const pWarDoubleDelta = pWar ? (cardHasActiveEffect(pWar) && pWar.special === 'Double Attack' ? 2 : 0) + warResonance : 0;
@@ -2008,7 +2039,7 @@ export function resolveFormationClash(
     : 0;
 
   const oWarFrozenDelta = oWar?.penaltyTag ? getEffectiveCardAtk(oWar) - oWar.atk : 0;
-  const oWarRoleDelta = oWarFit.perfectFit ? 1 : 0;
+  const oWarRoleDelta = oWarFit.perfectFit ? pfWarAtk : 0;
   const oWarEscDelta = oWar && escalationActive ? 2 : 0;
   const oWarAwakeDelta = oWar && opponentAwakened ? 2 : 0;
   const oWarDoubleDelta = oWar && cardHasActiveEffect(oWar) && oWar.special === 'Double Attack' ? 2 : 0;
@@ -2031,7 +2062,7 @@ export function resolveFormationClash(
 
   // Sentinels DEF mods (+1 Perfect Fit, +1 Resonance on Sentinel Special if Partner offered Sentinel)
   const pSenFrozenDelta = pSen?.penaltyTag ? getEffectiveCardDef(pSen) - pSen.def : 0;
-  const pSenGuardDelta = !playerGuardStolen && pSenFit.perfectFit ? 1 : 0;
+  const pSenGuardDelta = !playerGuardStolen && pSenFit.perfectFit ? pfSenDef : 0;
   const pSenEscDelta = pSen && escalationActive ? 2 : 0;
   const pSenAwakeDelta = pSen && playerAwakened ? 2 : 0;
   const pSenResDelta = pSen && cardHasActiveEffect(pSen) && pSen.special === 'Shield' ? senResonance : 0;
@@ -2049,7 +2080,7 @@ export function resolveFormationClash(
   const pSenDef = pSen ? Math.max(1, pSen.def + pSenMods.reduce((sum, m) => sum + m.delta, 0)) : 0;
 
   const oSenFrozenDelta = oSen?.penaltyTag ? getEffectiveCardDef(oSen) - oSen.def : 0;
-  const oSenGuardDelta = !enemyGuardStolen && oSenFit.perfectFit ? 1 : 0;
+  const oSenGuardDelta = !enemyGuardStolen && oSenFit.perfectFit ? pfSenDef : 0;
   const oSenEscDelta = oSen && escalationActive ? 2 : 0;
   const oSenAwakeDelta = oSen && opponentAwakened ? 2 : 0;
   const oSenMods: ClashStatModifier[] = oSen
