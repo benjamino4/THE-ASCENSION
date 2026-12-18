@@ -24,7 +24,7 @@ Globals:
     CorsConfiguration:
       AllowOrigins:
         - "https://the-ascension.pages.dev"
-        - "https://*.pages.dev"
+        - "https://32110126.the-ascension.pages.dev"
         - "http://localhost:3000"
         - "http://localhost:5173"
       AllowHeaders:
