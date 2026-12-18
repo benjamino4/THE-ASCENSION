@@ -389,6 +389,15 @@ test('Lambda 7: battle-engine supports me/mailbox/matchmaking-join/poll/bot-fall
     });
     assert.equal(logsRes.statusCode, 200);
     assert.ok(JSON.parse(logsRes.body).logs.length >= 2);
+
+    // Admin full-control Lambda actions: effects, store-items, active-battles, anticheat-logs
+    for (const action of ['effects', 'store-items', 'active-battles', 'anticheat-logs']) {
+      const actionRes = await adminBot({
+        headers: { 'X-Telegram-Init-Data': adminInit },
+        body: JSON.stringify({ action, page: 1 }),
+      });
+      assert.equal(actionRes.statusCode, 200, `Expected 200 for Lambda action ${action}`);
+    }
   });
 });
 

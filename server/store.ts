@@ -112,7 +112,7 @@ export interface BattleRecord {
   duel_state: ColiseumDuelState;
   outcome_hash: string | null;
   used_outcome_hashes: string[];
-  status: 'PRE_MATCH' | 'PLANNING' | 'FINISHED' | 'CANCELLED';
+  status: 'PRE_MATCH' | 'PLANNING' | 'FINISHED' | 'CANCELLED' | 'FORCE_ENDED';
   created_at: string;
   updated_at: string;
 }
@@ -320,11 +320,24 @@ export interface StorePendingInvoiceRecord {
   telegramPaymentChargeId?: string;
 }
 
+export interface StoreCatalogCustomItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  defaultStars: number;
+  category: 'COSMETIC' | 'BUNDLE' | 'FEATURE';
+  active: boolean;
+  badge?: string;
+}
+
 export interface StoreConfigRecord {
   priceOverrides: Record<string, number>;
   playerPriceOverrides: Record<string, Record<string, number>>;
   playerFreeGrants: Record<string, string[]>;
   pendingInvoices: Record<string, StorePendingInvoiceRecord>;
+  disabledItemIds?: string[];
+  customItems?: StoreCatalogCustomItem[];
+  itemOverrides?: Record<string, { title?: string; subtitle?: string; defaultStars?: number }>;
 }
 
 export interface DatabaseState {
@@ -1061,7 +1074,14 @@ export function syncPlayerFromClientDeckMutation(
 
   db.shadow_cards[playerId] = nextShadows;
   db.cards_inventory[playerId] = nextInventory;
-  player.deck_slots = [...nextState.deckSlots];
+  const validIds = new Set(nextState.deck.map((c) => c.id));
+  const seenSlotIds = new Set<string>();
+  player.deck_slots = Array.from({ length: 5 }, (_, i) => {
+    const id = nextState.deckSlots[i] ?? null;
+    if (!id || !validIds.has(id) || seenSlotIds.has(id)) return null;
+    seenSlotIds.add(id);
+    return id;
+  });
   player.updated_at = new Date().toISOString();
 }
 
@@ -1071,9 +1091,12 @@ export function toClientPlayerState(db: DatabaseState, playerId: string): Player
 
   const deck = getPlayerCombinedDeck(db, playerId);
   const deckIds = new Set(deck.map((c) => c.id));
+  const seenSlotIds = new Set<string>();
   const deckSlots = Array.from({ length: 5 }, (_, i) => {
     const id = p.deck_slots[i] ?? null;
-    return id && deckIds.has(id) ? id : null;
+    if (!id || !deckIds.has(id) || seenSlotIds.has(id)) return null;
+    seenSlotIds.add(id);
+    return id;
   });
 
   return {
@@ -1130,9 +1153,69 @@ export function ensureStoreConfig(db: DatabaseState): StoreConfigRecord {
       playerPriceOverrides: {},
       playerFreeGrants: {},
       pendingInvoices: {},
+      disabledItemIds: [],
+      customItems: [],
+      itemOverrides: {},
     };
   }
+  if (!Array.isArray(db.store_config.disabledItemIds)) {
+    db.store_config.disabledItemIds = [];
+  }
+  if (!Array.isArray(db.store_config.customItems)) {
+    db.store_config.customItems = [];
+  }
+  if (!db.store_config.itemOverrides || typeof db.store_config.itemOverrides !== 'object') {
+    db.store_config.itemOverrides = {};
+  }
   return db.store_config;
+}
+
+export function getEffectiveStoreCatalog(db: DatabaseState): Array<{
+  id: string;
+  title: string;
+  subtitle: string;
+  defaultStars: number;
+  category: string;
+  badge?: string;
+  active: boolean;
+  isBuiltin: boolean;
+}> {
+  const cfg = ensureStoreConfig(db);
+  const disabled = new Set(cfg.disabledItemIds ?? []);
+  const overrides = cfg.itemOverrides ?? {};
+
+  const builtins = STORE_CATALOG.map((item) => {
+    const ov = overrides[item.id];
+    return {
+      id: item.id,
+      title: ov?.title ?? item.title,
+      subtitle: ov?.subtitle ?? item.subtitle,
+      defaultStars:
+        cfg.priceOverrides[item.id] !== undefined
+          ? cfg.priceOverrides[item.id]!
+          : ov?.defaultStars !== undefined
+            ? ov.defaultStars
+            : item.defaultStars,
+      category: 'FEATURE',
+      badge: item.badge,
+      active: !disabled.has(item.id),
+      isBuiltin: true,
+    };
+  });
+
+  const customs = (cfg.customItems ?? []).map((item) => ({
+    id: item.id,
+    title: item.title,
+    subtitle: item.subtitle,
+    defaultStars:
+      cfg.priceOverrides[item.id] !== undefined ? cfg.priceOverrides[item.id]! : item.defaultStars,
+    category: item.category,
+    badge: item.badge,
+    active: item.active !== false && !disabled.has(item.id),
+    isBuiltin: false,
+  }));
+
+  return [...builtins, ...customs];
 }
 
 export function buildPlayerStoreCatalog(
@@ -1145,12 +1228,16 @@ export function buildPlayerStoreCatalog(
   const clientState = toClientPlayerState(db, playerId);
   const freeGrants = new Set(cfg.playerFreeGrants[tgId] ?? []);
   const playerPrices = cfg.playerPriceOverrides[tgId] ?? {};
+  const disabled = new Set(cfg.disabledItemIds ?? []);
+  const overrides = cfg.itemOverrides ?? {};
 
-  return STORE_CATALOG.map((item) => {
+  const builtinItems = STORE_CATALOG.filter((item) => !disabled.has(item.id)).map((item) => {
+    const ov = overrides[item.id];
     const owned = isStoreItemOwned(clientState, item.id);
     const playerOverride = playerPrices[item.id];
     const globalOverride = cfg.priceOverrides[item.id];
     const isFreeGranted = freeGrants.has(item.id) || (player?.store_gifted_items ?? []).includes(item.id);
+    const baseDefault = ov?.defaultStars !== undefined ? ov.defaultStars : item.defaultStars;
     const rawStars =
       isFreeGranted
         ? 0
@@ -1158,12 +1245,15 @@ export function buildPlayerStoreCatalog(
           ? playerOverride
           : globalOverride !== undefined
             ? globalOverride
-            : item.defaultStars;
+            : baseDefault;
     const effectiveStars = Math.max(0, Math.round(rawStars));
     const isGiftedFree = !owned && effectiveStars === 0;
     const isPriceless = !owned && effectiveStars === 0 && !isFreeGranted;
     return {
       ...item,
+      title: ov?.title ?? item.title,
+      subtitle: ov?.subtitle ?? item.subtitle,
+      defaultStars: baseDefault,
       effectiveStars,
       isGiftedFree,
       isPriceless,
@@ -1171,6 +1261,44 @@ export function buildPlayerStoreCatalog(
       owned,
     };
   });
+
+  const customItems: StoreItemDef[] = (cfg.customItems ?? [])
+    .filter((item) => item.active !== false && !disabled.has(item.id))
+    .map((item) => {
+      const owned = (player?.store_unlocks ?? []).includes(item.id);
+      const playerOverride = playerPrices[item.id];
+      const globalOverride = cfg.priceOverrides[item.id];
+      const isFreeGranted = freeGrants.has(item.id) || (player?.store_gifted_items ?? []).includes(item.id);
+      const rawStars =
+        isFreeGranted
+          ? 0
+          : playerOverride !== undefined
+            ? playerOverride
+            : globalOverride !== undefined
+              ? globalOverride
+              : item.defaultStars;
+      const effectiveStars = Math.max(0, Math.round(rawStars));
+      const isGiftedFree = !owned && effectiveStars === 0;
+      const isPriceless = !owned && effectiveStars === 0 && !isFreeGranted;
+      const mappedCategory: StoreItemDef['category'] =
+        item.category === 'BUNDLE' ? 'BUNDLE' : item.category === 'FEATURE' ? 'ART' : 'AURA';
+      return {
+        id: item.id as StoreItemId,
+        title: item.title,
+        subtitle: item.subtitle,
+        badge: item.badge ?? item.category,
+        category: mappedCategory,
+        defaultStars: item.defaultStars,
+        effectiveStars,
+        isGiftedFree,
+        isPriceless,
+        gifted: isFreeGranted && owned ? true : isFreeGranted,
+        owned,
+        cosmeticOnly: true,
+      };
+    });
+
+  return [...builtinItems, ...customItems];
 }
 
 export function applyStoreUnlockToPlayerRecord(

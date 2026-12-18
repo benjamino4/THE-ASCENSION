@@ -8,27 +8,39 @@ import {
   adminCreateCard,
   adminCreateEffect,
   adminDeleteBot,
+  adminDeleteCard,
+  adminDeleteEffect,
+  adminDeleteScenario,
+  adminDeleteStoreItem,
   adminEditBot,
   adminEditCard,
+  adminEditEffect,
   adminFlagPlayer,
+  adminForceEndBattle,
+  adminGetAntiCheatLogsPage,
   adminGetAuditLogsPage,
   adminGetBotsPage,
   adminGetCardInstances,
   adminGetCardsPage,
+  adminGetEffectsPage,
   adminGetPlayersPage,
+  adminGetStoreItems,
   adminGiftPlayer,
   adminGiftStoreItem,
+  adminListActiveBattles,
   adminResetDatabase,
   adminResetLeaderboard,
   adminResetPlayerSeasonRank,
   adminResetSeason,
   adminSetStorePrice,
   adminToggleScenario,
+  adminToggleStoreItem,
   adminUnbanPlayer,
   adminUpdateGameConfig,
   adminUpdatePackConfig,
   adminUpdateSeason,
   adminUpsertScenario,
+  adminUpsertStoreItem,
   adminWipePlayer,
   appendAdminAuditLog,
   buildEconomyReport,
@@ -169,11 +181,42 @@ export function createAdminBotHandler(store = createLambdaStore()) {
       const data = await store.readOnly((db) => adminGetCardInstances(db, String(body.cardId ?? '')));
       return jsonResponse(200, data);
     }
+    if (action === 'effects') {
+      const page = Number.parseInt(String(body.page ?? '1'), 10) || 1;
+      const pageSize = Number.parseInt(String(body.pageSize ?? '10'), 10) || 10;
+      const data = await store.readOnly((db) => adminGetEffectsPage(db, page, pageSize));
+      return jsonResponse(200, data);
+    }
+    if (action === 'edit-effect') {
+      const out = await store.runTransaction((db) =>
+        adminEditEffect(db, actor, String(body.effectId ?? ''), body.updates ?? body),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'delete-effect') {
+      const out = await store.runTransaction((db) =>
+        adminDeleteEffect(db, actor, String(body.effectId ?? ''), {
+          mode: body.mode === 'reassign' || body.mode === 'remove' ? body.mode : undefined,
+          reassignEffectId: typeof body.reassignEffectId === 'string' ? body.reassignEffectId : undefined,
+          force: Boolean(body.force),
+        }),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error, ...(out.data ?? {}) });
+    }
     if (action === 'edit-card') {
       const out = await store.runTransaction((db) =>
         adminEditCard(db, actor, String(body.cardId ?? ''), body.updates ?? body),
       );
       return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'delete-card') {
+      const out = await store.runTransaction((db) =>
+        adminDeleteCard(db, actor, String(body.cardId ?? ''), {
+          mode: body.mode === 'convert_cores' || body.mode === 'remove' ? body.mode : undefined,
+          force: Boolean(body.force),
+        }),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error, ...(out.data ?? {}) });
     }
     if (action === 'players') {
       const page = Number.parseInt(String(body.page ?? '1'), 10) || 1;
@@ -276,6 +319,26 @@ export function createAdminBotHandler(store = createLambdaStore()) {
       );
       return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
     }
+    if (action === 'store-items') {
+      const data = await store.readOnly((db) => adminGetStoreItems(db));
+      return jsonResponse(200, data);
+    }
+    if (action === 'upsert-store-item') {
+      const out = await store.runTransaction((db) => adminUpsertStoreItem(db, actor, body.payload ?? body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'toggle-store-item') {
+      const out = await store.runTransaction((db) =>
+        adminToggleStoreItem(db, actor, String(body.itemId ?? ''), body.active !== false),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'delete-store-item') {
+      const out = await store.runTransaction((db) =>
+        adminDeleteStoreItem(db, actor, String(body.itemId ?? '')),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
     if (action === 'upsert-scenario') {
       const out = await store.runTransaction((db) => adminUpsertScenario(db, actor, body.payload ?? body));
       return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
@@ -283,6 +346,24 @@ export function createAdminBotHandler(store = createLambdaStore()) {
     if (action === 'toggle-scenario') {
       const out = await store.runTransaction((db) =>
         adminToggleScenario(db, actor, String(body.scenarioId ?? ''), body.active !== false),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'delete-scenario') {
+      const out = await store.runTransaction((db) =>
+        adminDeleteScenario(db, actor, String(body.scenarioId ?? '')),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'active-battles') {
+      const page = Number.parseInt(String(body.page ?? '1'), 10) || 1;
+      const pageSize = Number.parseInt(String(body.pageSize ?? '10'), 10) || 10;
+      const data = await store.readOnly((db) => adminListActiveBattles(db, page, pageSize));
+      return jsonResponse(200, data);
+    }
+    if (action === 'force-end-battle') {
+      const out = await store.runTransaction((db) =>
+        adminForceEndBattle(db, actor, String(body.battleId ?? ''), typeof body.reason === 'string' ? body.reason : undefined),
       );
       return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
     }
@@ -335,14 +416,30 @@ export function createAdminBotHandler(store = createLambdaStore()) {
       return jsonResponse(200, await store.readOnly((db) => buildEconomyReport(db)));
     }
     if (action === 'audit-logs') {
-      if (body.page !== undefined) {
+      const filters = {
+        adminId: typeof body.adminId === 'string' ? body.adminId : undefined,
+        action: typeof body.filterAction === 'string' ? body.filterAction : undefined,
+        target: typeof body.target === 'string' ? body.target : undefined,
+      };
+      if (body.page !== undefined || filters.adminId || filters.action || filters.target) {
         const page = Number.parseInt(String(body.page ?? '1'), 10) || 1;
         const pageSize = Number.parseInt(String(body.pageSize ?? '20'), 10) || 20;
-        const data = await store.readOnly((db) => adminGetAuditLogsPage(db, page, pageSize));
+        const data = await store.readOnly((db) => adminGetAuditLogsPage(db, page, pageSize, filters));
         return jsonResponse(200, data);
       }
       const logs = await store.readOnly((db) => db.admin_audit_logs.slice(-200).reverse());
       return jsonResponse(200, { logs });
+    }
+    if (action === 'anticheat-logs') {
+      const page = Number.parseInt(String(body.page ?? '1'), 10) || 1;
+      const pageSize = Number.parseInt(String(body.pageSize ?? '20'), 10) || 20;
+      const filters = {
+        severity: typeof body.severity === 'string' ? body.severity : undefined,
+        eventType: typeof body.eventType === 'string' ? body.eventType : undefined,
+        telegramId: typeof body.telegramId === 'string' ? body.telegramId : undefined,
+      };
+      const data = await store.readOnly((db) => adminGetAntiCheatLogsPage(db, page, pageSize, filters));
+      return jsonResponse(200, data);
     }
     if (action === 'delete-audit-logs') {
       await store.runTransaction((db) => {

@@ -51,27 +51,39 @@ import {
   adminCreateCard,
   adminCreateEffect,
   adminDeleteBot,
+  adminDeleteCard,
+  adminDeleteEffect,
+  adminDeleteScenario,
+  adminDeleteStoreItem,
   adminEditBot,
   adminEditCard,
+  adminEditEffect,
   adminFlagPlayer,
+  adminForceEndBattle,
+  adminGetAntiCheatLogsPage,
   adminGetAuditLogsPage,
   adminGetBotsPage,
   adminGetCardInstances,
   adminGetCardsPage,
+  adminGetEffectsPage,
   adminGetPlayersPage,
+  adminGetStoreItems,
   adminGiftPlayer,
   adminGiftStoreItem,
+  adminListActiveBattles,
   adminResetDatabase,
   adminResetLeaderboard,
   adminResetPlayerSeasonRank,
   adminResetSeason,
   adminSetStorePrice,
   adminToggleScenario,
+  adminToggleStoreItem,
   adminUnbanPlayer,
   adminUpdateGameConfig,
   adminUpdatePackConfig,
   adminUpdateSeason,
   adminUpsertScenario,
+  adminUpsertStoreItem,
   adminWipePlayer,
   buildEconomyReport,
   buildPlayerReport,
@@ -2161,6 +2173,44 @@ export function createServerApp(store = new ServerStore()): express.Express {
     res.status(out.status).json(out.data);
   });
 
+  app.get('/api/admin/effects/page', async (req: AuthedRequest, res: Response) => {
+    const pageNum = Math.max(1, Number.parseInt(String(req.query?.page ?? '1'), 10) || 1);
+    const data = await store.readOnly((db) => adminGetEffectsPage(db, pageNum, 10));
+    res.json(data);
+  });
+
+  app.patch('/api/admin/effects/:effectId', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const effectId = String(req.params.effectId ?? '');
+    const out = await store.runTransaction((db) =>
+      adminEditEffect(db, actor, effectId, (req.body ?? {}) as Record<string, unknown>),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.delete('/api/admin/effects/:effectId', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const effectId = String(req.params.effectId ?? '');
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const mode = body.mode === 'reassign' || body.mode === 'remove' ? body.mode : undefined;
+    const out = await store.runTransaction((db) =>
+      adminDeleteEffect(db, actor, effectId, {
+        mode,
+        reassignEffectId: typeof body.reassignEffectId === 'string' ? body.reassignEffectId : undefined,
+        force: Boolean(body.force),
+      }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error, ...(out.data ?? {}) });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
   app.get('/api/admin/cards', async (req: AuthedRequest, res: Response) => {
     if (req.query?.page !== undefined) {
       const pageNum = Math.max(1, Number.parseInt(String(req.query.page), 10) || 1);
@@ -2201,6 +2251,21 @@ export function createServerApp(store = new ServerStore()): express.Express {
     const cardId = String(req.params.cardId ?? '');
     const out = await store.readOnly((db) => adminGetCardInstances(db, cardId));
     res.json(out);
+  });
+
+  app.delete('/api/admin/cards/:cardId', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const cardId = String(req.params.cardId ?? '');
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const mode = body.mode === 'convert_cores' || body.mode === 'remove' ? body.mode : undefined;
+    const out = await store.runTransaction((db) =>
+      adminDeleteCard(db, actor, cardId, { mode, force: Boolean(body.force) }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error, ...(out.data ?? {}) });
+      return;
+    }
+    res.status(out.status).json(out.data);
   });
 
   app.get('/api/admin/players', async (req: AuthedRequest, res: Response) => {
@@ -2384,6 +2449,35 @@ export function createServerApp(store = new ServerStore()): express.Express {
     res.status(out.status).json(out.data);
   });
 
+  app.delete('/api/admin/scenarios/:scenarioId', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const scenarioId = String(req.params.scenarioId ?? '');
+    const out = await store.runTransaction((db) => adminDeleteScenario(db, actor, scenarioId));
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.get('/api/admin/battles/active', async (req: AuthedRequest, res: Response) => {
+    const pageNum = Math.max(1, Number.parseInt(String(req.query?.page ?? '1'), 10) || 1);
+    const data = await store.readOnly((db) => adminListActiveBattles(db, pageNum, 15));
+    res.json(data);
+  });
+
+  app.post('/api/admin/battles/:battleId/force-end', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const battleId = String(req.params.battleId ?? '');
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined;
+    const out = await store.runTransaction((db) => adminForceEndBattle(db, actor, battleId, reason));
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
   app.post('/api/admin/gift', async (req: AuthedRequest, res: Response) => {
     const actor = req.adminCtx!;
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -2432,6 +2526,46 @@ export function createServerApp(store = new ServerStore()): express.Express {
         freeOfferOnly: Boolean(body.freeOfferOnly),
       }),
     );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.get('/api/admin/store/items', async (_req: AuthedRequest, res: Response) => {
+    const data = await store.readOnly((db) => adminGetStoreItems(db));
+    res.json(data);
+  });
+
+  app.post('/api/admin/store/items', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const out = await store.runTransaction((db) =>
+      adminUpsertStoreItem(db, actor, (req.body ?? {}) as Record<string, unknown>),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.patch('/api/admin/store/items/:itemId/toggle', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const itemId = String(req.params.itemId ?? '');
+    const active = req.body?.active !== false;
+    const out = await store.runTransaction((db) => adminToggleStoreItem(db, actor, itemId, active));
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.delete('/api/admin/store/items/:itemId', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const itemId = String(req.params.itemId ?? '');
+    const out = await store.runTransaction((db) => adminDeleteStoreItem(db, actor, itemId));
     if (!out.ok) {
       res.status(out.status).json({ error: out.error });
       return;
@@ -2570,14 +2704,30 @@ export function createServerApp(store = new ServerStore()): express.Express {
   });
 
   app.get('/api/admin/audit-logs', async (req: AuthedRequest, res: Response) => {
-    if (req.query?.page !== undefined) {
-      const pageNum = Math.max(1, Number.parseInt(String(req.query.page), 10) || 1);
-      const data = await store.readOnly((db) => adminGetAuditLogsPage(db, pageNum, 20));
+    const filters = {
+      adminId: typeof req.query?.adminId === 'string' ? req.query.adminId : undefined,
+      action: typeof req.query?.action === 'string' ? req.query.action : undefined,
+      target: typeof req.query?.target === 'string' ? req.query.target : undefined,
+    };
+    if (req.query?.page !== undefined || filters.adminId || filters.action || filters.target) {
+      const pageNum = Math.max(1, Number.parseInt(String(req.query?.page ?? '1'), 10) || 1);
+      const data = await store.readOnly((db) => adminGetAuditLogsPage(db, pageNum, 20, filters));
       res.json(data);
       return;
     }
     const logs = await store.readOnly((db) => db.admin_audit_logs.slice(-200).reverse());
     res.json({ logs });
+  });
+
+  app.get('/api/admin/anticheat-logs', async (req: AuthedRequest, res: Response) => {
+    const pageNum = Math.max(1, Number.parseInt(String(req.query?.page ?? '1'), 10) || 1);
+    const filters = {
+      severity: typeof req.query?.severity === 'string' ? req.query.severity : undefined,
+      eventType: typeof req.query?.eventType === 'string' ? req.query.eventType : undefined,
+      telegramId: typeof req.query?.telegramId === 'string' ? req.query.telegramId : undefined,
+    };
+    const data = await store.readOnly((db) => adminGetAntiCheatLogsPage(db, pageNum, 20, filters));
+    res.json(data);
   });
 
   app.delete('/api/admin/audit-logs', async (req: AuthedRequest, res: Response) => {

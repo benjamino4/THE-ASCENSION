@@ -39,6 +39,8 @@ export interface RpgCardProps {
   livingState?: 'idle' | 'attack' | 'hit' | 'cast' | null;
   livingCardArt?: boolean;
   showLivingBadge?: boolean;
+  animationsPaused?: boolean;
+  interactiveTilt?: boolean;
   className?: string;
 }
 
@@ -145,48 +147,48 @@ export const RARITY_THEME: Record<
     haloBg: 'linear-gradient(180deg, #BAE6FD 0%, #38BDF8 55%, #1E3A8A 100%)',
   },
   MYTHIC: {
-    metalTop: '#FDE68A',
-    metalMid: '#7C3AED',
-    metalBot: '#3B0A8A',
-    rimTop: 'rgba(253, 230, 138, 0.88)',
-    rimBottom: 'rgba(59, 10, 138, 0.92)',
-    accentHex: '#A855F7',
-    plateBg: 'linear-gradient(180deg, rgba(76,29,149,0.9) 0%, rgba(30,7,72,0.98) 100%)',
-    textAccent: 'text-[#FDE68A]',
-    haloBg: 'linear-gradient(180deg, #FDE68A 0%, #A855F7 52%, #4C1D95 100%)',
+    metalTop: '#E9D5FF',
+    metalMid: '#9333EA',
+    metalBot: '#3B0764',
+    rimTop: 'rgba(233, 213, 255, 0.92)',
+    rimBottom: '#3B0764',
+    accentHex: '#34D399',
+    plateBg: 'linear-gradient(180deg, rgba(88,28,135,0.92) 0%, rgba(28,7,54,0.98) 100%)',
+    textAccent: 'text-[#34D399]',
+    haloBg: 'linear-gradient(180deg, #E9D5FF 0%, #9333EA 55%, #34D399 100%)',
   },
   EPIC: {
-    metalTop: '#F3E8FF',
+    metalTop: '#E9D5FF',
     metalMid: '#9333EA',
-    metalBot: '#4C1D95',
-    rimTop: 'rgba(233, 213, 255, 0.82)',
-    rimBottom: 'rgba(76, 29, 149, 0.92)',
-    accentHex: '#A855F7',
-    plateBg: 'linear-gradient(180deg, rgba(59,19,112,0.9) 0%, rgba(23,6,48,0.98) 100%)',
+    metalBot: '#3B0764',
+    rimTop: 'rgba(233, 213, 255, 0.88)',
+    rimBottom: '#3B0764',
+    accentHex: '#34D399',
+    plateBg: 'linear-gradient(180deg, rgba(88,28,135,0.92) 0%, rgba(28,7,54,0.98) 100%)',
     textAccent: 'text-[#E9D5FF]',
-    haloBg: 'linear-gradient(180deg, #E9D5FF 0%, #9333EA 55%, #4C1D95 100%)',
+    haloBg: 'linear-gradient(180deg, #E9D5FF 0%, #9333EA 55%, #3B0764 100%)',
   },
   LEGENDARY: {
-    metalTop: '#FEF3C7',
-    metalMid: '#FF7A00',
-    metalBot: '#9A3412',
-    rimTop: 'rgba(254, 243, 199, 0.92)',
-    rimBottom: 'rgba(154, 52, 18, 0.95)',
+    metalTop: '#FDE68A',
+    metalMid: '#F59E0B',
+    metalBot: '#EA580C',
+    rimTop: 'rgba(254, 243, 199, 0.96)',
+    rimBottom: '#9A3412',
     accentHex: '#F59E0B',
-    plateBg: 'linear-gradient(180deg, rgba(124,45,18,0.92) 0%, rgba(45,15,5,0.98) 100%)',
-    textAccent: 'text-[#FDE68A]',
-    haloBg: 'linear-gradient(180deg, #FEF3C7 0%, #F97316 52%, #9A3412 100%)',
+    plateBg: 'linear-gradient(180deg, rgba(124,45,18,0.94) 0%, rgba(45,15,5,0.98) 100%)',
+    textAccent: 'text-[#18181B]',
+    haloBg: 'linear-gradient(180deg, #FEF08A 0%, #F59E0B 55%, #EA580C 100%)',
   },
   SHADOW: {
     metalTop: '#F4F4F5',
-    metalMid: '#52525B',
+    metalMid: '#27272A',
     metalBot: '#09090B',
-    rimTop: 'rgba(244, 244, 245, 0.72)',
-    rimBottom: 'rgba(24, 24, 27, 0.94)',
-    accentHex: '#D4D4D8',
-    plateBg: 'linear-gradient(180deg, rgba(24,24,27,0.94) 0%, rgba(5,5,7,0.98) 100%)',
+    rimTop: 'rgba(244, 244, 245, 0.78)',
+    rimBottom: '#09090B',
+    accentHex: '#FF2A5F',
+    plateBg: 'linear-gradient(180deg, rgba(24,24,27,0.96) 0%, rgba(9,9,11,0.99) 100%)',
     textAccent: 'text-[#F4F4F5]',
-    haloBg: 'linear-gradient(180deg, #F4F4F5 0%, #71717A 52%, #18181B 100%)',
+    haloBg: 'linear-gradient(180deg, #F4F4F5 0%, #FF2A5F 52%, #09090B 100%)',
   },
 };
 
@@ -216,28 +218,37 @@ export const ROLE_BODY_THEME: Record<
     subtitle: 'WARRIOR',
   },
   GUARD: {
-    gradient: 'linear-gradient(155deg, #3B82F6 0%, #1D4ED8 50%, #172E73 100%)',
-    panelBg: 'linear-gradient(180deg, rgba(19, 32, 74, 0.94) 0%, rgba(7, 14, 38, 0.98) 100%)',
-    headerBg: 'linear-gradient(180deg, rgba(11, 20, 52, 0.58) 0%, rgba(23, 37, 84, 0.36) 100%)',
-    badgeBg: '#DBEAFE',
-    badgeText: '#1E3A8A',
-    borderTop: 'rgba(191, 219, 254, 0.78)',
-    borderBot: '#0F1F4E',
-    haloGradient: 'linear-gradient(180deg, #93C5FD 0%, #2563EB 55%, #1E3A8A 100%)',
+    gradient: 'linear-gradient(155deg, #0284C7 0%, #1E40AF 100%)',
+    panelBg: 'linear-gradient(180deg, rgba(15, 38, 92, 0.95) 0%, rgba(7, 18, 48, 0.98) 100%)',
+    headerBg: 'linear-gradient(180deg, rgba(8, 25, 68, 0.62) 0%, rgba(30, 64, 175, 0.36) 100%)',
+    badgeBg: '#F0F9FF',
+    badgeText: '#1E40AF',
+    borderTop: 'rgba(224, 242, 254, 0.85)',
+    borderBot: '#0F255E',
+    haloGradient: 'linear-gradient(180deg, #7DD3FC 0%, #0284C7 55%, #1E40AF 100%)',
     subtitle: 'SENTINEL',
   },
   CHANNEL: {
-    gradient: 'linear-gradient(155deg, #8B5CF6 0%, #6D28D9 50%, #431787 100%)',
-    panelBg: 'linear-gradient(180deg, rgba(49, 15, 94, 0.94) 0%, rgba(18, 5, 40, 0.98) 100%)',
-    headerBg: 'linear-gradient(180deg, rgba(28, 7, 58, 0.58) 0%, rgba(59, 19, 112, 0.36) 100%)',
-    badgeBg: '#F3E8FF',
-    badgeText: '#4C1D95',
-    borderTop: 'rgba(233, 213, 255, 0.78)',
-    borderBot: '#290B57',
-    haloGradient: 'linear-gradient(180deg, #D8B4FE 0%, #7C3AED 55%, #4C1D95 100%)',
+    gradient: 'linear-gradient(155deg, #9333EA 0%, #581C87 60%, #3B0764 100%)',
+    panelBg: 'linear-gradient(180deg, rgba(58, 12, 92, 0.95) 0%, rgba(22, 4, 42, 0.98) 100%)',
+    headerBg: 'linear-gradient(180deg, rgba(34, 6, 60, 0.62) 0%, rgba(88, 28, 135, 0.38) 100%)',
+    badgeBg: '#E9D5FF',
+    badgeText: '#3B0764',
+    borderTop: 'rgba(233, 213, 255, 0.85)',
+    borderBot: '#290549',
+    haloGradient: 'linear-gradient(180deg, #E9D5FF 0%, #9333EA 55%, #34D399 100%)',
     subtitle: 'MAGE',
   },
 };
+
+function deterministicCardHash(seed: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
 
 function getMicroSpecialTag(special: CardSpecial): string {
   switch (special) {
@@ -279,6 +290,8 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   livingState = null,
   livingCardArt = false,
   showLivingBadge = false,
+  animationsPaused = false,
+  interactiveTilt = false,
   className = '',
 }) => {
   const isCommon = rarity === 'COMMON';
@@ -365,47 +378,218 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const showHalo =
     !suppressHalo && ((isAnyHand && selected) || ((isLarge || isPack) && (isLegendary || isMythic)));
 
+  const hash = deterministicCardHash(cardId ?? name);
+  const staggerDelaySec = ((hash % 40) / 10).toFixed(1); // 0.0–3.9s
+  const lowerName = name.toLowerCase();
+  const isToxicCursed =
+    special === 'Drain' ||
+    lowerName.includes('toxic') ||
+    lowerName.includes('cursed') ||
+    lowerName.includes('venom') ||
+    lowerName.includes('jelly') ||
+    lowerName.includes('goblin') ||
+    lowerName.includes('slime');
+  const isCelestialDivine =
+    special === 'Heal' ||
+    lowerName.includes('celestial') ||
+    lowerName.includes('divine') ||
+    lowerName.includes('angel') ||
+    lowerName.includes('donut') ||
+    lowerName.includes('teapot');
+
+  const isShadowOrMonster =
+    isShadow ||
+    isToxicCursed ||
+    lowerName.includes('demon') ||
+    lowerName.includes('ghost') ||
+    lowerName.includes('mimic') ||
+    lowerName.includes('reaper') ||
+    lowerName.includes('mummy') ||
+    lowerName.includes('imp');
+
   const cardBg = isShadow
-    ? 'linear-gradient(155deg, #27272A 0%, #141418 52%, #050507 100%)'
-    : roleStyle.gradient;
+    ? 'linear-gradient(155deg, #27272A 0%, #09090B 100%)'
+    : isLegendary
+      ? 'linear-gradient(155deg, #F59E0B 0%, #EA580C 100%)'
+      : isMythic
+        ? 'linear-gradient(155deg, #9333EA 0%, #581C87 60%, #3B0764 100%)'
+        : role === 'GUARD'
+          ? 'linear-gradient(155deg, #0284C7 0%, #1E40AF 100%)'
+          : isToxicCursed
+            ? 'linear-gradient(155deg, #059669 0%, #064E3B 100%)'
+            : isCelestialDivine
+              ? 'linear-gradient(155deg, #DB2777 0%, #831843 100%)'
+              : roleStyle.gradient;
 
   const panelBg = isShadow
-    ? 'linear-gradient(180deg, rgba(22,22,26,0.94) 0%, rgba(6,6,8,0.98) 100%)'
-    : roleStyle.panelBg;
+    ? 'linear-gradient(180deg, rgba(24,24,27,0.96) 0%, rgba(9,9,11,0.99) 100%)'
+    : isLegendary
+      ? 'linear-gradient(180deg, rgba(124,45,18,0.94) 0%, rgba(45,15,5,0.98) 100%)'
+      : isMythic
+        ? 'linear-gradient(180deg, rgba(88,28,135,0.94) 0%, rgba(28,7,54,0.98) 100%)'
+        : isToxicCursed
+          ? 'linear-gradient(180deg, rgba(6,78,59,0.94) 0%, rgba(2,44,34,0.98) 100%)'
+          : isCelestialDivine
+            ? 'linear-gradient(180deg, rgba(131,24,67,0.94) 0%, rgba(62,10,32,0.98) 100%)'
+            : roleStyle.panelBg;
 
   const headerBg = isShadow
-    ? 'linear-gradient(180deg, rgba(6,6,9,0.68) 0%, rgba(24,24,27,0.42) 100%)'
-    : roleStyle.headerBg;
+    ? 'linear-gradient(180deg, rgba(9,9,11,0.78) 0%, rgba(24,24,27,0.52) 100%)'
+    : isLegendary
+      ? 'linear-gradient(180deg, rgba(254,243,199,0.62) 0%, rgba(245,158,11,0.34) 100%)'
+      : isToxicCursed
+        ? 'linear-gradient(180deg, rgba(4,47,36,0.62) 0%, rgba(5,150,105,0.32) 100%)'
+        : isCelestialDivine
+          ? 'linear-gradient(180deg, rgba(80,7,36,0.56) 0%, rgba(219,39,119,0.32) 100%)'
+          : roleStyle.headerBg;
 
   const roundedClass = isLarge || isPack ? 'rounded-[15px]' : isClash ? 'rounded-[13px]' : 'rounded-[11px]';
 
   const topRimColor = isWounded
-    ? 'rgba(252, 165, 165, 0.88)'
+    ? 'rgba(252, 165, 165, 0.92)'
     : isShadow
-      ? 'rgba(244, 244, 245, 0.6)'
-      : isMythic || isLegendary
-        ? 'rgba(254, 243, 199, 0.86)'
-        : roleStyle.borderTop;
+      ? 'rgba(244, 244, 245, 0.72)'
+      : isMythic
+        ? '#E9D5FF'
+        : isLegendary
+          ? '#FEF3C7'
+          : isToxicCursed
+            ? '#A3E635'
+            : isCelestialDivine
+              ? '#FDE68A'
+              : roleStyle.borderTop;
 
   const bottomEdgeColor = isWounded
     ? '#7F1D1D'
     : isShadow
       ? '#09090B'
-      : roleStyle.borderBot;
+      : isLegendary
+        ? '#9A3412'
+        : isMythic
+          ? '#3B0764'
+          : isToxicCursed
+            ? '#022C22'
+            : isCelestialDivine
+              ? '#500724'
+              : roleStyle.borderBot;
 
   const haloGradient = isShadow
-    ? 'linear-gradient(180deg, #F4F4F5 0%, #52525B 55%, #09090B 100%)'
-    : roleStyle.haloGradient;
+    ? 'linear-gradient(180deg, #F4F4F5 0%, #FF2A5F 52%, #09090B 100%)'
+    : isMythic
+      ? 'linear-gradient(180deg, #E9D5FF 0%, #9333EA 55%, #34D399 100%)'
+      : isLegendary
+        ? 'linear-gradient(180deg, #FEF08A 0%, #F59E0B 55%, #EA580C 100%)'
+        : isToxicCursed
+          ? 'linear-gradient(180deg, #A3E635 0%, #059669 55%, #064E3B 100%)'
+          : isCelestialDivine
+            ? 'linear-gradient(180deg, #FDE68A 0%, #DB2777 55%, #831843 100%)'
+            : roleStyle.haloGradient;
+
+  const headerNameClass = isLegendary ? 'text-[#18181B]' : 'text-[#FFFFFF]';
+  const headerSubClass = isLegendary
+    ? 'text-[#18181B]/80'
+    : isShadow
+      ? 'text-[#FF2A5F]'
+      : isMythic
+        ? 'text-[#34D399]'
+        : isToxicCursed
+          ? 'text-[#A3E635]'
+          : isCelestialDivine
+            ? 'text-[#FDE68A]'
+            : 'text-white/90';
+  const headerStatNumClass = isLegendary
+    ? 'text-[#18181B]'
+    : role === 'GUARD'
+      ? 'text-[#F0F9FF]'
+      : 'text-[#FFFFFF]';
+  const headerStatLabelClass = isLegendary ? 'text-[#18181B]/70' : 'text-white/75';
+  const headerTextShadow = isLegendary
+    ? '0 0.5px 0 rgba(255, 255, 255, 0.45)'
+    : '0 1.5px 0 rgba(0, 0, 0, 0.92)';
 
   const showHeaderGem = isHand || isClash || isPack || isLarge;
   const showFooterBarMeta = isHand || isClash || isPack || isLarge;
 
+  // Interactive 3D Tilt (clamped ±12deg via requestAnimationFrame, disabled when prefers-reduced-motion)
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const glintRef = useRef<HTMLDivElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const reducedMotionRef = useRef(false);
+  const [tapReact, setTapReact] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      reducedMotionRef.current = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+    return () => {
+      if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  const applyTilt = (rx: number, ry: number, gx: number, gy: number) => {
+    if (bodyRef.current) {
+      bodyRef.current.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    }
+    if (glintRef.current) {
+      glintRef.current.style.transform = `translate3d(${gx.toFixed(1)}%, ${gy.toFixed(1)}%, 0) rotate(24deg)`;
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!interactiveTilt || reducedMotionRef.current || !stageRef.current) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = Math.max(-1, Math.min(1, ((e.clientX - rect.left) / rect.width) * 2 - 1));
+    const ny = Math.max(-1, Math.min(1, ((e.clientY - rect.top) / rect.height) * 2 - 1));
+    const rx = -ny * 12;
+    const ry = nx * 12;
+    const gx = nx * 28;
+    const gy = ny * 18;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => applyTilt(rx, ry, gx, gy));
+  };
+
+  const handlePointerLeave = () => {
+    if (!interactiveTilt) return;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => applyTilt(0, 0, 0, 0));
+  };
+
+  const handleCardTap = () => {
+    if (!livingCardArt || animationsPaused || reducedMotionRef.current) return;
+    setTapReact(false);
+    requestAnimationFrame(() => {
+      setTapReact(true);
+      window.setTimeout(() => setTapReact(false), 480);
+    });
+  };
+
+  const lcaActive = livingCardArt && !animationsPaused;
+
   return (
     <div
-      className={`relative ${outerSizeClass} transition-transform duration-150 ${selectedStateClass} ${
+      ref={stageRef}
+      onPointerMove={interactiveTilt ? handlePointerMove : undefined}
+      onPointerLeave={interactiveTilt ? handlePointerLeave : undefined}
+      onPointerCancel={interactiveTilt ? handlePointerLeave : undefined}
+      onClick={livingCardArt ? handleCardTap : undefined}
+      className={`card-3d-stage relative ${outerSizeClass} transition-transform duration-150 ${selectedStateClass} ${
         isShattered ? 'grayscale opacity-75' : ''
-      } ${livingState === 'hit' ? 'animate-card-hit-shake' : ''} ${className}`}
+      } ${livingState === 'hit' ? 'animate-card-hit-shake' : ''} ${
+        animationsPaused ? 'lca-paused' : ''
+      } ${tapReact ? 'lca-tap-react' : ''} ${className}`}
     >
+      {/* Plane 0: Elliptical Floor Shadow (ZERO blur) */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute -bottom-[5px] left-[10%] right-[10%] h-[10px] rounded-full ${
+          selected ? 'scale-105 opacity-90' : 'opacity-70'
+        }`}
+        style={{ background: 'rgba(2, 2, 7, 0.72)' }}
+      />
       {/* Clean Solid Cardstock Cast Shadow (ZERO blur) */}
       <div
         aria-hidden="true"
@@ -433,18 +617,24 @@ export const RpgCard: React.FC<RpgCardProps> = ({
         />
       )}
 
-      <div className={`rpg-foil-host block w-full h-full ${roundedClass}`}>
-        {/* Clean Solid-Color Borderless Collectible Card Body with 2.5-3px Cardstock Extrusion */}
+      <div
+        ref={bodyRef}
+        className={`card-3d-body rpg-foil-host block w-full h-full ${roundedClass} ${
+          lcaActive && !isCompact ? 'lca-shudder' : ''
+        }`}
+        style={lcaActive && !isCompact ? { animationDelay: `${staggerDelaySec}s` } : undefined}
+      >
+        {/* Clean Solid-Color Borderless Collectible Card Body with 1px Top/Left Specular + 3px Dark Bottom Edge */}
         <div
           className={`relative w-full h-full flex flex-col justify-between overflow-hidden ${roundedClass}`}
           style={{
             background: cardBg,
-            borderTop: `1.5px solid ${topRimColor}`,
-            borderLeft: `1.5px solid ${topRimColor}`,
-            borderRight: isCompact ? `2.5px solid ${bottomEdgeColor}` : `3px solid ${bottomEdgeColor}`,
+            borderTop: `1px solid ${topRimColor}`,
+            borderLeft: `1px solid ${topRimColor}`,
+            borderRight: isCompact ? `2px solid ${bottomEdgeColor}` : `3px solid ${bottomEdgeColor}`,
             borderBottom: isCompact ? `2.5px solid ${bottomEdgeColor}` : `3px solid ${bottomEdgeColor}`,
             boxShadow:
-              'inset 1px 1px 0 rgba(255, 255, 255, 0.28), inset -1.5px -1.5px 0 rgba(3, 1, 10, 0.42)',
+              'inset 1px 1px 0 rgba(255, 255, 255, 0.34), inset -1.5px -1.5px 0 rgba(3, 1, 10, 0.48)',
           }}
         >
           {/* Subtle Inner Cardstock Micro-Grain & Directional Lighting (Zero Blur) */}
@@ -457,8 +647,21 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             }}
           />
 
-          {/* Pure CSS Foil Sheen Overlay */}
+          {/* Pure CSS Foil Sheen Overlay (Plane 3 glint shifts on 3D tilt) */}
           <div className="rpg-foil-sheen" data-foil={effectiveFoil} aria-hidden="true" />
+          <div
+            ref={glintRef}
+            aria-hidden="true"
+            className={`card-3d-plane-3 pointer-events-none absolute -inset-y-8 -left-1/3 w-2/5 opacity-0 ${
+              interactiveTilt || lcaActive ? 'opacity-100' : ''
+            } ${lcaActive && !isCompact ? 'lca-foil-sweep' : ''}`}
+            style={{
+              background:
+                'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.26) 45%, rgba(253,230,138,0.18) 55%, transparent 100%)',
+              transform: 'rotate(24deg)',
+              animationDelay: `${staggerDelaySec}s`,
+            }}
+          />
 
           {/* Subtle Corner Filigree for Mythic / Legendary */}
           {(isMythic || isLegendary) && (
@@ -515,9 +718,9 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                       : 'px-1 pt-0.5 pb-0.5'
             }`}
           >
-            {/* 1) EMBOSSED RECESSED HEADER BAR: Name + Subtitle + Tucked Gem | Giant Embossed DEF | ATK | HP */}
+            {/* 1) EMBOSSED RECESSED HEADER BAR (Plane 3): Name + Subtitle + Tucked Gem | DEF | ATK | HP */}
             <div
-              className={`w-full flex items-center justify-between gap-1 shrink-0 ${
+              className={`card-3d-plane-3 w-full flex items-center justify-between gap-1 shrink-0 ${
                 isLarge
                   ? 'px-1.5 py-1 rounded-[7px] mb-1'
                   : isPack
@@ -529,12 +732,12 @@ export const RpgCard: React.FC<RpgCardProps> = ({
               style={{
                 background: headerBg,
                 boxShadow:
-                  'inset 0 1.5px 0 rgba(2, 1, 8, 0.65), 0 1px 0 rgba(255, 255, 255, 0.16)',
+                  'inset 0 1.5px 0 rgba(2, 1, 8, 0.48), 0 1px 0 rgba(255, 255, 255, 0.18)',
               }}
             >
               <div className="min-w-0 flex-1 text-left">
                 <p
-                  className={`font-black text-[#FFFFFF] leading-[1.05] truncate ${
+                  className={`font-black ${headerNameClass} leading-[1.05] truncate ${
                     isSlot
                       ? 'text-[6.5px]'
                       : isHand6
@@ -551,7 +754,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                                   ? 'text-[11.8px]'
                                   : 'text-[13.5px]'
                   }`}
-                  style={{ textShadow: '0 1.5px 0 rgba(0, 0, 0, 0.92)' }}
+                  style={{ textShadow: headerTextShadow }}
                 >
                   {isLarge || isClash || isPack ? name : shortName}
                 </p>
@@ -569,16 +772,16 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                     />
                   )}
                   <p
-                    className={`font-extrabold uppercase tracking-wider leading-none truncate ${
+                    className={`font-extrabold uppercase tracking-wider leading-none truncate ${headerSubClass} ${
                       isSlot
-                        ? 'text-[4.4px] text-white/85'
+                        ? 'text-[4.4px]'
                         : isCompact
-                          ? 'text-[5px] text-white/85'
+                          ? 'text-[5px]'
                           : isClash
-                            ? 'text-[5.8px] text-white/85'
+                            ? 'text-[5.8px]'
                             : isPack
-                              ? 'text-[6.5px] text-white/90'
-                              : 'text-[7.8px] text-white/90'
+                              ? 'text-[6.5px]'
+                              : 'text-[7.8px]'
                     }`}
                   >
                     {isShadow ? (isCompact ? 'SHADOW' : `SHADOW · ${roleStyle.subtitle}`) : roleStyle.subtitle}
@@ -586,19 +789,16 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                 </div>
               </div>
 
-              {/* Right-side Giant Embossed White Stats: DEF | ATK | HP */}
+              {/* Right-side Giant Embossed Stats: DEF | ATK | HP */}
               <div
                 className={`shrink-0 flex items-center tabular-nums leading-none ${
                   isSlot ? 'gap-[2px]' : isCompact ? 'gap-[3px]' : 'gap-1'
                 }`}
-                style={{
-                  textShadow:
-                    '0 1.5px 0 rgba(0, 0, 0, 0.95), 0 -0.5px 0 rgba(255, 255, 255, 0.28)',
-                }}
+                style={{ textShadow: headerTextShadow }}
               >
                 <div className="flex flex-col items-center">
                   <span
-                    className={`font-black text-[#FFFFFF] ${
+                    className={`font-black ${headerStatNumClass} ${
                       isSlot
                         ? 'text-[7.2px]'
                         : isCompact
@@ -613,7 +813,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                     {def}
                   </span>
                   <span
-                    className={`font-bold text-white/75 uppercase ${
+                    className={`font-bold ${headerStatLabelClass} uppercase ${
                       isSlot ? 'text-[3.5px]' : isCompact ? 'text-[3.9px]' : 'text-[4.8px]'
                     }`}
                   >
@@ -623,14 +823,14 @@ export const RpgCard: React.FC<RpgCardProps> = ({
 
                 <span
                   aria-hidden="true"
-                  className={`font-bold text-white/45 ${isSlot ? 'text-[6.5px]' : 'text-[8px]'}`}
+                  className={`font-bold ${isLegendary ? 'text-[#18181B]/40' : 'text-white/45'} ${isSlot ? 'text-[6.5px]' : 'text-[8px]'}`}
                 >
                   |
                 </span>
 
                 <div className="flex flex-col items-center">
                   <span
-                    className={`font-black text-[#FFFFFF] ${
+                    className={`font-black ${headerStatNumClass} ${
                       isSlot
                         ? 'text-[7.2px]'
                         : isCompact
@@ -645,7 +845,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                     {atk}
                   </span>
                   <span
-                    className={`font-bold text-white/75 uppercase ${
+                    className={`font-bold ${headerStatLabelClass} uppercase ${
                       isSlot ? 'text-[3.5px]' : isCompact ? 'text-[3.9px]' : 'text-[4.8px]'
                     }`}
                   >
@@ -655,7 +855,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
 
                 <span
                   aria-hidden="true"
-                  className={`font-bold text-white/45 ${isSlot ? 'text-[6.5px]' : 'text-[8px]'}`}
+                  className={`font-bold ${isLegendary ? 'text-[#18181B]/40' : 'text-white/45'} ${isSlot ? 'text-[6.5px]' : 'text-[8px]'}`}
                 >
                   |
                 </span>
@@ -663,7 +863,15 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                 <div className="flex flex-col items-center">
                   <span
                     className={`font-black ${
-                      isWounded ? 'text-[#FCA5A5]' : isShadow ? 'text-[#FFFFFF]' : 'text-[#FEF3C7]'
+                      isWounded
+                        ? 'text-[#FCA5A5]'
+                        : isLegendary
+                          ? 'text-[#18181B]'
+                          : isShadow
+                            ? 'text-[#FF2A5F]'
+                            : isToxicCursed
+                              ? 'text-[#A3E635]'
+                              : 'text-[#FEF3C7]'
                     } ${
                       isSlot
                         ? 'text-[7.2px]'
@@ -679,7 +887,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                     {displayHp}
                   </span>
                   <span
-                    className={`font-bold text-white/75 uppercase ${
+                    className={`font-bold ${headerStatLabelClass} uppercase ${
                       isSlot ? 'text-[3.5px]' : isCompact ? 'text-[3.9px]' : 'text-[4.8px]'
                     }`}
                   >
@@ -713,8 +921,25 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   'inset 2px 2px 0 rgba(0, 0, 0, 0.82), inset -1px -1px 0 rgba(255, 255, 255, 0.16), 0 1px 0 rgba(255, 255, 255, 0.2)',
               }}
             >
+              {/* Plane 1: Breathing atmospheric backdrop layer */}
+              {lcaActive && (
+                <div
+                  aria-hidden="true"
+                  className="card-3d-plane-1 lca-backdrop-breathe pointer-events-none absolute inset-0"
+                  style={{
+                    background: isShadow
+                      ? 'radial-gradient(circle at 50% 42%, rgba(255,42,95,0.22), transparent 68%)'
+                      : isMythic
+                        ? 'radial-gradient(circle at 50% 40%, rgba(52,211,153,0.22), transparent 68%)'
+                        : 'radial-gradient(circle at 50% 40%, rgba(255,255,255,0.18), transparent 68%)',
+                    animationDelay: `${staggerDelaySec}s`,
+                  }}
+                />
+              )}
+
+              {/* Plane 2: Character SVG Illustration */}
               <div
-                className={`w-full h-full transition-transform duration-200 ${
+                className={`card-3d-plane-2 w-full h-full transition-transform duration-200 ${
                   isShadow ? 'grayscale contrast-125' : ''
                 } ${
                   livingState === 'idle'
@@ -731,10 +956,29 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   special={special}
                   rarity={rarity}
                   artMotifKey={artMotifKey}
-                  livingCardArt={livingCardArt}
+                  livingCardArt={lcaActive}
                   className="w-full h-full"
                 />
               </div>
+
+              {/* Subtle ectoplasm / drool drip overlay for Shadow/Monster motifs with Living Card Art */}
+              {lcaActive && isShadowOrMonster && !isCompact && (
+                <svg
+                  viewBox="0 0 20 26"
+                  fill="none"
+                  aria-hidden="true"
+                  className="lca-drool pointer-events-none absolute bottom-[22%] right-[24%] z-20 w-2.5 h-3.5"
+                  style={{ animationDelay: `${staggerDelaySec}s` }}
+                >
+                  <path
+                    d="M10 1C10 1 3 11 3 16a7 7 0 0 0 14 0C17 11 10 1 10 1Z"
+                    fill={isShadow ? '#FF2A5F' : '#A3E635'}
+                    fillOpacity="0.88"
+                    stroke="#09060E"
+                    strokeWidth="1.5"
+                  />
+                </svg>
+              )}
 
               {/* 0-5 Star Tier Faceted SVG Ornaments */}
               <CardStarOrnaments

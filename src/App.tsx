@@ -59,8 +59,36 @@ declare global {
   }
 }
 
+const LOCAL_DECK_STORAGE_KEY = 'ascended_local_deck_v1';
+
+function loadInitialPlayerState(): PlayerState {
+  if (typeof window === 'undefined') return INITIAL_PLAYER_STATE;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_DECK_STORAGE_KEY);
+    if (!raw) return INITIAL_PLAYER_STATE;
+    const parsed = JSON.parse(raw) as { deck?: PlayerState['deck']; deckSlots?: PlayerState['deckSlots'] };
+    if (!Array.isArray(parsed.deck) || parsed.deck.length === 0) return INITIAL_PLAYER_STATE;
+    const mergedDeck = parsed.deck;
+    const validIds = new Set(mergedDeck.map((c) => c.id));
+    const seen = new Set<string>();
+    const safeSlots = Array.from({ length: 5 }, (_, i) => {
+      const id = Array.isArray(parsed.deckSlots) ? (parsed.deckSlots[i] ?? null) : null;
+      if (!id || !validIds.has(id) || seen.has(id)) return null;
+      seen.add(id);
+      return id;
+    });
+    return {
+      ...INITIAL_PLAYER_STATE,
+      deck: mergedDeck,
+      deckSlots: safeSlots,
+    };
+  } catch {
+    return INITIAL_PLAYER_STATE;
+  }
+}
+
 export default function App() {
-  const [player, setPlayer] = useState<PlayerState>(INITIAL_PLAYER_STATE);
+  const [player, setPlayer] = useState<PlayerState>(loadInitialPlayerState);
   const [activeWindow, setActiveWindow] = useState<ActiveWindow>(null);
   const [toasts, setToasts] = useState<StackedToastEntry[]>([]);
   const [seasonOpen, setSeasonOpen] = useState(false);
@@ -287,6 +315,17 @@ export default function App() {
     };
   }, [apiConfigured, flashNotice, syncLiveProfileAndMailbox]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        LOCAL_DECK_STORAGE_KEY,
+        JSON.stringify({ deck: player.deck, deckSlots: player.deckSlots }),
+      );
+    } catch {
+      // Ignore storage quota or private-mode restrictions
+    }
+  }, [player.deck, player.deckSlots]);
+
   const rankInfo = getRankTierInfo(player.rank);
   const nextThreshold =
     player.rank === 'ASCENDED' ? null : getNextRankThreshold(player.rank, player.rp);
@@ -298,19 +337,11 @@ export default function App() {
 
   return (
     <div
-      className="fixed inset-0 h-[100dvh] w-screen flex flex-col overflow-hidden bg-[#0A0814] text-[#F8F5FF]"
+      className="fixed inset-0 h-[100dvh] w-screen flex flex-col overflow-hidden bg-[#0A0A0E] text-[#F8FAFC]"
       data-testid="locked-shell"
     >
       <div
-        className="w-full max-w-[430px] h-full mx-auto flex flex-col overflow-hidden relative md:border-x md:border-[#FFE2A8]/15"
-        style={{
-          background: [
-            'radial-gradient(ellipse 78% 46% at 14% 14%, rgba(184, 107, 40, 0.24), transparent 64%)',
-            'radial-gradient(ellipse 74% 48% at 50% 44%, rgba(139, 47, 214, 0.26), transparent 72%)',
-            'radial-gradient(ellipse 84% 48% at 54% 92%, rgba(27, 24, 82, 0.56), transparent 72%)',
-            'linear-gradient(180deg, #0A0814 0%, #140E24 52%, #0A0814 100%)',
-          ].join(', '),
-        }}
+        className="realm-abyssal-rift w-full max-w-[430px] h-full mx-auto flex flex-col overflow-hidden relative md:border-x md:border-white/10"
       >
         {/* BASE SCREEN: completely unmounted while any floating SystemWindow is active */}
         {!isWindowOpen ? (
@@ -579,10 +610,10 @@ export default function App() {
                     </span>
                   </div>
                   <span
-                    className="relative z-10 rounded-full px-3.5 py-1 text-[11px] font-black text-[#FFF7ED] shrink-0 border-t border-[#FFE2A8]/80 border-b border-[#3B0606]"
+                    className="relative z-10 rounded-full px-3.5 py-1 text-[11px] font-black text-[#FFF1F2] shrink-0 border-t border-[#FFE4E6]/65 border-b border-[#4C0519]"
                     style={{
-                      background: 'linear-gradient(175deg, #DC2626 0%, #9F1239 58%, #580917 100%)',
-                      boxShadow: '1px 2px 0 rgba(3, 2, 8, 0.72), inset 0 1px 0 rgba(255, 247, 237, 0.35)',
+                      background: 'linear-gradient(165deg, #FF2A5F 0%, #E11D48 56%, #9F1239 100%)',
+                      boxShadow: '2px 3px 0 rgba(3, 3, 6, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.32)',
                     }}
                   >
                     Engage
@@ -780,15 +811,15 @@ export default function App() {
         )}
       </div>
 
-      {/* Global dark vignette + top-left warm key light shaft + bottom-right magenta bounce */}
+      {/* Global dark vignette + Abyssal Rift top-left Solar Gold rim & bottom-right Ultraviolet bounce */}
       <div
         aria-hidden="true"
         className="fixed inset-0 z-50 pointer-events-none"
         style={{
           backgroundImage: [
-            'radial-gradient(circle at 50% 46%, transparent 50%, rgba(4, 2, 10, 0.72) 100%)',
-            'linear-gradient(135deg, rgba(255, 226, 168, 0.08) 0%, rgba(184, 107, 40, 0.03) 26%, transparent 54%)',
-            'radial-gradient(ellipse 64% 52% at 92% 92%, rgba(168, 85, 247, 0.11), rgba(159, 18, 57, 0.06) 44%, transparent 72%)',
+            'radial-gradient(circle at 50% 46%, transparent 54%, rgba(3, 3, 6, 0.68) 100%)',
+            'linear-gradient(135deg, rgba(255, 183, 3, 0.06) 0%, transparent 28%)',
+            'radial-gradient(ellipse 64% 52% at 92% 92%, rgba(139, 92, 246, 0.08), rgba(255, 42, 95, 0.05) 44%, transparent 72%)',
           ].join(', '),
         }}
       />

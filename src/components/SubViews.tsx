@@ -344,11 +344,7 @@ const DeckScreenView: React.FC<{
       aria-modal="true"
       aria-label="Deck & Shadow Arsenal"
       data-testid="deck-screen"
-      className="rpg-contain absolute inset-0 bottom-[58px] z-40 flex flex-col overflow-hidden animate-window-enter select-none"
-      style={{
-        background:
-          'radial-gradient(ellipse 90% 42% at 50% 10%, rgba(168, 85, 247, 0.28), transparent 72%), radial-gradient(ellipse 80% 42% at 50% 88%, rgba(225, 29, 72, 0.16), transparent 74%), #140B2E',
-      }}
+      className="realm-collectors-vault rpg-contain absolute inset-0 bottom-[58px] z-40 flex flex-col overflow-hidden animate-window-enter select-none"
     >
       {/* 1) TOP BAR: Close | Rank Badge | Invite */}
       <header className="shrink-0 px-3.5 pt-2.5 pb-1.5 flex items-center justify-between gap-2">
@@ -384,28 +380,12 @@ const DeckScreenView: React.FC<{
         {/* 2) CURRENT DECK PANEL (5 horizontal 2D liquid-glass slot sockets + Let's Clash CTA) */}
         <section
           aria-label="Current Deck"
-          className="df-liquid-panel shrink-0 rounded-2xl p-2.5 flex flex-col gap-2"
+          className="vault-deck-tray shrink-0 rounded-2xl p-2.5 flex flex-col gap-2"
         >
-          {/* Drifting Internal Caustic Blobs (transform & opacity only, 2 elements) */}
-          <div aria-hidden="true" className="df-caustic-layer pointer-events-none absolute inset-0 overflow-hidden">
-            <span
-              className="df-caustic-blob-a block absolute -top-6 -left-6 w-36 h-20"
-              style={{
-                background: 'radial-gradient(ellipse, rgba(245, 158, 11, 0.9) 0%, transparent 72%)',
-              }}
-            />
-            <span
-              className="df-caustic-blob-b block absolute -bottom-6 -right-4 w-40 h-20"
-              style={{
-                background: 'radial-gradient(ellipse, rgba(168, 85, 247, 0.9) 0%, transparent 72%)',
-              }}
-            />
-          </div>
-
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-black text-white tracking-tight">Current Deck</h2>
-              <span className="text-[11px] font-extrabold text-[#FDE68A] tabular-nums">
+              <span className="text-[11px] font-extrabold text-[#34D399] tabular-nums">
                 {equippedCount}/{MAX_DECK_SLOTS}
               </span>
             </div>
@@ -413,10 +393,13 @@ const DeckScreenView: React.FC<{
             <button
               type="button"
               onClick={onOpenArena}
-              className="h-8 px-3.5 rounded-full bg-gradient-to-r from-[#FF7A00] via-[#EC4899] to-[#8B5CF6] border border-white/40 text-[11px] font-black text-white uppercase tracking-wide cursor-pointer active:scale-95"
-              style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.4), 0 3px 0 rgba(6,2,16,0.75)' }}
+              className="h-8 px-3.5 rounded-full border-t border-white/55 border-b-2 border-[#064E3B] text-[11px] font-black text-[#022C22] uppercase tracking-wide cursor-pointer active:scale-95"
+              style={{
+                background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
+                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.45), 0 3px 0 rgba(2,12,8,0.85)',
+              }}
             >
-              Let&apos;s Clash
+              LET&apos;S CLASH
             </button>
           </div>
 
@@ -681,6 +664,8 @@ const DeckScreenView: React.FC<{
                         selected={isCenter}
                         suppressHalo={!isCenter}
                         livingCardArt={isCenter && Boolean(player.livingCardArt)}
+                        animationsPaused={!isCenter}
+                        interactiveTilt={isCenter}
                         showLivingBadge={isCenter && !player.livingCardArt}
                         size="carousel"
                       />
@@ -849,7 +834,7 @@ const DeckScreenView: React.FC<{
             </span>
           </div>
 
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col pt-1 pb-2">
             {deck.map((card, idx) => {
               const role = getCardRole(card.special);
               const roleTheme = ROLE_BODY_THEME[role];
@@ -859,12 +844,18 @@ const DeckScreenView: React.FC<{
               const upgLv = Math.max(0, Math.min(5, card.upgradeLevel ?? 0));
 
               const rowGlassBg = isShadow
-                ? 'radial-gradient(ellipse 48% 58% at 14% 22%, rgba(244, 244, 245, 0.14) 0%, transparent 72%), linear-gradient(155deg, rgba(28, 28, 34, 0.9) 0%, rgba(7, 7, 10, 0.96) 100%)'
-                : role === 'STRIKE'
-                  ? 'radial-gradient(ellipse 52% 60% at 14% 20%, rgba(251, 146, 60, 0.24) 0%, transparent 72%), radial-gradient(ellipse 50% 60% at 88% 85%, rgba(220, 38, 38, 0.24) 0%, transparent 72%), linear-gradient(155deg, rgba(36, 14, 22, 0.88) 0%, rgba(12, 6, 18, 0.95) 100%)'
-                  : role === 'GUARD'
-                    ? 'radial-gradient(ellipse 52% 60% at 14% 20%, rgba(52, 211, 153, 0.22) 0%, transparent 72%), radial-gradient(ellipse 50% 60% at 88% 85%, rgba(37, 99, 235, 0.26) 0%, transparent 72%), linear-gradient(155deg, rgba(14, 24, 48, 0.88) 0%, rgba(7, 10, 26, 0.95) 100%)'
-                    : 'radial-gradient(ellipse 52% 60% at 14% 20%, rgba(192, 132, 252, 0.24) 0%, transparent 72%), radial-gradient(ellipse 50% 60% at 88% 85%, rgba(109, 40, 217, 0.26) 0%, transparent 72%), linear-gradient(155deg, rgba(26, 14, 48, 0.88) 0%, rgba(9, 6, 22, 0.95) 100%)';
+                ? 'linear-gradient(155deg, #27272A 0%, #09090B 100%)'
+                : card.rarity === 'LEGENDARY'
+                  ? 'linear-gradient(155deg, #F59E0B 0%, #EA580C 100%)'
+                  : card.rarity === 'MYTHIC' || card.rarity === 'EPIC'
+                    ? 'linear-gradient(155deg, #9333EA 0%, #581C87 60%, #3B0764 100%)'
+                    : role === 'STRIKE'
+                      ? 'linear-gradient(155deg, #DC2626 0%, #7F1D1D 100%)'
+                      : role === 'GUARD'
+                        ? 'linear-gradient(155deg, #0284C7 0%, #1E40AF 100%)'
+                        : 'linear-gradient(155deg, #059669 0%, #064E3B 100%)';
+
+              const isLegRow = card.rarity === 'LEGENDARY';
 
               return (
                 <button
@@ -877,18 +868,13 @@ const DeckScreenView: React.FC<{
                   onPointerUp={cancelLongPressBurner}
                   onPointerLeave={cancelLongPressBurner}
                   onPointerCancel={cancelLongPressBurner}
-                  className={`df-liquid-row w-full rounded-2xl p-2.5 flex items-center justify-between gap-2 text-left cursor-pointer active:scale-[0.99] transition-transform ${
-                    inDeck ? 'ring-1.5 ring-[#67E8F9]' : ''
-                  }`}
+                  className={`wallet-stack-card relative w-full rounded-[16px] p-2.5 pb-4 flex items-center justify-between gap-2 text-left cursor-pointer active:scale-[0.99] transition-transform ${
+                    idx > 0 ? '-mt-2.5' : ''
+                  } ${inDeck ? 'ring-1.5 ring-[#34D399]' : ''}`}
                   style={{
+                    zIndex: idx + 1,
                     background: rowGlassBg,
-                    borderTop: `1.5px solid ${inDeck ? '#99F6E4' : isShadow ? 'rgba(244,244,245,0.62)' : 'rgba(254,243,199,0.58)'}`,
-                    borderLeft: `1px solid ${inDeck ? '#67E8F9' : isShadow ? 'rgba(212,212,216,0.38)' : roleTheme.borderTop}`,
-                    borderRight: `1px solid ${isShadow ? 'rgba(82,82,91,0.48)' : 'rgba(139,92,246,0.52)'}`,
-                    borderBottom: `2.5px solid ${inDeck ? '#22D3EE' : isShadow ? '#09090B' : roleTheme.borderBot}`,
-                    boxShadow: inDeck
-                      ? 'inset 0 1px 0 rgba(165, 243, 252, 0.25), 0 3px 0 rgba(2, 1, 8, 0.92)'
-                      : 'inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2.5px 0 rgba(2, 1, 8, 0.88)',
+                    borderBottom: `2.5px solid ${inDeck ? '#10B981' : isShadow ? '#09090B' : 'rgba(0,0,0,0.75)'}`,
                   }}
                 >
                   <div className="min-w-0 flex-1 flex items-center gap-2">
@@ -900,7 +886,7 @@ const DeckScreenView: React.FC<{
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[13px] font-black text-white truncate">
+                        <span className={`text-[13px] font-black truncate ${isLegRow ? 'text-[#18181B]' : 'text-white'}`}>
                           {card.name}
                         </span>
                         {card.penaltyTag && (
@@ -913,8 +899,8 @@ const DeckScreenView: React.FC<{
                         <span
                           className="rounded px-1 py-[0.5px] text-[7.5px] font-black uppercase tracking-wider shrink-0"
                           style={{
-                            backgroundColor: isShadow ? '#E4E4E7' : roleTheme.badgeBg,
-                            color: isShadow ? '#09090B' : roleTheme.badgeText,
+                            backgroundColor: isShadow ? '#FF2A5F' : isLegRow ? '#18181B' : roleTheme.badgeBg,
+                            color: isShadow ? '#FFFFFF' : isLegRow ? '#FDE68A' : roleTheme.badgeText,
                           }}
                         >
                           {isShadow ? 'SHADOW' : roleTheme.subtitle}
@@ -936,7 +922,7 @@ const DeckScreenView: React.FC<{
                             ))}
                           </span>
                         )}
-                        <p className="text-[10px] font-bold text-white/80 truncate">
+                        <p className={`text-[10px] font-bold truncate ${isLegRow ? 'text-[#18181B]/80' : 'text-white/85'}`}>
                           {getCardEffectText(card.special, card.rarity, card.mythicPenalty)}
                         </p>
                       </div>
@@ -947,24 +933,26 @@ const DeckScreenView: React.FC<{
                   <div className="shrink-0 flex items-center gap-2">
                     <div className="flex items-center gap-1.5 text-center tabular-nums">
                       <div>
-                        <span className="block text-[13px] font-black text-white leading-none">{card.def}</span>
-                        <span className="text-[6.5px] font-bold text-white/75 uppercase">DEF</span>
+                        <span className={`block text-[13px] font-black leading-none ${isLegRow ? 'text-[#18181B]' : 'text-white'}`}>{card.def}</span>
+                        <span className={`text-[6.5px] font-bold uppercase ${isLegRow ? 'text-[#18181B]/75' : 'text-white/75'}`}>DEF</span>
                       </div>
                       <div>
-                        <span className="block text-[13px] font-black text-white leading-none">{card.atk}</span>
-                        <span className="text-[6.5px] font-bold text-white/75 uppercase">ATK</span>
+                        <span className={`block text-[13px] font-black leading-none ${isLegRow ? 'text-[#18181B]' : 'text-white'}`}>{card.atk}</span>
+                        <span className={`text-[6.5px] font-bold uppercase ${isLegRow ? 'text-[#18181B]/75' : 'text-white/75'}`}>ATK</span>
                       </div>
                       <div>
-                        <span className="block text-[13px] font-black text-[#FEF3C7] leading-none">{hpVal}</span>
-                        <span className="text-[6.5px] font-bold text-[#FEF3C7]/80 uppercase">HP</span>
+                        <span className={`block text-[13px] font-black leading-none ${isLegRow ? 'text-[#18181B]' : 'text-[#FEF3C7]'}`}>{hpVal}</span>
+                        <span className={`text-[6.5px] font-bold uppercase ${isLegRow ? 'text-[#18181B]/80' : 'text-[#FEF3C7]/80'}`}>HP</span>
                       </div>
                     </div>
 
                     <span
                       className={`rounded-full px-2 py-0.5 text-[8px] font-black uppercase tracking-wider whitespace-nowrap ${
                         inDeck
-                          ? 'bg-[#67E8F9] text-[#082F49] border border-white'
-                          : 'bg-black/45 text-white/85 border border-white/25'
+                          ? 'bg-[#10B981] text-[#022C22] border border-white/80'
+                          : isLegRow
+                            ? 'bg-[#18181B]/85 text-[#FDE68A] border border-[#18181B]'
+                            : 'bg-black/45 text-white/90 border border-white/25'
                       }`}
                     >
                       {inDeck ? 'EQUIPPED' : '2x EQUIP'}

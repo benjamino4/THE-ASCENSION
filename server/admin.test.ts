@@ -956,3 +956,354 @@ test('Admin Bot Overhaul: button-driven Card Wizard, live inventory sync, Player
   });
 });
 
+test('Admin Full Control: button-driven Effect Creator, fairness bounds, Effect/Card/Scenario/Store delete, Force-End Battle, filtered Audit & Anti-Cheat logs', async () => {
+  await withAdminEnv(async () => {
+    const { baseUrl, store, close } = await startTestServer();
+    try {
+      const playerInit = makeSignedInitData(NORMAL_TG_ID, 'FullControlPlayer');
+      const adminInit = makeSignedInitData(ADMIN_TG_ID, 'FullControlAdmin');
+      const adminHeaders = { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': adminInit };
+      const playerHeaders = { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': playerInit };
+
+      const authRes = await fetch(`${baseUrl}/api/auth/telegram`, {
+        method: 'POST',
+        headers: playerHeaders,
+        body: JSON.stringify({}),
+      });
+      assert.equal(authRes.status, 200);
+
+      const sendUpdate = async (payload: Record<string, unknown>) => {
+        const res = await fetch(`${baseUrl}/api/telegram/webhook`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Telegram-Bot-Api-Secret-Token': WEBHOOK_SECRET,
+          },
+          body: JSON.stringify({ update_id: Math.floor(Math.random() * 100000), ...payload }),
+        });
+        assert.equal(res.status, 200);
+        return (await res.json()) as {
+          handled?: boolean;
+          replies?: Array<{
+            text: string;
+            replyMarkup?: {
+              inline_keyboard?: Array<Array<{ text: string; callback_data?: string }>>;
+            };
+          }>;
+        };
+      };
+
+      const sendMsg = (text: string, message_id = 301) =>
+        sendUpdate({
+          message: {
+            message_id,
+            from: { id: ADMIN_TG_ID, username: 'admin' },
+            chat: { id: ADMIN_TG_ID, type: 'private' },
+            text,
+          },
+        });
+
+      const sendCb = (data: string) =>
+        sendUpdate({
+          callback_query: {
+            id: `cb-${Math.random()}`,
+            from: { id: ADMIN_TG_ID, username: 'admin' },
+            message: { message_id: 404, chat: { id: ADMIN_TG_ID, type: 'private' } },
+            data,
+          },
+        });
+
+      const assertAllCallbacksUnder64B = (
+        replies?: Array<{ replyMarkup?: { inline_keyboard?: Array<Array<{ callback_data?: string }>> } }>,
+      ) => {
+        for (const r of replies ?? []) {
+          for (const row of r.replyMarkup?.inline_keyboard ?? []) {
+            for (const btn of row) {
+              if (btn.callback_data) {
+                assert.ok(
+                  Buffer.byteLength(btn.callback_data, 'utf8') <= 64,
+                  `callback_data exceeds 64B: ${btn.callback_data}`,
+                );
+              }
+            }
+          }
+        }
+      };
+
+      // 1. Verify new menu callbacks (ef:p:1, ba:p:1, ac:p:1, au:f:CARD:1, st:m) are all <= 64 bytes
+      for (const cb of ['ef:p:1', 'ba:p:1', 'ac:p:1', 'au:f:CARD:1', 'st:m']) {
+        const res = await sendCb(cb);
+        assertAllCallbacksUnder64B(res.replies);
+        assert.ok((res.replies?.length ?? 0) >= 1);
+      }
+
+      // 2. Button-driven Effect Creator wizard
+      const startEff = await sendCb('menu:createeffect');
+      assertAllCallbacksUnder64B(startEff.replies);
+      await sendMsg('Solar Pulse');
+      const phStep = await sendCb('ew:ph:PHASE_1_AUTO_CLASH');
+      assertAllCallbacksUnder64B(phStep.replies);
+      const tgStep = await sendCb('ew:tg:SELF_WARRIOR');
+      assertAllCallbacksUnder64B(tgStep.replies);
+      const pmStep = await sendCb('ew:pm:atkBoost:2');
+      assertAllCallbacksUnder64B(pmStep.replies);
+      const okStep = await sendCb('ew:ok');
+      assert.ok(okStep.replies?.[0]?.text.includes('Effect Registered!'));
+
+      // 3. Fairness bounds rejection (atkBoost: 9 is out of bounds)
+      const unfairRes = await fetch(`${baseUrl}/api/admin/effects`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: 'Broken One Shot',
+          description_template: 'Illegal boost',
+          trigger_phase: 'PHASE_1_AUTO_CLASH',
+          target: 'SELF_WARRIOR',
+          params: { atkBoost: 9 },
+        }),
+      });
+      assert.equal(unfairRes.status, 400);
+
+      // 4. Create two valid effects, list, edit/toggle, delete with 409 warning, reassign & remove
+      const effListRes = await fetch(`${baseUrl}/api/admin/effects/page?page=1`, { headers: adminHeaders });
+      assert.equal(effListRes.status, 200);
+      const effListJson = (await effListRes.json()) as {
+        effects: Array<{ effect_id: string; name: string; enabled?: boolean }>;
+      };
+      const solarEff = effListJson.effects.find((e) => e.name === 'Solar Pulse');
+      assert.ok(solarEff);
+
+      const effEditRes = await fetch(`${baseUrl}/api/admin/effects/${solarEff.effect_id}`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ enabled: false, description: 'Updated Solar Pulse' }),
+      });
+      assert.equal(effEditRes.status, 200);
+
+      // Re-enable before linking to a card (disabled effects are rejected on card create)
+      const effReEnableRes = await fetch(`${baseUrl}/api/admin/effects/${solarEff.effect_id}`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ enabled: true }),
+      });
+      assert.equal(effReEnableRes.status, 200);
+
+      const eff2Res = await fetch(`${baseUrl}/api/admin/effects`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: 'Replacement Spark',
+          description_template: 'Backup effect',
+          trigger_phase: 'PHASE_1_AUTO_CLASH',
+          target: 'SELF_WARRIOR',
+          params: { atkBoost: 1 },
+        }),
+      });
+      assert.equal(eff2Res.status, 201);
+      const eff2 = ((await eff2Res.json()) as { effect: { effect_id: string } }).effect;
+
+      const cardWithEffRes = await fetch(`${baseUrl}/api/admin/cards`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          id: 'card-eff-link',
+          name: 'Effect Bearer',
+          classType: 'WARRIOR',
+          rarity: 'RARE',
+          starTier: 2,
+          atk: 4,
+          def: 3,
+          hp: 9,
+          effectId: solarEff.effect_id,
+          artMotifKey: 'paperclip-crab',
+        }),
+      });
+      assert.equal(cardWithEffRes.status, 201);
+
+      // Gift card instance to player & confirm 409 warning on effect delete without mode
+      const giftEffCard = await fetch(`${baseUrl}/api/admin/gift`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ telegramId: String(NORMAL_TG_ID), cardId: 'card-eff-link' }),
+      });
+      assert.equal(giftEffCard.status, 200);
+
+      const delEffWarn = await fetch(`${baseUrl}/api/admin/effects/${solarEff.effect_id}`, {
+        method: 'DELETE',
+        headers: adminHeaders,
+      });
+      assert.equal(delEffWarn.status, 409);
+      const warnJson = (await delEffWarn.json()) as { requiresConfirmation: boolean; referencingCards: unknown[] };
+      assert.equal(warnJson.requiresConfirmation, true);
+      assert.ok(warnJson.referencingCards.length >= 1);
+
+      // Reassign referencing card to eff2
+      const delEffReassign = await fetch(`${baseUrl}/api/admin/effects/${solarEff.effect_id}`, {
+        method: 'DELETE',
+        headers: adminHeaders,
+        body: JSON.stringify({ mode: 'reassign', reassignEffectId: eff2.effect_id, force: true }),
+      });
+      assert.equal(delEffReassign.status, 200);
+
+      // Remove eff2 cleanly with mode: 'remove'
+      const delEff2 = await fetch(`${baseUrl}/api/admin/effects/${eff2.effect_id}`, {
+        method: 'DELETE',
+        headers: adminHeaders,
+        body: JSON.stringify({ mode: 'remove', force: true }),
+      });
+      assert.equal(delEff2.status, 200);
+
+      // 5. Card delete returns 409 when owned, then converts to Cores + ledger + mailbox + cleans deck_slots
+      const preMe = (await (await fetch(`${baseUrl}/api/player/me`, { headers: playerHeaders })).json()) as {
+        player: { cores: number; deck: Array<{ id: string; name: string }> };
+      };
+      const ownedCard = preMe.player.deck.find((c) => c.name === 'Effect Bearer');
+      assert.ok(ownedCard);
+
+      const delCardWarn = await fetch(`${baseUrl}/api/admin/cards/card-eff-link`, {
+        method: 'DELETE',
+        headers: adminHeaders,
+      });
+      assert.equal(delCardWarn.status, 409);
+      const delCardWarnJson = (await delCardWarn.json()) as { instanceCount: number };
+      assert.equal(delCardWarnJson.instanceCount, 1);
+
+      const delCardOk = await fetch(`${baseUrl}/api/admin/cards/card-eff-link`, {
+        method: 'DELETE',
+        headers: adminHeaders,
+        body: JSON.stringify({ mode: 'convert_cores', force: true }),
+      });
+      assert.equal(delCardOk.status, 200);
+
+      const postMe = (await (await fetch(`${baseUrl}/api/player/me`, { headers: playerHeaders })).json()) as {
+        player: { cores: number; deck: Array<{ name: string }>; deckSlots?: (string | null)[] };
+        mailboxUnreadCount: number;
+      };
+      assert.ok(postMe.player.cores > preMe.player.cores);
+      assert.equal(postMe.player.deck.some((c) => c.name === 'Effect Bearer'), false);
+      assert.ok(postMe.mailboxUnreadCount >= 1);
+
+      // 6. Store item CRUD / toggle / delete
+      const addStoreRes = await fetch(`${baseUrl}/api/admin/store/items`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          id: 'custom-obsidian-frame',
+          title: 'Obsidian Frame',
+          subtitle: 'Custom gilt frame',
+          defaultStars: 150,
+          category: 'COSMETIC',
+          badge: 'LIMITED',
+        }),
+      });
+      assert.equal(addStoreRes.status, 201);
+
+      const listStoreRes = await fetch(`${baseUrl}/api/admin/store/items`, { headers: adminHeaders });
+      assert.equal(listStoreRes.status, 200);
+      const listStoreJson = (await listStoreRes.json()) as { items: Array<{ id: string }> };
+      assert.ok(listStoreJson.items.some((i) => i.id === 'custom-obsidian-frame'));
+
+      const toggleStoreRes = await fetch(`${baseUrl}/api/admin/store/items/custom-obsidian-frame/toggle`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ active: false }),
+      });
+      assert.equal(toggleStoreRes.status, 200);
+
+      const delStoreRes = await fetch(`${baseUrl}/api/admin/store/items/custom-obsidian-frame`, {
+        method: 'DELETE',
+        headers: adminHeaders,
+      });
+      assert.equal(delStoreRes.status, 200);
+
+      // 7. Scenario create & delete
+      const addScenRes = await fetch(`${baseUrl}/api/admin/scenarios`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          scenario_id: 'scen-temp-test',
+          title: 'Temp Rift',
+          day_start: 1,
+          day_end: 7,
+          hidden_rule_text: 'Temporary test rule modifier',
+        }),
+      });
+      assert.equal(addScenRes.status, 201);
+      const createdScen = ((await addScenRes.json()) as { scenario: { scenario_id: string } }).scenario;
+      const delScenRes = await fetch(`${baseUrl}/api/admin/scenarios/${createdScen.scenario_id}`, {
+        method: 'DELETE',
+        headers: adminHeaders,
+      });
+      assert.equal(delScenRes.status, 200);
+
+      // 8. Active Battles list & Force-End Battle
+      await store.runTransaction((db) => {
+        const pid = db.telegramIndex[String(NORMAL_TG_ID)]!;
+        const now = new Date().toISOString();
+        db.battles['btl-stuck-1'] = {
+          battle_id: 'btl-stuck-1',
+          mode: '1v1',
+          seed: 'seed-stuck',
+          nonce: 'n-stuck',
+          player_ids: [pid, 'bot-1'],
+          from_scenario: false,
+          is_final_trial: false,
+          deploy_state: null,
+          resolved_state: null,
+          duel_state: {} as typeof db.battles[string]['duel_state'],
+          outcome_hash: null,
+          used_outcome_hashes: [],
+          status: 'PLANNING',
+          created_at: now,
+          updated_at: now,
+        };
+        db.anticheat_logs.push({
+          id: 'ac-high-1',
+          player_id: pid,
+          telegram_id: String(NORMAL_TG_ID),
+          ip: '127.0.0.1',
+          device_fingerprint: 'test-fp',
+          event_type: 'TEST_SUSPICIOUS_BURST',
+          severity: 'HIGH',
+          details: 'Unit test high severity entry',
+          timestamp: now,
+        });
+      });
+
+      const activeBtlRes = await fetch(`${baseUrl}/api/admin/battles/active`, { headers: adminHeaders });
+      assert.equal(activeBtlRes.status, 200);
+      const activeBtlJson = (await activeBtlRes.json()) as { battles: Array<{ battle_id: string }> };
+      assert.ok(activeBtlJson.battles.some((b) => b.battle_id === 'btl-stuck-1'));
+
+      const forceEndRes = await fetch(`${baseUrl}/api/admin/battles/btl-stuck-1/force-end`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ reason: 'Stuck turn timeout' }),
+      });
+      assert.equal(forceEndRes.status, 200);
+      const forceEndCheck = await store.readOnly((db) => db.battles['btl-stuck-1']?.status);
+      assert.equal(forceEndCheck, 'FORCE_ENDED');
+
+      // 9. Filtered Audit Logs & Anti-Cheat Logs
+      const filteredAuditRes = await fetch(`${baseUrl}/api/admin/audit-logs?action=DELETE_CARD`, {
+        headers: adminHeaders,
+      });
+      assert.equal(filteredAuditRes.status, 200);
+      const filteredAuditJson = (await filteredAuditRes.json()) as { logs: Array<{ action: string }> };
+      assert.ok(filteredAuditJson.logs.length >= 1);
+      assert.ok(filteredAuditJson.logs.every((l) => l.action.includes('DELETE_CARD')));
+
+      const acRes = await fetch(`${baseUrl}/api/admin/anticheat-logs?severity=HIGH`, {
+        headers: adminHeaders,
+      });
+      assert.equal(acRes.status, 200);
+      const acJson = (await acRes.json()) as { logs: Array<{ severity: string }> };
+      assert.ok(acJson.logs.length >= 1);
+      assert.ok(acJson.logs.every((l) => l.severity === 'HIGH'));
+    } finally {
+      await close();
+    }
+  });
+});
+
+

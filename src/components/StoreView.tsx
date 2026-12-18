@@ -225,7 +225,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
       aria-modal="true"
       aria-label="Store"
       data-testid="store-screen"
-      className="rpg-contain absolute inset-0 z-40 pb-[58px] flex flex-col overflow-hidden bg-[#060312]/94 animate-window-enter"
+      className="realm-royal-treasury rpg-contain absolute inset-0 z-40 pb-[58px] flex flex-col overflow-hidden animate-window-enter"
     >
       {/* Top Sculpted Dark-Glass Store Header */}
       <header
@@ -272,8 +272,8 @@ export const StoreView: React.FC<StoreViewProps> = ({
           Pure Visual Upgrades · Zero Pay-to-Win
         </span>
         {player.livingCardArt && (
-          <span className="rounded-full px-2 py-0.5 bg-[#2E1065] border border-[#FDE047]/65 text-[8.5px] font-black text-[#FEF08A]">
-            LIVING ART ACTIVE
+          <span className="rounded-full px-2 py-0.5 bg-[#6366F1]/25 border border-[#6366F1] text-[8.5px] font-black text-[#E0E7FF]">
+            ACTIVE
           </span>
         )}
       </div>
@@ -315,20 +315,20 @@ export const StoreView: React.FC<StoreViewProps> = ({
                       {item.title}
                     </h2>
                     {isFreeGift ? (
-                      <span className="rounded-md px-1.5 py-[1px] bg-gradient-to-r from-[#F59E0B] to-[#FEF08A] text-[8px] font-black text-[#1A0D02] whitespace-nowrap">
+                      <span className="rounded-md px-1.5 py-[1px] bg-[#EC4899] border border-[#FBCFE8]/70 text-[8px] font-black text-white whitespace-nowrap">
                         GIFTED · FREE
                       </span>
                     ) : isPriceless ? (
-                      <span className="rounded-md px-1.5 py-[1px] bg-gradient-to-r from-[#FDE047] to-[#34D399] text-[8px] font-black text-[#0F172A] whitespace-nowrap">
+                      <span className="rounded-md px-1.5 py-[1px] bg-[#14B8A6] text-[8px] font-black text-[#042F2E] whitespace-nowrap">
                         PRICELESS
                       </span>
                     ) : item.badge ? (
-                      <span className="df-mini-well rounded-md px-1.5 py-[1px] text-[7.5px] font-black text-[#FFE2A8] whitespace-nowrap">
+                      <span className="rounded-md px-1.5 py-[1px] bg-[#6366F1]/25 border border-[#6366F1]/70 text-[7.5px] font-black text-[#E0E7FF] whitespace-nowrap">
                         {item.badge}
                       </span>
                     ) : null}
                   </div>
-                  <p className="text-[9.5px] font-semibold text-[#C9C1E6] leading-snug line-clamp-2">
+                  <p className="text-[9.5px] font-semibold text-[#CBD5E1] leading-snug line-clamp-2">
                     {item.subtitle}
                   </p>
                 </div>
@@ -338,9 +338,13 @@ export const StoreView: React.FC<StoreViewProps> = ({
                 {owned ? (
                   <span
                     data-testid={`store-owned-${item.id}`}
-                    className="df-mini-well rounded-xl px-2.5 py-1.5 flex items-center gap-1 text-[10px] font-black text-[#A7F3D0]"
+                    className={`rounded-xl px-2.5 py-1.5 flex items-center gap-1 text-[10px] font-black border ${
+                      gifted
+                        ? 'bg-[#EC4899]/20 border-[#EC4899] text-[#FBCFE8]'
+                        : 'bg-[#14B8A6]/20 border-[#14B8A6] text-[#99F6E4]'
+                    }`}
                   >
-                    <CheckRuneIcon className="w-3.5 h-3.5 text-[#34D399]" />
+                    <CheckRuneIcon className={`w-3.5 h-3.5 ${gifted ? 'text-[#EC4899]' : 'text-[#14B8A6]'}`} />
                     <span>{gifted ? 'GIFTED' : 'OWNED'}</span>
                   </span>
                 ) : (
@@ -349,12 +353,12 @@ export const StoreView: React.FC<StoreViewProps> = ({
                     data-testid={`store-buy-${item.id}`}
                     disabled={Boolean(busyItemId)}
                     onClick={() => handlePurchase(item)}
-                    className="rounded-xl px-2.5 py-1.5 flex items-center gap-1 text-[10.5px] font-black text-[#1A0D02] cursor-pointer active:scale-95 transition-transform disabled:opacity-50 border-t border-[#FFFBEB]/85 border-b border-[#78350F]"
+                    className="rounded-xl px-2.5 py-1.5 flex items-center gap-1 text-[10.5px] font-black text-[#110C02] cursor-pointer active:scale-95 transition-transform disabled:opacity-50 border-t border-[#FFFBEB]/85 border-b border-[#92400E]"
                     style={{
                       background: isFreeGift || isPriceless
-                        ? 'linear-gradient(175deg, #FDE047 0%, #34D399 100%)'
-                        : 'linear-gradient(175deg, #FEF08A 0%, #F59E0B 62%, #B45309 100%)',
-                      boxShadow: '1px 2px 0 rgba(3, 2, 8, 0.85)',
+                        ? 'linear-gradient(135deg, #FBBF24 0%, #14B8A6 100%)'
+                        : 'linear-gradient(135deg, #FDE68A 0%, #FBBF24 58%, #D97706 100%)',
+                      boxShadow: '2px 3px 0 rgba(3, 3, 6, 0.88)',
                     }}
                   >
                     <TelegramStarCoinIcon className="w-4 h-4 shrink-0" />

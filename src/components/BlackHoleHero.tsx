@@ -45,12 +45,12 @@ function buildTaperedCrescentArc(
 // Outer translucent chromatic lensing halo (cyan top-left / crimson bottom-right)
 // + thick painted swirling magenta-violet accretion rings + top-left warm gold/ivory specular arc
 const CHROMATIC_LENSING_ARCS = [
-  { d: buildTaperedCrescentArc(150, 150, 134, 114, -168, -42, 7.5), fill: '#67E8F9', opacity: 0.3 },
-  { d: buildTaperedCrescentArc(150, 150, 136, 116, 14, 138, 8.2), fill: '#E11D48', opacity: 0.34 },
-  { d: buildTaperedCrescentArc(150, 150, 122, 102, -138, 12, 11.5), fill: '#A855F7', opacity: 0.52 },
-  { d: buildTaperedCrescentArc(150, 150, 120, 100, 48, 210, 10.5), fill: '#4C1D95', opacity: 0.62 },
-  { d: buildTaperedCrescentArc(150, 150, 105, 88, -160, -18, 9.2), fill: '#FFE2A8', opacity: 0.66 },
-  { d: buildTaperedCrescentArc(150, 150, 106, 90, 22, 168, 8.8), fill: '#F0ABFC', opacity: 0.48 },
+  { d: buildTaperedCrescentArc(150, 150, 134, 114, -168, -42, 7.5), fill: '#00F0FF', opacity: 0.28 },
+  { d: buildTaperedCrescentArc(150, 150, 136, 116, 14, 138, 8.8), fill: '#FF2A5F', opacity: 0.42 },
+  { d: buildTaperedCrescentArc(150, 150, 122, 102, -138, 12, 11.5), fill: '#8B5CF6', opacity: 0.56 },
+  { d: buildTaperedCrescentArc(150, 150, 120, 100, 48, 210, 10.5), fill: '#581C87', opacity: 0.62 },
+  { d: buildTaperedCrescentArc(150, 150, 105, 88, -160, -18, 9.6), fill: '#FFB703', opacity: 0.76 },
+  { d: buildTaperedCrescentArc(150, 150, 106, 90, 22, 168, 8.8), fill: '#FF2A5F', opacity: 0.52 },
 ];
 
 // 16 thick tapered solid dark inward suction smoke/ember ribbons
@@ -105,9 +105,9 @@ export const BlackHoleHero: React.FC<BlackHoleHeroProps> = ({ player, onEnterSce
           className="pointer-events-none absolute -inset-x-8 -inset-y-6"
           style={{
             background: [
-              'radial-gradient(ellipse 52% 48% at 28% 28%, rgba(184, 107, 40, 0.24), transparent 72%)',
-              'radial-gradient(ellipse 62% 58% at 50% 50%, rgba(139, 47, 214, 0.34) 14%, rgba(76, 29, 149, 0.18) 46%, transparent 74%)',
-              'radial-gradient(ellipse 58% 48% at 58% 76%, rgba(27, 24, 82, 0.36), transparent 72%)',
+              'radial-gradient(ellipse 52% 46% at 32% 30%, rgba(255, 183, 3, 0.28), transparent 70%)',
+              'radial-gradient(ellipse 62% 58% at 48% 50%, rgba(255, 42, 95, 0.34) 12%, rgba(139, 92, 246, 0.26) 46%, transparent 74%)',
+              'radial-gradient(ellipse 58% 48% at 64% 72%, rgba(139, 92, 246, 0.28), transparent 72%)',
             ].join(', '),
           }}
         />
@@ -354,18 +354,18 @@ export const BlackHoleHero: React.FC<BlackHoleHeroProps> = ({ player, onEnterSce
           />
 
           <span
-            className="rpg-display-font relative z-10 text-[15px] font-black tracking-[0.06em] text-[#FFF7ED]"
-            style={{ textShadow: '0 2px 0 rgba(3, 2, 8, 0.96)' }}
+            className="rpg-display-font relative z-10 text-[15.5px] font-black tracking-[0.05em] text-[#110C02]"
+            style={{ textShadow: '0 1px 0 rgba(255, 255, 255, 0.45)' }}
           >
             Enter Scenario
           </span>
 
-          {/* Pulsing amber/violet inner seam inside carved AO groove (1 animated element) */}
+          {/* Dark obsidian carved inset groove with solar glint (1 animated element) */}
           <span
             aria-hidden="true"
-            className="relative z-10 mt-1 w-32 h-[4px] rounded-full bg-[#04020A] p-[1px] flex items-center justify-center"
+            className="relative z-10 mt-1 w-32 h-[3.5px] rounded-full bg-[#3A2203]/45 p-[0.5px] flex items-center justify-center"
           >
-            <span className="animate-seam-pulse w-full h-full rounded-full bg-gradient-to-r from-[#7A4A16] via-[#FFE2A8] to-[#A855F7]" />
+            <span className="animate-seam-pulse w-full h-full rounded-full bg-gradient-to-r from-[#78350F] via-[#FFFBEB] to-[#78350F]" />
           </span>
         </button>
       </div>

@@ -29,12 +29,14 @@ import {
   type GlobalCardRecord,
   type ScenarioRecord,
 } from './registry.ts';
+import type { AntiCheatLogRecord } from './anticheat.ts';
 import {
   appendAdminAuditLog,
   appendLedgerEntry,
   applyStoreUnlockToPlayerRecord,
   createEmptyDb,
   ensureStoreConfig,
+  getEffectiveStoreCatalog,
   hydrateDbDefaults,
   pushPlayerMailboxNotification,
   shadowCardToInventoryRecord,
@@ -44,6 +46,7 @@ import {
   type DatabaseState,
   type DbBackupRecord,
   type PlayerRecord,
+  type StoreCatalogCustomItem,
 } from './store.ts';
 
 export interface AdminActorContext {
@@ -1398,7 +1401,8 @@ export function adminSetStorePrice(
   scope: 'global' | 'player';
   telegramId?: string;
 }> {
-  const item = STORE_CATALOG.find((it) => it.id === payload.itemId);
+  const effectiveItem = getEffectiveStoreCatalog(db).find((it) => it.id === payload.itemId);
+  const item = STORE_CATALOG.find((it) => it.id === payload.itemId) ?? (effectiveItem ? { id: effectiveItem.id as StoreItemId, title: effectiveItem.title } : undefined);
   if (!item) {
     const err = `Unknown store item '${String(payload.itemId)}'.`;
     appendAdminAuditLog(db, {
@@ -1481,7 +1485,8 @@ export function adminGiftStoreItem(
   if (!tgId) {
     return { ok: false, status: 400, error: 'telegramId is required.' };
   }
-  const item = STORE_CATALOG.find((it) => it.id === payload.itemId);
+  const effectiveItem = getEffectiveStoreCatalog(db).find((it) => it.id === payload.itemId);
+  const item = STORE_CATALOG.find((it) => it.id === payload.itemId) ?? (effectiveItem ? { id: effectiveItem.id as StoreItemId, title: effectiveItem.title } : undefined);
   if (!item) {
     return { ok: false, status: 400, error: `Unknown store item '${String(payload.itemId)}'.` };
   }
@@ -1967,6 +1972,7 @@ export function adminGetAuditLogsPage(
   db: DatabaseState,
   page = 1,
   pageSize = 8,
+  filters?: { adminId?: string; action?: string; target?: string },
 ): {
   page: number;
   pageSize: number;
@@ -1974,7 +1980,19 @@ export function adminGetAuditLogsPage(
   totalLogs: number;
   logs: AdminAuditLogRecord[];
 } {
-  const all = [...db.admin_audit_logs].reverse();
+  let all = [...db.admin_audit_logs].reverse();
+  const adminFilter = filters?.adminId?.trim().toLowerCase();
+  const actionFilter = filters?.action?.trim().toLowerCase();
+  const targetFilter = filters?.target?.trim().toLowerCase();
+  if (adminFilter) {
+    all = all.filter((l) => l.admin_id.toLowerCase().includes(adminFilter));
+  }
+  if (actionFilter) {
+    all = all.filter((l) => l.action.toLowerCase().includes(actionFilter));
+  }
+  if (targetFilter) {
+    all = all.filter((l) => l.target.toLowerCase().includes(targetFilter));
+  }
   const safeSize = Math.max(1, Math.min(50, Math.round(pageSize)));
   const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
   const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
@@ -2181,4 +2199,644 @@ export function adminDeleteBot(
   return { ok: true, status: 200, data: { botId, deleted: true } };
 }
 
+export function adminGetEffectsPage(
+  db: DatabaseState,
+  page = 1,
+  pageSize = 8,
+): {
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  totalEffects: number;
+  effects: Array<DynamicEffectDef & { usedByCardIds: string[]; usedCount: number }>;
+} {
+  const usageMap: Record<string, string[]> = {};
+  for (const card of Object.values(db.global_cards)) {
+    if (card.effectId) {
+      usageMap[card.effectId] = usageMap[card.effectId] ?? [];
+      usageMap[card.effectId]!.push(card.id);
+    }
+  }
+  const all = Object.values(db.effect_registry)
+    .sort((a, b) => Number(Boolean(a.is_builtin)) - Number(Boolean(b.is_builtin)) || a.name.localeCompare(b.name))
+    .map((eff) => ({
+      ...eff,
+      usedByCardIds: usageMap[eff.effect_id] ?? [],
+      usedCount: (usageMap[eff.effect_id] ?? []).length,
+    }));
+  const safeSize = Math.max(1, Math.min(25, Math.round(pageSize)));
+  const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
+  const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
+  const start = (safePage - 1) * safeSize;
+  return {
+    page: safePage,
+    pageSize: safeSize,
+    totalPages,
+    totalEffects: all.length,
+    effects: all.slice(start, start + safeSize),
+  };
+}
 
+export function adminEditEffect(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  effectId: string,
+  updates: Record<string, unknown>,
+): AdminOpResult<{ effect: DynamicEffectDef }> {
+  const existing = db.effect_registry[effectId];
+  if (!existing) {
+    const err = `Effect '${effectId}' not found.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'EDIT_EFFECT',
+      target: effectId,
+      payload: updates,
+      ip: actor.ip,
+      result: 'FAILED',
+      details: err,
+    });
+    return { ok: false, status: 404, error: err };
+  }
+
+  const merged: Record<string, unknown> = {
+    effect_id: existing.effect_id,
+    name: updates.name ?? existing.name,
+    description_template: updates.description_template ?? existing.description_template,
+    trigger_phase: updates.trigger_phase ?? existing.trigger_phase,
+    target: updates.target ?? existing.target,
+    params: updates.params ?? existing.params,
+    mythic_penalty_params:
+      updates.mythic_penalty_params !== undefined ? updates.mythic_penalty_params : existing.mythic_penalty_params,
+    enabled: updates.enabled !== undefined ? Boolean(updates.enabled) : existing.enabled,
+  };
+  const tempRegistry = { ...db.effect_registry };
+  delete tempRegistry[effectId];
+  const res = validateAndBuildEffect(merged, tempRegistry);
+  if (!res.ok) {
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'EDIT_EFFECT',
+      target: effectId,
+      payload: updates,
+      ip: actor.ip,
+      result: 'REJECTED',
+      details: res.error,
+    });
+    return { ok: false, status: 400, error: res.error };
+  }
+
+  const saved: DynamicEffectDef = {
+    ...res.effect,
+    effect_id: existing.effect_id,
+    is_builtin: existing.is_builtin,
+    template_key: existing.template_key,
+    created_at: existing.created_at,
+  };
+  db.effect_registry[effectId] = saved;
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'EDIT_EFFECT',
+    target: effectId,
+    payload: updates,
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+  return { ok: true, status: 200, data: { effect: saved } };
+}
+
+export function adminDeleteEffect(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  effectId: string,
+  options?: { mode?: 'reassign' | 'remove'; reassignEffectId?: string; force?: boolean },
+): AdminOpResult<{
+  effectId: string;
+  deleted: boolean;
+  requiresConfirmation?: boolean;
+  referencingCards?: Array<{ id: string; name: string }>;
+  affectedCards?: number;
+  reassignedTo?: string | null;
+}> {
+  const existing = db.effect_registry[effectId];
+  if (!existing) {
+    const err = `Effect '${effectId}' not found.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'DELETE_EFFECT',
+      target: effectId,
+      payload: options ?? {},
+      ip: actor.ip,
+      result: 'FAILED',
+      details: err,
+    });
+    return { ok: false, status: 404, error: err };
+  }
+
+  const referencingCards = Object.values(db.global_cards)
+    .filter((c) => c.effectId === effectId)
+    .map((c) => ({ id: c.id, name: c.name }));
+
+  if (referencingCards.length > 0 && !options?.mode && !options?.force) {
+    return {
+      ok: false,
+      status: 409,
+      error: `Effect '${existing.name}' is used by ${referencingCards.length} card(s). Choose mode: 'reassign' or 'remove'.`,
+      data: {
+        effectId,
+        deleted: false,
+        requiresConfirmation: true,
+        referencingCards,
+      },
+    };
+  }
+
+  let reassignedTo: string | null = null;
+  if (options?.mode === 'reassign') {
+    const nextId = String(options.reassignEffectId ?? '').trim();
+    if (!nextId || nextId === effectId || !db.effect_registry[nextId]) {
+      return { ok: false, status: 400, error: `Invalid reassignEffectId '${nextId}'.` };
+    }
+    reassignedTo = nextId;
+  }
+
+  const affectedCardIds = new Set(referencingCards.map((c) => c.id));
+  for (const card of Object.values(db.global_cards)) {
+    if (card.effectId === effectId) {
+      if (reassignedTo) {
+        card.effectId = reassignedTo;
+      } else {
+        delete card.effectId;
+      }
+      card.updated_at = new Date().toISOString();
+    }
+  }
+  for (const invList of Object.values(db.cards_inventory)) {
+    for (const rec of invList) {
+      if (rec.effect_id === effectId || (rec.source_card_id && affectedCardIds.has(rec.source_card_id))) {
+        if (reassignedTo) {
+          rec.effect_id = reassignedTo;
+        } else {
+          delete rec.effect_id;
+        }
+      }
+    }
+  }
+
+  delete db.effect_registry[effectId];
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'DELETE_EFFECT',
+    target: effectId,
+    payload: { mode: options?.mode ?? (options?.force ? 'remove' : 'none'), reassignedTo, affectedCards: referencingCards.length },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      effectId,
+      deleted: true,
+      affectedCards: referencingCards.length,
+      reassignedTo,
+    },
+  };
+}
+
+export function adminDeleteCard(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  cardId: string,
+  options?: { mode?: 'convert_cores' | 'remove'; force?: boolean },
+): AdminOpResult<{
+  cardId: string;
+  deleted: boolean;
+  requiresConfirmation?: boolean;
+  instanceCount?: number;
+  removedInstances?: number;
+  coresRefunded?: number;
+  mode?: string;
+}> {
+  const card = db.global_cards[cardId];
+  if (!card) {
+    const err = `Card '${cardId}' not found.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'DELETE_CARD',
+      target: cardId,
+      payload: options ?? {},
+      ip: actor.ip,
+      result: 'FAILED',
+      details: err,
+    });
+    return { ok: false, status: 404, error: err };
+  }
+
+  const inst = adminGetCardInstances(db, cardId);
+  if (inst.instances.length > 0 && !options?.mode && !options?.force) {
+    return {
+      ok: false,
+      status: 409,
+      error: `Card '${card.name}' has ${inst.instances.length} owned instance(s). Confirm mode: 'convert_cores' or 'remove'.`,
+      data: {
+        cardId,
+        deleted: false,
+        requiresConfirmation: true,
+        instanceCount: inst.instances.length,
+      },
+    };
+  }
+
+  const mode = options?.mode ?? 'remove';
+  const refundPerCard = Math.max(15, card.burnValue ?? 20);
+  let removedInstances = 0;
+  let coresRefunded = 0;
+
+  for (const [pid, invList] of Object.entries(db.cards_inventory)) {
+    const kept = [];
+    let playerRemovedIds = new Set<string>();
+    let playerRefund = 0;
+    for (const rec of invList) {
+      const matches =
+        rec.source_card_id === cardId ||
+        rec.card_id === cardId ||
+        rec.card_id.startsWith(`${cardId}-gift-`);
+      if (matches) {
+        removedInstances += 1;
+        playerRemovedIds.add(rec.card_id);
+        if (mode === 'convert_cores') {
+          playerRefund += refundPerCard;
+        }
+      } else {
+        kept.push(rec);
+      }
+    }
+    if (playerRemovedIds.size > 0) {
+      db.cards_inventory[pid] = kept;
+      const player = db.players[pid];
+      if (player) {
+        if (Array.isArray(player.deck_slots)) {
+          player.deck_slots = player.deck_slots.map((slotId) =>
+            slotId && playerRemovedIds.has(slotId) ? null : slotId,
+          );
+        }
+        if (playerRefund > 0) {
+          player.cores += playerRefund;
+          coresRefunded += playerRefund;
+          appendLedgerEntry(db, {
+            player_id: pid,
+            delta_type: 'CORES',
+            delta_amount: playerRefund,
+            balance_after: player.cores,
+            reason: `CARD_RETIRED_REFUND:${cardId}`,
+          });
+          pushPlayerMailboxNotification(db, pid, {
+            category: 'ADJUSTMENT',
+            title: `Card Retired: ${card.name}`,
+            message: `Converted ${playerRemovedIds.size} copy/copies to +${playerRefund} Cores.`,
+          });
+        }
+        player.updated_at = new Date().toISOString();
+      }
+    }
+  }
+
+  for (const [pid, shList] of Object.entries(db.shadow_cards)) {
+    const nextSh = shList.filter((sh) => sh.original_card_id !== cardId);
+    if (nextSh.length !== shList.length) {
+      removedInstances += shList.length - nextSh.length;
+      db.shadow_cards[pid] = nextSh;
+    }
+  }
+
+  delete db.global_cards[cardId];
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'DELETE_CARD',
+    target: cardId,
+    payload: { cardName: card.name, mode, removedInstances, coresRefunded },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    data: { cardId, deleted: true, mode, removedInstances, coresRefunded },
+  };
+}
+
+export function adminDeleteScenario(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  scenarioId: string,
+): AdminOpResult<{ scenarioId: string; deleted: boolean }> {
+  const scen = db.scenarios[scenarioId];
+  if (!scen) {
+    const err = `Scenario '${scenarioId}' not found.`;
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'DELETE_SCENARIO',
+      target: scenarioId,
+      payload: {},
+      ip: actor.ip,
+      result: 'FAILED',
+      details: err,
+    });
+    return { ok: false, status: 404, error: err };
+  }
+
+  const deletedTitle = scen.title;
+  delete db.scenarios[scenarioId];
+  const fallback = Object.values(db.scenarios).find((s) => s.active) ?? Object.values(db.scenarios)[0] ?? null;
+  for (const p of Object.values(db.players)) {
+    if (p.scenario_title === deletedTitle) {
+      if (fallback) {
+        p.scenario_title = fallback.title;
+        p.hidden_rule_text = fallback.hidden_rule_text;
+        p.scenario_total_days = fallback.day_end;
+      } else {
+        p.scenario_title = 'THE CRIMSON GATE';
+        p.hidden_rule_text = 'Awaiting next active scenario directive.';
+      }
+      p.updated_at = new Date().toISOString();
+    }
+  }
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'DELETE_SCENARIO',
+    target: scenarioId,
+    payload: { title: deletedTitle, fallbackId: fallback?.scenario_id ?? null },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+  return { ok: true, status: 200, data: { scenarioId, deleted: true } };
+}
+
+export function adminGetStoreItems(db: DatabaseState) {
+  return { items: getEffectiveStoreCatalog(db) };
+}
+
+export function adminUpsertStoreItem(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  payload: Record<string, unknown>,
+): AdminOpResult<{ item: ReturnType<typeof getEffectiveStoreCatalog>[number] }> {
+  const cfg = ensureStoreConfig(db);
+  const title = String(payload.title ?? '').trim().slice(0, 48);
+  const subtitle = String(payload.subtitle ?? '').trim().slice(0, 120);
+  const stars = Math.round(Number(payload.defaultStars ?? payload.stars ?? 0));
+  if (title.length < 2) {
+    return { ok: false, status: 400, error: 'Store item title must be at least 2 characters.' };
+  }
+  if (!Number.isInteger(stars) || stars < 0 || stars > 50000) {
+    return { ok: false, status: 400, error: 'Store item Stars price must be an integer 0..50000.' };
+  }
+  const categoryRaw = String(payload.category ?? 'COSMETIC').toUpperCase();
+  const category: StoreCatalogCustomItem['category'] =
+    categoryRaw === 'BUNDLE' || categoryRaw === 'FEATURE' ? categoryRaw : 'COSMETIC';
+
+  const existingId = typeof payload.id === 'string' && payload.id.trim() ? payload.id.trim() : '';
+  const isBuiltin = existingId && STORE_CATALOG.some((it) => it.id === existingId);
+
+  if (isBuiltin) {
+    cfg.itemOverrides = cfg.itemOverrides ?? {};
+    cfg.itemOverrides[existingId] = { title, subtitle: subtitle || STORE_CATALOG.find((it) => it.id === existingId)?.subtitle, defaultStars: stars };
+    cfg.priceOverrides[existingId] = stars;
+    if (payload.active !== undefined) {
+      const set = new Set(cfg.disabledItemIds ?? []);
+      if (payload.active) set.delete(existingId);
+      else set.add(existingId);
+      cfg.disabledItemIds = Array.from(set);
+    }
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'UPSERT_STORE_ITEM',
+      target: existingId,
+      payload: { title, stars, isBuiltin: true },
+      ip: actor.ip,
+      result: 'SUCCESS',
+    });
+    const updated = getEffectiveStoreCatalog(db).find((i) => i.id === existingId)!;
+    return { ok: true, status: 200, data: { item: updated } };
+  }
+
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'item';
+  const itemId = existingId && /^[a-z0-9_-]{3,40}$/.test(existingId)
+    ? existingId
+    : `shop-${slug}-${crypto.randomBytes(2).toString('hex')}`;
+  cfg.customItems = cfg.customItems ?? [];
+  const idx = cfg.customItems.findIndex((c) => c.id === itemId);
+  const record: StoreCatalogCustomItem = {
+    id: itemId,
+    title,
+    subtitle: subtitle || 'Special limited vault item.',
+    defaultStars: stars,
+    category,
+    active: payload.active !== false,
+    badge: typeof payload.badge === 'string' && payload.badge.trim() ? payload.badge.trim().slice(0, 16) : undefined,
+  };
+  if (idx >= 0) cfg.customItems[idx] = record;
+  else cfg.customItems.push(record);
+  cfg.priceOverrides[itemId] = stars;
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'UPSERT_STORE_ITEM',
+    target: itemId,
+    payload: { title, stars, category, isBuiltin: false },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+  const updated = getEffectiveStoreCatalog(db).find((i) => i.id === itemId)!;
+  return { ok: true, status: idx >= 0 ? 200 : 201, data: { item: updated } };
+}
+
+export function adminToggleStoreItem(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  itemId: string,
+  active: boolean,
+): AdminOpResult<{ itemId: string; active: boolean }> {
+  const cfg = ensureStoreConfig(db);
+  const catalog = getEffectiveStoreCatalog(db);
+  const found = catalog.find((it) => it.id === itemId);
+  if (!found) {
+    return { ok: false, status: 404, error: `Store item '${itemId}' not found.` };
+  }
+  const disabledSet = new Set(cfg.disabledItemIds ?? []);
+  if (active) disabledSet.delete(itemId);
+  else disabledSet.add(itemId);
+  cfg.disabledItemIds = Array.from(disabledSet);
+
+  const custom = (cfg.customItems ?? []).find((c) => c.id === itemId);
+  if (custom) custom.active = active;
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'TOGGLE_STORE_ITEM',
+    target: itemId,
+    payload: { active },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+  return { ok: true, status: 200, data: { itemId, active } };
+}
+
+export function adminDeleteStoreItem(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  itemId: string,
+): AdminOpResult<{ itemId: string; deleted: boolean; disabledBuiltin?: boolean }> {
+  const cfg = ensureStoreConfig(db);
+  const isBuiltin = STORE_CATALOG.some((it) => it.id === itemId);
+  if (isBuiltin) {
+    const disabledSet = new Set(cfg.disabledItemIds ?? []);
+    disabledSet.add(itemId);
+    cfg.disabledItemIds = Array.from(disabledSet);
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'DELETE_STORE_ITEM',
+      target: itemId,
+      payload: { disabledBuiltin: true },
+      ip: actor.ip,
+      result: 'SUCCESS',
+    });
+    return { ok: true, status: 200, data: { itemId, deleted: true, disabledBuiltin: true } };
+  }
+
+  const before = (cfg.customItems ?? []).length;
+  cfg.customItems = (cfg.customItems ?? []).filter((c) => c.id !== itemId);
+  if (cfg.customItems.length === before) {
+    return { ok: false, status: 404, error: `Store item '${itemId}' not found.` };
+  }
+  delete cfg.priceOverrides[itemId];
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'DELETE_STORE_ITEM',
+    target: itemId,
+    payload: { disabledBuiltin: false },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+  return { ok: true, status: 200, data: { itemId, deleted: true } };
+}
+
+export function adminListActiveBattles(
+  db: DatabaseState,
+  page = 1,
+  pageSize = 8,
+): {
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  totalActive: number;
+  battles: Array<{
+    battle_id: string;
+    mode: string;
+    status: string;
+    player_ids: string[];
+    usernames: string[];
+    turn: number;
+    created_at: string;
+  }>;
+} {
+  const all = Object.values(db.battles)
+    .filter((b) => b.status === 'PRE_MATCH' || b.status === 'PLANNING')
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map((b) => ({
+      battle_id: b.battle_id,
+      mode: b.mode,
+      status: b.status,
+      player_ids: b.player_ids,
+      usernames: b.player_ids.map((pid) => db.players[pid]?.username ?? pid),
+      turn: b.duel_state?.turn ?? 1,
+      created_at: b.created_at,
+    }));
+  const safeSize = Math.max(1, Math.min(25, Math.round(pageSize)));
+  const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
+  const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
+  const start = (safePage - 1) * safeSize;
+  return {
+    page: safePage,
+    pageSize: safeSize,
+    totalPages,
+    totalActive: all.length,
+    battles: all.slice(start, start + safeSize),
+  };
+}
+
+export function adminForceEndBattle(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  battleId: string,
+  reason = 'Force-ended by Commander (stuck session cleared).',
+): AdminOpResult<{ battleId: string; status: string; notifiedPlayers: number }> {
+  const battle = db.battles[battleId];
+  if (!battle) {
+    return { ok: false, status: 404, error: `Battle '${battleId}' not found.` };
+  }
+  const cleanReason = String(reason || 'Force-ended by Commander.').slice(0, 140);
+  battle.status = 'FORCE_ENDED';
+  battle.updated_at = new Date().toISOString();
+  let notifiedPlayers = 0;
+  for (const pid of battle.player_ids) {
+    if (db.players[pid]) {
+      pushPlayerMailboxNotification(db, pid, {
+        category: 'SYSTEM',
+        title: 'Battle Force-Ended',
+        message: cleanReason,
+        details: `Battle ${battleId}`,
+      });
+      notifiedPlayers += 1;
+    }
+  }
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'FORCE_END_BATTLE',
+    target: battleId,
+    payload: { reason: cleanReason, notifiedPlayers },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+  return {
+    ok: true,
+    status: 200,
+    data: { battleId, status: battle.status, notifiedPlayers },
+  };
+}
+
+export function adminGetAntiCheatLogsPage(
+  db: DatabaseState,
+  page = 1,
+  pageSize = 8,
+  filters?: { severity?: string; eventType?: string; telegramId?: string },
+): {
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  totalLogs: number;
+  logs: AntiCheatLogRecord[];
+} {
+  let all = [...(db.anticheat_logs ?? [])].reverse();
+  const sevFilter = filters?.severity?.trim().toUpperCase();
+  const evtFilter = filters?.eventType?.trim().toLowerCase();
+  const tgFilter = filters?.telegramId?.trim();
+  if (sevFilter) all = all.filter((l) => l.severity.toUpperCase() === sevFilter);
+  if (evtFilter) all = all.filter((l) => l.event_type.toLowerCase().includes(evtFilter));
+  if (tgFilter) all = all.filter((l) => l.telegram_id === tgFilter);
+  const safeSize = Math.max(1, Math.min(50, Math.round(pageSize)));
+  const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
+  const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
+  const start = (safePage - 1) * safeSize;
+  return {
+    page: safePage,
+    pageSize: safeSize,
+    totalPages,
+    totalLogs: all.length,
+    logs: all.slice(start, start + safeSize),
+  };
+}

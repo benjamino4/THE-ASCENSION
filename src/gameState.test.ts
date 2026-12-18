@@ -523,3 +523,68 @@ test('Card Star System (0-5 stars) rolls within rarity ranges, scales stats with
   }
 });
 
+test('5-slot deck strictly caps at 5, blocks 6th without overwriting existing slots, and deduplicates instance IDs', () => {
+  const makeCard = (id: string, name: string): ShadowCard => ({
+    id,
+    name,
+    rarity: 'COMMON',
+    cost: 1,
+    power: 'ATK 3',
+    atk: 3,
+    def: 2,
+    hp: 8,
+    special: 'Pierce',
+    equipped: false,
+  });
+
+  let state = {
+    ...INITIAL_PLAYER_STATE,
+    deck: [
+      makeCard('i1', 'Alpha'),
+      makeCard('i2', 'Beta'),
+      makeCard('i3', 'Gamma'),
+      makeCard('i4', 'Delta'),
+      makeCard('i5', 'Epsilon'),
+      makeCard('i6', 'Zeta'),
+    ],
+    deckSlots: [null, null, null, null, null] as (string | null)[],
+  };
+
+  for (const id of ['i1', 'i2', 'i3', 'i4', 'i5']) {
+    const res = toggleDeckCardSlot(state, id);
+    assert.equal(res.action, 'equipped');
+    state = res.nextState;
+  }
+  assert.deepEqual(state.deckSlots, ['i1', 'i2', 'i3', 'i4', 'i5']);
+  assert.equal(state.deckSlots.filter(Boolean).length, 5);
+
+  // Attempting to add a 6th card without preferredSlotIdx must block and preserve all 5 slots
+  const blocked6 = toggleDeckCardSlot(state, 'i6');
+  assert.equal(blocked6.action, 'blocked');
+  assert.equal(blocked6.message, 'Deck is full (5/5)');
+  assert.deepEqual(blocked6.nextState.deckSlots, ['i1', 'i2', 'i3', 'i4', 'i5']);
+
+  // Explicit slot swap replaces only the chosen slot
+  const swapped = toggleDeckCardSlot(state, 'i6', 2);
+  assert.equal(swapped.action, 'replaced');
+  assert.deepEqual(swapped.nextState.deckSlots, ['i1', 'i2', 'i6', 'i4', 'i5']);
+
+  // Remove 1 -> 4 remain
+  const removed = toggleDeckCardSlot(state, 'i3');
+  assert.equal(removed.action, 'unequipped');
+  assert.equal(removed.nextState.deckSlots.filter(Boolean).length, 4);
+  assert.deepEqual(removed.nextState.deckSlots, ['i1', 'i2', null, 'i4', 'i5']);
+
+  // Add 1 -> 5 remain
+  const readded = toggleDeckCardSlot(removed.nextState, 'i6');
+  assert.equal(readded.action, 'equipped');
+  assert.equal(readded.nextState.deckSlots.filter(Boolean).length, 5);
+  assert.deepEqual(readded.nextState.deckSlots, ['i1', 'i2', 'i6', 'i4', 'i5']);
+
+  // Deduplicate repeated instance IDs
+  const duped = {
+    ...state,
+    deckSlots: ['i1', 'i1', 'i2', 'i2', 'i3'] as (string | null)[],
+  };
+  assert.deepEqual(getNormalizedDeckSlots(duped), ['i1', null, 'i2', null, 'i3']);
+});

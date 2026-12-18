@@ -15,8 +15,8 @@
     width: 100%;
     overflow: hidden;
     overscroll-behavior: none;
-    background-color: #0A0814;
-    color: #F8F5FF;
+    background-color: #0A0A0E;
+    color: #F8FAFC;
     font-family: var(--font-sans);
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
@@ -758,129 +758,200 @@
     border-bottom: 2px solid rgba(4, 3, 12, 0.95);
   }
 
-  /* DARK-FANTASY SCULPTED MATERIAL SYSTEM (ZERO BLUR, ZERO backdrop-filter) */
+  /* DARK-FANTASY MULTI-REALM SCULPTED MATERIAL SYSTEM (ZERO BLUR, ZERO backdrop-filter) */
+  .realm-abyssal-rift {
+    background:
+      radial-gradient(ellipse 72% 48% at 50% 42%, rgba(255, 42, 95, 0.22), transparent 62%),
+      radial-gradient(ellipse 78% 54% at 62% 38%, rgba(139, 92, 246, 0.22), transparent 70%),
+      radial-gradient(ellipse 46% 32% at 50% 44%, rgba(255, 183, 3, 0.14), transparent 72%),
+      repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 1px, transparent 1px, transparent 4px),
+      linear-gradient(180deg, #09090D 0%, #0A0A0E 55%, #07070B 100%);
+  }
+
+  .realm-collectors-vault {
+    background:
+      radial-gradient(ellipse 85% 42% at 50% 8%, rgba(16, 185, 129, 0.11), transparent 68%),
+      radial-gradient(ellipse 75% 46% at 80% 90%, rgba(147, 51, 234, 0.1), transparent 72%),
+      linear-gradient(180deg, #111115 0%, #0D0D11 100%);
+  }
+
+  .vault-deck-tray {
+    position: relative;
+    background: linear-gradient(180deg, #18181F 0%, #121218 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    border-left: 1px solid rgba(255, 255, 255, 0.06);
+    border-right: 1px solid rgba(0, 0, 0, 0.72);
+    border-bottom: 1.5px solid rgba(0, 0, 0, 0.9);
+    box-shadow:
+      inset 0 4px 12px rgba(0, 0, 0, 0.7),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 6px 14px rgba(0, 0, 0, 0.55);
+  }
+
+  .wallet-stack-card {
+    border-radius: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.4);
+    box-shadow:
+      0 -10px 22px rgba(0, 0, 0, 0.75),
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 4px 0 rgba(4, 4, 8, 0.85);
+  }
+
+  .realm-royal-treasury {
+    background:
+      radial-gradient(ellipse 78% 42% at 18% 12%, rgba(251, 191, 36, 0.12), transparent 68%),
+      radial-gradient(ellipse 72% 46% at 86% 86%, rgba(99, 102, 241, 0.11), transparent 72%),
+      linear-gradient(180deg, #0D0D12 0%, #09090D 100%);
+  }
+
+  .realm-victory-aurora {
+    background: linear-gradient(170deg, #3B0764 0%, #9D174D 45%, #E11D48 75%, #F59E0B 100%);
+  }
+
   .df-capsule {
     position: relative;
     background:
-      radial-gradient(ellipse 68% 48% at 10% 8%, rgba(255, 226, 168, 0.14), transparent 64%),
-      radial-gradient(ellipse 62% 48% at 92% 92%, rgba(168, 85, 247, 0.18), transparent 68%),
-      linear-gradient(156deg, #2A2438 0%, #141020 52%, #07050E 100%);
-    border-top: 1.5px solid rgba(255, 226, 168, 0.56);
-    border-left: 1.5px solid rgba(255, 226, 168, 0.34);
-    border-right: 1px solid rgba(168, 85, 247, 0.42);
-    border-bottom: 1.5px solid rgba(76, 29, 149, 0.72);
+      radial-gradient(ellipse 68% 48% at 10% 8%, rgba(255, 183, 3, 0.12), transparent 64%),
+      radial-gradient(ellipse 62% 48% at 92% 92%, rgba(139, 92, 246, 0.14), transparent 68%),
+      linear-gradient(156deg, #1E1E26 0%, #121218 56%, #09090D 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.24);
+    border-left: 1px solid rgba(255, 183, 3, 0.26);
+    border-right: 1px solid rgba(139, 92, 246, 0.26);
+    border-bottom: 2px solid rgba(4, 4, 7, 0.96);
     box-shadow:
-      3px 4px 0 rgba(3, 2, 8, 0.56),
-      inset 0 2px 0 rgba(255, 247, 237, 0.16),
-      inset 2px 2px 0 rgba(4, 2, 10, 0.55),
-      inset -2px -2px 0 rgba(168, 85, 247, 0.12);
+      3px 4px 0 rgba(3, 3, 6, 0.68),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      inset 0 4px 10px rgba(0, 0, 0, 0.35);
   }
 
   .df-mini-well {
-    background: linear-gradient(160deg, #090612 0%, #141020 70%, #1C152E 100%);
-    border-top: 1px solid rgba(4, 2, 10, 0.95);
-    border-left: 1px solid rgba(4, 2, 10, 0.9);
-    border-right: 1px solid rgba(168, 85, 247, 0.28);
-    border-bottom: 1px solid rgba(255, 226, 168, 0.2);
+    background: linear-gradient(160deg, #09090D 0%, #121218 72%, #18181F 100%);
+    border-top: 1px solid rgba(3, 3, 6, 0.95);
+    border-left: 1px solid rgba(3, 3, 6, 0.9);
+    border-right: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow:
-      inset 1.5px 2px 0 rgba(3, 1, 8, 0.85),
-      inset -1px -1px 0 rgba(168, 85, 247, 0.18);
+      inset 0 2px 6px rgba(0, 0, 0, 0.78),
+      inset -1px -1px 0 rgba(255, 255, 255, 0.08);
   }
 
   .df-progress-pill {
     position: relative;
     background:
-      radial-gradient(ellipse 64% 52% at 8% 10%, rgba(224, 162, 74, 0.11), transparent 65%),
-      radial-gradient(ellipse 64% 52% at 94% 90%, rgba(168, 85, 247, 0.16), transparent 68%),
-      linear-gradient(160deg, #251F33 0%, #120E1D 54%, #07050E 100%);
-    border-top: 1.5px solid rgba(255, 226, 168, 0.46);
-    border-left: 1px solid rgba(255, 226, 168, 0.28);
-    border-right: 1px solid rgba(168, 85, 247, 0.36);
-    border-bottom: 1.5px solid rgba(76, 29, 149, 0.68);
+      radial-gradient(ellipse 64% 52% at 8% 10%, rgba(255, 183, 3, 0.1), transparent 65%),
+      radial-gradient(ellipse 64% 52% at 94% 90%, rgba(139, 92, 246, 0.14), transparent 68%),
+      linear-gradient(160deg, #1E1E26 0%, #121218 54%, #09090D 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+    border-left: 1px solid rgba(255, 183, 3, 0.28);
+    border-right: 1px solid rgba(139, 92, 246, 0.28);
+    border-bottom: 2px solid rgba(4, 4, 8, 0.95);
     box-shadow:
-      3px 4px 0 rgba(3, 2, 8, 0.54),
-      inset 0 1px 0 rgba(255, 247, 237, 0.14);
+      3px 4px 0 rgba(3, 3, 6, 0.65),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
 
   .df-ao-channel {
-    background: linear-gradient(180deg, #05030B 0%, #0D0919 100%);
-    border-top: 1.5px solid #020106;
-    border-left: 1px solid #020106;
-    border-right: 1px solid rgba(168, 85, 247, 0.26);
-    border-bottom: 1px solid rgba(255, 226, 168, 0.22);
-    box-shadow: inset 1.5px 2px 0 rgba(2, 1, 6, 0.92);
+    background: linear-gradient(180deg, #050508 0%, #0E0E14 100%);
+    border-top: 1.5px solid #020205;
+    border-left: 1px solid #020205;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.88);
   }
 
   .df-rule-capsule {
-    background: linear-gradient(155deg, #231D32 0%, #110D1C 58%, #07050E 100%);
-    border-top: 1.5px solid rgba(255, 226, 168, 0.52);
-    border-left: 1px solid rgba(255, 226, 168, 0.3);
-    border-right: 1px solid rgba(168, 85, 247, 0.44);
-    border-bottom: 1.5px solid rgba(76, 29, 149, 0.72);
+    background: linear-gradient(155deg, #1D1D25 0%, #111117 58%, #09090D 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.26);
+    border-left: 1px solid rgba(255, 42, 95, 0.35);
+    border-right: 1px solid rgba(139, 92, 246, 0.38);
+    border-bottom: 2px solid rgba(4, 4, 8, 0.94);
     box-shadow:
-      2px 3px 0 rgba(3, 2, 8, 0.56),
-      inset 0 1.5px 0 rgba(255, 247, 237, 0.16),
-      inset 1.5px 1.5px 0 rgba(4, 2, 10, 0.55);
+      2px 3px 0 rgba(3, 3, 6, 0.65),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
 
   .df-scenario-slab {
-    background:
-      radial-gradient(ellipse 70% 45% at 50% 8%, rgba(255, 226, 168, 0.22), transparent 68%),
-      radial-gradient(ellipse 68% 46% at 86% 92%, rgba(168, 85, 247, 0.28), transparent 70%),
-      linear-gradient(174deg, #322845 0%, #191328 48%, #0A0714 100%);
-    border-top: 2px solid #FFE2A8;
-    border-left: 1.5px solid #E0A24A;
-    border-right: 1.5px solid #A855F7;
-    border-bottom: 2px solid #4C1D95;
+    background: linear-gradient(135deg, #FDE047 0%, #FFB703 44%, #F59E0B 100%);
+    border-top: 1.5px solid rgba(255, 255, 255, 0.82);
+    border-left: 1.5px solid rgba(255, 247, 214, 0.68);
+    border-right: 2px solid #92400E;
+    border-bottom: 3px solid #78350F;
+    color: #110C02;
     box-shadow:
-      inset 0 1.5px 0 rgba(255, 250, 235, 0.42),
-      inset 0 -3px 0 rgba(76, 29, 149, 0.58);
+      4px 6px 0 rgba(3, 3, 6, 0.72),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.56),
+      inset 0 -2px 0 rgba(146, 64, 14, 0.45);
   }
 
   .df-arena-banner {
     background:
-      radial-gradient(ellipse 48% 82% at 16% 24%, rgba(224, 162, 74, 0.22), transparent 68%),
-      radial-gradient(ellipse 52% 84% at 84% 78%, rgba(190, 24, 93, 0.24), transparent 72%),
-      linear-gradient(164deg, #3A1D29 0%, #201122 50%, #0E0815 100%);
-    border-top: 1.5px solid rgba(255, 226, 168, 0.62);
-    border-left: 1.5px solid rgba(224, 162, 74, 0.42);
-    border-right: 1px solid rgba(168, 85, 247, 0.42);
-    border-bottom: 2px solid rgba(127, 29, 29, 0.85);
+      radial-gradient(ellipse 46% 88% at 14% 24%, rgba(225, 29, 72, 0.28), transparent 68%),
+      radial-gradient(ellipse 50% 88% at 86% 78%, rgba(139, 92, 246, 0.2), transparent 72%),
+      linear-gradient(164deg, #27131B 0%, #161016 54%, #0C090E 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+    border-left: 1px solid rgba(225, 29, 72, 0.48);
+    border-right: 1px solid rgba(139, 92, 246, 0.28);
+    border-bottom: 2.5px solid rgba(4, 4, 7, 0.96);
     box-shadow:
-      3px 4px 0 rgba(3, 2, 8, 0.58),
-      inset 0 1.5px 0 rgba(255, 244, 214, 0.22),
-      inset 0 -2px 0 rgba(69, 10, 10, 0.65);
+      3px 4px 0 rgba(3, 3, 6, 0.66),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      inset 0 -2px 0 rgba(136, 19, 55, 0.42);
   }
 
   .df-dock-tile {
     background:
-      radial-gradient(ellipse 70% 50% at 14% 12%, rgba(255, 226, 168, 0.16), transparent 68%),
-      radial-gradient(ellipse 70% 50% at 88% 88%, rgba(168, 85, 247, 0.2), transparent 70%),
-      linear-gradient(156deg, #2A2438 0%, #141020 56%, #07050E 100%);
-    border-top: 1.5px solid rgba(255, 226, 168, 0.48);
-    border-left: 1.5px solid rgba(255, 226, 168, 0.3);
-    border-right: 1px solid rgba(168, 85, 247, 0.38);
-    border-bottom: 2px solid rgba(7, 5, 14, 0.96);
+      radial-gradient(ellipse 70% 50% at 14% 12%, rgba(255, 255, 255, 0.08), transparent 68%),
+      radial-gradient(ellipse 70% 50% at 88% 88%, rgba(139, 92, 246, 0.12), transparent 70%),
+      linear-gradient(156deg, #1F1F28 0%, #121218 58%, #09090D 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+    border-left: 1px solid rgba(255, 255, 255, 0.14);
+    border-right: 1px solid rgba(0, 0, 0, 0.72);
+    border-bottom: 2.5px solid #050508;
     box-shadow:
-      3px 4px 0 rgba(3, 2, 8, 0.56),
-      inset 0 1px 0 rgba(255, 247, 237, 0.2);
+      3px 4px 0 rgba(3, 3, 6, 0.65),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
 
   .df-dock-well {
-    border-top: 1.5px solid rgba(3, 2, 8, 0.92);
-    border-left: 1.5px solid rgba(3, 2, 8, 0.86);
-    border-right: 1px solid rgba(168, 85, 247, 0.28);
-    border-bottom: 1px solid rgba(255, 226, 168, 0.22);
-    box-shadow: inset 2px 2px 0 rgba(2, 1, 6, 0.78);
+    border-top: 1.5px solid rgba(3, 3, 6, 0.92);
+    border-left: 1.5px solid rgba(3, 3, 6, 0.86);
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.82);
   }
 
   .df-nav-dock {
     background:
-      radial-gradient(ellipse 75% 40% at 22% 0%, rgba(255, 226, 168, 0.1), transparent 72%),
-      radial-gradient(ellipse 75% 40% at 82% 100%, rgba(168, 85, 247, 0.16), transparent 74%),
-      linear-gradient(180deg, #211B2E 0%, #120E1D 48%, #07050E 100%);
-    border-top: 1.5px solid rgba(255, 226, 168, 0.42);
-    box-shadow: inset 0 2px 0 rgba(255, 247, 237, 0.12), inset 0 4px 0 rgba(4, 2, 10, 0.52);
+      radial-gradient(ellipse 72% 42% at 22% 0%, rgba(255, 183, 3, 0.08), transparent 72%),
+      radial-gradient(ellipse 72% 42% at 82% 100%, rgba(139, 92, 246, 0.12), transparent 74%),
+      linear-gradient(180deg, #1A1A22 0%, #101015 52%, #08080B 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 4px 8px rgba(0, 0, 0, 0.45);
+  }
+
+  /* 4-PLANE PHYSICAL 3D CARD DEPTH ARCHITECTURE (GPU transform-only, ZERO blur) */
+  .card-3d-stage {
+    perspective: 900px;
+    transform-style: preserve-3d;
+  }
+
+  .card-3d-body {
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+
+  .card-3d-plane-1 {
+    transform: translateZ(0px);
+  }
+
+  .card-3d-plane-2 {
+    transform: translateZ(10px);
+    transform-style: preserve-3d;
+  }
+
+  .card-3d-plane-3 {
+    transform: translateZ(18px);
+    transform-style: preserve-3d;
   }
 
   /* ARENA BORDERLESS TCG PLAYMAT & CLEAN DARK-GLASS CAPSULE SYSTEM */
@@ -2728,6 +2799,190 @@
   animation: cardFaceAlt 5.4s ease-in-out infinite;
 }
 
+/* STAGGERED QUIRKY LIVING CARD ART PACK (GPU transform/opacity ONLY) */
+@keyframes lcaBackdropBreathe {
+  0%, 100% {
+    transform: scale3d(1, 1, 1);
+  }
+  50% {
+    transform: scale3d(1.03, 1.03, 1);
+  }
+}
+
+@keyframes lcaComicShudder {
+  0%, 84%, 100% {
+    transform: rotateZ(0deg) translate3d(0, 0, 0);
+  }
+  87% {
+    transform: rotateZ(-3deg) translate3d(-1px, -1px, 0);
+  }
+  90% {
+    transform: rotateZ(3deg) translate3d(1px, 0, 0);
+  }
+  93% {
+    transform: rotateZ(-2deg) translate3d(-0.5px, 0, 0);
+  }
+  96% {
+    transform: rotateZ(0deg) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes lcaDoubleBlink {
+  0%, 74%, 82%, 88%, 100% {
+    opacity: 0;
+    transform: scaleY(0.08);
+  }
+  77%, 85% {
+    opacity: 0.96;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes lcaDroolDrip {
+  0%, 58% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scaleY(0.4);
+  }
+  66% {
+    opacity: 0.92;
+    transform: translate3d(0, 2px, 0) scaleY(1);
+  }
+  84% {
+    opacity: 0.85;
+    transform: translate3d(0, 9px, 0) scaleY(1.15);
+  }
+  94%, 100% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scaleY(0.6);
+  }
+}
+
+@keyframes lcaWeaponTwitch {
+  0%, 78%, 100% {
+    transform: rotateZ(0deg) scale(1);
+  }
+  82% {
+    transform: rotateZ(-7deg) scale(1.06);
+  }
+  86% {
+    transform: rotateZ(5deg) scale(1.04);
+  }
+  90% {
+    transform: rotateZ(-2deg) scale(1.01);
+  }
+}
+
+@keyframes lcaTapReact {
+  0% {
+    transform: scale3d(1, 1, 1) rotateZ(0deg);
+  }
+  28% {
+    transform: scale3d(1.06, 0.94, 1) rotateZ(-2.5deg);
+  }
+  58% {
+    transform: scale3d(0.98, 1.04, 1) rotateZ(2deg);
+  }
+  100% {
+    transform: scale3d(1, 1, 1) rotateZ(0deg);
+  }
+}
+
+@keyframes lcaFoilSweep {
+  0% {
+    transform: translate3d(-135%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.65;
+  }
+  55% {
+    transform: translate3d(135%, 0, 0) skewX(-18deg);
+    opacity: 0.65;
+  }
+  56%, 100% {
+    transform: translate3d(135%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes victoryGoldSweep {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.72;
+  }
+  70% {
+    transform: translate3d(140%, 0, 0) skewX(-20deg);
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(140%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.lca-backdrop-breathe {
+  will-change: transform;
+  animation: lcaBackdropBreathe 6.4s ease-in-out infinite;
+}
+
+.lca-shudder {
+  will-change: transform;
+  transform-origin: center 65%;
+  animation: lcaComicShudder 7.2s ease-in-out infinite;
+}
+
+.lca-double-blink {
+  animation: lcaDoubleBlink 6.6s ease-in-out infinite;
+}
+
+.lca-drool {
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: lcaDroolDrip 6.8s ease-in-out infinite;
+}
+
+.lca-twitch {
+  will-change: transform;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: lcaWeaponTwitch 5.8s ease-in-out infinite;
+}
+
+.lca-tap-react {
+  will-change: transform;
+  animation: lcaTapReact 380ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.lca-foil-sweep {
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: lcaFoilSweep 6.2s ease-in-out infinite;
+}
+
+.victory-gold-sweep {
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: victoryGoldSweep 3.8s ease-in-out infinite;
+}
+
+.lca-paused,
+.lca-paused *,
+.lca-paused .lca-blink-lid,
+.lca-paused .lca-pupil,
+.lca-paused .lca-mouth-a,
+.lca-paused .lca-mouth-b,
+.lca-paused .lca-prop,
+.lca-paused .lca-shudder,
+.lca-paused .lca-drool,
+.lca-paused .lca-twitch,
+.lca-paused .lca-backdrop-breathe,
+.lca-paused .lca-foil-sweep {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-window-enter,
   .animate-slot-flash,
@@ -2834,6 +3089,14 @@
   .lca-mouth-a,
   .lca-mouth-b,
   .lca-prop,
+  .lca-backdrop-breathe,
+  .lca-shudder,
+  .lca-double-blink,
+  .lca-drool,
+  .lca-twitch,
+  .lca-tap-react,
+  .lca-foil-sweep,
+  .victory-gold-sweep,
   .animate-star-glint,
   .card-eye-blink,
   .card-orb-pulse,

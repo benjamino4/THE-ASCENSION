@@ -1308,9 +1308,12 @@ function syncDeckEquippedFlags(
 
 export function getNormalizedDeckSlots(state: PlayerState): (string | null)[] {
   const deckIds = new Set(state.deck.map((c) => c.id));
+  const seen = new Set<string>();
   const raw = Array.from({ length: MAX_DECK_SLOTS }, (_, i) => {
     const id = state.deckSlots?.[i] ?? null;
-    return id && deckIds.has(id) ? id : null;
+    if (!id || !deckIds.has(id) || seen.has(id)) return null;
+    seen.add(id);
+    return id;
   });
   return raw;
 }
@@ -1343,17 +1346,15 @@ export function extractAndEquipShadow(
     return card?.rarity === 'SHADOW';
   });
 
-  const targetSlot =
-    existingShadowIdx >= 0
-      ? existingShadowIdx
-      : currentSlots.findIndex((id) => id === null) >= 0
-        ? currentSlots.findIndex((id) => id === null)
-        : 0;
+  const firstEmptyIdx = currentSlots.findIndex((id) => id === null);
+  const targetSlot = existingShadowIdx >= 0 ? existingShadowIdx : firstEmptyIdx;
 
   const nextSlots = [...currentSlots];
-  nextSlots[targetSlot] = extracted.id;
+  if (targetSlot >= 0) {
+    nextSlots[targetSlot] = extracted.id;
+  }
   const nextDeck = syncDeckEquippedFlags(
-    [{ ...extracted, equipped: true }, ...withoutDup],
+    [{ ...extracted, equipped: targetSlot >= 0 }, ...withoutDup],
     nextSlots,
   );
 
@@ -1464,14 +1465,25 @@ export function toggleDeckCardSlot(
     };
   }
 
-  const replaceIdx =
-    typeof preferredSlotIdx === 'number' &&
-    preferredSlotIdx >= 0 &&
-    preferredSlotIdx < MAX_DECK_SLOTS
-      ? preferredSlotIdx
-      : 0;
+  if (
+    typeof preferredSlotIdx !== 'number' ||
+    preferredSlotIdx < 0 ||
+    preferredSlotIdx >= MAX_DECK_SLOTS
+  ) {
+    return {
+      nextState: {
+        ...state,
+        deckSlots: slots,
+        deck: syncDeckEquippedFlags(state.deck, slots),
+      },
+      action: 'blocked',
+      slotIndex: -1,
+      message: 'Deck is full (5/5)',
+    };
+  }
+
   const nextSlots = [...slots];
-  nextSlots[replaceIdx] = cardId;
+  nextSlots[preferredSlotIdx] = cardId;
   return {
     nextState: {
       ...state,
@@ -1479,8 +1491,8 @@ export function toggleDeckCardSlot(
       deck: syncDeckEquippedFlags(state.deck, nextSlots),
     },
     action: 'replaced',
-    slotIndex: replaceIdx,
-    message: `Replaced Slot ${replaceIdx + 1} with ${card.name}`,
+    slotIndex: preferredSlotIdx,
+    message: `Replaced Slot ${preferredSlotIdx + 1} with ${card.name}`,
   };
 }
 

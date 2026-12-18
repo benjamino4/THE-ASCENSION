@@ -6,27 +6,38 @@ import {
   adminCreateCard,
   adminCreateEffect,
   adminDeleteBot,
+  adminDeleteCard,
+  adminDeleteEffect,
+  adminDeleteScenario,
+  adminDeleteStoreItem,
   adminEditBot,
   adminEditCard,
+  adminEditEffect,
   adminFlagPlayer,
+  adminForceEndBattle,
+  adminGetAntiCheatLogsPage,
   adminGetAuditLogsPage,
   adminGetBotsPage,
   adminGetCardInstances,
   adminGetCardsPage,
+  adminGetEffectsPage,
   adminGetPlayersPage,
   adminGiftPlayer,
   adminGiftStoreItem,
+  adminListActiveBattles,
   adminResetDatabase,
   adminResetLeaderboard,
   adminResetPlayerSeasonRank,
   adminResetSeason,
   adminSetStorePrice,
   adminToggleScenario,
+  adminToggleStoreItem,
   adminUnbanPlayer,
   adminUpdateGameConfig,
   adminUpdatePackConfig,
   adminUpdateSeason,
   adminUpsertScenario,
+  adminUpsertStoreItem,
   adminWipePlayer,
   buildEconomyReport,
   buildPlayerReport,
@@ -42,6 +53,7 @@ import { CARD_STAT_BUDGETS, EFFECT_TEMPLATES } from './registry.ts';
 import {
   applyStoreUnlockToPlayerRecord,
   ensureStoreConfig,
+  getEffectiveStoreCatalog,
   hydrateDbDefaults,
   type BotWizardSession,
   type DatabaseState,
@@ -173,6 +185,7 @@ function buildAdminMainMenu(): { inline_keyboard: TelegramInlineButton[][] } {
       [btn('👥 Players', 'pl:p:1'), btn('🤖 Bots', 'bt:p:1'), btn('⚖️ Global Stats', 'menu:stats')],
       [btn('💰 Economy', 'menu:economy'), btn('🏆 Season', 'menu:season'), btn('🎒 Packs', 'menu:packconfig')],
       [btn('🌑 Scenarios', 'menu:scenario'), btn('⭐ Store Items', 'st:m'), btn('📜 Audit Logs', 'au:p:1')],
+      [btn('✨ Effects', 'ef:p:1'), btn('⚔️ Battles', 'ba:p:1'), btn('🛡️ Anti-Cheat', 'ac:p:1')],
       [btn('✨ Create Effect', 'menu:createeffect'), btn('➕ Create Card', 'menu:createcard')],
       [btn('❌ Cancel Wizard', 'menu:cancel')],
     ],
@@ -314,7 +327,7 @@ function formatCardDetail(db: DatabaseState, cardId: string): {
         [btn('⚔️ Edit Stats', 'cd:st'), btn('⭐ Edit Stars', 'cd:sr')],
         [btn('🎨 Edit Art', 'cd:at:1'), btn('✨ Edit Effect', 'cd:ef:1')],
         [btn('📦 Edit Supply', 'cd:su'), btn(c.active ? '🚫 Disable Card' : '✅ Enable Card', 'cd:tg')],
-        [btn(`👥 View Instances (${inst.instances.length})`, 'cd:vi')],
+        [btn(`👥 View Instances (${inst.instances.length})`, 'cd:vi'), btn('🗑️ Delete Card', 'cd:dl')],
       ],
       { back: 'menu:cards:1' },
     ),
@@ -549,25 +562,118 @@ function formatSeasonText(db: DatabaseState): string {
   ].join('\n');
 }
 
-function formatAuditLogsPage(db: DatabaseState, page = 1): {
+function formatAuditLogsPage(
+  db: DatabaseState,
+  page = 1,
+  actionFilter?: string,
+): {
   text: string;
   replyMarkup: { inline_keyboard: TelegramInlineButton[][] };
 } {
-  const res = adminGetAuditLogsPage(db, page, 8);
+  const cleanFilter = actionFilter && actionFilter !== 'ALL' ? actionFilter.toUpperCase() : undefined;
+  const res = adminGetAuditLogsPage(db, page, 8, cleanFilter ? { action: cleanFilter } : undefined);
   const lines = res.logs.map(
     (l, i) =>
       `${i + 1}. [${l.result}] ${l.action} -> ${l.target} by ${l.admin_id} (${l.timestamp.slice(0, 16).replace('T', ' ')})`,
   );
+  const filterRow = [
+    btn(cleanFilter ? 'ALL' : '• ALL', 'au:f:ALL:1'),
+    btn('CARD', 'au:f:CARD:1'),
+    btn('EFFECT', 'au:f:EFFECT:1'),
+    btn('STORE', 'au:f:STORE:1'),
+    btn('BATTLE', 'au:f:BATTLE:1'),
+  ];
   return {
     text: [
-      `ADMIN AUDIT LOGS (Page ${res.page}/${res.totalPages} · Total ${res.totalLogs})`,
-      ...lines,
+      `ADMIN AUDIT LOGS (${cleanFilter ?? 'ALL'} · Page ${res.page}/${res.totalPages} · Total ${res.totalLogs})`,
+      ...(lines.length > 0 ? lines : ['No matching audit logs.']),
     ].join('\n'),
-    replyMarkup: withNav([], {
+    replyMarkup: withNav([filterRow], {
       back: 'menu:admin',
       page: res.page,
       totalPages: res.totalPages,
-      pagePrefix: 'au:p:',
+      pagePrefix: cleanFilter ? `au:f:${cleanFilter}:` : 'au:p:',
+    }),
+  };
+}
+
+function formatEffectsPage(db: DatabaseState, page = 1): {
+  text: string;
+  replyMarkup: { inline_keyboard: TelegramInlineButton[][] };
+} {
+  const res = adminGetEffectsPage(db, page, 8);
+  const lines = res.effects.map(
+    (e, i) =>
+      `${i + 1}. ${e.enabled ? '✅' : '🚫'} ${e.name} · ${e.trigger_phase} · ${e.target} (used by ${e.usedCount})`,
+  );
+  const rows: TelegramInlineButton[][] = res.effects.map((e, i) => [
+    btn(`${e.enabled ? '✅' : '🚫'} ${e.name.slice(0, 20)} (${e.usedCount} cards)`, `ef:i:${res.page}:${i}`),
+  ]);
+  rows.push([btn('➕ Create Custom Effect', 'menu:createeffect')]);
+  return {
+    text: [
+      `EFFECTS REGISTRY (Page ${res.page}/${res.totalPages} · Total ${res.totalEffects})`,
+      ...(lines.length > 0 ? lines : ['No effects registered.']),
+    ].join('\n'),
+    replyMarkup: withNav(rows, {
+      back: 'menu:admin',
+      page: res.page,
+      totalPages: res.totalPages,
+      pagePrefix: 'ef:p:',
+    }),
+  };
+}
+
+function formatActiveBattlesPage(db: DatabaseState, page = 1): {
+  text: string;
+  replyMarkup: { inline_keyboard: TelegramInlineButton[][] };
+} {
+  const res = adminListActiveBattles(db, page, 8);
+  const lines = res.battles.map(
+    (b, i) => `${i + 1}. ${b.battle_id.slice(0, 12)} · ${b.mode} · T${b.turn} · ${b.status} (${b.usernames.join(' vs ')})`,
+  );
+  const rows: TelegramInlineButton[][] = res.battles.map((b, i) => [
+    btn(`⚔️ End: ${b.battle_id.slice(0, 10)} (${b.mode})`, `ba:i:${res.page}:${i}`),
+  ]);
+  return {
+    text: [
+      `ACTIVE / STUCK BATTLES (Page ${res.page}/${res.totalPages} · Total ${res.totalActive})`,
+      ...(lines.length > 0 ? lines : ['No active or stuck battles right now.']),
+    ].join('\n'),
+    replyMarkup: withNav(rows, {
+      back: 'menu:admin',
+      page: res.page,
+      totalPages: res.totalPages,
+      pagePrefix: 'ba:p:',
+    }),
+  };
+}
+
+function formatAntiCheatLogsPage(db: DatabaseState, page = 1, severity?: string): {
+  text: string;
+  replyMarkup: { inline_keyboard: TelegramInlineButton[][] };
+} {
+  const cleanSev = severity && severity !== 'ALL' ? severity.toUpperCase() : undefined;
+  const res = adminGetAntiCheatLogsPage(db, page, 8, cleanSev ? { severity: cleanSev } : undefined);
+  const lines = res.logs.map(
+    (l, i) => `${i + 1}. [${l.severity}] ${l.event_type} · tg:${l.telegram_id} · ${l.details.slice(0, 50)}`,
+  );
+  const filterRow = [
+    btn(cleanSev ? 'ALL' : '• ALL', 'ac:s:ALL:1'),
+    btn('HIGH', 'ac:s:HIGH:1'),
+    btn('MEDIUM', 'ac:s:MEDIUM:1'),
+    btn('LOW', 'ac:s:LOW:1'),
+  ];
+  return {
+    text: [
+      `ANTI-CHEAT LOGS (${cleanSev ?? 'ALL'} · Page ${res.page}/${res.totalPages} · Total ${res.totalLogs})`,
+      ...(lines.length > 0 ? lines : ['No anti-cheat events recorded.']),
+    ].join('\n'),
+    replyMarkup: withNav([filterRow], {
+      back: 'menu:admin',
+      page: res.page,
+      totalPages: res.totalPages,
+      pagePrefix: cleanSev ? `ac:s:${cleanSev}:` : 'ac:p:',
     }),
   };
 }
@@ -1058,6 +1164,37 @@ export async function handleTelegramWebhookUpdate(opts: {
         reply(
           `LIVE CARD INSTANCES (${inst.instances.length})\nCard: ${cardId}\n${list.join('\n') || 'No player copies owned yet.'}`,
           withNav([], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data === 'cd:dl' && wiz?.draft.cardId) {
+        const cardId = String(wiz.draft.cardId);
+        const c = db.global_cards[cardId];
+        if (!c) return;
+        const inst = adminGetCardInstances(db, cardId);
+        const buttons =
+          inst.instances.length > 0
+            ? [
+                [btn(`💎 Convert ${inst.instances.length} to Cores`, 'cd:dc')],
+                [btn(`🗑️ Remove All (${inst.instances.length})`, 'cd:dr')],
+              ]
+            : [[btn('🗑️ Confirm Delete Card', 'cd:dr')]];
+        reply(
+          `⚠️ CONFIRM DELETE CARD\n${c.name} (${cardId})\nOwned player copies: ${inst.instances.length}\nRefund value if converted: ${Math.max(15, c.burnValue ?? 20)} Cores each`,
+          withNav(buttons, { back: 'cd:d' }),
+        );
+        return;
+      }
+      if ((data === 'cd:dc' || data === 'cd:dr') && wiz?.draft.cardId) {
+        const cardId = String(wiz.draft.cardId);
+        const mode = data === 'cd:dc' ? 'convert_cores' : 'remove';
+        const res = adminDeleteCard(db, actor, cardId, { mode, force: true });
+        clearWizard();
+        reply(
+          res.ok
+            ? `Card deleted (${mode}). Removed ${res.data!.removedInstances ?? 0} copies, refunded ${res.data!.coresRefunded ?? 0} Cores.`
+            : `Delete failed: ${res.error}`,
+          buildAdminMainMenu(),
         );
         return;
       }
@@ -1797,30 +1934,63 @@ export async function handleTelegramWebhookUpdate(opts: {
 
       // ---- STORE ITEMS MANAGER ----
       if (data === 'st:m') {
-        const sc = ensureStoreConfig(db);
-        const lines = STORE_CATALOG.map((it, idx) => {
-          const p = sc.priceOverrides[it.id] ?? it.defaultStars;
-          return `${idx + 1}. ${it.title} — ${p === 0 ? 'PRICELESS (0★)' : `${p}★`}`;
+        const catalog = getEffectiveStoreCatalog(db);
+        const lines = catalog.map((it, idx) => {
+          const status = it.active ? '✅' : '🚫';
+          return `${idx + 1}. ${status} ${it.title} — ${it.defaultStars === 0 ? 'PRICELESS (0★)' : `${it.defaultStars}★`}${it.isBuiltin ? '' : ' [CUSTOM]'}`;
         });
-        const rows = STORE_CATALOG.map((it, idx) => [btn(`${it.title} (${sc.priceOverrides[it.id] ?? it.defaultStars}★)`, `st:i:${idx}`)]);
+        const rows = catalog.map((it, idx) => [
+          btn(`${it.active ? '✅' : '🚫'} ${it.title} (${it.defaultStars}★)`, `st:i:${idx}`),
+        ]);
+        rows.push([btn('➕ Add Store Item', 'st:new')]);
         reply(`STORE ITEMS MANAGER\n${lines.join('\n')}`, withNav(rows, { back: 'menu:admin' }));
         return;
       }
-      if (data.startsWith('st:i:')) {
-        const item = STORE_CATALOG[Number(data.slice('st:i:'.length))];
-        if (!item) return;
-        const sc = ensureStoreConfig(db);
-        const p = sc.priceOverrides[item.id] ?? item.defaultStars;
-        setWizard('store', 0, { itemId: item.id });
+      if (data === 'st:new') {
+        setWizard('store', 10, { op: 'createItem' });
         reply(
-          `STORE ITEM · ${item.title}\nCurrent Global Price: ${p === 0 ? 'PRICELESS (0★)' : `${p}★`}`,
+          'ADD STORE ITEM · Reply with:\nTitle | Subtitle | StarsPrice\nExample: Neon Aura | Glowing rift frame | 150',
+          withNav([], { back: 'st:m' }),
+        );
+        return;
+      }
+      if (data.startsWith('st:i:')) {
+        const catalog = getEffectiveStoreCatalog(db);
+        const item = catalog[Number(data.slice('st:i:'.length))];
+        if (!item) return;
+        setWizard('store', 0, { itemId: item.id, active: item.active, isBuiltin: item.isBuiltin });
+        reply(
+          `STORE ITEM · ${item.title}\nPrice: ${item.defaultStars === 0 ? 'PRICELESS (0★)' : `${item.defaultStars}★`} · Active: ${item.active ? 'YES' : 'NO'}`,
           withNav(
             [
               [btn('0★ (PRICELESS)', 'st:gp:0'), btn('50★', 'st:gp:50'), btn('100★', 'st:gp:100'), btn('250★', 'st:gp:250')],
               [btn('🎁 Free Gift to Player', 'st:g:1'), btn('👤 Set Price for Player', 'st:pl:1')],
+              [btn(item.active ? '🚫 Disable Item' : '✅ Enable Item', 'st:tg'), btn(item.isBuiltin ? '🚫 Hide Built-in' : '🗑️ Delete Item', 'st:dl')],
             ],
             { back: 'st:m' },
           ),
+        );
+        return;
+      }
+      if (data === 'st:tg' && wiz?.draft.itemId) {
+        const itemId = String(wiz.draft.itemId);
+        const nextActive = !Boolean(wiz.draft.active);
+        const r = adminToggleStoreItem(db, actor, itemId, nextActive);
+        clearWizard();
+        reply(r.ok ? `Store item '${itemId}' active=${nextActive}` : `Failed: ${r.error}`, buildAdminMainMenu());
+        return;
+      }
+      if (data === 'st:dl' && wiz?.draft.itemId) {
+        const itemId = String(wiz.draft.itemId);
+        const r = adminDeleteStoreItem(db, actor, itemId);
+        clearWizard();
+        reply(
+          r.ok
+            ? r.data!.disabledBuiltin
+              ? `Built-in store item '${itemId}' hidden from store.`
+              : `Custom store item '${itemId}' deleted.`
+            : `Failed: ${r.error}`,
+          buildAdminMainMenu(),
         );
         return;
       }
@@ -1927,10 +2097,13 @@ export async function handleTelegramWebhookUpdate(opts: {
         const lines = all.map(
           (sc, i) => `${i + 1}. ${sc.title} (Days ${sc.day_start}-${sc.day_end}) [${sc.active ? 'ACTIVE' : 'OFF'}]`,
         );
-        const rows = all.map((sc, i) => [btn(`${sc.active ? '✅' : '🚫'} Toggle: ${sc.title.slice(0, 18)}`, `sc:t:${i}`)]);
+        const rows = all.map((sc, i) => [
+          btn(`${sc.active ? '✅' : '🚫'} Toggle: ${sc.title.slice(0, 14)}`, `sc:t:${i}`),
+          btn('🗑️ Delete', `sc:d:${i}`),
+        ]);
         setWizard('scenario', 1, {});
         reply(
-          `SCENARIOS\n${lines.join('\n') || 'None'}\n\nTap to toggle or enter Title to create a Scenario:`,
+          `SCENARIOS\n${lines.join('\n') || 'None'}\n\nTap to toggle/delete or enter Title to create a Scenario:`,
           withNav(rows, { back: 'menu:admin' }),
         );
         return;
@@ -1943,8 +2116,27 @@ export async function handleTelegramWebhookUpdate(opts: {
         reply(res.ok ? `Scenario '${sc.title}' active=${res.data!.scenario.active}` : `Failed: ${res.error}`, buildAdminMainMenu());
         return;
       }
+      if (data.startsWith('sc:d:')) {
+        const all = Object.values(db.scenarios);
+        const idx = Number(data.slice('sc:d:'.length));
+        const sc = all[idx];
+        if (!sc) return;
+        reply(
+          `⚠️ CONFIRM DELETE SCENARIO\n${sc.title} (${sc.scenario_id})`,
+          withNav([[btn('🗑️ Confirm Delete Scenario', `sc:dk:${idx}`)]], { back: 'menu:scenario' }),
+        );
+        return;
+      }
+      if (data.startsWith('sc:dk:')) {
+        const all = Object.values(db.scenarios);
+        const sc = all[Number(data.slice('sc:dk:'.length))];
+        if (!sc) return;
+        const res = adminDeleteScenario(db, actor, sc.scenario_id);
+        reply(res.ok ? `Scenario '${sc.title}' deleted.` : `Failed: ${res.error}`, buildAdminMainMenu());
+        return;
+      }
 
-      // ---- ECONOMY, SEASON, AUDIT LOGS, EFFECTS ----
+      // ---- ECONOMY, SEASON, AUDIT LOGS, ANTI-CHEAT, BATTLES, EFFECTS ----
       if (data === 'menu:economy') {
         reply(formatEconomyText(db), withNav([], { back: 'menu:admin', includeCancel: false }));
         return;
@@ -1977,6 +2169,147 @@ export async function handleTelegramWebhookUpdate(opts: {
         reply(view.text, view.replyMarkup);
         return;
       }
+      if (data.startsWith('au:f:')) {
+        const [, , actionFilter, pageStr] = data.split(':');
+        const view = formatAuditLogsPage(db, Number(pageStr) || 1, actionFilter);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (data.startsWith('ac:p:')) {
+        const view = formatAntiCheatLogsPage(db, Number(data.slice('ac:p:'.length)) || 1);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (data.startsWith('ac:s:')) {
+        const [, , sev, pageStr] = data.split(':');
+        const view = formatAntiCheatLogsPage(db, Number(pageStr) || 1, sev);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (data.startsWith('ba:p:')) {
+        const view = formatActiveBattlesPage(db, Number(data.slice('ba:p:'.length)) || 1);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (data.startsWith('ba:i:')) {
+        const [, , pStr, idxStr] = data.split(':');
+        const res = adminListActiveBattles(db, Number(pStr) || 1, 8);
+        const b = res.battles[Number(idxStr) || 0];
+        if (!b) return;
+        setWizard('gamestats', 99, { forceEndBattleId: b.battle_id });
+        reply(
+          `⚠️ FORCE-END STUCK BATTLE\nID: ${b.battle_id}\nMode: ${b.mode} · Turn: ${b.turn}\nPlayers: ${b.usernames.join(' vs ')}`,
+          withNav([[btn('🛑 Confirm Force-End', 'ba:ok')]], { back: 'ba:p:1' }),
+        );
+        return;
+      }
+      if (data === 'ba:ok' && wiz?.draft.forceEndBattleId) {
+        const bid = String(wiz.draft.forceEndBattleId);
+        const res = adminForceEndBattle(db, actor, bid);
+        clearWizard();
+        reply(
+          res.ok ? `Battle '${bid}' force-ended. Notified ${res.data!.notifiedPlayers} player(s).` : `Failed: ${res.error}`,
+          formatActiveBattlesPage(db, 1).replyMarkup,
+        );
+        return;
+      }
+      if (data.startsWith('ef:p:')) {
+        const view = formatEffectsPage(db, Number(data.slice('ef:p:'.length)) || 1);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (data.startsWith('ef:i:')) {
+        const [, , pStr, idxStr] = data.split(':');
+        const res = adminGetEffectsPage(db, Number(pStr) || 1, 8);
+        const e = res.effects[Number(idxStr) || 0];
+        if (!e) return;
+        setWizard('createeffect', 90, { effectId: e.effect_id, enabled: e.enabled, usedCount: e.usedCount });
+        reply(
+          [
+            `EFFECT DETAIL · ${e.name}`,
+            `ID: ${e.effect_id}`,
+            `Phase: ${e.trigger_phase} · Target: ${e.target}`,
+            `Params: ${JSON.stringify(e.params)}`,
+            `Description: ${e.description_template}`,
+            `Used by cards: ${e.usedCount} · Enabled: ${e.enabled ? 'YES' : 'NO'}`,
+          ].join('\n'),
+          withNav(
+            [
+              [btn(e.enabled ? '🚫 Disable Effect' : '✅ Enable Effect', 'ef:tg'), btn('🗑️ Delete Effect', 'ef:dl')],
+            ],
+            { back: 'ef:p:1' },
+          ),
+        );
+        return;
+      }
+      if (data === 'ef:tg' && wiz?.draft.effectId) {
+        const eid = String(wiz.draft.effectId);
+        const res = adminEditEffect(db, actor, eid, { enabled: !Boolean(wiz.draft.enabled) });
+        clearWizard();
+        reply(res.ok ? `Effect '${eid}' enabled=${res.data!.effect.enabled}` : `Failed: ${res.error}`, formatEffectsPage(db, 1).replyMarkup);
+        return;
+      }
+      if (data === 'ef:dl' && wiz?.draft.effectId) {
+        const eid = String(wiz.draft.effectId);
+        const usedCount = Number(wiz.draft.usedCount ?? 0);
+        if (usedCount > 0) {
+          reply(
+            `⚠️ EFFECT IN USE\nEffect '${eid}' is attached to ${usedCount} card(s).\nChoose how to handle referencing cards:`,
+            withNav(
+              [
+                [btn('🔁 Reassign to Another Effect', 'ef:ra:1')],
+                [btn('🧹 Remove From All & Delete', 'ef:rm')],
+              ],
+              { back: 'ef:p:1' },
+            ),
+          );
+        } else {
+          reply(
+            `⚠️ CONFIRM DELETE EFFECT\nEffect ID: ${eid}`,
+            withNav([[btn('🗑️ Confirm Delete', 'ef:rm')]], { back: 'ef:p:1' }),
+          );
+        }
+        return;
+      }
+      if (data.startsWith('ef:ra:') && wiz?.draft.effectId) {
+        const pageNum = Math.max(1, Number(data.slice('ef:ra:'.length)) || 1);
+        const curId = String(wiz.draft.effectId);
+        const res = adminGetEffectsPage(db, pageNum, 8);
+        const rows = res.effects
+          .filter((e) => e.effect_id !== curId)
+          .map((e, i) => [btn(`→ ${e.name.slice(0, 22)}`, `ef:rp:${pageNum}:${i}`)]);
+        reply('Select replacement effect to reassign cards to:', withNav(rows, { back: 'ef:dl', page: res.page, totalPages: res.totalPages, pagePrefix: 'ef:ra:' }));
+        return;
+      }
+      if (data.startsWith('ef:rp:') && wiz?.draft.effectId) {
+        const [, , pStr, idxStr] = data.split(':');
+        const curId = String(wiz.draft.effectId);
+        const resPage = adminGetEffectsPage(db, Number(pStr) || 1, 8);
+        const candidates = resPage.effects.filter((e) => e.effect_id !== curId);
+        const nextEff = candidates[Number(idxStr) || 0];
+        if (!nextEff) return;
+        const out = adminDeleteEffect(db, actor, curId, { mode: 'reassign', reassignEffectId: nextEff.effect_id });
+        clearWizard();
+        reply(
+          out.ok
+            ? `Effect '${curId}' deleted. Reassigned ${out.data!.affectedCards ?? 0} card(s) to '${nextEff.name}'.`
+            : `Delete failed: ${out.error}`,
+          formatEffectsPage(db, 1).replyMarkup,
+        );
+        return;
+      }
+      if (data === 'ef:rm' && wiz?.draft.effectId) {
+        const curId = String(wiz.draft.effectId);
+        const out = adminDeleteEffect(db, actor, curId, { mode: 'remove', force: true });
+        clearWizard();
+        reply(
+          out.ok
+            ? `Effect '${curId}' deleted (${out.data!.affectedCards ?? 0} card(s) cleared).`
+            : `Delete failed: ${out.error}`,
+          formatEffectsPage(db, 1).replyMarkup,
+        );
+        return;
+      }
       if (data === 'menu:createeffect') {
         const rows: TelegramInlineButton[][] = [];
         for (let i = 0; i < EFFECT_TEMPLATES.length; i += 2) {
@@ -1989,8 +2322,83 @@ export async function handleTelegramWebhookUpdate(opts: {
         }
         setWizard('createeffect', 1, {});
         reply(
-          'CREATE EFFECT · Choose a safe template below to clone or send effect Name (step 1 of guided flow):',
-          withNav(rows, { back: 'menu:admin' }),
+          'CREATE EFFECT (Step 1/4) · Enter Effect Name (2–48 chars) to launch button-driven wizard, OR tap a template to clone:',
+          withNav(rows, { back: 'ef:p:1' }),
+        );
+        return;
+      }
+      if (data.startsWith('ew:ph:') && wiz?.flow === 'createeffect') {
+        const phase = data.slice('ew:ph:'.length);
+        wiz.draft.trigger_phase = phase;
+        wiz.step = 3;
+        reply(
+          `CREATE EFFECT (Step 3/4) · Phase: ${phase}\nChoose Target:`,
+          withNav(
+            [
+              [btn('⚔️ SELF_WARRIOR', 'ew:tg:SELF_WARRIOR'), btn('🛡️ SELF_SENTINEL', 'ew:tg:SELF_SENTINEL')],
+              [btn('✨ SELF_MAGE', 'ew:tg:SELF_MAGE'), btn('🎯 ENEMY', 'ew:tg:ENEMY')],
+              [btn('🔄 BOTH', 'ew:tg:BOTH')],
+            ],
+            { back: 'menu:createeffect' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('ew:tg:') && wiz?.flow === 'createeffect') {
+        const target = data.slice('ew:tg:'.length);
+        wiz.draft.target = target;
+        wiz.step = 4;
+        reply(
+          `CREATE EFFECT (Step 4/4) · Target: ${target}\nTap a preset parameter bundle (fairness bounds enforced), or reply with JSON:`,
+          withNav(
+            [
+              [btn('ATK +2', 'ew:pm:atkBoost:2'), btn('ATK +3', 'ew:pm:atkBoost:3')],
+              [btn('DEF +2', 'ew:pm:defBoost:2'), btn('Shield +2', 'ew:pm:shield:2')],
+              [btn('Core Heal +2', 'ew:pm:coreHeal:2'), btn('Card Heal +2', 'ew:pm:cardHeal:2')],
+              [btn('Drain +1', 'ew:pm:hpDrain:1'), btn('Pierce 50%', 'ew:pm:piercePct:50')],
+              [btn('Steal DEF 2', 'ew:pm:stealDef:2'), btn('Shard +1', 'ew:pm:onDeathAtkShard:1')],
+            ],
+            { back: 'menu:createeffect' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('ew:pm:') && wiz?.flow === 'createeffect') {
+        const [, , pKey, pValStr] = data.split(':');
+        const val = Number(pValStr);
+        if (!pKey || !Number.isFinite(val)) return;
+        const params = { [pKey]: val };
+        wiz.draft.params = params;
+        wiz.draft.description_template =
+          wiz.draft.description_template ?? `${String(wiz.draft.name ?? 'Custom Effect')}: ${pKey} ${val}`;
+        wiz.step = 5;
+        reply(
+          [
+            `CREATE EFFECT · CONFIRMATION SUMMARY`,
+            `Name: ${String(wiz.draft.name ?? 'Unnamed')}`,
+            `Phase: ${String(wiz.draft.trigger_phase ?? 'PHASE_1_AUTO_CLASH')}`,
+            `Target: ${String(wiz.draft.target ?? 'SELF_WARRIOR')}`,
+            `Params: ${JSON.stringify(params)}`,
+            `Description: ${String(wiz.draft.description_template)}`,
+          ].join('\n'),
+          withNav([[btn('✅ Confirm Create Effect', 'ew:ok')]], { back: 'menu:createeffect' }),
+        );
+        return;
+      }
+      if (data === 'ew:ok' && wiz?.flow === 'createeffect') {
+        const res = adminCreateEffect(db, actor, {
+          name: wiz.draft.name,
+          description_template: wiz.draft.description_template,
+          trigger_phase: wiz.draft.trigger_phase,
+          target: wiz.draft.target,
+          params: wiz.draft.params,
+        });
+        clearWizard();
+        reply(
+          res.ok
+            ? `Effect Registered!\nID: ${res.data!.effect.effect_id}\nName: ${res.data!.effect.name}\nTotal Effects: ${res.data!.totalEffects}`
+            : `Effect rejected: ${res.error}`,
+          formatEffectsPage(db, 1).replyMarkup,
         );
         return;
       }
@@ -2506,11 +2914,38 @@ export async function handleTelegramWebhookUpdate(opts: {
       return;
     }
 
+    if (wiz.flow === 'store' && wiz.step === 10 && wiz.draft.op === 'createItem') {
+      const [rawTitle, rawSub, rawStars] = trimmed.split('|').map((s) => s.trim());
+      const res = adminUpsertStoreItem(db, actor, {
+        title: rawTitle ?? trimmed,
+        subtitle: rawSub || 'Limited Vault unlock.',
+        defaultStars: Number(rawStars ?? 100),
+      });
+      clearWizard();
+      reply(
+        res.ok
+          ? `Store Item Added: ${res.data!.item.title} (${res.data!.item.defaultStars}★)`
+          : `Failed: ${res.error}`,
+        buildAdminMainMenu(),
+      );
+      return;
+    }
+
     if (wiz.flow === 'createeffect') {
       if (wiz.step === 1) {
         wiz.draft.name = trimmed;
         wiz.step = 2;
-        reply('CREATE EFFECT (Step 2/4) · Enter description template (e.g. "Grants +2 ATK"):');
+        reply(
+          `CREATE EFFECT (Step 2/4) · Name: ${trimmed}\nChoose Trigger Phase:`,
+          withNav(
+            [
+              [btn('⚔️ Phase 1 Clash', 'ew:ph:PHASE_1_AUTO_CLASH'), btn('🔄 Phase 2 Flex', 'ew:ph:PHASE_2_FLEX')],
+              [btn('✨ Post Clash', 'ew:ph:POST_CLASH'), btn('💀 On Death', 'ew:ph:ON_DEATH')],
+              [btn('🌑 On Extract', 'ew:ph:ON_EXTRACT')],
+            ],
+            { back: 'menu:createeffect' },
+          ),
+        );
         return;
       }
       if (wiz.step === 2) {

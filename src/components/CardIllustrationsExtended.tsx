@@ -26,7 +26,7 @@ const LidCover: React.FC<{
 }> = ({ living, x, y, w, h, fill, lashCol = INK, delay }) => {
   if (!living) return null;
   return (
-    <g className="lca-blink-lid" style={delay ? { animationDelay: delay } : undefined}>
+    <g className="lca-blink-lid lca-double-blink" style={delay ? { animationDelay: delay } : undefined}>
       <rect x={x} y={y} width={w} height={h} rx={Math.min(w, h) * 0.35} fill={fill} stroke={lashCol} strokeWidth="2.4" />
       <line
         x1={x + 1}
@@ -46,7 +46,7 @@ export const ExtendedCardArtLayers: React.FC<{
   livingCardArt?: boolean;
 }> = ({ motif, livingCardArt = false }) => {
   const pupilCls = livingCardArt ? 'lca-pupil' : undefined;
-  const propCls = livingCardArt ? 'lca-prop' : undefined;
+  const propCls = livingCardArt ? 'lca-prop lca-twitch' : undefined;
   const mouthACls = livingCardArt ? 'lca-mouth-a' : undefined;
 
   switch (motif) {

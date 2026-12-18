@@ -2686,15 +2686,19 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       {duel.phase === 'DUEL_END' && (
         <div
           data-testid="victory-screen"
-          className="absolute inset-0 z-50 flex flex-col justify-between px-3.5 pt-2.5 pb-2.5 overflow-hidden animate-window-enter"
-          style={{
-            backgroundColor: '#05030D',
-            backgroundImage: isVictory
-              ? 'radial-gradient(ellipse 92% 46% at 50% 6%, rgba(245, 158, 11, 0.28) 0%, rgba(180, 83, 9, 0.1) 46%, transparent 74%), radial-gradient(ellipse 96% 48% at 50% 94%, rgba(109, 40, 217, 0.38) 0%, rgba(46, 16, 101, 0.18) 50%, transparent 78%)'
-              : isDraw
-                ? 'radial-gradient(ellipse 92% 46% at 50% 6%, rgba(56, 189, 248, 0.22) 0%, transparent 72%), radial-gradient(ellipse 96% 48% at 50% 94%, rgba(88, 28, 135, 0.32) 0%, transparent 76%)'
-                : 'radial-gradient(ellipse 92% 46% at 50% 6%, rgba(220, 38, 38, 0.28) 0%, rgba(67, 56, 202, 0.12) 48%, transparent 74%), radial-gradient(ellipse 96% 48% at 50% 94%, rgba(30, 27, 75, 0.36) 0%, rgba(5, 3, 13, 0.2) 52%, transparent 80%)',
-          }}
+          className={`absolute inset-0 z-50 flex flex-col justify-between px-3.5 pt-2.5 pb-2.5 overflow-hidden animate-window-enter ${
+            isVictory ? 'realm-victory-aurora' : ''
+          }`}
+          style={
+            isVictory
+              ? undefined
+              : {
+                  backgroundColor: '#0A0A0E',
+                  backgroundImage: isDraw
+                    ? 'radial-gradient(ellipse 92% 46% at 50% 6%, rgba(56, 189, 248, 0.22) 0%, transparent 72%), radial-gradient(ellipse 96% 48% at 50% 94%, rgba(88, 28, 135, 0.32) 0%, transparent 76%)'
+                    : 'radial-gradient(ellipse 92% 46% at 50% 6%, rgba(225, 29, 72, 0.28) 0%, rgba(67, 56, 202, 0.12) 48%, transparent 74%), radial-gradient(ellipse 96% 48% at 50% 94%, rgba(30, 27, 75, 0.36) 0%, rgba(10, 10, 14, 0.2) 52%, transparent 80%)',
+                }
+          }
         >
           {/* SCULPTED RESULT CREST + WINNER PROFILE STRIP + 3 DARK-GLASS STAT PILLS */}
           <div className="relative z-10 flex flex-col gap-1.5">
@@ -2827,7 +2831,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 {isVictory ? 'BEST MATCH CARD' : 'LAST VANGUARD VESSEL'}
               </span>
               {bestCard && (
-                <div className="relative z-10 -rotate-3">
+                <div className={`relative z-10 overflow-hidden rounded-[16px] ${isVictory ? 'rotate-3' : '-rotate-3'}`}>
                   <RpgCard
                     cardId={bestCard.id}
                     name={bestCard.name}
@@ -2845,17 +2849,34 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     artMotifKey={bestCard.artMotifKey}
                     foil={postPlayer.equippedFoil}
                     livingCardArt={Boolean(postPlayer.livingCardArt)}
+                    interactiveTilt={true}
                     showLivingBadge={!postPlayer.livingCardArt}
                     size="pack"
                   />
+                  {isVictory && (
+                    <div
+                      aria-hidden="true"
+                      className="victory-gold-sweep absolute inset-y-0 left-0 w-16 z-30"
+                      style={{
+                        background:
+                          'linear-gradient(90deg, transparent 0%, rgba(254, 240, 138, 0.62) 50%, transparent 100%)',
+                      }}
+                    />
+                  )}
                 </div>
               )}
             </div>
           </div>
 
-          {/* ROUNDED DARK-GLASS REWARD & STAT BARS */}
+          {/* TRANSLUCENT TINTED REWARD & STAT BARS */}
           <div className="relative z-10 flex flex-col gap-1">
-            <div className="rpg-liquid-glass rounded-xl px-3 py-1 flex items-center justify-between">
+            <div
+              className="rounded-xl px-3 py-1 flex items-center justify-between"
+              style={{
+                background: 'rgba(255,255,255,0.15)',
+                border: '1px solid rgba(255,255,255,0.32)',
+              }}
+            >
               <div className="flex items-center gap-2">
                 <TrophySolidIcon className="w-4 h-4 shrink-0" />
                 <div className="flex flex-col">
@@ -2866,7 +2887,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                         ? 'Team Rank Points & Cores'
                         : 'Rank Points & Cores'}
                   </span>
-                  <span className="text-[8px] font-bold text-[#94A3B8] leading-tight">
+                  <span className="text-[8px] font-bold text-white/80 leading-tight">
                     {getRankTierInfo(postPlayer.rank).title}
                     {duel.rpBreakdown?.upsetBonus ? ' · Upset Bonus' : ''}
                     {(duel.rpBreakdown?.streakBonus ?? 0) > 0
@@ -2895,7 +2916,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               </div>
             </div>
 
-            <div className="rpg-liquid-glass rounded-xl px-3 py-1 flex items-center justify-between">
+            <div
+              className="rounded-xl px-3 py-1 flex items-center justify-between"
+              style={{
+                background: 'rgba(255,255,255,0.15)',
+                border: '1px solid rgba(255,255,255,0.32)',
+              }}
+            >
               <div className="flex items-center gap-2">
                 <HeartSolidIcon className="w-4 h-4 shrink-0" />
                 <span className="text-[10.5px] font-bold text-white/90">
@@ -2907,7 +2934,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               </span>
             </div>
 
-            <div className="rpg-liquid-glass rounded-xl px-3 py-1 flex items-center justify-between">
+            <div
+              className="rounded-xl px-3 py-1 flex items-center justify-between"
+              style={{
+                background: 'rgba(255,255,255,0.15)',
+                border: '1px solid rgba(255,255,255,0.32)',
+              }}
+            >
               <div className="flex items-center gap-2">
                 <HammerSolidIcon className="w-4 h-4 shrink-0" />
                 <span className="text-[10.5px] font-bold text-white/90">Core Damage Dealt</span>
@@ -2917,7 +2950,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               </span>
             </div>
 
-            <div className="rpg-liquid-glass rounded-xl px-3 py-1 flex items-center justify-between">
+            <div
+              className="rounded-xl px-3 py-1 flex items-center justify-between"
+              style={{
+                background: 'rgba(255,255,255,0.15)',
+                border: '1px solid rgba(255,255,255,0.32)',
+              }}
+            >
               <div className="flex items-center gap-2">
                 <ShieldSolidIcon className="w-4 h-4 shrink-0" />
                 <span className="text-[10.5px] font-bold text-white/90">Core Damage Taken</span>

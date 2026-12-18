@@ -397,14 +397,22 @@ export function validateAndBuildEffect(
     return { ok: false, error: `Invalid target. Must be one of: ${validTargets.join(', ')}.` };
   }
 
-  const rawParams =
+  const rawParamsInput =
     raw.params && typeof raw.params === 'object'
       ? (raw.params as Record<string, unknown>)
       : (baseTemplate?.params ?? {});
+  const rawParams: Record<string, unknown> = { ...(rawParamsInput as Record<string, unknown>) };
+  if (rawParams.atkBoost === undefined && rawParams.atkDelta !== undefined) rawParams.atkBoost = rawParams.atkDelta;
+  if (rawParams.defBoost === undefined && rawParams.defDelta !== undefined) rawParams.defBoost = rawParams.defDelta;
+  if (rawParams.hpDrain === undefined && rawParams.drainAtk !== undefined) rawParams.hpDrain = rawParams.drainAtk;
+  if (rawParams.coreHeal === undefined && rawParams.coreHpDelta !== undefined) rawParams.coreHeal = rawParams.coreHpDelta;
+  if (rawParams.cardHeal === undefined && (rawParams.cardHpDelta !== undefined || rawParams.hpDelta !== undefined)) {
+    rawParams.cardHeal = rawParams.cardHpDelta ?? rawParams.hpDelta;
+  }
 
   const validatedParams: EffectParams = {};
   for (const [k, bound] of Object.entries(EFFECT_BOUNDS)) {
-    const val = (rawParams as Record<string, unknown>)[k];
+    const val = rawParams[k];
     if (val === undefined || val === null) continue;
     if (typeof val !== 'number' || !Number.isFinite(val) || !Number.isInteger(val)) {
       return { ok: false, error: `Effect parameter '${k}' must be an integer.` };
