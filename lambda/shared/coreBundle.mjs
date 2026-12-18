@@ -1204,6 +1204,28 @@ function applyStoreUnlockToState(state, itemId) {
     equippedFoil
   };
 }
+function getCardMaxHp(card) {
+  if (typeof card.maxHp === "number" && Number.isFinite(card.maxHp) && card.maxHp > 0) {
+    return Math.round(card.maxHp);
+  }
+  const base = getCardDisplayHp(card);
+  return Math.min(18, Math.max(5, Math.round(base - 3)));
+}
+function getCardCurrentHp(card) {
+  const maxHp = getCardMaxHp(card);
+  if (typeof card.currentHp === "number" && Number.isFinite(card.currentHp)) {
+    return Math.max(0, Math.min(maxHp, Math.round(card.currentHp)));
+  }
+  return maxHp;
+}
+function getCardRepairCost(card) {
+  const maxHp = getCardMaxHp(card);
+  const currentHp = getCardCurrentHp(card);
+  const missing = Math.max(0, maxHp - currentHp);
+  if (missing <= 0) return 0;
+  const perHp = card.rarity === "LEGENDARY" ? 6 : card.rarity === "MYTHIC" || card.rarity === "EPIC" ? 5 : card.rarity === "SHADOW" ? 5 : card.rarity === "RARE" ? 3 : 2;
+  return Math.max(5, missing * perHp);
+}
 
 // src/arenaEngine.ts
 var ROLE_SLOTS = ["WARRIOR", "SENTINEL", "MAGE"];
@@ -1635,7 +1657,8 @@ function computeArenaCardHp(raw, liquidHpScale = 1) {
   return Math.min(18, Math.max(5, scaled));
 }
 function hydrateCard(raw, ownerSide = "PLAYER", liquidHpScale = 1) {
-  const maxHp = computeArenaCardHp(raw, liquidHpScale);
+  const maxHp = typeof raw.maxHp === "number" && Number.isFinite(raw.maxHp) && raw.maxHp > 0 ? Math.round(raw.maxHp) : computeArenaCardHp(raw, liquidHpScale);
+  const currentHp = typeof raw.currentHp === "number" && Number.isFinite(raw.currentHp) ? Math.max(0, Math.min(maxHp, Math.round(raw.currentHp))) : maxHp;
   return {
     id: raw.id,
     name: raw.name,
@@ -1643,7 +1666,7 @@ function hydrateCard(raw, ownerSide = "PLAYER", liquidHpScale = 1) {
     atk: raw.atk,
     def: raw.def,
     maxHp,
-    currentHp: maxHp,
+    currentHp,
     special: raw.special,
     penaltyTag: raw.penaltyTag,
     mythicPenalty: raw.mythicPenalty,
@@ -1656,7 +1679,7 @@ function hydrateCard(raw, ownerSide = "PLAYER", liquidHpScale = 1) {
     visualColor: raw.visualColor,
     shadowExtractable: raw.shadowExtractable,
     statusTags: raw.penaltyTag ? [raw.penaltyTag] : [],
-    defeated: false,
+    defeated: currentHp <= 0,
     ownerSide,
     resonanceBonus: 0
   };
@@ -1740,6 +1763,38 @@ function createEmptySlots() {
 function createUnlockedMap() {
   return { WARRIOR: false, SENTINEL: false, MAGE: false };
 }
+function buildEquippedArenaPool(deck, deckSlots, liquidHpScale = 1) {
+  const deckById = new Map(deck.map((c) => [c.id, c]));
+  const seenIds = /* @__PURE__ */ new Set();
+  const exactEquipped = [];
+  for (const slotId of deckSlots.slice(0, 5)) {
+    if (!slotId || seenIds.has(slotId)) continue;
+    const raw = deckById.get(slotId);
+    if (!raw || raw.destroyed) continue;
+    const hydrated = hydrateCard(raw, "PLAYER", liquidHpScale);
+    if (hydrated.currentHp <= 0) continue;
+    seenIds.add(slotId);
+    exactEquipped.push(hydrated);
+  }
+  const hand = [];
+  const handIds = /* @__PURE__ */ new Set();
+  for (const role of ROLE_SLOTS) {
+    const match = exactEquipped.find((c) => !handIds.has(c.id) && getNativeRoleSlot(c) === role);
+    if (match) {
+      hand.push(match);
+      handIds.add(match.id);
+    }
+  }
+  for (const card of exactEquipped) {
+    if (hand.length >= ACTIVE_HAND_LIMIT) break;
+    if (!handIds.has(card.id)) {
+      hand.push(card);
+      handIds.add(card.id);
+    }
+  }
+  const reserve = exactEquipped.filter((c) => !handIds.has(c.id)).slice(0, 2);
+  return { hand, reserve, exactEquipped };
+}
 function createInitialColiseumState(deck, opts) {
   const mode = opts?.mode ?? "1v1";
   const playerName = opts?.playerName ?? "@SungJin";
@@ -1755,14 +1810,25 @@ function createInitialColiseumState(deck, opts) {
     1,
     Math.min(8, Math.round(opts?.balanceConfig?.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3))
   );
-  const equippedFirst = [
-    ...deck.filter((c) => c.equipped),
-    ...deck.filter((c) => !c.equipped)
-  ];
-  const { hand: playerHand, reserve: playerReserve } = buildBalancedPool(
-    equippedFirst.map((c) => hydrateCard(c, "PLAYER", liquidHpScale)),
-    RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, "PLAYER", liquidHpScale))
-  );
+  const strictEquippedDeck = Array.isArray(opts?.deckSlots);
+  let playerHand;
+  let playerReserve;
+  if (strictEquippedDeck) {
+    const equippedPool = buildEquippedArenaPool(deck, opts.deckSlots, liquidHpScale);
+    playerHand = equippedPool.hand;
+    playerReserve = equippedPool.reserve;
+  } else {
+    const equippedFirst = [
+      ...deck.filter((c) => c.equipped),
+      ...deck.filter((c) => !c.equipped)
+    ];
+    const balanced = buildBalancedPool(
+      equippedFirst.map((c) => hydrateCard(c, "PLAYER", liquidHpScale)),
+      RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, "PLAYER", liquidHpScale))
+    );
+    playerHand = balanced.hand;
+    playerReserve = balanced.reserve;
+  }
   const { hand: partnerHand, reserve: partnerReserve } = mode === "2v2" ? buildBalancedPool(
     RAW_KAEL_POOL.map((r) => hydrateCard(r, "PARTNER", liquidHpScale)),
     []
@@ -1849,7 +1915,9 @@ function createInitialColiseumState(deck, opts) {
     playedCards: [],
     fromScenario: Boolean(opts?.fromScenario),
     activeScenarioTitle: opts?.activeScenario?.title,
-    activeScenarioRuleText: opts?.activeScenario?.hidden_rule_text
+    activeScenarioRuleText: opts?.activeScenario?.hidden_rule_text,
+    strictEquippedDeck,
+    damagedCards: []
   };
 }
 function resolvePreMatchCoinFlip(state, opts) {
@@ -2939,6 +3007,23 @@ function advanceAfterClash(state, opts) {
       upgradeLevel: 0,
       equipped: false
     } : null;
+    const survivingById = /* @__PURE__ */ new Map();
+    for (const c of [...state.playerHand, ...state.playerReserve]) {
+      if (!c.defeated && c.currentHp > 0) survivingById.set(c.id, c);
+    }
+    for (const role of ROLE_SLOTS) {
+      const slotCard = state.playerSlots[role];
+      if (slotCard && !slotCard.defeated && slotCard.currentHp > 0) {
+        survivingById.set(slotCard.id, slotCard);
+      }
+    }
+    const damagedCards = Array.from(survivingById.values()).filter((c) => c.currentHp < c.maxHp).map((c) => ({
+      id: c.id,
+      name: c.name,
+      rarity: c.rarity,
+      currentHp: c.currentHp,
+      maxHp: c.maxHp
+    }));
     return {
       ...state,
       phase: "DUEL_END",
@@ -2955,6 +3040,7 @@ function advanceAfterClash(state, opts) {
       upsetBonus: rpCalc.upsetBonus,
       extractionChancePct,
       extractedShadow,
+      damagedCards,
       combatLog: [
         isDraw ? `DRAW \xB7 Even stalemate vs ${state.opponentName}. 0 RP` : playerWon ? is2v2 ? `2v2 VICTORY \xB7 ${state.playerName} & ${state.partnerName} win! +${rpReward} RP (+${mvpBonusCores} MVP Cores)` : `VICTORY \xB7 ${state.playerName} defeated ${state.opponentName}! +${rpReward} RP \xB7 +${coresReward} Cores` : `DEFEAT \xB7 ${state.opponentName} broke the formation (${rpReward} RP).`,
         playerWon ? extractedShadow ? `Sovereign's Echo ready: extract ${defeatedFoe.name} (-20% Frozen)` : echoEquipped ? "No unextracted enemy card destroyed this duel." : "Equip Sovereign's Echo in Passive Skills to extract defeated foes." : "Retreat & reinforce your Shadow Arsenal."
@@ -2962,7 +3048,7 @@ function advanceAfterClash(state, opts) {
     };
   }
   let sourcePlayerReserve = [...state.playerReserve];
-  if (state.unlimitedTurns && state.playerHand.length + sourcePlayerReserve.length < 3 && state.playerGraveyard.length > 0) {
+  if (state.unlimitedTurns && !state.strictEquippedDeck && state.playerHand.length + sourcePlayerReserve.length < 3 && state.playerGraveyard.length > 0) {
     const recycled = state.playerGraveyard.map((g) => ({
       ...g.card,
       currentHp: g.card.maxHp,
@@ -3096,6 +3182,7 @@ function createSeededRng(seed, nonce, step = 0) {
 }
 function createBattleStateFromPlayer(opts) {
   return createInitialColiseumState(opts.deck, {
+    deckSlots: opts.deckSlots,
     shadowMonarchLevel: opts.shadowMonarchLevel,
     mode: opts.mode,
     playerName: opts.playerName,
@@ -4477,6 +4564,8 @@ function shadowCardToInventoryRecord(playerId, card) {
       baseDef: card.baseDef ?? card.def,
       baseHp: card.baseHp ?? hp
     },
+    current_hp: getCardCurrentHp(card),
+    max_hp: getCardMaxHp(card),
     mastery: 0,
     level: card.upgradeLevel ?? 0,
     burned_from: [],
@@ -4496,6 +4585,8 @@ function shadowCardToInventoryRecord(playerId, card) {
   };
 }
 function inventoryRecordToShadowCard(rec) {
+  const maxHp = typeof rec.max_hp === "number" && Number.isFinite(rec.max_hp) && rec.max_hp > 0 ? Math.round(rec.max_hp) : Math.min(18, Math.max(5, Math.round(rec.stats.hp - 3)));
+  const currentHp = typeof rec.current_hp === "number" && Number.isFinite(rec.current_hp) ? Math.max(0, Math.min(maxHp, Math.round(rec.current_hp))) : maxHp;
   return {
     id: rec.card_id,
     name: rec.name,
@@ -4505,6 +4596,8 @@ function inventoryRecordToShadowCard(rec) {
     atk: rec.stats.atk,
     def: rec.stats.def,
     hp: rec.stats.hp,
+    currentHp,
+    maxHp,
     baseAtk: rec.stats.baseAtk,
     baseDef: rec.stats.baseDef,
     baseHp: rec.stats.baseHp,
@@ -4827,7 +4920,9 @@ function syncPlayerFromClientDeckMutation(db, playerId, nextState) {
           ...existing,
           monochrome_copy_data: {
             ...existing.monochrome_copy_data,
-            equipped: card.equipped
+            equipped: card.equipped,
+            currentHp: card.currentHp ?? existing.monochrome_copy_data.currentHp,
+            maxHp: card.maxHp ?? existing.monochrome_copy_data.maxHp
           }
         });
       } else {
@@ -5082,6 +5177,140 @@ function buildServerSRankLeaderboard(db, playerId) {
     seasonId: player?.season_id ?? 1,
     ascensionEligible: player?.ascension_eligible ?? false
   };
+}
+function persistBattleCardStates(db, playerId, duel, battleId) {
+  const player = db.players[playerId];
+  if (!player) return { destroyedIds: [], updatedSurvivors: 0 };
+  const destroyedSet = new Set(duel.playerGraveyard.map((g) => g.card.id));
+  const survivorMap = /* @__PURE__ */ new Map();
+  const registerCard = (card) => {
+    if (!card) return;
+    if (card.defeated || card.currentHp <= 0) {
+      destroyedSet.add(card.id);
+      return;
+    }
+    survivorMap.set(card.id, {
+      currentHp: Math.max(1, Math.min(card.maxHp, Math.round(card.currentHp))),
+      maxHp: Math.max(1, Math.round(card.maxHp))
+    });
+  };
+  for (const c of duel.playerHand) registerCard(c);
+  for (const c of duel.playerReserve) registerCard(c);
+  registerCard(duel.playerSlots.WARRIOR);
+  registerCard(duel.playerSlots.SENTINEL);
+  registerCard(duel.playerSlots.MAGE);
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  for (const entry of duel.playerGraveyard) {
+    const alreadyLogged = db.graveyard.some(
+      (g) => g.battle_id === battleId && g.player_id === playerId && g.card_id === entry.card.id
+    );
+    if (!alreadyLogged) {
+      db.graveyard.push({
+        id: `grv-${crypto3.randomBytes(6).toString("hex")}`,
+        player_id: playerId,
+        card_id: entry.card.id,
+        card_name: entry.card.name,
+        rarity: entry.card.rarity,
+        role: entry.role,
+        cause_of_death: entry.causeOfDeath,
+        destroyed_at: nowIso,
+        battle_id: battleId
+      });
+    }
+  }
+  let updatedSurvivors = 0;
+  const existingInv = db.cards_inventory[playerId] ?? [];
+  db.cards_inventory[playerId] = existingInv.filter((rec) => !destroyedSet.has(rec.card_id)).map((rec) => {
+    const surv = survivorMap.get(rec.card_id);
+    if (!surv) return rec;
+    updatedSurvivors += 1;
+    return {
+      ...rec,
+      current_hp: surv.currentHp,
+      max_hp: surv.maxHp
+    };
+  });
+  const existingShadows = db.shadow_cards[playerId] ?? [];
+  db.shadow_cards[playerId] = existingShadows.filter((shd) => !destroyedSet.has(shd.monochrome_copy_data.id)).map((shd) => {
+    const surv = survivorMap.get(shd.monochrome_copy_data.id);
+    if (!surv) return shd;
+    updatedSurvivors += 1;
+    return {
+      ...shd,
+      monochrome_copy_data: {
+        ...shd.monochrome_copy_data,
+        currentHp: surv.currentHp,
+        maxHp: surv.maxHp
+      }
+    };
+  });
+  if (destroyedSet.size > 0 && Array.isArray(player.deck_slots)) {
+    player.deck_slots = player.deck_slots.map(
+      (slotId) => slotId && destroyedSet.has(slotId) ? null : slotId
+    );
+  }
+  player.updated_at = nowIso;
+  return { destroyedIds: Array.from(destroyedSet), updatedSurvivors };
+}
+function repairPlayerCardOnServer(db, playerId, cardId) {
+  const player = db.players[playerId];
+  if (!player) return { ok: false, status: 404, error: "Player not found." };
+  const inv = db.cards_inventory[playerId] ?? [];
+  const invIdx = inv.findIndex((r) => r.card_id === cardId);
+  if (invIdx >= 0) {
+    const rec = inv[invIdx];
+    const card = inventoryRecordToShadowCard(rec);
+    const maxHp = getCardMaxHp(card);
+    const currentHp = getCardCurrentHp(card);
+    if (currentHp >= maxHp) {
+      return { ok: false, status: 400, error: `${card.name} is already at full HP.` };
+    }
+    const cost = getCardRepairCost(card);
+    if (player.cores < cost) {
+      return { ok: false, status: 400, error: `Need ${cost} Cores to repair ${card.name}.` };
+    }
+    player.cores -= cost;
+    player.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+    inv[invIdx] = { ...rec, current_hp: maxHp, max_hp: maxHp };
+    appendLedgerEntry(db, {
+      player_id: playerId,
+      delta_type: "CORES",
+      delta_amount: -cost,
+      balance_after: player.cores,
+      reason: `CARD_REPAIR:${cardId}`
+    });
+    return { ok: true, cost, restoredHp: maxHp - currentHp, player: toClientPlayerState(db, playerId) };
+  }
+  const shadows = db.shadow_cards[playerId] ?? [];
+  const shdIdx = shadows.findIndex((s) => s.monochrome_copy_data.id === cardId);
+  if (shdIdx >= 0) {
+    const shd = shadows[shdIdx];
+    const card = shd.monochrome_copy_data;
+    const maxHp = getCardMaxHp(card);
+    const currentHp = getCardCurrentHp(card);
+    if (currentHp >= maxHp) {
+      return { ok: false, status: 400, error: `${card.name} is already at full HP.` };
+    }
+    const cost = getCardRepairCost(card);
+    if (player.cores < cost) {
+      return { ok: false, status: 400, error: `Need ${cost} Cores to repair ${card.name}.` };
+    }
+    player.cores -= cost;
+    player.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+    shadows[shdIdx] = {
+      ...shd,
+      monochrome_copy_data: { ...card, currentHp: maxHp, maxHp }
+    };
+    appendLedgerEntry(db, {
+      player_id: playerId,
+      delta_type: "CORES",
+      delta_amount: -cost,
+      balance_after: player.cores,
+      reason: `CARD_REPAIR:${cardId}`
+    });
+    return { ok: true, cost, restoredHp: maxHp - currentHp, player: toClientPlayerState(db, playerId) };
+  }
+  return { ok: false, status: 404, error: "Card not found in collection." };
 }
 
 // server/adminService.ts
@@ -10934,9 +11163,11 @@ export {
   isAdminTelegramId,
   issueSessionToken,
   joinServerMatchmaking,
+  persistBattleCardStates,
   pickRankMatchedBot,
   pollServerMatchmaking,
   pushPlayerMailboxNotification,
+  repairPlayerCardOnServer,
   resolveFormationClash,
   resolveSeededPreMatchLeader,
   runAnomalyScan,

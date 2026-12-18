@@ -338,6 +338,8 @@ export interface ColiseumDuelState {
   perfectFitSentinelDef?: number;
   perfectFitMageSpecial?: number;
   awakeningHpThreshold?: number;
+  strictEquippedDeck?: boolean;
+  damagedCards?: Array<{ id: string; name: string; rarity: CardRarity; currentHp: number; maxHp: number }>;
 }
 
 const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
@@ -771,6 +773,8 @@ function hydrateCard(
     atk: number;
     def: number;
     hp?: number;
+    currentHp?: number;
+    maxHp?: number;
     special: CardSpecial;
     penaltyTag?: string;
     mythicPenalty?: string;
@@ -786,7 +790,14 @@ function hydrateCard(
   ownerSide: TeamCommanderSide = 'PLAYER',
   liquidHpScale = 1,
 ): ArenaCard {
-  const maxHp = computeArenaCardHp(raw, liquidHpScale);
+  const maxHp =
+    typeof raw.maxHp === 'number' && Number.isFinite(raw.maxHp) && raw.maxHp > 0
+      ? Math.round(raw.maxHp)
+      : computeArenaCardHp(raw, liquidHpScale);
+  const currentHp =
+    typeof raw.currentHp === 'number' && Number.isFinite(raw.currentHp)
+      ? Math.max(0, Math.min(maxHp, Math.round(raw.currentHp)))
+      : maxHp;
   return {
     id: raw.id,
     name: raw.name,
@@ -794,7 +805,7 @@ function hydrateCard(
     atk: raw.atk,
     def: raw.def,
     maxHp,
-    currentHp: maxHp,
+    currentHp,
     special: raw.special,
     penaltyTag: raw.penaltyTag,
     mythicPenalty: raw.mythicPenalty,
@@ -807,7 +818,7 @@ function hydrateCard(
     visualColor: raw.visualColor,
     shadowExtractable: raw.shadowExtractable,
     statusTags: raw.penaltyTag ? [raw.penaltyTag] : [],
-    defeated: false,
+    defeated: currentHp <= 0,
     ownerSide,
     resonanceBonus: 0,
   };
@@ -929,9 +940,50 @@ export function createUnlockedMap(): LockedSlotsMap {
   return { WARRIOR: false, SENTINEL: false, MAGE: false };
 }
 
+export function buildEquippedArenaPool(
+  deck: ShadowCard[],
+  deckSlots: (string | null)[],
+  liquidHpScale = 1,
+): { hand: ArenaCard[]; reserve: ArenaCard[]; exactEquipped: ArenaCard[] } {
+  const deckById = new Map(deck.map((c) => [c.id, c]));
+  const seenIds = new Set<string>();
+  const exactEquipped: ArenaCard[] = [];
+
+  for (const slotId of deckSlots.slice(0, 5)) {
+    if (!slotId || seenIds.has(slotId)) continue;
+    const raw = deckById.get(slotId);
+    if (!raw || raw.destroyed) continue;
+    const hydrated = hydrateCard(raw, 'PLAYER', liquidHpScale);
+    if (hydrated.currentHp <= 0) continue;
+    seenIds.add(slotId);
+    exactEquipped.push(hydrated);
+  }
+
+  // Pick up to 3 native role matches first for Core Hand; keep exactEquipped instances with ZERO fallbacks.
+  const hand: ArenaCard[] = [];
+  const handIds = new Set<string>();
+  for (const role of ROLE_SLOTS) {
+    const match = exactEquipped.find((c) => !handIds.has(c.id) && getNativeRoleSlot(c) === role);
+    if (match) {
+      hand.push(match);
+      handIds.add(match.id);
+    }
+  }
+  for (const card of exactEquipped) {
+    if (hand.length >= ACTIVE_HAND_LIMIT) break;
+    if (!handIds.has(card.id)) {
+      hand.push(card);
+      handIds.add(card.id);
+    }
+  }
+  const reserve = exactEquipped.filter((c) => !handIds.has(c.id)).slice(0, 2);
+  return { hand, reserve, exactEquipped };
+}
+
 export function createInitialColiseumState(
   deck: ShadowCard[],
   opts?: {
+    deckSlots?: (string | null)[];
     shadowMonarchLevel?: number;
     mode?: ArenaMode;
     playerName?: string;
@@ -964,14 +1016,26 @@ export function createInitialColiseumState(
     Math.min(8, Math.round(opts?.balanceConfig?.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3)),
   );
 
-  const equippedFirst = [
-    ...deck.filter((c) => c.equipped),
-    ...deck.filter((c) => !c.equipped),
-  ];
-  const { hand: playerHand, reserve: playerReserve } = buildBalancedPool(
-    equippedFirst.map((c) => hydrateCard(c, 'PLAYER', liquidHpScale)),
-    RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, 'PLAYER', liquidHpScale)),
-  );
+  const strictEquippedDeck = Array.isArray(opts?.deckSlots);
+  let playerHand: ArenaCard[];
+  let playerReserve: ArenaCard[];
+
+  if (strictEquippedDeck) {
+    const equippedPool = buildEquippedArenaPool(deck, opts!.deckSlots!, liquidHpScale);
+    playerHand = equippedPool.hand;
+    playerReserve = equippedPool.reserve;
+  } else {
+    const equippedFirst = [
+      ...deck.filter((c) => c.equipped),
+      ...deck.filter((c) => !c.equipped),
+    ];
+    const balanced = buildBalancedPool(
+      equippedFirst.map((c) => hydrateCard(c, 'PLAYER', liquidHpScale)),
+      RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, 'PLAYER', liquidHpScale)),
+    );
+    playerHand = balanced.hand;
+    playerReserve = balanced.reserve;
+  }
 
   const { hand: partnerHand, reserve: partnerReserve } =
     mode === '2v2'
@@ -1073,6 +1137,8 @@ export function createInitialColiseumState(
     fromScenario: Boolean(opts?.fromScenario),
     activeScenarioTitle: opts?.activeScenario?.title,
     activeScenarioRuleText: opts?.activeScenario?.hidden_rule_text,
+    strictEquippedDeck,
+    damagedCards: [],
   };
 }
 
@@ -2734,6 +2800,26 @@ export function advanceAfterClash(
           }
         : null;
 
+    const survivingById = new Map<string, ArenaCard>();
+    for (const c of [...state.playerHand, ...state.playerReserve]) {
+      if (!c.defeated && c.currentHp > 0) survivingById.set(c.id, c);
+    }
+    for (const role of ROLE_SLOTS) {
+      const slotCard = state.playerSlots[role];
+      if (slotCard && !slotCard.defeated && slotCard.currentHp > 0) {
+        survivingById.set(slotCard.id, slotCard);
+      }
+    }
+    const damagedCards = Array.from(survivingById.values())
+      .filter((c) => c.currentHp < c.maxHp)
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        rarity: c.rarity,
+        currentHp: c.currentHp,
+        maxHp: c.maxHp,
+      }));
+
     return {
       ...state,
       phase: 'DUEL_END',
@@ -2750,6 +2836,7 @@ export function advanceAfterClash(
       upsetBonus: rpCalc.upsetBonus,
       extractionChancePct,
       extractedShadow,
+      damagedCards,
       combatLog: [
         isDraw
           ? `DRAW · Even stalemate vs ${state.opponentName}. 0 RP`
@@ -2770,9 +2857,14 @@ export function advanceAfterClash(
   }
 
   // Surviving cards stay on board! Auto-draw next cards from reserve so Active Hand stays <= 3 cards max.
-  // In unlimitedTurns mode, recycle defeated graveyard vessels cleanly if reserves deplete before Core KO.
+  // In non-persistent unlimitedTurns preview/test mode only, recycle graveyard vessels if reserves deplete.
   let sourcePlayerReserve = [...state.playerReserve];
-  if (state.unlimitedTurns && state.playerHand.length + sourcePlayerReserve.length < 3 && state.playerGraveyard.length > 0) {
+  if (
+    state.unlimitedTurns &&
+    !state.strictEquippedDeck &&
+    state.playerHand.length + sourcePlayerReserve.length < 3 &&
+    state.playerGraveyard.length > 0
+  ) {
     const recycled = state.playerGraveyard.map((g) => ({
       ...g.card,
       currentHp: g.card.maxHp,

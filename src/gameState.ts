@@ -438,6 +438,9 @@ export interface ShadowCard {
   atk: number;
   def: number;
   hp?: number;
+  currentHp?: number;
+  maxHp?: number;
+  destroyed?: boolean;
   special: CardSpecial;
   penaltyTag?: string;
   mythicPenalty?: string;
@@ -2595,3 +2598,108 @@ export function getActiveDockTab(win: ActiveWindow): NavTab {
   if (win.type === 'status' || win.type === 'ladder') return 'profile';
   return 'base';
 }
+
+export function getCardMaxHp(card: Pick<ShadowCard, 'atk' | 'def' | 'hp' | 'maxHp'>): number {
+  if (typeof card.maxHp === 'number' && Number.isFinite(card.maxHp) && card.maxHp > 0) {
+    return Math.round(card.maxHp);
+  }
+  const base = getCardDisplayHp(card);
+  return Math.min(18, Math.max(5, Math.round(base - 3)));
+}
+
+export function getCardCurrentHp(card: Pick<ShadowCard, 'atk' | 'def' | 'hp' | 'maxHp' | 'currentHp'>): number {
+  const maxHp = getCardMaxHp(card);
+  if (typeof card.currentHp === 'number' && Number.isFinite(card.currentHp)) {
+    return Math.max(0, Math.min(maxHp, Math.round(card.currentHp)));
+  }
+  return maxHp;
+}
+
+export function getCardRepairCost(card: Pick<ShadowCard, 'atk' | 'def' | 'hp' | 'maxHp' | 'currentHp' | 'rarity'>): number {
+  const maxHp = getCardMaxHp(card);
+  const currentHp = getCardCurrentHp(card);
+  const missing = Math.max(0, maxHp - currentHp);
+  if (missing <= 0) return 0;
+  const perHp =
+    card.rarity === 'LEGENDARY'
+      ? 6
+      : card.rarity === 'MYTHIC' || card.rarity === 'EPIC'
+        ? 5
+        : card.rarity === 'SHADOW'
+          ? 5
+          : card.rarity === 'RARE'
+            ? 3
+            : 2;
+  return Math.max(5, missing * perHp);
+}
+
+export function applyCardDamageAndDestruction(
+  state: PlayerState,
+  survivors: Array<{ id: string; currentHp: number; maxHp: number }>,
+  destroyedIds: string[],
+): PlayerState {
+  const survivorMap = new Map(survivors.map((s) => [s.id, s]));
+  const destroyedSet = new Set(destroyedIds);
+  if (survivorMap.size === 0 && destroyedSet.size === 0) return state;
+
+  const nextDeck = state.deck
+    .filter((card) => !destroyedSet.has(card.id))
+    .map((card) => {
+      const surv = survivorMap.get(card.id);
+      if (!surv) return card;
+      const maxHp = Math.max(1, Math.round(surv.maxHp));
+      const currentHp = Math.max(1, Math.min(maxHp, Math.round(surv.currentHp)));
+      return {
+        ...card,
+        maxHp,
+        currentHp,
+        destroyed: false,
+      };
+    });
+
+  const validIds = new Set(nextDeck.map((c) => c.id));
+  const nextSlots: (string | null)[] = Array.from({ length: MAX_DECK_SLOTS }, (_, idx) => {
+    const id = state.deckSlots?.[idx] ?? null;
+    if (!id || destroyedSet.has(id) || !validIds.has(id)) return null;
+    return id;
+  });
+
+  return {
+    ...state,
+    deck: syncDeckEquippedFlags(nextDeck, nextSlots),
+    deckSlots: nextSlots,
+  };
+}
+
+export function repairDeckCard(
+  state: PlayerState,
+  cardId: string,
+): { ok: true; nextState: PlayerState; cost: number; restoredHp: number } | { ok: false; error: string } {
+  const target = state.deck.find((c) => c.id === cardId);
+  if (!target) {
+    return { ok: false, error: 'Card not found in collection.' };
+  }
+  const maxHp = getCardMaxHp(target);
+  const currentHp = getCardCurrentHp(target);
+  if (currentHp >= maxHp) {
+    return { ok: false, error: `${target.name} is already at full HP.` };
+  }
+  const cost = getCardRepairCost(target);
+  if (state.cores < cost) {
+    return { ok: false, error: `Need ${cost} Cores to repair ${target.name}.` };
+  }
+  const nextDeck = state.deck.map((c) =>
+    c.id === cardId ? { ...c, currentHp: maxHp, maxHp, destroyed: false } : c,
+  );
+  return {
+    ok: true,
+    cost,
+    restoredHp: maxHp - currentHp,
+    nextState: {
+      ...state,
+      cores: state.cores - cost,
+      deck: nextDeck,
+    },
+  };
+}
+

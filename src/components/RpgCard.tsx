@@ -309,8 +309,10 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const displayHp = getCardDisplayHp({ atk, def, hp });
   const effectiveMaxHp = typeof maxHp === 'number' && maxHp > 0 ? maxHp : displayHp;
   const hpPct = Math.max(0, Math.min(1, displayHp / Math.max(1, effectiveMaxHp)));
-  const isLowHp = !drained && displayHp > 0 && hpPct <= 0.3;
-  const isWounded = isLowHp || (displayHp > 0 && displayHp <= 3);
+  const hpPctInt = Math.round(hpPct * 100);
+  const showCracks = !drained && displayHp > 0 && hpPctInt <= 75;
+  const isLowHp = !drained && displayHp > 0 && hpPctInt <= 30;
+  const isWounded = (!drained && displayHp > 0 && hpPctInt <= 50) || (displayHp > 0 && displayHp <= 3);
   const isShattered = drained || displayHp <= 0;
   const shortName = name.split(',')[0] ?? name;
   const clampedUpgrade = Math.max(0, Math.min(5, upgradeLevel));
@@ -682,14 +684,15 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             </svg>
           )}
 
-          {/* Wounded Cracks Overlay when Card HP <= 3 */}
-          {isWounded && (
+          {/* Progressive Realistic Card Cracks Overlay (75% hairline, 50% branching, 25% jagged ember) */}
+          {showCracks && (
             <div
               aria-hidden="true"
               data-testid="wounded-cracks"
+              data-crack-tier={hpPctInt <= 25 ? 'critical' : hpPctInt <= 50 ? 'moderate' : 'hairline'}
               className="pointer-events-none absolute inset-0 z-25"
             >
-              <WoundedCracksSvg className="w-full h-full" />
+              <WoundedCracksSvg hpPct={hpPctInt} className="w-full h-full" />
             </div>
           )}
 

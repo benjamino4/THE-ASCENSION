@@ -24,8 +24,10 @@ import {
   hasSovereignsEchoEquipped,
   hydrateDbDefaults,
   joinServerMatchmaking,
+  persistBattleCardStates,
   pickRankMatchedBot,
   pollServerMatchmaking,
+  repairPlayerCardOnServer,
   runAnomalyScan,
   sanitizeDuelForClient,
   simulateDeterministicTurn,
@@ -371,6 +373,7 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
 
         const duel = createBattleStateFromPlayer({
           deck: getPlayerCombinedDeck(db, playerId),
+          deckSlots: clientPlayer.deckSlots,
           shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
           mode,
           playerName: clientPlayer.username,
@@ -523,6 +526,7 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
             nextPlayerState = extractAndEquipShadow(nextPlayerState, sim.finalState.extractedShadow);
           }
           applyLedgerSyncedPlayer(db, player, nextPlayerState, `LAMBDA_BATTLE_${battle.mode}_END`, battleId);
+          persistBattleCardStates(db, playerId, sim.finalState, battleId);
           const anomalies = runAnomalyScan({ player, cards: db.cards_inventory[playerId] ?? [], ledger: db.ledger, ip });
           if (anomalies.length > 0) db.anticheat_logs.push(...anomalies);
         }
@@ -537,6 +541,20 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
         };
       });
       return jsonResponse(res.status, res.error ? { error: res.error } : res);
+    }
+
+    if (action === 'repair-card') {
+      const cardId = typeof body.cardId === 'string' ? body.cardId.trim() : '';
+      if (!cardId) {
+        return jsonResponse(400, { error: 'cardId is required.' });
+      }
+      const out = await store.runTransaction((db) =>
+        repairPlayerCardOnServer(db, playerId, cardId),
+      );
+      if (!out.ok) {
+        return jsonResponse(out.status, { error: out.error });
+      }
+      return jsonResponse(200, { cost: out.cost, restoredHp: out.restoredHp, player: out.player });
     }
 
     return jsonResponse(400, { error: `Unknown battle-engine action '${action}'.` });

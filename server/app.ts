@@ -127,7 +127,9 @@ import {
   getActiveScenarioForPlayer,
   getPlayerCombinedDeck,
   hydrateDbDefaults,
+  persistBattleCardStates,
   pickRankMatchedBot,
+  repairPlayerCardOnServer,
   ServerStore,
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
@@ -828,6 +830,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
 
       const duel = createBattleStateFromPlayer({
         deck: getPlayerCombinedDeck(db, playerId),
+        deckSlots: clientPlayer.deckSlots,
         shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
         mode,
         playerName: clientPlayer.username,
@@ -1077,26 +1080,6 @@ export function createServerApp(store = new ServerStore()): express.Express {
       if (sim.finalState.phase === 'DUEL_END') {
         battle.status = 'FINISHED';
 
-        // Persist Graveyard entries from this duel
-        for (const entry of sim.finalState.playerGraveyard) {
-          const alreadyLogged = db.graveyard.some(
-            (g) => g.battle_id === battleId && g.player_id === playerId && g.card_id === entry.card.id,
-          );
-          if (!alreadyLogged) {
-            db.graveyard.push({
-              id: `grv-${crypto.randomBytes(6).toString('hex')}`,
-              player_id: playerId,
-              card_id: entry.card.id,
-              card_name: entry.card.name,
-              rarity: entry.card.rarity,
-              role: entry.role,
-              cause_of_death: entry.causeOfDeath,
-              destroyed_at: new Date().toISOString(),
-              battle_id: battleId,
-            });
-          }
-        }
-
         const won = sim.finalState.winner === 'PLAYER';
         const isDraw = sim.finalState.winner === 'DRAW';
         let nextPlayerState = clientPlayer;
@@ -1173,6 +1156,9 @@ export function createServerApp(store = new ServerStore()): express.Express {
           battleId,
         );
 
+        // Persist surviving card HP and permanently destroy 0 HP cards to Graveyard + clear deck slots
+        persistBattleCardStates(db, playerId, sim.finalState, battleId);
+
         const anomalies = runAnomalyScan({
           player,
           cards: db.cards_inventory[playerId] ?? [],
@@ -1201,6 +1187,23 @@ export function createServerApp(store = new ServerStore()): express.Express {
       return;
     }
     res.json(outcome);
+  });
+
+  app.post('/api/card/repair', requireAuth, async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const cardId = typeof req.body?.cardId === 'string' ? req.body.cardId.trim() : '';
+    if (!isValidIdString(cardId)) {
+      res.status(400).json({ error: 'Invalid cardId.' });
+      return;
+    }
+    const result = await store.runTransaction((db) =>
+      repairPlayerCardOnServer(db, playerId, cardId),
+    );
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json({ cost: result.cost, restoredHp: result.restoredHp, player: result.player });
   });
 
   /* ------------------------------------------------------------------ */

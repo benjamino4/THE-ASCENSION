@@ -9,7 +9,10 @@ import {
   SEASON_LENGTH_DAYS,
   STORE_CATALOG,
   applyStoreUnlockToState,
+  getCardCurrentHp,
   getCardDisplayHp,
+  getCardMaxHp,
+  getCardRepairCost,
   getCardRole,
   getEstimatedLadderRank,
   getRankOrderIndex,
@@ -612,6 +615,8 @@ export function shadowCardToInventoryRecord(playerId: string, card: ShadowCard):
       baseDef: card.baseDef ?? card.def,
       baseHp: card.baseHp ?? hp,
     },
+    current_hp: getCardCurrentHp(card),
+    max_hp: getCardMaxHp(card),
     mastery: 0,
     level: card.upgradeLevel ?? 0,
     burned_from: [],
@@ -632,6 +637,14 @@ export function shadowCardToInventoryRecord(playerId: string, card: ShadowCard):
 }
 
 export function inventoryRecordToShadowCard(rec: CardInventoryRecord): ShadowCard {
+  const maxHp =
+    typeof rec.max_hp === 'number' && Number.isFinite(rec.max_hp) && rec.max_hp > 0
+      ? Math.round(rec.max_hp)
+      : Math.min(18, Math.max(5, Math.round(rec.stats.hp - 3)));
+  const currentHp =
+    typeof rec.current_hp === 'number' && Number.isFinite(rec.current_hp)
+      ? Math.max(0, Math.min(maxHp, Math.round(rec.current_hp)))
+      : maxHp;
   return {
     id: rec.card_id,
     name: rec.name,
@@ -641,6 +654,8 @@ export function inventoryRecordToShadowCard(rec: CardInventoryRecord): ShadowCar
     atk: rec.stats.atk,
     def: rec.stats.def,
     hp: rec.stats.hp,
+    currentHp,
+    maxHp,
     baseAtk: rec.stats.baseAtk,
     baseDef: rec.stats.baseDef,
     baseHp: rec.stats.baseHp,
@@ -1041,6 +1056,8 @@ export function syncPlayerFromClientDeckMutation(
           monochrome_copy_data: {
             ...existing.monochrome_copy_data,
             equipped: card.equipped,
+            currentHp: card.currentHp ?? existing.monochrome_copy_data.currentHp,
+            maxHp: card.maxHp ?? existing.monochrome_copy_data.maxHp,
           },
         });
       } else {
@@ -1363,3 +1380,169 @@ export function buildServerSRankLeaderboard(
     ascensionEligible: player?.ascension_eligible ?? false,
   };
 }
+
+export function persistBattleCardStates(
+  db: DatabaseState,
+  playerId: string,
+  duel: ColiseumDuelState,
+  battleId: string,
+): { destroyedIds: string[]; updatedSurvivors: number } {
+  const player = db.players[playerId];
+  if (!player) return { destroyedIds: [], updatedSurvivors: 0 };
+
+  const destroyedSet = new Set(duel.playerGraveyard.map((g) => g.card.id));
+  const survivorMap = new Map<string, { currentHp: number; maxHp: number }>();
+
+  const registerCard = (card: ArenaCard | null | undefined) => {
+    if (!card) return;
+    if (card.defeated || card.currentHp <= 0) {
+      destroyedSet.add(card.id);
+      return;
+    }
+    survivorMap.set(card.id, {
+      currentHp: Math.max(1, Math.min(card.maxHp, Math.round(card.currentHp))),
+      maxHp: Math.max(1, Math.round(card.maxHp)),
+    });
+  };
+
+  for (const c of duel.playerHand) registerCard(c);
+  for (const c of duel.playerReserve) registerCard(c);
+  registerCard(duel.playerSlots.WARRIOR);
+  registerCard(duel.playerSlots.SENTINEL);
+  registerCard(duel.playerSlots.MAGE);
+
+  // Persist Graveyard entries
+  const nowIso = new Date().toISOString();
+  for (const entry of duel.playerGraveyard) {
+    const alreadyLogged = db.graveyard.some(
+      (g) => g.battle_id === battleId && g.player_id === playerId && g.card_id === entry.card.id,
+    );
+    if (!alreadyLogged) {
+      db.graveyard.push({
+        id: `grv-${crypto.randomBytes(6).toString('hex')}`,
+        player_id: playerId,
+        card_id: entry.card.id,
+        card_name: entry.card.name,
+        rarity: entry.card.rarity,
+        role: entry.role,
+        cause_of_death: entry.causeOfDeath,
+        destroyed_at: nowIso,
+        battle_id: battleId,
+      });
+    }
+  }
+
+  let updatedSurvivors = 0;
+
+  // Normal inventory cards: update HP on survivors, permanently delete destroyed cards
+  const existingInv = db.cards_inventory[playerId] ?? [];
+  db.cards_inventory[playerId] = existingInv
+    .filter((rec) => !destroyedSet.has(rec.card_id))
+    .map((rec) => {
+      const surv = survivorMap.get(rec.card_id);
+      if (!surv) return rec;
+      updatedSurvivors += 1;
+      return {
+        ...rec,
+        current_hp: surv.currentHp,
+        max_hp: surv.maxHp,
+      };
+    });
+
+  // Shadow cards: update HP on survivors, permanently delete destroyed shadows
+  const existingShadows = db.shadow_cards[playerId] ?? [];
+  db.shadow_cards[playerId] = existingShadows
+    .filter((shd) => !destroyedSet.has(shd.monochrome_copy_data.id))
+    .map((shd) => {
+      const surv = survivorMap.get(shd.monochrome_copy_data.id);
+      if (!surv) return shd;
+      updatedSurvivors += 1;
+      return {
+        ...shd,
+        monochrome_copy_data: {
+          ...shd.monochrome_copy_data,
+          currentHp: surv.currentHp,
+          maxHp: surv.maxHp,
+        },
+      };
+    });
+
+  // Clear any destroyed card IDs from player deck_slots (slot becomes empty)
+  if (destroyedSet.size > 0 && Array.isArray(player.deck_slots)) {
+    player.deck_slots = player.deck_slots.map((slotId) =>
+      slotId && destroyedSet.has(slotId) ? null : slotId,
+    );
+  }
+  player.updated_at = nowIso;
+
+  return { destroyedIds: Array.from(destroyedSet), updatedSurvivors };
+}
+
+export function repairPlayerCardOnServer(
+  db: DatabaseState,
+  playerId: string,
+  cardId: string,
+): { ok: true; cost: number; restoredHp: number; player: PlayerState } | { ok: false; status: number; error: string } {
+  const player = db.players[playerId];
+  if (!player) return { ok: false, status: 404, error: 'Player not found.' };
+
+  const inv = db.cards_inventory[playerId] ?? [];
+  const invIdx = inv.findIndex((r) => r.card_id === cardId);
+  if (invIdx >= 0) {
+    const rec = inv[invIdx]!;
+    const card = inventoryRecordToShadowCard(rec);
+    const maxHp = getCardMaxHp(card);
+    const currentHp = getCardCurrentHp(card);
+    if (currentHp >= maxHp) {
+      return { ok: false, status: 400, error: `${card.name} is already at full HP.` };
+    }
+    const cost = getCardRepairCost(card);
+    if (player.cores < cost) {
+      return { ok: false, status: 400, error: `Need ${cost} Cores to repair ${card.name}.` };
+    }
+    player.cores -= cost;
+    player.updated_at = new Date().toISOString();
+    inv[invIdx] = { ...rec, current_hp: maxHp, max_hp: maxHp };
+    appendLedgerEntry(db, {
+      player_id: playerId,
+      delta_type: 'CORES',
+      delta_amount: -cost,
+      balance_after: player.cores,
+      reason: `CARD_REPAIR:${cardId}`,
+    });
+    return { ok: true, cost, restoredHp: maxHp - currentHp, player: toClientPlayerState(db, playerId) };
+  }
+
+  const shadows = db.shadow_cards[playerId] ?? [];
+  const shdIdx = shadows.findIndex((s) => s.monochrome_copy_data.id === cardId);
+  if (shdIdx >= 0) {
+    const shd = shadows[shdIdx]!;
+    const card = shd.monochrome_copy_data;
+    const maxHp = getCardMaxHp(card);
+    const currentHp = getCardCurrentHp(card);
+    if (currentHp >= maxHp) {
+      return { ok: false, status: 400, error: `${card.name} is already at full HP.` };
+    }
+    const cost = getCardRepairCost(card);
+    if (player.cores < cost) {
+      return { ok: false, status: 400, error: `Need ${cost} Cores to repair ${card.name}.` };
+    }
+    player.cores -= cost;
+    player.updated_at = new Date().toISOString();
+    shadows[shdIdx] = {
+      ...shd,
+      monochrome_copy_data: { ...card, currentHp: maxHp, maxHp },
+    };
+    appendLedgerEntry(db, {
+      player_id: playerId,
+      delta_type: 'CORES',
+      delta_amount: -cost,
+      balance_after: player.cores,
+      reason: `CARD_REPAIR:${cardId}`,
+    });
+    return { ok: true, cost, restoredHp: maxHp - currentHp, player: toClientPlayerState(db, playerId) };
+  }
+
+  return { ok: false, status: 404, error: 'Card not found in collection.' };
+}
+

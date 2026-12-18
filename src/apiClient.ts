@@ -11,6 +11,7 @@ import {
   equipPassiveSkill,
   getS_RankLeaderboard,
   isStoreItemOwned,
+  repairDeckCard,
   revealHiddenRule,
   sacrificeDeckCard,
   startNewSeason,
@@ -371,6 +372,37 @@ export async function burnServerCard(
     gainAtk: res.gainAtk,
     gainDef: res.gainDef,
     gainHp: res.gainHp,
+    player: res.nextState,
+  };
+}
+
+export async function repairServerCard(
+  cardId: string,
+  currentPlayer?: PlayerState,
+): Promise<{
+  cost: number;
+  restoredHp: number;
+  player: PlayerState;
+}> {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    try {
+      const out = await apiRequest<{ cost: number; restoredHp: number; player: PlayerState }>('/battle-engine', {
+        method: 'POST',
+        body: { action: 'repair-card', cardId },
+      });
+      if (out?.player) return out;
+    } catch {
+      // Fall back to local state update when offline/preview
+    }
+  }
+  const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
+  const res = repairDeckCard(basePlayer, cardId);
+  if (!res.ok) {
+    throw new Error(res.error);
+  }
+  return {
+    cost: res.cost,
+    restoredHp: res.restoredHp,
     player: res.nextState,
   };
 }

@@ -2968,6 +2968,155 @@
   animation: victoryGoldSweep 3.8s ease-in-out infinite;
 }
 
+.realm-victory-triumph {
+  background: linear-gradient(170deg, #3B0764 0%, #9D174D 45%, #E11D48 75%, #F59E0B 100%);
+}
+
+.realm-defeat-dusk {
+  background: linear-gradient(170deg, #0B0F1A 0%, #1E1B4B 45%, #4C0519 100%);
+}
+
+.realm-draw-astral {
+  background: linear-gradient(170deg, #0F172A 0%, #1E1B4B 48%, #0E7490 100%);
+}
+
+@keyframes sunburstRotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes victoryEmberRise {
+  0% {
+    transform: translate3d(0, 12px, 0) scale(0.7) rotate(0deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  82% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(0, -160px, 0) scale(1.05) rotate(65deg);
+    opacity: 0;
+  }
+}
+
+@keyframes defeatAshFall {
+  0% {
+    transform: translate3d(0, -18px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.52;
+  }
+  80% {
+    opacity: 0.34;
+  }
+  100% {
+    transform: translate3d(10px, 165px, 0) rotate(-42deg);
+    opacity: 0;
+  }
+}
+
+@keyframes victoryCrestSlam {
+  0% {
+    transform: scale(1.55) translate3d(0, -14px, 0);
+    opacity: 0;
+  }
+  62% {
+    transform: scale(0.93) translate3d(0, 2px, 0);
+    opacity: 1;
+  }
+  82% {
+    transform: scale(1.04) translate3d(0, -1px, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes defeatCrestSink {
+  0% {
+    transform: translate3d(0, -10px, 0) scale(1.06);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes victoryTitleShimmer {
+  0%,
+  100% {
+    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.8;
+  }
+  60% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes segmentDamageFlash {
+  0% {
+    opacity: 1;
+    transform: scaleY(1.12);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scaleY(0.88);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.75);
+  }
+}
+
+.animate-sunburst-spin {
+  will-change: transform;
+  animation: sunburstRotate 48s linear infinite;
+}
+
+.animate-victory-ember {
+  will-change: transform, opacity;
+  animation: victoryEmberRise 5.2s linear infinite;
+}
+
+.animate-defeat-ash {
+  will-change: transform, opacity;
+  animation: defeatAshFall 6.8s linear infinite;
+}
+
+.animate-victory-crest {
+  will-change: transform, opacity;
+  animation: victoryCrestSlam 520ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
+
+.animate-defeat-crest {
+  will-change: transform, opacity;
+  animation: defeatCrestSink 680ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
+
+.animate-victory-shimmer {
+  will-change: transform, opacity;
+  animation: victoryTitleShimmer 3.6s ease-in-out infinite;
+}
+
+.animate-segment-flash {
+  will-change: transform, opacity;
+  animation: segmentDamageFlash 360ms ease-out 1 both;
+}
+
 .lca-paused,
 .lca-paused *,
 .lca-paused .lca-blink-lid,
@@ -3084,6 +3233,13 @@
   .animate-ember-mote,
   .animate-coin-tap,
   .animate-gem-pulse,
+  .animate-sunburst-spin,
+  .animate-victory-ember,
+  .animate-defeat-ash,
+  .animate-victory-crest,
+  .animate-defeat-crest,
+  .animate-victory-shimmer,
+  .animate-segment-flash,
   .lca-blink-lid,
   .lca-pupil,
   .lca-mouth-a,

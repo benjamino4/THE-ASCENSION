@@ -8,8 +8,11 @@ import {
   PANTHEON_DIVINE_RANKS,
   SEASON_NEW_GODS_CAP,
   canBurnCardToUpgrade,
+  getCardCurrentHp,
   getCardDisplayHp,
   getCardEffectText,
+  getCardMaxHp,
+  getCardRepairCost,
   getCardRole,
   getNextRankThreshold,
   getNormalizedDeckSlots,
@@ -28,6 +31,7 @@ import {
 import {
   burnServerCard,
   fetchServerSRankLeaderboard,
+  repairServerCard,
   runServerAscensionAction,
   runServerScenarioAction,
   unlockOrEquipServerFoil,
@@ -88,6 +92,7 @@ const DeckScreenView: React.FC<{
   const [burnerTargetId, setBurnerTargetId] = useState<string | null>(null);
   const [burnerFodderId, setBurnerFodderId] = useState<string | null>(null);
   const [burningFodderId, setBurningFodderId] = useState<string | null>(null);
+  const [repairingCardId, setRepairingCardId] = useState<string | null>(null);
   const [pulsedUpgradeCardId, setPulsedUpgradeCardId] = useState<string | null>(null);
 
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -337,6 +342,29 @@ const DeckScreenView: React.FC<{
     burnerTargetCard && burnerFodderCard
       ? previewCardBurnUpgrade(burnerTargetCard, burnerFodderCard, deck.length)
       : null;
+
+  const activeCurrentHp = getCardCurrentHp(activeCard);
+  const activeMaxHp = getCardMaxHp(activeCard);
+  const activeIsDamaged = activeCurrentHp < activeMaxHp;
+  const activeRepairCost = activeIsDamaged ? getCardRepairCost(activeCard) : 0;
+
+  const handleRepairActiveCard = async () => {
+    if (!activeIsDamaged || repairingCardId) return;
+    if (player.cores < activeRepairCost) {
+      onNotice(`Need ${activeRepairCost} Cores to repair ${activeCard.name}.`);
+      return;
+    }
+    setRepairingCardId(activeCard.id);
+    try {
+      const res = await repairServerCard(activeCard.id, player);
+      setPlayer(res.player);
+      onNotice(`Repaired ${activeCard.name} to full HP · -${res.cost} Cores`);
+    } catch (err) {
+      onNotice(err instanceof Error ? err.message : 'Unable to repair card.');
+    } finally {
+      setRepairingCardId(null);
+    }
+  };
 
   return (
     <div
@@ -612,7 +640,8 @@ const DeckScreenView: React.FC<{
                           rarity={card.rarity}
                           atk={card.atk}
                           def={card.def}
-                          hp={card.hp}
+                          hp={getCardCurrentHp(card)}
+                          maxHp={getCardMaxHp(card)}
                           special={card.special}
                           penaltyTag={card.penaltyTag}
                           mythicPenalty={card.mythicPenalty}
@@ -631,7 +660,8 @@ const DeckScreenView: React.FC<{
                           rarity={nextCardAfterTear.rarity}
                           atk={nextCardAfterTear.atk}
                           def={nextCardAfterTear.def}
-                          hp={nextCardAfterTear.hp}
+                          hp={getCardCurrentHp(nextCardAfterTear)}
+                          maxHp={getCardMaxHp(nextCardAfterTear)}
                           special={nextCardAfterTear.special}
                           penaltyTag={nextCardAfterTear.penaltyTag}
                           mythicPenalty={nextCardAfterTear.mythicPenalty}
@@ -652,7 +682,8 @@ const DeckScreenView: React.FC<{
                         rarity={card.rarity}
                         atk={card.atk}
                         def={card.def}
-                        hp={card.hp}
+                        hp={getCardCurrentHp(card)}
+                        maxHp={getCardMaxHp(card)}
                         special={card.special}
                         penaltyTag={card.penaltyTag}
                         mythicPenalty={card.mythicPenalty}
@@ -795,6 +826,34 @@ const DeckScreenView: React.FC<{
             </span>
           </button>
 
+          {activeIsDamaged && (
+            <button
+              type="button"
+              data-testid="repair-card-btn"
+              disabled={repairingCardId === activeCard.id || player.cores < activeRepairCost}
+              onClick={handleRepairActiveCard}
+              className="w-full h-9 rounded-xl px-3 flex items-center justify-between text-[10.5px] font-black tracking-[0.12em] text-[#ECFDF5] uppercase cursor-pointer disabled:opacity-45 active:scale-[0.98]"
+              style={{
+                background: 'linear-gradient(135deg, #065F46 0%, #059669 52%, #0891B2 100%)',
+                borderTop: '1px solid #A7F3D0',
+                borderLeft: '1px solid #6EE7B7',
+                borderRight: '1px solid #0E7490',
+                borderBottom: '2px solid #022C22',
+                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.3), 0 3px 0 rgba(2,10,8,0.85)',
+              }}
+            >
+              <span>
+                {repairingCardId === activeCard.id
+                  ? 'REPAIRING...'
+                  : `REPAIR CARD (${activeCurrentHp}/${activeMaxHp} HP)`}
+              </span>
+              <span className="inline-flex items-center gap-1 text-[9.5px] font-black text-[#FDE68A] tabular-nums">
+                <CoreCoinIcon className="w-3.5 h-3.5" />
+                {activeRepairCost} CORES
+              </span>
+            </button>
+          )}
+
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -840,7 +899,9 @@ const DeckScreenView: React.FC<{
               const roleTheme = ROLE_BODY_THEME[role];
               const isShadow = card.rarity === 'SHADOW';
               const inDeck = slots.includes(card.id);
-              const hpVal = getCardDisplayHp(card);
+              const hpVal = getCardCurrentHp(card);
+              const maxHpVal = getCardMaxHp(card);
+              const isDamagedRow = hpVal < maxHpVal;
               const upgLv = Math.max(0, Math.min(5, card.upgradeLevel ?? 0));
 
               const rowGlassBg = isShadow
@@ -941,8 +1002,20 @@ const DeckScreenView: React.FC<{
                         <span className={`text-[6.5px] font-bold uppercase ${isLegRow ? 'text-[#18181B]/75' : 'text-white/75'}`}>ATK</span>
                       </div>
                       <div>
-                        <span className={`block text-[13px] font-black leading-none ${isLegRow ? 'text-[#18181B]' : 'text-[#FEF3C7]'}`}>{hpVal}</span>
-                        <span className={`text-[6.5px] font-bold uppercase ${isLegRow ? 'text-[#18181B]/80' : 'text-[#FEF3C7]/80'}`}>HP</span>
+                        <span
+                          className={`block text-[13px] font-black leading-none ${
+                            isDamagedRow
+                              ? 'text-[#FCA5A5]'
+                              : isLegRow
+                                ? 'text-[#18181B]'
+                                : 'text-[#FEF3C7]'
+                          }`}
+                        >
+                          {isDamagedRow ? `${hpVal}/${maxHpVal}` : hpVal}
+                        </span>
+                        <span className={`text-[6.5px] font-bold uppercase ${isLegRow ? 'text-[#18181B]/80' : 'text-[#FEF3C7]/80'}`}>
+                          {isDamagedRow ? 'DMG' : 'HP'}
+                        </span>
                       </div>
                     </div>
 
@@ -1163,7 +1236,8 @@ const DeckScreenView: React.FC<{
                 rarity={burnerTargetCard.rarity}
                 atk={burnerTargetCard.atk}
                 def={burnerTargetCard.def}
-                hp={burnerTargetCard.hp}
+                hp={getCardCurrentHp(burnerTargetCard)}
+                maxHp={getCardMaxHp(burnerTargetCard)}
                 special={burnerTargetCard.special}
                 penaltyTag={burnerTargetCard.penaltyTag}
                 mythicPenalty={burnerTargetCard.mythicPenalty}

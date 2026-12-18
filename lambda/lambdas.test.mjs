@@ -401,3 +401,58 @@ test('Lambda 7: battle-engine supports me/mailbox/matchmaking-join/poll/bot-fall
   });
 });
 
+test('Lambda 8: battle-engine start uses exact equipped deckSlots and supports repair-card action', async () => {
+  await withEnv(async () => {
+    const store = createLambdaStore();
+    const battleEngine = createBattleEngineHandler(store);
+    const pInit = makeSignedInitData(889911, 'LambdaSyncUser');
+
+    const meRes = await battleEngine({
+      headers: { 'X-Telegram-Init-Data': pInit },
+      body: JSON.stringify({ action: 'me' }),
+    });
+    const meBody = JSON.parse(meRes.body);
+    const equippedIds = (meBody.player.deckSlots || []).filter(Boolean).slice(0, 5);
+    assert.ok(equippedIds.length >= 3);
+
+    const targetCardId = equippedIds[0];
+    await store.runTransaction((db) => {
+      const pid = db.telegramIndex['889911'];
+      const card = (db.cards_inventory[pid] || []).find((c) => c.card_id === targetCardId);
+      if (card) {
+        card.max_hp = Math.max(10, card.max_hp || card.stats.hp || 10);
+        card.current_hp = 2;
+      } else {
+        const sc = (db.shadow_cards[pid] || []).find((c) => c.monochrome_copy_data.id === targetCardId);
+        if (sc) {
+          sc.monochrome_copy_data.maxHp = Math.max(10, sc.monochrome_copy_data.maxHp || sc.frozen_stats.hp || 10);
+          sc.monochrome_copy_data.currentHp = 2;
+        }
+      }
+      db.players[pid].cores = 100;
+    });
+
+    const startRes = await battleEngine({
+      headers: { 'X-Telegram-Init-Data': pInit },
+      body: JSON.stringify({ action: 'start', mode: '1v1', fromScenario: false }),
+    });
+    assert.equal(startRes.statusCode, 200);
+    const startBody = JSON.parse(startRes.body);
+    const deployedIds = [
+      ...startBody.duel.playerHand.map((c) => c.id),
+      ...startBody.duel.playerReserve.map((c) => c.id),
+    ].sort();
+    assert.deepEqual(deployedIds, [...equippedIds].sort());
+
+    const repairRes = await battleEngine({
+      headers: { 'X-Telegram-Init-Data': pInit },
+      body: JSON.stringify({ action: 'repair-card', cardId: targetCardId }),
+    });
+    assert.equal(repairRes.statusCode, 200);
+    const repairBody = JSON.parse(repairRes.body);
+    assert.ok(repairBody.cost > 0);
+    const repaired = repairBody.player.deck.find((c) => c.id === targetCardId);
+    assert.equal(repaired.currentHp, repaired.maxHp);
+  });
+});
+

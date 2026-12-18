@@ -201,7 +201,8 @@ interface HpArcProps {
   compactWidthClass?: string;
 }
 
-const CONDUIT_NOTCHES = Array.from({ length: 11 }, (_, idx) => ((idx + 1) / 12) * 100);
+const CORE_SEGMENT_COUNT = 12;
+const CORE_SEGMENT_INDICES = Array.from({ length: CORE_SEGMENT_COUNT }, (_, idx) => idx);
 
 export const HpArcGauge: React.FC<HpArcProps> = ({
   hp,
@@ -214,148 +215,197 @@ export const HpArcGauge: React.FC<HpArcProps> = ({
   healFlash = false,
   compactWidthClass = 'w-[126px]',
 }) => {
-  const pct = Math.max(0, Math.min(1, hp / Math.max(1, maxHp)));
+  const safeMax = Math.max(1, maxHp);
+  const clampedHp = Math.max(0, Math.min(safeMax, hp));
+  const pct = Math.max(0, Math.min(1, clampedHp / safeMax));
   const isOpp = side === 'opponent';
-  const isLowCore = hp > 0 && (awakened || pct <= 0.3);
-  const tipLeft = Math.min(97, Math.max(4, Math.round(pct * 100)));
+  const isLowCore = clampedHp > 0 && (awakened || clampedHp <= 3 || pct <= 0.25);
+
+  const filledSegmentsFloat = pct * CORE_SEGMENT_COUNT;
+  const fullSegments = Math.floor(filledSegmentsFloat + 0.0001);
+  const partialFill = Math.max(0, Math.min(1, filledSegmentsFloat - fullSegments));
+  const lostSegmentsCount = hitFlash && coreDelta > 0
+    ? Math.max(1, Math.round((coreDelta / safeMax) * CORE_SEGMENT_COUNT))
+    : 0;
+  const splashTipPct = Math.min(95, Math.max(8, Math.round((filledSegmentsFloat / CORE_SEGMENT_COUNT) * 100)));
+
+  const getSegmentGradient = (idx: number): string => {
+    const t = idx / Math.max(1, CORE_SEGMENT_COUNT - 1);
+    if (hitFlash) {
+      return 'linear-gradient(180deg, #FECACA 0%, #EF4444 45%, #7F1D1D 100%)';
+    }
+    if (healFlash) {
+      return 'linear-gradient(180deg, #ECFEFF 0%, #34D399 52%, #065F46 100%)';
+    }
+    if (isLowCore) {
+      return t < 0.5
+        ? 'linear-gradient(180deg, #FCA5A5 0%, #E11D48 48%, #7F1D1D 100%)'
+        : 'linear-gradient(180deg, #E9D5FF 0%, #9333EA 48%, #581C87 100%)';
+    }
+    if (isOpp) {
+      // Amber-Bronze-to-Crimson across 12 segments
+      if (t < 0.35) return 'linear-gradient(180deg, #FEF3C7 0%, #D97706 50%, #78350F 100%)';
+      if (t < 0.7) return 'linear-gradient(180deg, #FDBA74 0%, #EA580C 50%, #7C2D12 100%)';
+      return 'linear-gradient(180deg, #FCA5A5 0%, #DC2626 52%, #7F1D1D 100%)';
+    }
+    // Player: Emerald-Cyan-to-Indigo across 12 segments
+    if (t < 0.35) return 'linear-gradient(180deg, #A7F3D0 0%, #10B981 50%, #065F46 100%)';
+    if (t < 0.7) return 'linear-gradient(180deg, #ECFEFF 0%, #06B6D4 50%, #155E75 100%)';
+    return 'linear-gradient(180deg, #C7D2FE 0%, #6366F1 52%, #312E81 100%)';
+  };
 
   return (
     <div
       data-testid={isOpp ? 'opp-core-conduit' : 'player-core-conduit'}
+      data-core-hp={`${clampedHp}/${safeMax}`}
       className={`relative flex flex-col ${compactWidthClass} ${hitFlash ? 'animate-hit-flash' : ''}`}
     >
-      {/* Floating -X HP / +CORE HP Delta + Splash */}
+      {/* Floating -X CORE / +CORE HP Delta + Splash Droplets */}
       {hitFlash && coreDelta > 0 && (
         <>
           <svg
-            viewBox="0 0 24 20"
+            viewBox="0 0 28 22"
             fill="none"
             aria-hidden="true"
-            className="animate-liquid-splash pointer-events-none absolute -top-2 z-40 w-4 h-3.5"
-            style={{ left: `${tipLeft}%` }}
+            className="animate-liquid-splash pointer-events-none absolute -top-2.5 z-40 w-5 h-4 -translate-x-1/2"
+            style={{ left: `${splashTipPct}%` }}
           >
-            <circle cx="6" cy="11" r="2" fill="#FCA5A5" />
-            <circle cx="12" cy="5" r="2.2" fill="#FFFFFF" />
-            <circle cx="18" cy="10" r="1.8" fill="#EF4444" />
+            <circle cx="5" cy="14" r="2.1" fill="#FCA5A5" />
+            <circle cx="11" cy="6" r="2.4" fill="#FFFFFF" />
+            <circle cx="17" cy="11" r="1.9" fill="#EF4444" />
+            <circle cx="22" cy="7" r="1.6" fill="#FDE68A" />
           </svg>
-          <span className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-40 rounded-full px-1.5 py-[1px] bg-[#7F1D1D] border border-[#FCA5A5] text-[8px] font-black text-white whitespace-nowrap tabular-nums animate-float-dmg">
-            -{coreDelta} HP
+          <span
+            data-testid="core-damage-pill"
+            className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-40 rounded-full px-1.5 py-[1px] bg-[#7F1D1D] border border-[#FCA5A5] text-[7.5px] font-black text-white whitespace-nowrap tabular-nums animate-float-dmg"
+          >
+            -{coreDelta} CORE
           </span>
         </>
       )}
       {healFlash && (
-        <span className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-40 rounded-full px-1.5 py-[1px] bg-[#064E3B] border border-[#6EE7B7] text-[8px] font-black text-[#A7F3D0] whitespace-nowrap tabular-nums animate-float-dmg">
+        <span className="pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 z-40 rounded-full px-1.5 py-[1px] bg-[#064E3B] border border-[#6EE7B7] text-[7.5px] font-black text-[#A7F3D0] whitespace-nowrap tabular-nums animate-float-dmg">
           +CORE HP
         </span>
       )}
 
-      {/* Recessed Liquid Pill Core Conduit Well with 12 Tick Notches */}
+      {/* Sculpted 12-Segment Recessed Core HP Housing */}
       <div
-        className={`relative w-full h-[15px] rounded-full bg-[#04020A] overflow-hidden p-[2px] border ${
+        className={`relative w-full h-[16px] rounded-[6px] bg-[#04020A] p-[2px] border flex items-center ${
           hitFlash
             ? 'border-[#FFFFFF]'
             : healFlash
               ? 'border-[#34D399]'
               : isLowCore
-                ? 'border-[#FF4D5A]'
+                ? 'border-[#FF2A5F]'
                 : isOpp
-                  ? 'border-[#F59E0B]/70'
-                  : 'border-[#2DD4BF]/70'
+                  ? 'border-[#F59E0B]/75'
+                  : 'border-[#2DD4BF]/75'
         }`}
         style={{
           boxShadow:
-            'inset 0 2px 3px rgba(0, 0, 0, 0.94), inset 0 -1px 0 rgba(255, 255, 255, 0.12)',
+            'inset 0 2px 3px rgba(0, 0, 0, 0.96), inset 0 -1px 0 rgba(255, 255, 255, 0.14), 0 1px 0 rgba(0,0,0,0.85)',
         }}
       >
         <div
-          className={`relative h-full w-full rounded-full overflow-hidden ${
+          className={`grid grid-cols-12 gap-[1.5px] w-full h-full ${
             isLowCore && !hitFlash ? 'animate-liquid-warn' : ''
           }`}
-          style={{
-            transform: `scaleX(${pct})`,
-            transformOrigin: 'left center',
-            transition: 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
-            background: hitFlash
-              ? 'linear-gradient(90deg, #DC2626 0%, #FF4D5A 55%, #FFFFFF 100%)'
-              : healFlash
-                ? 'linear-gradient(90deg, #059669 0%, #34D399 65%, #ECFEFF 100%)'
-                : isLowCore
-                  ? 'linear-gradient(90deg, #7F1D1D 0%, #DC2626 48%, #EF4444 82%, #FCA5A5 100%)'
-                  : isOpp
-                    ? 'linear-gradient(90deg, #7C2D12 0%, #EA580C 44%, #F59E0B 82%, #FEF3C7 100%)'
-                    : 'linear-gradient(90deg, #065F46 0%, #10B981 46%, #22D3EE 84%, #ECFEFF 100%)',
-          }}
+          data-testid={isOpp ? 'opp-core-segments' : 'player-core-segments'}
         >
-          {/* Solid Liquid Bubbles / Ripple Highlights */}
-          {pct > 0.18 && (
-            <>
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-[20%] left-[20%] w-[2.5px] h-[2.5px] rounded-full bg-white/55"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-[48%] left-[48%] w-[3px] h-[2px] rounded-full bg-white/45"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-[22%] left-[76%] w-[2.5px] h-[2.5px] rounded-full bg-white/55"
-              />
-            </>
-          )}
+          {CORE_SEGMENT_INDICES.map((segIdx) => {
+            const isFull = segIdx < fullSegments;
+            const isPartial = segIdx === fullSegments && partialFill > 0.04;
+            const isFilled = isFull || isPartial;
+            const isMeniscusTip =
+              isFilled &&
+              ((isPartial && partialFill > 0.04) ||
+                (!isPartial && segIdx === fullSegments - 1 && fullSegments < CORE_SEGMENT_COUNT));
+            const isJustLost =
+              hitFlash &&
+              lostSegmentsCount > 0 &&
+              segIdx >= Math.ceil(filledSegmentsFloat) &&
+              segIdx < Math.ceil(filledSegmentsFloat) + lostSegmentsCount;
+
+            return (
+              <div
+                key={segIdx}
+                data-segment-state={isFilled ? 'filled' : isJustLost ? 'flashing' : 'empty'}
+                className={`relative h-full rounded-[2px] overflow-hidden bg-[#0D0A18] ${
+                  isJustLost ? 'animate-segment-flash' : ''
+                }`}
+                style={{
+                  boxShadow: isFilled
+                    ? 'inset 0 1px 0 rgba(255,255,255,0.42), inset 0 -1px 1px rgba(0,0,0,0.6)'
+                    : 'inset 0 1.5px 2px rgba(0,0,0,0.92), inset 0 -0.5px 0 rgba(255,255,255,0.08)',
+                }}
+              >
+                {isFilled && (
+                  <div
+                    className="relative h-full w-full"
+                    style={{
+                      transform: isPartial ? `scaleX(${partialFill.toFixed(3)})` : 'scaleX(1)',
+                      transformOrigin: 'left center',
+                      transition: 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      background: getSegmentGradient(segIdx),
+                    }}
+                  >
+                    {/* Crisp Top Liquid Specular Lip */}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-[1px] inset-x-[0.5px] h-[2px] bg-white/40 rounded-[1px]"
+                    />
+                    {/* Static Bubble Highlight on Alternating Filled Segments */}
+                    {segIdx % 3 === 1 && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute bottom-[2px] left-1/2 -translate-x-1/2 w-[2px] h-[2px] rounded-full bg-white/55"
+                      />
+                    )}
+                    {/* Bright Meniscus Lead Edge */}
+                    {isMeniscusTip && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-0 bottom-0 right-0 w-[1.5px] bg-[#FFFFFF]"
+                      />
+                    )}
+                  </div>
+                )}
+
+                {isJustLost && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background: 'linear-gradient(180deg, #FFFFFF 0%, #EF4444 55%, #7F1D1D 100%)',
+                    }}
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
-
-        {/* 12-Segment Rune Tick Notches */}
-        {CONDUIT_NOTCHES.map((leftPct) => (
-          <span
-            key={leftPct}
-            aria-hidden="true"
-            className="pointer-events-none absolute top-[2px] bottom-[2px] w-[1px] bg-[#030208]/70"
-            style={{ left: `${leftPct.toFixed(2)}%` }}
-          />
-        ))}
-
-        {/* Bright Meniscus Fill Tip */}
-        {pct > 0.04 && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-[2px] bottom-[2px] w-[3px] -translate-x-1/2 rounded-full bg-[#FFFFFF]"
-            style={{ left: `${tipLeft}%` }}
-          />
-        )}
-
-        {/* Top-Left Specular Liquid Glint */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-[2px] left-[4%] w-[64%] h-[34%] rounded-full"
-          style={{
-            background:
-              pct >= 0.99
-                ? 'linear-gradient(180deg, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.04) 100%)'
-                : 'linear-gradient(180deg, rgba(255,255,255,0.24) 0%, transparent 100%)',
-          }}
-        />
 
         {/* Awakening Crackle SVG at <= 3 HP */}
         {awakened && (
           <svg
-            viewBox="0 0 120 14"
+            viewBox="0 0 120 16"
             fill="none"
             preserveAspectRatio="none"
             className="pointer-events-none absolute inset-0 w-full h-full"
             aria-hidden="true"
           >
-            <path d="M8 12 L16 3 L23 11 L32 2" stroke="#F43F5E" strokeWidth="1.4" />
-            <path d="M84 12 L94 2 L101 11 L112 3" stroke="#C084FC" strokeWidth="1.4" />
+            <path d="M8 14 L16 3 L23 12 L32 2" stroke="#FF2A5F" strokeWidth="1.3" />
+            <path d="M84 14 L94 2 L101 12 L112 3" stroke="#C084FC" strokeWidth="1.3" />
           </svg>
         )}
 
-        {/* Centered Crisp Bold Numeral Inside Liquid Pill */}
+        {/* Crisp Centered Numeric Core HP Readout */}
         <span
           className="pointer-events-none absolute inset-0 flex items-center justify-center text-[8px] font-black text-[#FFFFFF] tabular-nums leading-none"
-          style={{ textShadow: '0 1px 2px #020105' }}
+          style={{ textShadow: '0 1px 2px #020105, 0 0 2px #020105' }}
         >
-          {hp}/{maxHp}
+          {clampedHp}/{safeMax}
         </span>
       </div>
 
@@ -363,7 +413,7 @@ export const HpArcGauge: React.FC<HpArcProps> = ({
       {(shield > 0 || awakened) && (
         <div className="mt-[1px] flex items-center justify-end gap-1 text-[6.8px] font-black tabular-nums leading-none whitespace-nowrap">
           {shield > 0 && <span className="text-[#38BDF8]">WARD +{shield}</span>}
-          {awakened && <span className="text-[#FF4D5A]">AWAKENED</span>}
+          {awakened && <span className="text-[#FF2A5F]">LOW CORE</span>}
         </div>
       )}
     </div>

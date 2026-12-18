@@ -858,3 +858,104 @@ test('Real Matchmaking pairs 2 live players, prunes stale queue entries, support
     await close();
   }
 });
+
+test('End-to-end exact deck-to-battle sync, persistent card damage/destruction, and POST /api/card/repair', async () => {
+  const prevToken = process.env.TELEGRAM_BOT_TOKEN;
+  process.env.TELEGRAM_BOT_TOKEN = TEST_BOT_TOKEN;
+  const { baseUrl, store, close } = await startTestServer();
+
+  try {
+    const pInit = makeSignedInitData(662244, 'DeckSyncTester');
+    const authRes = await fetch(`${baseUrl}/api/auth/telegram`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': pInit },
+      body: JSON.stringify({}),
+    });
+    assert.equal(authRes.status, 200);
+    const { player: initialPlayer, sessionToken } = (await authRes.json()) as {
+      player: typeof INITIAL_PLAYER_STATE;
+      sessionToken: string;
+    };
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sessionToken}`,
+    };
+
+    // Damage the first equipped card on server DB and verify battle/start deploys exact equipped IDs + HP
+    const equippedIds = (initialPlayer.deckSlots ?? []).filter((id): id is string => Boolean(id)).slice(0, 5);
+    assert.ok(equippedIds.length >= 3);
+    const firstCardId = equippedIds[0]!;
+
+    await store.runTransaction((db) => {
+      const pid = db.telegramIndex['662244']!;
+      const card = (db.cards_inventory[pid] ?? []).find((c) => c.card_id === firstCardId);
+      if (card) {
+        card.max_hp = Math.max(8, card.max_hp ?? card.stats.hp ?? 10);
+        card.current_hp = 3;
+      } else {
+        const sc = (db.shadow_cards[pid] ?? []).find((c) => c.monochrome_copy_data.id === firstCardId);
+        if (sc) {
+          sc.monochrome_copy_data.maxHp = Math.max(8, sc.monochrome_copy_data.maxHp ?? sc.frozen_stats.hp ?? 10);
+          sc.monochrome_copy_data.currentHp = 3;
+        }
+      }
+      db.players[pid]!.cores = 120;
+    });
+
+    const startRes = await fetch(`${baseUrl}/api/battle/start`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ mode: '1v1', fromScenario: false }),
+    });
+    assert.equal(startRes.status, 200);
+    const started = (await startRes.json()) as {
+      battleId: string;
+      duel: {
+        playerHand: Array<{ id: string; currentHp: number; maxHp: number }>;
+        playerReserve: Array<{ id: string; currentHp: number; maxHp: number }>;
+      };
+    };
+    const deployedIds = [
+      ...started.duel.playerHand.map((c) => c.id),
+      ...started.duel.playerReserve.map((c) => c.id),
+    ].sort();
+    assert.deepEqual(deployedIds, [...equippedIds].sort());
+    const deployedDamaged = [...started.duel.playerHand, ...started.duel.playerReserve].find(
+      (c) => c.id === firstCardId,
+    )!;
+    assert.equal(deployedDamaged.currentHp, 3);
+
+    // Repair damaged card via POST /api/card/repair -> full HP restored + zero ledger drift
+    const repairRes = await fetch(`${baseUrl}/api/card/repair`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ cardId: firstCardId }),
+    });
+    assert.equal(repairRes.status, 200);
+    const repairJson = (await repairRes.json()) as {
+      cost: number;
+      player: { cores: number; deck: Array<{ id: string; currentHp?: number; maxHp?: number }> };
+    };
+    assert.ok(repairJson.cost > 0);
+    const repairedCard = repairJson.player.deck.find((c) => c.id === firstCardId)!;
+    assert.equal(repairedCard.currentHp, repairedCard.maxHp);
+
+    // Check ledger drift and CARD_REPAIR entry
+    const audit = await store.readOnly((db) => {
+      const pid = db.telegramIndex['662244']!;
+      return {
+        drift: checkLedgerDrift(db.players[pid]!, db.ledger),
+        hasRepairReason: db.ledger.some((l) => l.reason === `CARD_REPAIR:${firstCardId}`),
+      };
+    });
+    assert.equal(audit.drift.hasDrift, false);
+    assert.equal(audit.hasRepairReason, true);
+  } finally {
+    if (prevToken === undefined) {
+      delete process.env.TELEGRAM_BOT_TOKEN;
+    } else {
+      process.env.TELEGRAM_BOT_TOKEN = prevToken;
+    }
+    await close();
+  }
+});

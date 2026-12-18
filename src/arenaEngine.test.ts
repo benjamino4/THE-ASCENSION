@@ -23,7 +23,15 @@ import {
   triggerAriseShatter,
   unassignRoleSlot,
 } from './arenaEngine';
-import { INITIAL_DECK } from './gameState';
+import {
+  INITIAL_DECK,
+  INITIAL_PLAYER_STATE,
+  applyCardDamageAndDestruction,
+  getCardCurrentHp,
+  getCardMaxHp,
+  getCardRepairCost,
+  repairDeckCard,
+} from './gameState';
 
 test('buildPlayerArenaHand provides strictly 3 active hand cards from a balanced 6-card pool', () => {
   const hand = buildPlayerArenaHand(INITIAL_DECK);
@@ -503,4 +511,131 @@ test('Any card fills any slot, Perfect Fit grants +1 class bonus, Shadow Perfect
   });
   assert.equal(turn5.phase, 'PLANNING');
   assert.equal(turn5.turn, 5);
+});
+
+test('Exact equipped deck sync deploys exact 5 instances (and exact 3 when partial), preserves HP/stars/stats, and never recycles destroyed cards', () => {
+  const baseSix = [...INITIAL_DECK, { ...INITIAL_DECK[0]!, rarity: 'COMMON' as const, name: 'Spare Test Vessel' }];
+  const customDeck = baseSix.map((c, idx) => ({
+    ...c,
+    id: `exact-card-${idx + 1}`,
+    atk: 4 + idx,
+    def: 3 + idx,
+    hp: 10 + idx,
+    maxHp: 10 + idx,
+    currentHp: idx === 0 ? 4 : 10 + idx,
+    starTier: ((idx % 4) + 1) as 1 | 2 | 3 | 4 | 5,
+  }));
+
+  // 1. Equip exact 5 cards (skip index 2)
+  const equipped5 = ['exact-card-1', 'exact-card-2', 'exact-card-4', 'exact-card-5', 'exact-card-6'];
+  const state5 = createInitialColiseumState(customDeck, {
+    deckSlots: equipped5,
+    unlimitedTurns: true,
+  });
+  assert.equal(state5.strictEquippedDeck, true);
+  const deployed5 = [...state5.playerHand, ...state5.playerReserve];
+  assert.equal(deployed5.length, 5);
+  assert.deepEqual(
+    deployed5.map((c) => c.id).sort(),
+    [...equipped5].sort(),
+  );
+  const damagedHero = deployed5.find((c) => c.id === 'exact-card-1')!;
+  assert.equal(damagedHero.currentHp, 4);
+  assert.equal(damagedHero.maxHp, 10);
+  assert.equal(damagedHero.atk, 4);
+  assert.equal(damagedHero.def, 3);
+  assert.equal(damagedHero.starTier, 1);
+  assert.ok(!deployed5.some((c) => c.id === 'exact-card-3'));
+
+  // 2. Partial deck (3 cards equipped) deploys ONLY those 3 with ZERO random fill
+  const equipped3 = ['exact-card-1', 'exact-card-2', 'exact-card-4', null, null];
+  const state3 = createInitialColiseumState(customDeck, {
+    deckSlots: equipped3,
+    unlimitedTurns: true,
+  });
+  const deployed3 = [...state3.playerHand, ...state3.playerReserve];
+  assert.equal(deployed3.length, 3);
+  assert.deepEqual(
+    deployed3.map((c) => c.id).sort(),
+    ['exact-card-1', 'exact-card-2', 'exact-card-4'].sort(),
+  );
+
+  // 3. Strict deck never recycles destroyed cards from graveyard into hand/reserve
+  let clashState = endPlanningPhase(state5);
+  clashState = resolveFormationClash(clashState);
+  const killedCard = state5.playerHand[0]!;
+  const afterKill = advanceAfterClash({
+    ...clashState,
+    playerHand: [],
+    playerReserve: [],
+    playerSlots: { WARRIOR: null, SENTINEL: null, MAGE: null },
+    playerGraveyard: [
+      { card: killedCard, role: 'WARRIOR', turnLost: 1, causeOfDeath: 'Shattered' },
+    ],
+    playerHp: 8,
+    opponentHp: 8,
+  });
+  assert.equal(afterKill.playerHand.some((c) => c.id === killedCard.id), false);
+  assert.equal(afterKill.playerReserve.some((c) => c.id === killedCard.id), false);
+
+  // 4. DUEL_END records damaged surviving cards summary
+  const survivedDamaged = { ...customDeck[1]!, currentHp: 3, maxHp: 11, defeated: false };
+  const endWithDmg = advanceAfterClash({
+    ...clashState,
+    playerHand: [survivedDamaged as any],
+    playerReserve: [],
+    playerSlots: { WARRIOR: null, SENTINEL: null, MAGE: null },
+    playerHp: 5,
+    opponentHp: 0,
+  });
+  assert.equal(endWithDmg.phase, 'DUEL_END');
+  assert.equal(endWithDmg.damagedCards?.length, 1);
+  assert.equal(endWithDmg.damagedCards?.[0]?.id, 'exact-card-2');
+  assert.equal(endWithDmg.damagedCards?.[0]?.currentHp, 3);
+});
+
+test('Persistent card damage, permanent destruction, and repairDeckCard economy rules', () => {
+  const basePlayer = {
+    ...INITIAL_PLAYER_STATE,
+    cores: 100,
+    deck: INITIAL_DECK.slice(0, 5).map((c, idx) => ({
+      ...c,
+      id: `persist-${idx + 1}`,
+      hp: 10,
+      maxHp: 10,
+      currentHp: 10,
+    })),
+    deckSlots: ['persist-1', 'persist-2', 'persist-3', 'persist-4', 'persist-5'],
+  };
+
+  // Damage persist-1 to 4/10 and destroy persist-2
+  const postBattle = applyCardDamageAndDestruction(
+    basePlayer,
+    [{ id: 'persist-1', currentHp: 4, maxHp: 10 }],
+    ['persist-2'],
+  );
+  assert.equal(postBattle.deck.some((c) => c.id === 'persist-2'), false);
+  assert.equal(postBattle.deckSlots?.[1], null);
+  const dmgCard = postBattle.deck.find((c) => c.id === 'persist-1')!;
+  assert.equal(getCardCurrentHp(dmgCard), 4);
+  assert.equal(getCardMaxHp(dmgCard), 10);
+
+  // Repair persist-1 restores full HP and deducts exact cost
+  const expectedCost = getCardRepairCost(dmgCard);
+  assert.ok(expectedCost > 0);
+  const repaired = repairDeckCard(postBattle, 'persist-1');
+  assert.equal(repaired.ok, true);
+  if (!repaired.ok) return;
+  assert.equal(repaired.cost, expectedCost);
+  assert.equal(repaired.nextState.cores, 100 - expectedCost);
+  const restoredCard = repaired.nextState.deck.find((c) => c.id === 'persist-1')!;
+  assert.equal(getCardCurrentHp(restoredCard), 10);
+
+  // Rejects repairing undamaged card
+  const alreadyFull = repairDeckCard(repaired.nextState, 'persist-1');
+  assert.equal(alreadyFull.ok, false);
+
+  // Rejects insufficient Cores
+  const noCores = repairDeckCard({ ...postBattle, cores: 0 }, 'persist-1');
+  assert.equal(noCores.ok, false);
 });

@@ -1667,25 +1667,97 @@ export const GraveyardSkullIcon: React.FC<IconProps & { activeGlow?: boolean }> 
   );
 };
 
-export const WoundedCracksSvg: React.FC<IconProps> = ({ className = 'w-full h-full' }) => (
-  <svg viewBox="0 0 100 144" preserveAspectRatio="none" fill="none" className={className} aria-hidden="true">
-    <polyline points="0,22 14,34 8,48 22,58" stroke="#EF4444" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    <polyline points="0,22 14,34 8,48 22,58" stroke="#FECACA" strokeWidth="0.9" strokeLinecap="round" strokeLinejoin="round" />
-    <polyline points="100,82 84,94 90,108 74,118" stroke="#EF4444" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    <polyline points="100,82 84,94 90,108 74,118" stroke="#FECACA" strokeWidth="0.9" strokeLinecap="round" strokeLinejoin="round" />
-    <polyline points="56,0 50,14 60,24" stroke="#DC2626" strokeWidth="1.8" strokeLinecap="round" />
-  </svg>
-);
+export const WoundedCracksSvg: React.FC<IconProps & { hpPct?: number }> = ({
+  className = 'w-full h-full',
+  hpPct = 35,
+}) => {
+  // 76–100%: pristine card, no cracks
+  if (hpPct > 75) return null;
+
+  // 51–75%: 1–2 subtle hairline cracks near bottom-right edge (dark fissure core + 1px bright lip bevel)
+  if (hpPct > 50) {
+    return (
+      <svg viewBox="0 0 100 144" preserveAspectRatio="none" fill="none" className={className} aria-hidden="true">
+        <polyline points="100,114 88,121 82,130" stroke="#09060E" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        <polyline points="100,115 88,122 82,131" stroke="#FFFFFF" strokeOpacity="0.48" strokeWidth="0.85" strokeLinecap="round" strokeLinejoin="round" />
+        <polyline points="88,121 84,116" stroke="#09060E" strokeWidth="1.2" strokeLinecap="round" />
+        <polyline points="88,122 84,117" stroke="#FFFFFF" strokeOpacity="0.34" strokeWidth="0.55" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
+  // 26–50%: branching cracks from edges toward center + chipped corner shard + darkened rim
+  if (hpPct > 25) {
+    return (
+      <svg viewBox="0 0 100 144" preserveAspectRatio="none" fill="none" className={className} aria-hidden="true">
+        {/* Slight darkened inner edge shadow around chipped bottom-right corner */}
+        <polygon points="84,144 100,126 100,144" fill="#06040A" fillOpacity="0.86" />
+        <polyline points="84,144 91,134 100,126" stroke="#FFFFFF" strokeOpacity="0.38" strokeWidth="0.9" strokeLinejoin="round" />
+
+        {/* Bottom-right branching fracture */}
+        <polyline points="100,98 84,107 76,97 61,106" stroke="#09060E" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        <polyline points="100,99 84,108 76,98 61,107" stroke="#FFFFFF" strokeOpacity="0.46" strokeWidth="0.85" strokeLinecap="round" strokeLinejoin="round" />
+        <polyline points="84,107 80,124 70,132" stroke="#09060E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <polyline points="84,108 80,125 70,133" stroke="#E2E8F0" strokeOpacity="0.35" strokeWidth="0.7" strokeLinecap="round" strokeLinejoin="round" />
+
+        {/* Left-edge secondary hairline */}
+        <polyline points="0,34 16,42 25,37" stroke="#09060E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <polyline points="0,35 16,43 25,38" stroke="#FFFFFF" strokeOpacity="0.36" strokeWidth="0.7" strokeLinecap="round" strokeLinejoin="round" />
+
+        {/* Detached corner shard micro-triangles */}
+        <polygon points="91,137 97,132 95,140" fill="#1E293B" stroke="#09060E" strokeWidth="0.7" />
+        <polygon points="75,98 78,94 80,99" fill="#0F172A" stroke="#CBD5E1" strokeOpacity="0.4" strokeWidth="0.5" />
+      </svg>
+    );
+  }
+
+  // 1–25%: heavy jagged fractures across art window, glowing ember/crimson fissure lines, chipped edges, dust pixels
+  return (
+    <svg viewBox="0 0 100 144" preserveAspectRatio="none" fill="none" className={className} aria-hidden="true">
+      {/* Chipped dark corners */}
+      <polygon points="0,0 14,0 0,18" fill="#040207" fillOpacity="0.82" />
+      <polygon points="82,144 100,122 100,144" fill="#040207" fillOpacity="0.9" />
+      <polyline points="82,144 89,131 100,122" stroke="#FCA5A5" strokeOpacity="0.65" strokeWidth="1" />
+
+      {/* Main diagonal jagged fissure across card face (dark core -> glowing ember -> bright bevel) */}
+      <polyline points="0,24 19,36 14,52 38,63 54,55 72,72 82,92 100,104" stroke="#05020A" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points="0,24 19,36 14,52 38,63 54,55 72,72 82,92 100,104" stroke="#FF2A5F" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points="0,25.2 19,37.2 14,53.2 38,64.2 54,56.2 72,73.2 82,93.2 100,105.2" stroke="#FEF08A" strokeOpacity="0.72" strokeWidth="0.75" strokeLinecap="round" strokeLinejoin="round" />
+
+      {/* Secondary vertical crown branch */}
+      <polyline points="54,55 48,34 58,18 52,0" stroke="#05020A" strokeWidth="3.1" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points="54,55 48,34 58,18 52,0" stroke="#F97316" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points="55,55 49,34 59,18 53,0" stroke="#FECACA" strokeOpacity="0.6" strokeWidth="0.65" strokeLinecap="round" strokeLinejoin="round" />
+
+      {/* Lower-left splinter branch */}
+      <polyline points="38,63 26,86 14,96 0,114" stroke="#05020A" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points="38,63 26,86 14,96 0,114" stroke="#DC2626" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points="39,63.8 27,86.8 15,96.8" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="0.6" strokeLinecap="round" />
+
+      {/* Solid shard triangles & resting dust pixels */}
+      <polygon points="34,58 43,60 39,68" fill="#09060E" stroke="#FCA5A5" strokeOpacity="0.55" strokeWidth="0.6" />
+      <polygon points="72,70 79,76 70,80" fill="#1F0A14" stroke="#F97316" strokeWidth="0.6" />
+      <rect x="22" y="45" width="2.2" height="2.2" fill="#FECACA" fillOpacity="0.78" />
+      <rect x="64" y="61" width="2.5" height="2.5" fill="#FDE047" fillOpacity="0.82" />
+      <rect x="44" y="76" width="2" height="2" fill="#FCA5A5" fillOpacity="0.72" />
+      <rect x="78" y="109" width="2.4" height="2.4" fill="#F97316" fillOpacity="0.8" />
+    </svg>
+  );
+};
 
 export const CardShatterShardsSvg: React.FC<IconProps> = ({ className = 'w-24 h-24' }) => (
-  <svg viewBox="0 0 100 100" fill="none" className={className} aria-hidden="true">
-    <polygon points="12,24 28,16 32,34 18,38" fill="#EF4444" stroke="#FECACA" strokeWidth="1" />
-    <polygon points="72,14 88,26 78,40 66,30" fill="#A855F7" stroke="#E9D5FF" strokeWidth="1" />
-    <polygon points="8,66 26,56 30,74 14,82" fill="#CBD5E1" stroke="#F8FAFC" strokeWidth="1" />
-    <polygon points="74,62 92,70 82,88 68,78" fill="#F59E0B" stroke="#FEF3C7" strokeWidth="1" />
-    <polygon points="48,6 56,22 44,24" fill="#FEF3C7" />
-    <polygon points="50,74 60,92 42,90" fill="#EF4444" />
-    <polygon points="34,42 50,36 66,46 56,64 36,60" fill="#FFFFFF" fillOpacity="0.9" />
+  <svg viewBox="0 0 100 120" fill="none" className={className} aria-hidden="true">
+    {/* 10 solid beveled polygon shards dispersing toward Graveyard */}
+    <polygon points="6,14 26,8 30,28 12,32" fill="#E11D48" stroke="#FECACA" strokeWidth="1.1" strokeLinejoin="round" />
+    <polygon points="70,6 92,18 82,36 64,24" fill="#9333EA" stroke="#E9D5FF" strokeWidth="1.1" strokeLinejoin="round" />
+    <polygon points="34,12 56,4 60,22 40,26" fill="#F59E0B" stroke="#FEF3C7" strokeWidth="1.1" strokeLinejoin="round" />
+    <polygon points="4,52 24,42 28,64 10,72" fill="#CBD5E1" stroke="#FFFFFF" strokeWidth="1.1" strokeLinejoin="round" />
+    <polygon points="36,38 58,32 66,52 44,60 32,48" fill="#FFFFFF" fillOpacity="0.92" stroke="#09060E" strokeWidth="1.2" strokeLinejoin="round" />
+    <polygon points="72,46 96,54 88,74 68,64" fill="#0EA5E9" stroke="#E0F2FE" strokeWidth="1.1" strokeLinejoin="round" />
+    <polygon points="10,84 32,76 36,96 14,104" fill="#3B0764" stroke="#C084FC" strokeWidth="1.1" strokeLinejoin="round" />
+    <polygon points="42,74 62,68 60,94 40,88" fill="#F97316" stroke="#FFEDD5" strokeWidth="1.1" strokeLinejoin="round" />
+    <polygon points="70,84 94,78 88,108 66,98" fill="#18181B" stroke="#F43F5E" strokeWidth="1.1" strokeLinejoin="round" />
+    <polygon points="28,102 48,96 42,118 24,112" fill="#FDE047" stroke="#78350F" strokeWidth="1.1" strokeLinejoin="round" />
   </svg>
 );
 
@@ -2211,129 +2283,119 @@ export const AscendedResultCrestSvg: React.FC<{
 
   if (isVictory || isDraw) {
     return (
-      <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
+      <svg viewBox="0 0 72 72" fill="none" className={className} aria-hidden="true">
         <defs>
-          <linearGradient id={`arcGold-${uid}`} x1="12" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+          <linearGradient id={`arcGold-${uid}`} x1="12" y1="6" x2="58" y2="62" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#FFFBEB" />
-            <stop offset="0.32" stopColor="#FBBF24" />
-            <stop offset="0.72" stopColor="#B45309" />
+            <stop offset="0.3" stopColor="#FDE047" />
+            <stop offset="0.68" stopColor="#D97706" />
             <stop offset="100%" stopColor="#451A03" />
           </linearGradient>
-          <linearGradient id={`arcCore-${uid}`} x1="22" y1="16" x2="42" y2="48" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor={isDraw ? '#E0F2FE' : '#FEF08A'} />
-            <stop offset="0.5" stopColor={isDraw ? '#38BDF8' : '#F97316'} />
-            <stop offset="100%" stopColor="#581C87" />
+          <linearGradient id={`arcCore-${uid}`} x1="24" y1="14" x2="46" y2="54" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={isDraw ? '#E0F2FE' : '#FEF9C3'} />
+            <stop offset="0.45" stopColor={isDraw ? '#38BDF8' : '#FB923C'} />
+            <stop offset="100%" stopColor={isDraw ? '#312E81' : '#9D174D'} />
           </linearGradient>
         </defs>
 
-        {/* Cast Shadow */}
-        <path
-          d="M34 7L51 19L45 48L34 59L23 48L17 19Z"
-          fill="#020107"
-          fillOpacity="0.88"
-        />
+        {/* Orbiting Outer Rune Ring */}
+        <circle cx="36" cy="36" r="30" stroke={isDraw ? '#7DD3FC' : '#FDE047'} strokeOpacity="0.42" strokeWidth="1.2" strokeDasharray="6 5" />
+        <polygon points="36,3 38.5,7 36,10 33.5,7" fill={isDraw ? '#BAE6FD' : '#FEF08A'} />
+        <polygon points="69,36 65,38.5 62,36 65,33.5" fill={isDraw ? '#7DD3FC' : '#FBBF24'} />
+        <polygon points="3,36 7,38.5 10,36 7,33.5" fill={isDraw ? '#7DD3FC' : '#FBBF24'} />
+
+        {/* Grounded Cast Shadow */}
+        <path d="M38 11L56 23L50 53L38 64L26 53L20 23Z" fill="#04020A" fillOpacity="0.82" />
 
         {/* Beveled Sun-Crown Wings */}
-        <polygon
-          points="8,24 20,16 24,30 12,34"
-          fill={`url(#arcGold-${uid})`}
-          stroke="#09060E"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-        />
-        <polygon
-          points="56,24 44,16 40,30 52,34"
-          fill="#B45309"
-          stroke="#09060E"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-        />
+        <polygon points="8,27 23,17 27,34 13,38" fill={`url(#arcGold-${uid})`} stroke="#1C0D03" strokeWidth="2.1" strokeLinejoin="round" />
+        <polygon points="10,27 22,19 23,28" fill="#FFFBEB" fillOpacity="0.58" />
+        <polygon points="64,27 49,17 45,34 59,38" fill="#B45309" stroke="#1C0D03" strokeWidth="2.1" strokeLinejoin="round" />
+        <polygon points="62,27 50,19 49,28" fill="#FDE047" fillOpacity="0.34" />
 
-        {/* Crowned Sun-Blade Escutcheon */}
+        {/* Sculpted Crowned Escutcheon */}
         <polygon
-          points="32,4 48,16 43,46 32,58 21,46 16,16"
-          fill="#140D28"
+          points="36,8 53,20 47,51 36,62 25,51 19,20"
+          fill="#1B0B2E"
           stroke={`url(#arcGold-${uid})`}
           strokeWidth="3.2"
           strokeLinejoin="round"
         />
-        {/* Inner Faceted Metal Shadow Half */}
-        <polygon points="32,7 46,17 41,45 32,55" fill="#070412" fillOpacity="0.72" />
+        <polygon points="36,11 50,21 45,49 36,59" fill="#0B0414" fillOpacity="0.68" />
 
         {/* Vertical Radiant Sun-Blade */}
         <polygon
-          points="32,8 37,24 34,52 32,55 30,52 27,24"
+          points="36,12 42,29 38.5,56 36,60 33.5,56 30,29"
           fill={`url(#arcCore-${uid})`}
-          stroke="#09060E"
+          stroke="#1C0D03"
           strokeWidth="1.6"
           strokeLinejoin="round"
         />
-        {/* Top-Left Warm Highlight */}
-        <polygon points="32,8 32,54 29.8,50 27.5,24" fill="#FFFBEB" fillOpacity="0.82" />
+        <polygon points="36,12 36,59 33.2,54 30.8,29" fill="#FFFBEB" fillOpacity="0.88" />
 
-        {/* Crown Crossguard + Inner Glow Core */}
+        {/* Sculpted Crown Crossguard + Molten Core */}
         <polygon
-          points="19,21 26,15 32,20 38,15 45,21 38,27 26,27"
+          points="21,25 29,18 36,24 43,18 51,25 43,32 29,32"
           fill={`url(#arcGold-${uid})`}
-          stroke="#09060E"
-          strokeWidth="1.8"
+          stroke="#1C0D03"
+          strokeWidth="1.9"
           strokeLinejoin="round"
         />
-        <polygon
-          points="32,24 37,31 32,38 27,31"
-          fill="#FEF08A"
-          stroke="#09060E"
-          strokeWidth="1.4"
-        />
-        <circle cx="32" cy="31" r="2.2" fill="#FFFFFF" />
+        <polygon points="36,27 42,35 36,43 30,35" fill={isDraw ? '#E0F2FE' : '#FEF08A'} stroke="#1C0D03" strokeWidth="1.4" />
+        <circle cx="36" cy="35" r="2.6" fill="#FFFFFF" />
       </svg>
     );
   }
 
-  /* DEFEAT: Shattered Obsidian Crown Sigil */
+  /* DEFEAT: Sculpted Shattered Obsidian Crown Sigil */
   return (
-    <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
+    <svg viewBox="0 0 72 72" fill="none" className={className} aria-hidden="true">
       <defs>
-        <linearGradient id={`arcSteel-${uid}`} x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#E2E8F0" />
-          <stop offset="0.38" stopColor="#64748B" />
+        <linearGradient id={`arcSteel-${uid}`} x1="10" y1="8" x2="60" y2="62" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#CBD5E1" />
+          <stop offset="0.38" stopColor="#475569" />
           <stop offset="0.78" stopColor="#1E293B" />
           <stop offset="100%" stopColor="#09060E" />
         </linearGradient>
       </defs>
 
-      {/* Cast Shadow */}
-      <polygon points="18,16 49,16 43,49 33,59 21,49" fill="#020107" fillOpacity="0.9" />
+      {/* Cold Broken Ring */}
+      <path d="M16 14A29 29 0 0 1 56 14" stroke="#64748B" strokeOpacity="0.34" strokeWidth="1.2" strokeDasharray="5 6" />
+      <path d="M58 54A29 29 0 0 1 14 54" stroke="#9F1239" strokeOpacity="0.4" strokeWidth="1.2" strokeDasharray="4 6" />
+
+      {/* Grounded Cast Shadow */}
+      <polygon points="20,18 54,18 47,54 37,65 24,54" fill="#020107" fillOpacity="0.92" />
 
       {/* Left Shattered Obsidian Crown Half */}
       <polygon
-        points="11,18 22,10 29,22 28,45 18,48 14,30"
-        fill="#1E142B"
+        points="11,20 24,11 33,25 31,51 20,54 15,34"
+        fill="#1E1B3A"
         stroke={`url(#arcSteel-${uid})`}
         strokeWidth="2.8"
         strokeLinejoin="round"
       />
-      <polyline points="15,24 21,14 26,21" stroke="#FCA5A5" strokeOpacity="0.72" strokeWidth="1.4" />
+      <polyline points="15,27 23,15 30,24" stroke="#E2E8F0" strokeOpacity="0.52" strokeWidth="1.2" />
 
-      {/* Right Shattered Crown Half (Offset Downward) */}
+      {/* Right Shattered Crown Half (Dropped Lower for Broken Presence) */}
       <polygon
-        points="53,21 42,13 35,25 36,48 46,50 50,32"
-        fill="#110B1C"
+        points="61,25 48,16 39,30 41,56 52,58 57,38"
+        fill="#0F0B1A"
         stroke="#475569"
         strokeWidth="2.8"
         strokeLinejoin="round"
       />
+      <polyline points="42,30 48,20 56,28" stroke="#94A3B8" strokeOpacity="0.3" strokeWidth="1" />
 
-      {/* Cold Crimson Fissure Core */}
+      {/* Dark Hollow & Cold Crimson Fissure */}
       <polygon
-        points="32,12 36,24 31,34 36,44 31,56 27,42 30,33 26,23"
-        fill="#DC2626"
-        stroke="#09060E"
-        strokeWidth="1.5"
+        points="36,13 41,28 34,39 40,51 35,62 30,47 33,37 29,26"
+        fill="#881337"
+        stroke="#040207"
+        strokeWidth="1.6"
       />
-      <polygon points="32,25 35,32 32,39 29,32" fill="#FCA5A5" />
-      <polygon points="19,52 24,49 23,55" fill="#94A3B8" stroke="#09060E" strokeWidth="1.2" />
-      <polygon points="44,53 49,50 47,57" fill="#EF4444" stroke="#09060E" strokeWidth="1.2" />
+      <polygon points="36,27 39,36 36,44 32,36" fill="#09060E" stroke="#F43F5E" strokeOpacity="0.72" strokeWidth="0.9" />
+      <polygon points="21,59 27,55 26,63" fill="#64748B" stroke="#09060E" strokeWidth="1.1" />
+      <polygon points="49,60 55,56 53,64" fill="#9F1239" stroke="#09060E" strokeWidth="1.1" />
     </svg>
   );
 };

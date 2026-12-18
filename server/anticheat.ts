@@ -63,6 +63,8 @@ export interface CardInventoryRecord {
     baseDef: number;
     baseHp: number;
   };
+  current_hp?: number;
+  max_hp?: number;
   mastery: number;
   level: number;
   burned_from: string[];

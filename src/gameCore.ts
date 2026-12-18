@@ -95,6 +95,7 @@ export function createSeededRng(seed: string, nonce: string, step = 0): SeededRn
 
 export function createBattleStateFromPlayer(opts: {
   deck: ShadowCard[];
+  deckSlots?: (string | null)[];
   shadowMonarchLevel: number;
   mode: ArenaMode;
   playerName: string;
@@ -112,6 +113,7 @@ export function createBattleStateFromPlayer(opts: {
   balanceConfig?: Partial<ArenaBalanceConfig>;
 }): ColiseumDuelState {
   return createInitialColiseumState(opts.deck, {
+    deckSlots: opts.deckSlots,
     shadowMonarchLevel: opts.shadowMonarchLevel,
     mode: opts.mode,
     playerName: opts.playerName,
