@@ -7,23 +7,30 @@ import type {
   ScenarioRuleModifier,
 } from '../src/arenaEngine.ts';
 import {
+  ALL_CARD_ART_MOTIF_KEYS,
+  DEFAULT_GAME_CONFIG,
   DEFAULT_PACK_CONFIG,
   PACK_CARD_POOL,
+  getDefaultStarTierForRarity,
   type CardRarity,
   type CardSpecial,
+  type CardStarTier,
   type DynamicCardClass,
   type DynamicPackConfig,
+  type GlobalGameConfig,
   type ShadowCard,
 } from '../src/gameState.ts';
 
 export interface GlobalCardRecord extends Omit<ShadowCard, 'equipped'> {
   classType: DynamicCardClass;
-  starTier: 1 | 2 | 3 | 4 | 5;
+  starTier: CardStarTier;
   artMotifKey: string;
   visualColor: string;
   packWeight: number;
   maxUpgradeCap: number;
   burnValue: number;
+  maxSupply?: number | null;
+  mintedCount?: number;
   shadowExtractable: boolean;
   active: boolean;
   created_by: string;
@@ -180,8 +187,9 @@ export const EFFECT_BOUNDS = {
   onDeathAtkShard: { min: 0, max: 2 },
 } as const;
 
-export const CARD_STAT_BUDGETS: Record<CardRarity, Record<1 | 2 | 3 | 4 | 5, { minTotal: number; maxTotal: number; maxAtk: number; maxDef: number; maxHp: number }>> = {
+export const CARD_STAT_BUDGETS: Record<CardRarity, Record<CardStarTier, { minTotal: number; maxTotal: number; maxAtk: number; maxDef: number; maxHp: number }>> = {
   COMMON: {
+    0: { minTotal: 9, maxTotal: 17, maxAtk: 5, maxDef: 5, maxHp: 11 },
     1: { minTotal: 10, maxTotal: 18, maxAtk: 5, maxDef: 5, maxHp: 12 },
     2: { minTotal: 12, maxTotal: 20, maxAtk: 6, maxDef: 5, maxHp: 13 },
     3: { minTotal: 12, maxTotal: 21, maxAtk: 6, maxDef: 6, maxHp: 13 },
@@ -189,6 +197,7 @@ export const CARD_STAT_BUDGETS: Record<CardRarity, Record<1 | 2 | 3 | 4 | 5, { m
     5: { minTotal: 14, maxTotal: 23, maxAtk: 7, maxDef: 6, maxHp: 14 },
   },
   RARE: {
+    0: { minTotal: 12, maxTotal: 20, maxAtk: 5, maxDef: 5, maxHp: 12 },
     1: { minTotal: 13, maxTotal: 21, maxAtk: 6, maxDef: 6, maxHp: 13 },
     2: { minTotal: 14, maxTotal: 23, maxAtk: 6, maxDef: 6, maxHp: 14 },
     3: { minTotal: 15, maxTotal: 24, maxAtk: 7, maxDef: 6, maxHp: 14 },
@@ -196,6 +205,7 @@ export const CARD_STAT_BUDGETS: Record<CardRarity, Record<1 | 2 | 3 | 4 | 5, { m
     5: { minTotal: 16, maxTotal: 26, maxAtk: 7, maxDef: 7, maxHp: 15 },
   },
   MYTHIC: {
+    0: { minTotal: 14, maxTotal: 24, maxAtk: 6, maxDef: 6, maxHp: 14 },
     1: { minTotal: 16, maxTotal: 25, maxAtk: 7, maxDef: 6, maxHp: 15 },
     2: { minTotal: 17, maxTotal: 26, maxAtk: 7, maxDef: 6, maxHp: 15 },
     3: { minTotal: 18, maxTotal: 28, maxAtk: 8, maxDef: 7, maxHp: 16 },
@@ -203,6 +213,7 @@ export const CARD_STAT_BUDGETS: Record<CardRarity, Record<1 | 2 | 3 | 4 | 5, { m
     5: { minTotal: 20, maxTotal: 30, maxAtk: 8, maxDef: 7, maxHp: 17 },
   },
   EPIC: {
+    0: { minTotal: 14, maxTotal: 24, maxAtk: 6, maxDef: 6, maxHp: 14 },
     1: { minTotal: 16, maxTotal: 25, maxAtk: 7, maxDef: 6, maxHp: 15 },
     2: { minTotal: 17, maxTotal: 26, maxAtk: 7, maxDef: 6, maxHp: 15 },
     3: { minTotal: 18, maxTotal: 28, maxAtk: 8, maxDef: 7, maxHp: 16 },
@@ -210,6 +221,7 @@ export const CARD_STAT_BUDGETS: Record<CardRarity, Record<1 | 2 | 3 | 4 | 5, { m
     5: { minTotal: 20, maxTotal: 30, maxAtk: 8, maxDef: 7, maxHp: 17 },
   },
   LEGENDARY: {
+    0: { minTotal: 16, maxTotal: 26, maxAtk: 7, maxDef: 6, maxHp: 15 },
     1: { minTotal: 18, maxTotal: 28, maxAtk: 8, maxDef: 7, maxHp: 16 },
     2: { minTotal: 19, maxTotal: 29, maxAtk: 8, maxDef: 7, maxHp: 16 },
     3: { minTotal: 20, maxTotal: 31, maxAtk: 9, maxDef: 7, maxHp: 17 },
@@ -217,6 +229,7 @@ export const CARD_STAT_BUDGETS: Record<CardRarity, Record<1 | 2 | 3 | 4 | 5, { m
     5: { minTotal: 22, maxTotal: 34, maxAtk: 10, maxDef: 8, maxHp: 18 },
   },
   SHADOW: {
+    0: { minTotal: 15, maxTotal: 25, maxAtk: 7, maxDef: 6, maxHp: 15 },
     1: { minTotal: 16, maxTotal: 26, maxAtk: 7, maxDef: 6, maxHp: 16 },
     2: { minTotal: 17, maxTotal: 28, maxAtk: 7, maxDef: 7, maxHp: 16 },
     3: { minTotal: 18, maxTotal: 29, maxAtk: 8, maxDef: 7, maxHp: 17 },
@@ -271,8 +284,7 @@ export function createDefaultGlobalCards(): Record<string, GlobalCardRecord> {
   const out: Record<string, GlobalCardRecord> = {};
   for (const card of PACK_CARD_POOL) {
     const classType = inferCardClassFromSpecial(card.special, card.rarity);
-    const starTier: 1 | 2 | 3 | 4 | 5 =
-      card.rarity === 'LEGENDARY' ? 5 : card.rarity === 'SHADOW' || card.rarity === 'MYTHIC' ? 4 : card.rarity === 'RARE' ? 2 : 1;
+    const starTier: CardStarTier = card.starTier ?? getDefaultStarTierForRarity(card.rarity);
     out[card.id] = {
       ...card,
       classType,
@@ -282,6 +294,8 @@ export function createDefaultGlobalCards(): Record<string, GlobalCardRecord> {
       packWeight: card.packWeight ?? 10,
       maxUpgradeCap: card.maxUpgradeCap ?? (card.rarity === 'SHADOW' ? 0 : 5),
       burnValue: card.burnValue ?? (card.rarity === 'LEGENDARY' ? 30 : card.rarity === 'MYTHIC' ? 25 : card.rarity === 'RARE' ? 20 : 15),
+      maxSupply: card.maxSupply ?? null,
+      mintedCount: card.mintedCount ?? 0,
       shadowExtractable: card.shadowExtractable ?? card.rarity !== 'SHADOW',
       active: true,
       created_by: 'SYSTEM',
@@ -493,11 +507,11 @@ export function validateAndBuildCard(
     return { ok: false, error: 'Invalid rarity. Must be COMMON, RARE, MYTHIC, LEGENDARY, or SHADOW.' };
   }
 
-  const starTierRaw = Number(raw.starTier ?? raw.stars ?? (rarity === 'LEGENDARY' ? 5 : rarity === 'MYTHIC' ? 4 : rarity === 'RARE' ? 2 : 1));
-  if (!Number.isInteger(starTierRaw) || starTierRaw < 1 || starTierRaw > 5) {
-    return { ok: false, error: 'Star tier must be an integer between 1 and 5.' };
+  const starTierRaw = Number(raw.starTier ?? raw.stars ?? getDefaultStarTierForRarity(rarity));
+  if (!Number.isInteger(starTierRaw) || starTierRaw < 0 || starTierRaw > 5) {
+    return { ok: false, error: 'Star tier must be an integer between 0 and 5.' };
   }
-  const starTier = starTierRaw as 1 | 2 | 3 | 4 | 5;
+  const starTier = starTierRaw as CardStarTier;
 
   const atk = Number(raw.atk);
   const def = Number(raw.def);
@@ -579,10 +593,28 @@ export function validateAndBuildCard(
   const shadowExtractable =
     raw.shadowExtractable !== undefined ? Boolean(raw.shadowExtractable) : rarity !== 'SHADOW';
 
-  const artMotifKey =
+  let maxSupply: number | null = null;
+  if (raw.maxSupply !== undefined && raw.maxSupply !== null && raw.maxSupply !== '' && String(raw.maxSupply).toLowerCase() !== 'unlimited') {
+    const parsedSupply = Number(raw.maxSupply);
+    if (!Number.isInteger(parsedSupply) || parsedSupply < 1 || parsedSupply > 100000) {
+      return { ok: false, error: 'maxSupply must be null/unlimited or an integer between 1 and 100000.' };
+    }
+    maxSupply = parsedSupply;
+  }
+
+  const mintedCount =
+    raw.mintedCount !== undefined && Number.isInteger(Number(raw.mintedCount))
+      ? Math.max(0, Number(raw.mintedCount))
+      : 0;
+
+  const rawMotif =
     typeof raw.artMotifKey === 'string' && raw.artMotifKey.trim()
-      ? raw.artMotifKey.trim().slice(0, 48)
-      : name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      ? raw.artMotifKey.trim().toLowerCase().slice(0, 48)
+      : '';
+  const artMotifKey =
+    (ALL_CARD_ART_MOTIF_KEYS as readonly string[]).includes(rawMotif)
+      ? rawMotif
+      : rawMotif || name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const visualColor =
     typeof raw.visualColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.visualColor.trim())
       ? raw.visualColor.trim()
@@ -633,11 +665,59 @@ export function validateAndBuildCard(
       packWeight,
       maxUpgradeCap,
       burnValue,
+      maxSupply,
+      mintedCount,
       shadowExtractable,
       active: true,
       created_by: adminId,
       created_at: now,
       updated_at: now,
+    },
+  };
+}
+
+export function validateGameConfig(
+  raw: Record<string, unknown>,
+  current: GlobalGameConfig = DEFAULT_GAME_CONFIG,
+): { ok: true; config: GlobalGameConfig } | { ok: false; error: string } {
+  const baseCoreHp = raw.baseCoreHp !== undefined ? Number(raw.baseCoreHp) : current.baseCoreHp;
+  if (!Number.isInteger(baseCoreHp) || baseCoreHp < 6 || baseCoreHp > 30) {
+    return { ok: false, error: 'baseCoreHp must be an integer between 6 and 30.' };
+  }
+  const packPrice = raw.packPrice !== undefined ? Number(raw.packPrice) : current.packPrice;
+  if (!Number.isInteger(packPrice) || packPrice < 10 || packPrice > 500) {
+    return { ok: false, error: 'packPrice must be an integer between 10 and 500.' };
+  }
+  const perfectFitWarriorAtk = raw.perfectFitWarriorAtk !== undefined ? Number(raw.perfectFitWarriorAtk) : current.perfectFitWarriorAtk;
+  if (!Number.isInteger(perfectFitWarriorAtk) || perfectFitWarriorAtk < 0 || perfectFitWarriorAtk > 5) {
+    return { ok: false, error: 'perfectFitWarriorAtk must be 0..5.' };
+  }
+  const perfectFitSentinelDef = raw.perfectFitSentinelDef !== undefined ? Number(raw.perfectFitSentinelDef) : current.perfectFitSentinelDef;
+  if (!Number.isInteger(perfectFitSentinelDef) || perfectFitSentinelDef < 0 || perfectFitSentinelDef > 5) {
+    return { ok: false, error: 'perfectFitSentinelDef must be 0..5.' };
+  }
+  const perfectFitMageSpecial = raw.perfectFitMageSpecial !== undefined ? Number(raw.perfectFitMageSpecial) : current.perfectFitMageSpecial;
+  if (!Number.isInteger(perfectFitMageSpecial) || perfectFitMageSpecial < 0 || perfectFitMageSpecial > 5) {
+    return { ok: false, error: 'perfectFitMageSpecial must be 0..5.' };
+  }
+  const liquidHpScale = raw.liquidHpScale !== undefined ? Number(raw.liquidHpScale) : current.liquidHpScale;
+  if (!Number.isFinite(liquidHpScale) || liquidHpScale < 0.6 || liquidHpScale > 1.5) {
+    return { ok: false, error: 'liquidHpScale must be between 0.6 and 1.5.' };
+  }
+  const seasonTotalDays = raw.seasonTotalDays !== undefined ? Number(raw.seasonTotalDays) : current.seasonTotalDays;
+  if (!Number.isInteger(seasonTotalDays) || seasonTotalDays < 15 || seasonTotalDays > 180) {
+    return { ok: false, error: 'seasonTotalDays must be an integer between 15 and 180.' };
+  }
+  return {
+    ok: true,
+    config: {
+      baseCoreHp,
+      packPrice,
+      perfectFitWarriorAtk,
+      perfectFitSentinelDef,
+      perfectFitMageSpecial,
+      liquidHpScale: Number(liquidHpScale.toFixed(2)),
+      seasonTotalDays,
     },
   };
 }

@@ -49,6 +49,7 @@ import {
   adminCreateCard,
   adminCreateEffect,
   adminEditCard,
+  adminGetCardsPage,
   adminGiftPlayer,
   adminGiftStoreItem,
   adminResetDatabase,
@@ -57,6 +58,7 @@ import {
   adminSetStorePrice,
   adminToggleScenario,
   adminUnbanPlayer,
+  adminUpdateGameConfig,
   adminUpdatePackConfig,
   adminUpdateSeason,
   adminUpsertScenario,
@@ -706,6 +708,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
         fromScenario,
         customOpponentPool: buildDynamicOpponentPool(db),
         activeScenario: activeScenarioModifier,
+        balanceConfig: db.game_config,
       });
 
       const battleId = `btl-${crypto.randomBytes(8).toString('hex')}`;
@@ -1319,20 +1322,28 @@ export function createServerApp(store = new ServerStore()): express.Express {
       // Use server CSPRNG seed after showcase packs (or always when admin customized pack/card pool)
       const serverSeed = crypto.randomInt(10_000, 9_999_999);
       const activeCardPool = Object.values(db.global_cards).filter((c) => c.active);
+      const effectivePackPrice = db.game_config?.packPrice ?? db.pack_config.packPrice;
       const hasCustomPackOrCards =
-        db.pack_config.packPrice !== 40 ||
+        effectivePackPrice !== 40 ||
         Object.keys(db.pack_config.cardWeightOverrides).length > 0 ||
         Boolean(db.pack_config.updatedAt) ||
         activeCardPool.some((c) => c.created_by !== 'SYSTEM');
 
       const packRes = unsealObsidianPack(clientPlayer, {
-        cost: db.pack_config.packPrice,
+        cost: effectivePackPrice,
         seed: !hasCustomPackOrCards && clientPlayer.packOpenCount < 2 ? undefined : serverSeed,
         packConfig: db.pack_config,
         cardPool: activeCardPool,
       });
       if (!packRes.opened) {
         return { status: 400 as const, error: packRes.error ?? 'Insufficient Cores to open pack.' };
+      }
+
+      for (const drop of packRes.opened.cards) {
+        if (!drop.isDuplicate && drop.card.sourceCardId && db.global_cards[drop.card.sourceCardId]) {
+          const gc = db.global_cards[drop.card.sourceCardId]!;
+          gc.mintedCount = (gc.mintedCount ?? 0) + 1;
+        }
       }
 
       applyLedgerSyncedState(db, player, packRes.nextState, `PACK_OPEN:${packId}`);
@@ -1714,9 +1725,9 @@ export function createServerApp(store = new ServerStore()): express.Express {
     res.json(out);
   });
 
-  app.post('/api/store/create-invoice', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
+  const handleStarInvoice = async (req: AuthedRequest, res: Response) => {
     const { playerId, telegramId } = req.authCtx!;
-    const itemId = String(req.body?.itemId ?? '') as StoreItemId;
+    const itemId = String(req.body?.item_id ?? req.body?.itemId ?? '') as StoreItemId;
 
     const tx = await store.runTransaction((db) => {
       const player = db.players[playerId];
@@ -1736,19 +1747,27 @@ export function createServerApp(store = new ServerStore()): express.Express {
 
       const effectiveStars = item.effectiveStars ?? item.defaultStars;
       if (effectiveStars <= 0 || item.isGiftedFree) {
-        const nextPlayer = applyStoreUnlockToPlayerRecord(db, playerId, item.id);
+        const nextPlayer = applyStoreUnlockToPlayerRecord(db, playerId, item.id, {
+          gifted: Boolean(item.isGiftedFree),
+        });
         return {
           status: 200 as const,
           unlockedImmediately: true,
-          isGiftedFree: true,
+          isGiftedFree: Boolean(item.isGiftedFree),
+          isPriceless: Boolean(item.isPriceless),
           itemId: item.id,
           itemTitle: item.title,
           player: nextPlayer ?? toClientPlayerState(db, playerId),
         };
       }
 
-      const invoiceId = `inv-${crypto.randomBytes(8).toString('hex')}`;
+      const invoiceId = `inv-${crypto.randomBytes(6).toString('hex')}`;
       const cfg = ensureStoreConfig(db);
+      const payload = JSON.stringify({
+        invoiceId,
+        telegramId,
+        itemId: item.id,
+      });
       cfg.pendingInvoices[invoiceId] = {
         invoiceId,
         playerId,
@@ -1762,6 +1781,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
       return {
         status: 200 as const,
         invoiceId,
+        payload,
         item,
         amountStars: effectiveStars,
       };
@@ -1780,7 +1800,8 @@ export function createServerApp(store = new ServerStore()): express.Express {
     if ('unlockedImmediately' in tx && tx.unlockedImmediately) {
       res.json({
         unlockedImmediately: true,
-        isGiftedFree: true,
+        isGiftedFree: tx.isGiftedFree,
+        isPriceless: tx.isPriceless,
         itemId: tx.itemId,
         itemTitle: tx.itemTitle,
         player: tx.player,
@@ -1792,19 +1813,13 @@ export function createServerApp(store = new ServerStore()): express.Express {
     const shouldCallTelegram = Boolean(botToken) && process.env.NODE_ENV !== 'test';
     if (shouldCallTelegram && botToken) {
       try {
-        const payloadJson = JSON.stringify({
-          invoiceId: tx.invoiceId,
-          playerId,
-          telegramId,
-          itemId: tx.item!.id,
-        });
         const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/createInvoiceLink`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             title: tx.item!.title.slice(0, 32),
             description: tx.item!.subtitle.slice(0, 255),
-            payload: payloadJson,
+            payload: tx.payload,
             provider_token: '',
             currency: 'XTR',
             prices: [{ label: tx.item!.title.slice(0, 32), amount: tx.amountStars }],
@@ -1815,6 +1830,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
           res.json({
             invoiceId: tx.invoiceId,
             invoiceUrl: tgJson.result,
+            payload: tx.payload,
             amountStars: tx.amountStars,
             itemId: tx.item!.id,
             currency: 'XTR',
@@ -1828,21 +1844,61 @@ export function createServerApp(store = new ServerStore()): express.Express {
 
     res.json({
       invoiceId: tx.invoiceId,
+      payload: tx.payload,
       previewCheckout: true,
       previewToken: `preview-${tx.invoiceId}`,
       amountStars: tx.amountStars,
       itemId: tx.item!.id,
       currency: 'XTR',
     });
-  });
+  };
 
-  app.post('/api/store/confirm-purchase', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
-    const { playerId } = req.authCtx!;
-    const invoiceId = String(req.body?.invoiceId ?? '').trim();
+  const handleVerifyStars = async (req: AuthedRequest, res: Response) => {
+    const { playerId, telegramId } = req.authCtx!;
+    let invoiceId = String(req.body?.invoiceId ?? '').trim();
+    const rawPayload = req.body?.payload;
+    let payloadTelegramId: string | undefined;
+    if (typeof rawPayload === 'string' && rawPayload.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(rawPayload) as { invoiceId?: string; telegramId?: string; itemId?: string };
+        if (!invoiceId && typeof parsed.invoiceId === 'string') {
+          invoiceId = parsed.invoiceId.trim();
+        }
+        if (typeof parsed.telegramId === 'string') {
+          payloadTelegramId = parsed.telegramId;
+        }
+      } catch {
+        res.status(400).json({ error: 'Malformed Telegram Stars payload.' });
+        return;
+      }
+    } else if (rawPayload && typeof rawPayload === 'object') {
+      const parsed = rawPayload as { invoiceId?: string; telegramId?: string };
+      if (!invoiceId && typeof parsed.invoiceId === 'string') {
+        invoiceId = parsed.invoiceId.trim();
+      }
+      if (typeof parsed.telegramId === 'string') {
+        payloadTelegramId = parsed.telegramId;
+      }
+    }
+
     if (!invoiceId) {
-      res.status(400).json({ error: 'invoiceId is required.' });
+      res.status(400).json({ error: 'invoiceId or valid payload is required.' });
       return;
     }
+    if (payloadTelegramId && payloadTelegramId !== telegramId) {
+      res.status(403).json({ error: 'Stars invoice payload does not match authenticated player.' });
+      return;
+    }
+
+    const rawStatus = typeof req.body?.status === 'string' ? req.body.status.trim().toLowerCase() : 'paid';
+    const normalizedStatus: 'paid' | 'cancelled' | 'failed' | 'refunded' =
+      rawStatus === 'cancelled' || rawStatus === 'canceled'
+        ? 'cancelled'
+        : rawStatus === 'failed'
+          ? 'failed'
+          : rawStatus === 'refunded'
+            ? 'refunded'
+            : 'paid';
 
     const out = await store.runTransaction((db) => {
       const cfg = ensureStoreConfig(db);
@@ -1851,10 +1907,36 @@ export function createServerApp(store = new ServerStore()): express.Express {
         return { status: 404 as const, error: 'Invoice not found for current player.' };
       }
 
+      if (normalizedStatus === 'cancelled' || normalizedStatus === 'failed') {
+        if (inv.status === 'PENDING') {
+          inv.status = normalizedStatus === 'cancelled' ? 'CANCELLED' : 'FAILED';
+        }
+        return {
+          status: 200 as const,
+          unlocked: false,
+          paymentStatus: normalizedStatus,
+          itemId: inv.itemId,
+          player: toClientPlayerState(db, playerId),
+        };
+      }
+
+      if (normalizedStatus === 'refunded') {
+        inv.status = 'REFUNDED';
+        return {
+          status: 200 as const,
+          unlocked: false,
+          refunded: true,
+          paymentStatus: 'refunded' as const,
+          itemId: inv.itemId,
+          player: toClientPlayerState(db, playerId),
+        };
+      }
+
       if (inv.status === 'PAID') {
         return {
           status: 200 as const,
           unlocked: true,
+          paymentStatus: 'paid' as const,
           itemId: inv.itemId,
           player: toClientPlayerState(db, playerId),
         };
@@ -1866,6 +1948,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
       return {
         status: 200 as const,
         unlocked: true,
+        paymentStatus: 'paid' as const,
         itemId: inv.itemId,
         player: nextPlayer ?? toClientPlayerState(db, playerId),
       };
@@ -1876,7 +1959,12 @@ export function createServerApp(store = new ServerStore()): express.Express {
       return;
     }
     res.json(out);
-  });
+  };
+
+  app.post('/api/store/star-invoice', requireAuth, enforceRateLimit('default'), handleStarInvoice);
+  app.post('/api/store/create-invoice', requireAuth, enforceRateLimit('default'), handleStarInvoice);
+  app.post('/api/store/verify-stars', requireAuth, enforceRateLimit('default'), handleVerifyStars);
+  app.post('/api/store/confirm-purchase', requireAuth, enforceRateLimit('default'), handleVerifyStars);
 
   /* ------------------------------------------------------------------ */
   /* 10. TELEGRAM BOT WEBHOOK (ADMIN CONSOLE VIA BOT)                   */
@@ -1953,7 +2041,13 @@ export function createServerApp(store = new ServerStore()): express.Express {
     res.status(out.status).json(out.data);
   });
 
-  app.get('/api/admin/cards', async (_req: AuthedRequest, res: Response) => {
+  app.get('/api/admin/cards', async (req: AuthedRequest, res: Response) => {
+    if (req.query?.page !== undefined) {
+      const pageNum = Math.max(1, Number.parseInt(String(req.query.page), 10) || 1);
+      const pageData = await store.readOnly((db) => adminGetCardsPage(db, pageNum, 10));
+      res.json(pageData);
+      return;
+    }
     const cards = await store.readOnly((db) => Object.values(db.global_cards));
     res.json({ cards });
   });
@@ -1992,6 +2086,23 @@ export function createServerApp(store = new ServerStore()): express.Express {
     const actor = req.adminCtx!;
     const out = await store.runTransaction((db) =>
       adminUpdatePackConfig(db, actor, (req.body ?? {}) as Record<string, unknown>),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.get('/api/admin/game-config', async (_req: AuthedRequest, res: Response) => {
+    const gameConfig = await store.readOnly((db) => db.game_config);
+    res.json({ gameConfig });
+  });
+
+  app.put('/api/admin/game-config', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const out = await store.runTransaction((db) =>
+      adminUpdateGameConfig(db, actor, (req.body ?? {}) as Record<string, unknown>),
     );
     if (!out.ok) {
       res.status(out.status).json({ error: out.error });

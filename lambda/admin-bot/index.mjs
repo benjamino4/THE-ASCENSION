@@ -6,12 +6,16 @@ import {
   adminCreateCard,
   adminCreateEffect,
   adminEditCard,
+  adminGetCardsPage,
   adminGiftPlayer,
+  adminGiftStoreItem,
   adminResetDatabase,
   adminResetLeaderboard,
   adminResetSeason,
+  adminSetStorePrice,
   adminToggleScenario,
   adminUnbanPlayer,
+  adminUpdateGameConfig,
   adminUpdatePackConfig,
   adminUpdateSeason,
   adminUpsertScenario,
@@ -144,6 +148,12 @@ export function createAdminBotHandler(store = createLambdaStore()) {
       const out = await store.runTransaction((db) => adminCreateCard(db, actor, body.payload ?? body));
       return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
     }
+    if (action === 'cards') {
+      const page = Number.parseInt(String(body.page ?? '1'), 10) || 1;
+      const pageSize = Number.parseInt(String(body.pageSize ?? '10'), 10) || 10;
+      const data = await store.readOnly((db) => adminGetCardsPage(db, page, pageSize));
+      return jsonResponse(200, data);
+    }
     if (action === 'edit-card') {
       const out = await store.runTransaction((db) =>
         adminEditCard(db, actor, String(body.cardId ?? ''), body.updates ?? body),
@@ -152,6 +162,30 @@ export function createAdminBotHandler(store = createLambdaStore()) {
     }
     if (action === 'pack-config') {
       const out = await store.runTransaction((db) => adminUpdatePackConfig(db, actor, body.payload ?? body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'update-game-config') {
+      const out = await store.runTransaction((db) => adminUpdateGameConfig(db, actor, body.payload ?? body));
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'set-store-price') {
+      const out = await store.runTransaction((db) =>
+        adminSetStorePrice(db, actor, {
+          itemId: String(body.itemId ?? ''),
+          stars: Number(body.stars),
+          telegramId: typeof body.telegramId === 'string' ? body.telegramId : undefined,
+        }),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'gift-store-item') {
+      const out = await store.runTransaction((db) =>
+        adminGiftStoreItem(db, actor, {
+          telegramId: String(body.telegramId ?? ''),
+          itemId: String(body.itemId ?? 'living-card-art'),
+          freeOfferOnly: Boolean(body.freeOfferOnly),
+        }),
+      );
       return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
     }
     if (action === 'upsert-scenario') {

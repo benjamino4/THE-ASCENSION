@@ -505,8 +505,14 @@ function buildLocalStoreCatalog(player: PlayerState): StoreItemDef[] {
     ...item,
     effectiveStars: item.defaultStars,
     isGiftedFree: false,
+    isPriceless: false,
+    gifted: Boolean(player.storeGiftedItems?.includes(item.id)),
     owned: isStoreItemOwned(player, item.id),
   }));
+}
+
+function resolveStoreEndpoint(apiPath: string, awsPath: string): string {
+  return isAwsBackendConfigured() ? buildApiUrl(awsPath) : apiPath;
 }
 
 export async function fetchStoreCatalog(currentPlayer?: PlayerState): Promise<{
@@ -516,7 +522,7 @@ export async function fetchStoreCatalog(currentPlayer?: PlayerState): Promise<{
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
-      const res = await fetch('/api/store/catalog', {
+      const res = await fetch(resolveStoreEndpoint('/api/store/catalog', '/store/catalog'), {
         method: 'GET',
         headers: {
           'X-Telegram-Init-Data': getRawTelegramInitData(),
@@ -545,75 +551,126 @@ export interface CreateStoreInvoiceResponse {
   alreadyOwned?: boolean;
   unlockedImmediately?: boolean;
   isGiftedFree?: boolean;
+  isPriceless?: boolean;
   invoiceId?: string;
   invoiceUrl?: string;
+  payload?: string;
   previewCheckout?: boolean;
   previewToken?: string;
   amountStars?: number;
   itemId: StoreItemId;
+  currency?: 'XTR';
   player?: PlayerState;
 }
 
-export async function createStoreInvoice(
+export async function createStoreStarInvoice(
   itemId: StoreItemId,
   currentPlayer?: PlayerState,
 ): Promise<CreateStoreInvoiceResponse> {
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
-      const res = await fetch('/api/store/create-invoice', {
+      const res = await fetch(resolveStoreEndpoint('/api/store/star-invoice', '/store/star-invoice'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'X-Telegram-Init-Data': getRawTelegramInitData(),
         },
-        body: JSON.stringify({ itemId }),
+        body: JSON.stringify({ item_id: itemId, itemId }),
       });
       if (res.ok) {
         return (await res.json()) as CreateStoreInvoiceResponse;
       }
-    } catch {
-      // Fall back to preview checkout
+      const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.status >= 400 && res.status < 500 && errJson.error) {
+        throw new Error(errJson.error);
+      }
+    } catch (err) {
+      if (err instanceof Error && !/Failed to fetch|NetworkError/i.test(err.message)) {
+        throw err;
+      }
+      // Fall back to preview checkout when network/API unavailable
     }
   }
   const item = STORE_CATALOG.find((it) => it.id === itemId);
   return {
     invoiceId: `preview-inv-${itemId}`,
+    payload: JSON.stringify({ invoiceId: `preview-inv-${itemId}`, itemId }),
     previewCheckout: true,
     previewToken: `preview-${itemId}`,
     amountStars: item?.defaultStars ?? 0,
     itemId,
+    currency: 'XTR',
     player: basePlayer,
   };
 }
 
-export async function confirmStorePurchase(
-  params: { invoiceId: string; itemId: StoreItemId; previewToken?: string; telegramStatus?: string },
+export const createStoreInvoice = createStoreStarInvoice;
+
+export interface VerifyStarsResponse {
+  unlocked: boolean;
+  refunded?: boolean;
+  paymentStatus?: 'paid' | 'cancelled' | 'failed' | 'refunded';
+  itemId: StoreItemId;
+  player: PlayerState;
+}
+
+export async function verifyStoreStarsPurchase(
+  params: {
+    invoiceId?: string;
+    payload?: string;
+    itemId: StoreItemId;
+    status?: string;
+    telegramStatus?: string;
+    previewToken?: string;
+  },
   currentPlayer?: PlayerState,
-): Promise<{ unlocked: boolean; itemId: StoreItemId; player: PlayerState }> {
+): Promise<VerifyStarsResponse> {
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
+  const resolvedStatus = (params.status ?? params.telegramStatus ?? 'paid').toLowerCase();
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
-      const res = await fetch('/api/store/confirm-purchase', {
+      const res = await fetch(resolveStoreEndpoint('/api/store/verify-stars', '/store/verify-stars'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'X-Telegram-Init-Data': getRawTelegramInitData(),
         },
-        body: JSON.stringify(params),
+        body: JSON.stringify({
+          invoiceId: params.invoiceId,
+          payload: params.payload,
+          itemId: params.itemId,
+          status: resolvedStatus,
+          previewToken: params.previewToken,
+        }),
       });
       if (res.ok) {
-        const json = (await res.json()) as { unlocked: boolean; itemId: StoreItemId; player: PlayerState };
-        return json;
+        return (await res.json()) as VerifyStarsResponse;
       }
     } catch {
       // Fall back cleanly in static preview
     }
   }
+  if (resolvedStatus !== 'paid') {
+    return {
+      unlocked: false,
+      refunded: resolvedStatus === 'refunded',
+      paymentStatus:
+        resolvedStatus === 'cancelled' || resolvedStatus === 'failed' || resolvedStatus === 'refunded'
+          ? resolvedStatus
+          : 'cancelled',
+      itemId: params.itemId,
+      player: basePlayer,
+    };
+  }
   return {
     unlocked: true,
+    paymentStatus: 'paid',
     itemId: params.itemId,
     player: applyStoreUnlockToState(basePlayer, params.itemId),
   };
 }
+
+export const confirmStorePurchase = verifyStoreStarsPurchase;
+
 

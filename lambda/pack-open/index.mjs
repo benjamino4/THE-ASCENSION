@@ -83,14 +83,15 @@ export function createPackOpenHandler(store = createLambdaStore()) {
       const clientPlayer = toClientPlayerState(db, player.player_id);
       const serverSeed = crypto.randomInt(10_000, 9_999_999);
       const activeCardPool = Object.values(db.global_cards).filter((c) => c.active);
+      const effectivePackPrice = db.game_config?.packPrice ?? db.pack_config.packPrice;
       const hasCustomPackOrCards =
-        db.pack_config.packPrice !== 40 ||
+        effectivePackPrice !== 40 ||
         Object.keys(db.pack_config.cardWeightOverrides).length > 0 ||
         Boolean(db.pack_config.updatedAt) ||
         activeCardPool.some((c) => c.created_by !== 'SYSTEM');
 
       const packRes = unsealObsidianPack(clientPlayer, {
-        cost: db.pack_config.packPrice,
+        cost: effectivePackPrice,
         seed: !hasCustomPackOrCards && clientPlayer.packOpenCount < 2 ? undefined : serverSeed,
         packConfig: db.pack_config,
         cardPool: activeCardPool,
@@ -98,6 +99,13 @@ export function createPackOpenHandler(store = createLambdaStore()) {
 
       if (!packRes.opened) {
         return { status: 400, error: packRes.error ?? 'Insufficient Cores to open pack.' };
+      }
+
+      for (const drop of packRes.opened.cards) {
+        if (!drop.isDuplicate && drop.card.sourceCardId && db.global_cards[drop.card.sourceCardId]) {
+          const gc = db.global_cards[drop.card.sourceCardId];
+          gc.mintedCount = (gc.mintedCount ?? 0) + 1;
+        }
       }
 
       const coreDelta = packRes.nextState.cores - player.cores;

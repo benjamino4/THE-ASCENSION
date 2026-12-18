@@ -421,7 +421,7 @@ export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clas
         className="animate-mage-darken absolute inset-0 bg-[#05020E]"
       />
 
-      {/* Solid Glowing Tapered Energy Ribbons + Orbiting Rune Motes */}
+      {/* Solid Glowing Tapered Energy Ribbons + Faceted Rune Motes (Zero Thin Lines) */}
       <svg
         viewBox="0 0 390 440"
         fill="none"
@@ -442,43 +442,65 @@ export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clas
         </defs>
 
         {hasOppBuff && (
-          <>
+          <g>
             <path
-              d={`M 192 54 Q ${(195 + oppTargetX) / 2} 66 ${oppTargetX - 2} ${oppTargetY - 4} L ${oppTargetX + 2} ${oppTargetY + 4} Q ${(195 + oppTargetX) / 2} 76 198 66 Z`}
+              d={`M 188 50 Q ${(195 + oppTargetX) / 2} 60 ${oppTargetX - 6} ${oppTargetY - 7} L ${oppTargetX + 6} ${oppTargetY + 7} Q ${(195 + oppTargetX) / 2} 84 202 70 Z`}
               fill="url(#oppMageRibbonGrad)"
-              fillOpacity="0.72"
+              fillOpacity="0.88"
+              stroke="#09060E"
+              strokeWidth="2"
             />
             <path
-              d={`M 195 60 Q ${(195 + oppTargetX) / 2} 71 ${oppTargetX} ${oppTargetY}`}
-              stroke="#FFFFFF"
-              strokeWidth="2.2"
-              strokeLinecap="round"
+              d={`M 193 57 Q ${(195 + oppTargetX) / 2} 68 ${oppTargetX} ${oppTargetY - 2} L ${oppTargetX} ${oppTargetY + 2} Q ${(195 + oppTargetX) / 2} 74 197 63 Z`}
+              fill="#FFFFFF"
+              fillOpacity="0.92"
             />
-            <polygon points={`${(195 + oppTargetX) / 2},63 ${(195 + oppTargetX) / 2 + 5},68 ${(195 + oppTargetX) / 2},73 ${(195 + oppTargetX) / 2 - 5},68`} fill="#E9D5FF" />
-            <circle cx={oppTargetX} cy={oppTargetY} r="5" fill="#FFFFFF" stroke={oppColorPrimary} strokeWidth="2" />
-          </>
+            <polygon
+              points={`${(195 + oppTargetX) / 2},60 ${(195 + oppTargetX) / 2 + 8},69 ${(195 + oppTargetX) / 2},78 ${(195 + oppTargetX) / 2 - 8},69`}
+              fill="#FDE68A"
+              stroke="#09060E"
+              strokeWidth="1.6"
+            />
+            <polygon
+              points={`${oppTargetX},${oppTargetY - 10} ${oppTargetX + 10},${oppTargetY} ${oppTargetX},${oppTargetY + 10} ${oppTargetX - 10},${oppTargetY}`}
+              fill="#FFFFFF"
+              stroke={oppColorPrimary}
+              strokeWidth="2.4"
+            />
+          </g>
         )}
 
         {hasPlayerBuff && (
-          <>
+          <g>
             <path
-              d={`M 192 386 Q ${(195 + playerTargetX) / 2} 374 ${playerTargetX - 2} ${playerTargetY + 4} L ${playerTargetX + 2} ${playerTargetY - 4} Q ${(195 + playerTargetX) / 2} 364 198 374 Z`}
+              d={`M 188 390 Q ${(195 + playerTargetX) / 2} 380 ${playerTargetX - 6} ${playerTargetY + 7} L ${playerTargetX + 6} ${playerTargetY - 7} Q ${(195 + playerTargetX) / 2} 356 202 370 Z`}
               fill="url(#playerMageRibbonGrad)"
-              fillOpacity="0.78"
+              fillOpacity="0.92"
+              stroke="#09060E"
+              strokeWidth="2"
             />
             <path
-              d={`M 195 380 Q ${(195 + playerTargetX) / 2} 369 ${playerTargetX} ${playerTargetY}`}
-              stroke="#FFFFFF"
-              strokeWidth="2.2"
-              strokeLinecap="round"
+              d={`M 193 383 Q ${(195 + playerTargetX) / 2} 372 ${playerTargetX} ${playerTargetY + 2} L ${playerTargetX} ${playerTargetY - 2} Q ${(195 + playerTargetX) / 2} 366 197 377 Z`}
+              fill="#FFFFFF"
+              fillOpacity="0.94"
             />
-            <polygon points={`${(195 + playerTargetX) / 2},364 ${(195 + playerTargetX) / 2 + 5},369 ${(195 + playerTargetX) / 2},374 ${(195 + playerTargetX) / 2 - 5},369`} fill="#E9D5FF" />
-            <circle cx={playerTargetX} cy={playerTargetY} r="5" fill="#FFFFFF" stroke={playerColorPrimary} strokeWidth="2" />
-          </>
+            <polygon
+              points={`${(195 + playerTargetX) / 2},360 ${(195 + playerTargetX) / 2 + 8},369 ${(195 + playerTargetX) / 2},378 ${(195 + playerTargetX) / 2 - 8},369`}
+              fill="#FDE68A"
+              stroke="#09060E"
+              strokeWidth="1.6"
+            />
+            <polygon
+              points={`${playerTargetX},${playerTargetY - 10} ${playerTargetX + 10},${playerTargetY} ${playerTargetX},${playerTargetY + 10} ${playerTargetX - 10},${playerTargetY}`}
+              fill="#FFFFFF"
+              stroke={playerColorPrimary}
+              strokeWidth="2.4"
+            />
+          </g>
         )}
       </svg>
 
-      {/* One-Shot 48x48 Pixel-FX Arcane Cast Burst at Player Mage */}
+      {/* One-Shot 2D SVG Arcane Starburst at Player Mage */}
       {hasPlayerBuff && (
         <div className="absolute bottom-[30px] left-1/2 -translate-x-1/2 z-30">
           <PixelSpellFxOverlay
@@ -586,7 +608,7 @@ export const ImpactIndicatorOverlay: React.FC<{
       data-testid="clash-impact-fx"
       className="pointer-events-none absolute inset-0 z-35 overflow-hidden"
     >
-      {/* Warrior Tapered Crimson Crescent Slash + Star Impact + Sparks (During IMPACT) */}
+      {/* Solid Colliding Wedges, Hex Shield Domes & Tapered Spell Ribbons (During IMPACT) */}
       {showImpactRing && (
         <svg
           viewBox="0 0 390 440"
@@ -594,116 +616,148 @@ export const ImpactIndicatorOverlay: React.FC<{
           preserveAspectRatio="none"
           className="animate-slash-sweep absolute inset-0 w-full h-full"
         >
-          {/* Main Crimson Crescent Slash Across Center Clash Rune Seam */}
+          <defs>
+            <linearGradient id="clashCrimsonBladeGrad" x1="100" y1="274" x2="296" y2="174" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#991B1B" />
+              <stop offset="55%" stopColor="#DC2626" />
+              <stop offset="100%" stopColor="#FBBF24" />
+            </linearGradient>
+            <linearGradient id="clashShieldDomeGrad" x1="326" y1="104" x2="326" y2="148" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#E0F2FE" stopOpacity="0.6" />
+              <stop offset="55%" stopColor="#22D3EE" stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#0284C7" stopOpacity="0.18" />
+            </linearGradient>
+          </defs>
+
+          {/* Main Solid Colliding Crimson-Amber Crescent Wedge Across Center Clash Seam */}
           <path
-            d="M 105 268 Q 195 162 292 178 Q 206 196 126 278 Z"
-            fill="#DC2626"
+            d="M 98 272 Q 194 152 298 174 Q 208 198 128 282 Z"
+            fill="url(#clashCrimsonBladeGrad)"
             stroke="#09060E"
-            strokeWidth="2.5"
+            strokeWidth="2.8"
           />
           <path
-            d="M 118 264 Q 196 174 282 184 Q 204 196 132 272 Z"
+            d="M 116 265 Q 196 168 284 182 Q 206 198 134 274 Z"
             fill="#FB7185"
           />
           <path
-            d="M 140 250 Q 198 186 266 190"
-            stroke="#FFFFFF"
-            strokeWidth="3.2"
-            strokeLinecap="round"
+            d="M 136 252 Q 198 182 268 188 Q 202 194 144 258 Z"
+            fill="#FFFFFF"
           />
 
-          {/* Doubled Golden-Crimson Slash for 2x / Empower */}
+          {/* Doubled Golden-Crimson Secondary Wedge for 2x / Empower */}
           {hasDoubleStrike && (
             <path
-              d="M 96 244 Q 192 138 282 152 Q 202 168 118 252 Z"
+              d="M 90 246 Q 190 128 288 148 Q 202 168 118 256 Z"
               fill="#FBBF24"
-              fillOpacity="0.88"
+              fillOpacity="0.92"
               stroke="#09060E"
-              strokeWidth="2"
+              strokeWidth="2.4"
             />
           )}
 
-          {/* White-Hot Impact 4-Point Star Polygon */}
+          {/* White-Hot Impact 4-Point Star Polygon + Inner Amber Core */}
           <polygon
-            points="195,186 205,210 229,220 205,230 195,254 185,230 161,220 185,210"
+            points="195,180 207,208 235,220 207,232 195,260 183,232 155,220 183,208"
             fill="#FFFFFF"
             stroke="#F97316"
-            strokeWidth="2.5"
+            strokeWidth="3"
+          />
+          <polygon
+            points="195,198 201,214 217,220 201,226 195,242 189,226 173,220 189,214"
+            fill="#FEF08A"
           />
 
-          {/* Stone Dust & Ember Spark Polygons */}
-          <polygon points="142,190 152,184 148,198" fill="#FDE047" />
-          <polygon points="246,246 258,240 252,254" fill="#FB7185" />
-          <polygon points="154,254 162,248 164,260" fill="#94A3B8" />
-          <polygon points="234,186 244,180 240,192" fill="#F97316" />
+          {/* Solid Stone Dust & Ember Shard Polygons */}
+          <polygon points="138,188 154,180 148,198" fill="#FDE047" stroke="#09060E" strokeWidth="1.4" />
+          <polygon points="244,248 260,238 252,258" fill="#FB7185" stroke="#09060E" strokeWidth="1.4" />
+          <polygon points="150,256 164,246 166,264" fill="#94A3B8" stroke="#09060E" strokeWidth="1.4" />
+          <polygon points="232,184 248,176 242,194" fill="#F97316" stroke="#09060E" strokeWidth="1.4" />
 
-          {/* PIERCE: Focused Crimson Lance + Breach Polygon */}
+          {/* PIERCE: Focused Solid Lance Wedge + Breach Shatter */}
           {hasPierce && (
             <g>
               <polygon
-                points="116,274 282,148 290,158 124,282"
+                points="112,276 280,144 294,160 124,284"
                 fill="#FDE047"
-                stroke="#DC2626"
-                strokeWidth="2"
+                stroke="#09060E"
+                strokeWidth="2.4"
               />
+              <polygon points="132,268 278,150 284,157 136,272" fill="#FFFFFF" />
               <polygon
-                points="276,144 304,132 292,162"
+                points="272,142 308,128 292,166"
                 fill="#EF4444"
                 stroke="#FFFFFF"
-                strokeWidth="1.8"
+                strokeWidth="2"
               />
             </g>
           )}
 
-          {/* SENTINEL GUARD: Cyan-Jade Hex Shield Dome on Sentinels */}
+          {/* SENTINEL GUARD: Solid Filled Hex Shield Dome Polygons on Sentinels */}
           <g>
-            <path
-              d="M 278 134 Q 326 104 374 134"
+            <polygon
+              points="280,136 302,110 350,110 372,136 350,146 302,146"
+              fill="url(#clashShieldDomeGrad)"
               stroke="#22D3EE"
-              strokeWidth="4.5"
-              strokeLinecap="round"
+              strokeWidth="2.8"
             />
-            <path
-              d="M 278 306 Q 326 276 374 306"
+            <polygon
+              points="288,132 306,114 346,114 364,132 346,138 306,138"
+              fill="#FFFFFF"
+              fillOpacity="0.22"
+            />
+            <polygon
+              points="280,308 302,282 350,282 372,308 350,318 302,318"
+              fill="url(#clashShieldDomeGrad)"
               stroke="#38BDF8"
-              strokeWidth="4.5"
-              strokeLinecap="round"
+              strokeWidth="2.8"
+            />
+            <polygon
+              points="288,304 306,286 346,286 364,304 346,310 306,310"
+              fill="#FFFFFF"
+              fillOpacity="0.22"
             />
           </g>
 
-          {/* HEAL: Emerald-Cyan Spiral Ribbons */}
+          {/* HEAL: Solid Tapered Emerald-Cyan Spiral Ribbon Polygon */}
           {hasHeal && (
-            <path
-              d="M 195 372 Q 160 330 195 292 Q 225 256 195 224"
-              stroke="#34D399"
-              strokeWidth="3.5"
-              strokeLinecap="round"
-            />
+            <g>
+              <path
+                d="M 190 374 Q 152 330 188 290 Q 220 256 193 222 L 199 222 Q 232 256 202 292 Q 166 330 200 374 Z"
+                fill="#34D399"
+                stroke="#09060E"
+                strokeWidth="1.8"
+              />
+              <polygon points="184,296 191,284 198,296 191,304" fill="#ECFDF5" />
+            </g>
           )}
 
-          {/* DRAIN: Violet Siphon Tendril */}
+          {/* DRAIN: Solid Violet Siphon Tendril Wedge */}
           {hasDrain && (
-            <path
-              d="M 195 72 Q 230 154 195 220 Q 162 296 195 366"
-              stroke="#C084FC"
-              strokeWidth="3.5"
-              strokeLinecap="round"
-            />
+            <g>
+              <path
+                d="M 190 70 Q 228 154 191 220 Q 158 296 191 368 L 199 368 Q 170 296 201 220 Q 238 154 198 70 Z"
+                fill="#C084FC"
+                stroke="#09060E"
+                strokeWidth="1.8"
+              />
+              <polygon points="195,204 203,218 195,232 187,218" fill="#F43F5E" />
+            </g>
           )}
 
-          {/* STEAL: Violet-Gold Hook Ripping Shield Rune */}
+          {/* STEAL: Solid Gold-Violet Hook Ribbon Ripping Shield Rune */}
           {hasSteal && (
             <path
-              d="M 326 126 Q 270 218 324 308"
-              stroke="#FBBF24"
-              strokeWidth="3.2"
-              strokeLinecap="round"
+              d="M 322 124 Q 262 218 320 310 L 330 306 Q 278 218 330 128 Z"
+              fill="#FBBF24"
+              stroke="#09060E"
+              strokeWidth="1.8"
             />
           )}
         </svg>
       )}
 
-      {/* Breakthrough Overflow Arc Jumping Sentinel -> Warrior -> Mage -> Core */}
+      {/* Breakthrough Overflow Solid Lightning Polygon Arcs (Sentinel -> Warrior -> Mage -> Core) */}
       {showBreakthrough && (
         <svg
           viewBox="0 0 390 440"
@@ -712,27 +766,37 @@ export const ImpactIndicatorOverlay: React.FC<{
           className="absolute inset-0 w-full h-full"
         >
           {pStrike.sentinelShattered && (
-            <path
-              d="M 322 126 L 245 104 L 195 62 L 195 14"
-              stroke="#F97316"
-              strokeWidth="4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            <g>
+              <polygon
+                points="324,132 246,110 198,68 199,12 191,12 190,60 241,99 320,121"
+                fill="#F97316"
+                stroke="#09060E"
+                strokeWidth="2"
+              />
+              <polygon
+                points="318,128 244,106 196,65 196,16 194,16 194,63 243,103 316,124"
+                fill="#FEF08A"
+              />
+            </g>
           )}
           {oStrike.sentinelShattered && (
-            <path
-              d="M 322 314 L 245 336 L 195 378 L 195 426"
-              stroke="#EF4444"
-              strokeWidth="4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            <g>
+              <polygon
+                points="320,319 241,341 190,380 191,428 199,428 198,372 246,330 324,308"
+                fill="#EF4444"
+                stroke="#09060E"
+                strokeWidth="2"
+              />
+              <polygon
+                points="316,316 243,337 194,377 194,424 196,424 196,375 244,334 318,312"
+                fill="#FECACA"
+              />
+            </g>
           )}
         </svg>
       )}
 
-      {/* Single Active One-Shot 48x48 Pixel-Art Sprite Burst (Destroyed on finish) */}
+      {/* Single Active One-Shot 2D SVG Starburst Sprite (Destroyed on finish) */}
       {pixelFxKind && (
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-40">
           <PixelSpellFxOverlay
@@ -743,18 +807,24 @@ export const ImpactIndicatorOverlay: React.FC<{
         </div>
       )}
 
-      {/* Expanding Solid 2D Shockwave Ripple from Center Clash Ring */}
+      {/* Expanding Solid Filled 2D Shockwave Ripple from Center Clash Ring */}
       {showImpactRing && (
-        <div className="animate-clash-shockwave-ring absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[132px] h-[132px] flex items-center justify-center">
+        <div className="animate-clash-shockwave-ring absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[138px] h-[138px] flex items-center justify-center">
           <svg viewBox="0 0 128 128" fill="none" className="w-full h-full">
-            <circle
-              cx="64"
-              cy="64"
-              r="52"
-              stroke={pDmg > 0 || oDmg > 0 ? '#F97316' : '#CBD5E1'}
-              strokeWidth="4"
+            <defs>
+              <radialGradient id="clashShockwaveFill" cx="50%" cy="50%" r="50%">
+                <stop offset="40%" stopColor={pDmg > 0 || oDmg > 0 ? '#F97316' : '#CBD5E1'} stopOpacity="0" />
+                <stop offset="78%" stopColor={pDmg > 0 || oDmg > 0 ? '#FB7185' : '#94A3B8'} stopOpacity="0.34" />
+                <stop offset="100%" stopColor="#FEF08A" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <circle cx="64" cy="64" r="56" fill="url(#clashShockwaveFill)" />
+            <path
+              d="M64 8 A56 56 0 1 1 63.9 8 Z M64 18 A46 46 0 1 0 64.1 18 Z"
+              fill={pDmg > 0 || oDmg > 0 ? '#F97316' : '#CBD5E1'}
+              fillRule="evenodd"
             />
-            <circle cx="64" cy="64" r="38" stroke="#FFE08A" strokeWidth="2.2" />
+            <circle cx="64" cy="64" r="38" stroke="#FFE08A" strokeWidth="3" />
           </svg>
         </div>
       )}

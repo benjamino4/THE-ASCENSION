@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { DynamicEffectDef } from '../src/arenaEngine.ts';
 import {
+  DEFAULT_GAME_CONFIG,
   PANTHEON_DIVINE_RANKS,
   STORE_CATALOG,
   getCardDisplayHp,
@@ -10,6 +11,7 @@ import {
   getRankForRp,
   type DivinePantheonRank,
   type DynamicPackConfig,
+  type GlobalGameConfig,
   type ShadowCard,
   type StoreItemId,
 } from '../src/gameState.ts';
@@ -18,6 +20,7 @@ import {
   EFFECT_TEMPLATES,
   validateAndBuildCard,
   validateAndBuildEffect,
+  validateGameConfig,
   validatePackConfig,
   validateScenarioInput,
   type GlobalCardRecord,
@@ -230,6 +233,8 @@ export function adminEditCard(
     packWeight: updates.packWeight ?? existing.packWeight,
     maxUpgradeCap: updates.maxUpgradeCap ?? existing.maxUpgradeCap,
     burnValue: updates.burnValue ?? existing.burnValue,
+    maxSupply: updates.maxSupply !== undefined ? updates.maxSupply : existing.maxSupply,
+    mintedCount: updates.mintedCount !== undefined ? updates.mintedCount : existing.mintedCount,
     shadowExtractable: updates.shadowExtractable ?? existing.shadowExtractable,
     artMotifKey: updates.artMotifKey ?? existing.artMotifKey,
     visualColor: updates.visualColor ?? existing.visualColor,
@@ -270,6 +275,79 @@ export function adminEditCard(
   return { ok: true, status: 200, data: { card: updatedCard } };
 }
 
+export function adminGetCardsPage(
+  db: DatabaseState,
+  page = 1,
+  pageSize = 8,
+): {
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  totalCards: number;
+  cards: GlobalCardRecord[];
+} {
+  const all = Object.values(db.global_cards).sort((a, b) => {
+    if (a.created_by !== b.created_by) return a.created_by === 'SYSTEM' ? 1 : -1;
+    return a.name.localeCompare(b.name);
+  });
+  const safeSize = Math.max(1, Math.min(20, Math.round(pageSize)));
+  const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
+  const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
+  const start = (safePage - 1) * safeSize;
+  return {
+    page: safePage,
+    pageSize: safeSize,
+    totalPages,
+    totalCards: all.length,
+    cards: all.slice(start, start + safeSize),
+  };
+}
+
+export function adminUpdateGameConfig(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  rawPayload: Record<string, unknown>,
+): AdminOpResult<{ gameConfig: GlobalGameConfig }> {
+  const current = db.game_config ?? { ...DEFAULT_GAME_CONFIG };
+  const res = validateGameConfig(rawPayload, current);
+  if (!res.ok) {
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: 'UPDATE_GAME_CONFIG',
+      target: 'game_config',
+      payload: rawPayload,
+      ip: actor.ip,
+      result: 'REJECTED',
+      details: res.error,
+    });
+    return { ok: false, status: 400, error: res.error };
+  }
+
+  db.game_config = res.config;
+  if (rawPayload.packPrice !== undefined) {
+    db.pack_config.packPrice = res.config.packPrice;
+    db.pack_config.updatedAt = new Date().toISOString();
+  }
+  if (rawPayload.seasonTotalDays !== undefined) {
+    db.season_config.season_total_days = res.config.seasonTotalDays;
+    db.season_config.updated_at = new Date().toISOString();
+    for (const p of Object.values(db.players)) {
+      p.season_total_days = res.config.seasonTotalDays;
+    }
+  }
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'UPDATE_GAME_CONFIG',
+    target: 'game_config',
+    payload: rawPayload,
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return { ok: true, status: 200, data: { gameConfig: db.game_config } };
+}
+
 export function adminUpdatePackConfig(
   db: DatabaseState,
   actor: AdminActorContext,
@@ -290,6 +368,12 @@ export function adminUpdatePackConfig(
   }
 
   db.pack_config = res.config;
+  if (db.game_config && rawPayload.packPrice !== undefined) {
+    db.game_config = {
+      ...db.game_config,
+      packPrice: res.config.packPrice,
+    };
+  }
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: 'UPDATE_PACK_CONFIG',
@@ -1059,6 +1143,8 @@ export async function adminResetDatabase(
   db.admin_audit_logs = fresh.admin_audit_logs;
   db.db_backups = fresh.db_backups;
   db.bot_sessions = fresh.bot_sessions;
+  db.store_config = fresh.store_config;
+  db.game_config = fresh.game_config;
 
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,

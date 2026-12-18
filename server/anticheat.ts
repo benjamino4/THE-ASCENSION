@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
-import { MAX_CARD_UPGRADE_LEVEL, getCardBaseStats, getCardStatCaps, type ShadowCard } from '../src/gameState.ts';
+import {
+  MAX_CARD_UPGRADE_LEVEL,
+  getCardBaseStats,
+  getCardStatCaps,
+  type CardStarTier,
+  type ShadowCard,
+} from '../src/gameState.ts';
 
 export type AntiCheatSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
@@ -66,7 +72,7 @@ export interface CardInventoryRecord {
   penalty_tag?: string;
   art_source_name?: string;
   effect_id?: string;
-  star_tier?: 1 | 2 | 3 | 4 | 5;
+  star_tier?: CardStarTier;
   art_motif_key?: string;
   visual_color?: string;
   max_upgrade_cap?: number;

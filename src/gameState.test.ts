@@ -4,12 +4,14 @@ import {
   BLACK_HOLE_VORTEX_STREAMS,
   BURN_RARITY_GAIN_PCT,
   CARD_FOIL_CATALOG,
+  DEFAULT_GAME_CONFIG,
   INITIAL_PLAYER_STATE,
   MAX_CARD_UPGRADE_LEVEL,
   MAX_DECK_SLOTS,
   MAX_MAIN_SKILL_SLOTS,
   PASSIVE_SKILLS_CATALOG,
   RANK_TIERS,
+  RARITY_STAR_RANGES,
   SEASON_LENGTH_DAYS,
   SEASON_NEW_GODS_CAP,
   STORE_CATALOG,
@@ -30,6 +32,7 @@ import {
   getCappedDevicePixelRatio,
   getCardEffectText,
   getCardStatCaps,
+  getDefaultStarTierForRarity,
   getNextRankThreshold,
   getNormalizedDeckSlots,
   getRankForRp,
@@ -43,8 +46,10 @@ import {
   openQuickPack,
   previewCardBurnUpgrade,
   revealHiddenRule,
+  rollStarTierForCard,
   sacrificeDeckCard,
   safeParseTelegramPayload,
+  scaleCardStatsForStarTier,
   startNewSeason,
   toggleDeckCardSlot,
   unequipPassiveSkill,
@@ -477,5 +482,44 @@ test('Telegram Stars Store catalog, Living Card Art unlock, Founder Bundle, and 
   assert.equal(founder.emotePackUnlocked, true);
   assert.ok((founder.unlockedFoils ?? []).includes('galaxy'));
   assert.equal(isStoreItemOwned(founder, 'holo-foil-bundle'), true);
+});
+
+test('Card Star System (0-5 stars) rolls within rarity ranges, scales stats within caps, and populates DEFAULT_GAME_CONFIG', () => {
+  assert.equal(DEFAULT_GAME_CONFIG.baseCoreHp, 12);
+  assert.equal(DEFAULT_GAME_CONFIG.packPrice, 40);
+  assert.equal(getDefaultStarTierForRarity('COMMON'), 0);
+  assert.equal(getDefaultStarTierForRarity('LEGENDARY'), 5);
+
+  for (let i = 1; i <= 20; i++) {
+    const cStar = rollStarTierForCard('COMMON', i * 17);
+    const lStar = rollStarTierForCard('LEGENDARY', i * 31);
+    assert.ok(RARITY_STAR_RANGES.COMMON.includes(cStar));
+    assert.ok(RARITY_STAR_RANGES.LEGENDARY.includes(lStar));
+  }
+
+  const baseCommon: ShadowCard = {
+    id: 'test-c',
+    name: 'Test Striker',
+    rarity: 'COMMON',
+    cost: 1,
+    power: 'ATK 4',
+    atk: 4,
+    def: 2,
+    hp: 9,
+    special: 'Double Attack',
+    starTier: 0,
+    equipped: false,
+  };
+  const scaledFive = scaleCardStatsForStarTier(baseCommon, 5);
+  assert.equal(scaledFive.starTier, 5);
+  assert.ok(scaledFive.atk <= 7 && scaledFive.atk >= baseCommon.atk);
+  assert.ok(scaledFive.def <= 6);
+  assert.ok(scaledFive.hp <= 14 && scaledFive.hp >= 9);
+
+  const packOut = unsealObsidianPack(INITIAL_PLAYER_STATE);
+  assert.ok(packOut.opened);
+  for (const drop of packOut.opened.cards) {
+    assert.ok(typeof drop.card.starTier === 'number' && drop.card.starTier >= 0 && drop.card.starTier <= 5);
+  }
 });
 

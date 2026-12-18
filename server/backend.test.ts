@@ -586,3 +586,127 @@ test('Telegram Stars Store supports catalog, invoice preview purchase, admin pri
   }
 });
 
+test('Telegram Stars /api/store/star-invoice & /api/store/verify-stars enforce <128B payloads, handle cancelled/failed/refunded cleanly, and unlock paid & PRICELESS items', async () => {
+  const prevToken = process.env.TELEGRAM_BOT_TOKEN;
+  const prevAdminIds = process.env.ADMIN_TELEGRAM_IDS;
+  process.env.TELEGRAM_BOT_TOKEN = TEST_BOT_TOKEN;
+  process.env.ADMIN_TELEGRAM_IDS = '990002';
+  const { baseUrl, close } = await startTestServer();
+
+  try {
+    const pInit = makeSignedInitData(662233, 'XtrBuyer');
+    const auth = await fetch(`${baseUrl}/api/auth/telegram`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': pInit },
+      body: JSON.stringify({}),
+    });
+    assert.equal(auth.status, 200);
+    const { sessionToken } = (await auth.json()) as { sessionToken: string };
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sessionToken}`,
+    };
+
+    // 1. Create star invoice for elite-aura via /api/store/star-invoice
+    const invRes = await fetch(`${baseUrl}/api/store/star-invoice`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ item_id: 'elite-aura' }),
+    });
+    assert.equal(invRes.status, 200);
+    const invJson = (await invRes.json()) as {
+      invoiceId: string;
+      payload: string;
+      currency: string;
+      amountStars: number;
+    };
+    assert.equal(invJson.currency, 'XTR');
+    assert.ok(Buffer.byteLength(invJson.payload, 'utf8') <= 128);
+
+    // 2. Cancelled status keeps item locked
+    const cancelRes = await fetch(`${baseUrl}/api/store/verify-stars`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ payload: invJson.payload, status: 'cancelled' }),
+    });
+    assert.equal(cancelRes.status, 200);
+    const cancelJson = (await cancelRes.json()) as { unlocked: boolean; paymentStatus: string; player: { eliteAuraUnlocked?: boolean } };
+    assert.equal(cancelJson.unlocked, false);
+    assert.equal(cancelJson.paymentStatus, 'cancelled');
+    assert.notEqual(cancelJson.player.eliteAuraUnlocked, true);
+
+    // 3. Refunded status does not unlock and returns refunded=true
+    const inv2Res = await fetch(`${baseUrl}/api/store/star-invoice`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ item_id: 'extra-emotes' }),
+    });
+    const inv2 = (await inv2Res.json()) as { payload: string };
+    const refundRes = await fetch(`${baseUrl}/api/store/verify-stars`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ payload: inv2.payload, status: 'refunded' }),
+    });
+    assert.equal(refundRes.status, 200);
+    const refundJson = (await refundRes.json()) as { unlocked: boolean; refunded?: boolean; paymentStatus: string };
+    assert.equal(refundJson.unlocked, false);
+    assert.equal(refundJson.refunded, true);
+    assert.equal(refundJson.paymentStatus, 'refunded');
+
+    // 4. Paid verification via payload unlocks living-card-art
+    const inv3Res = await fetch(`${baseUrl}/api/store/star-invoice`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ item_id: 'living-card-art' }),
+    });
+    const inv3 = (await inv3Res.json()) as { payload: string };
+    const paidRes = await fetch(`${baseUrl}/api/store/verify-stars`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ payload: inv3.payload, status: 'paid' }),
+    });
+    assert.equal(paidRes.status, 200);
+    const paidJson = (await paidRes.json()) as { unlocked: boolean; paymentStatus: string; player: { livingCardArt?: boolean } };
+    assert.equal(paidJson.unlocked, true);
+    assert.equal(paidJson.paymentStatus, 'paid');
+    assert.equal(paidJson.player.livingCardArt, true);
+
+    // 5. Admin sets holo-foil-bundle to 0 (PRICELESS) -> catalog reports isPriceless & /api/store/star-invoice unlocks immediately
+    const adminInit = makeSignedInitData(990002, 'AdminMaster');
+    const setZero = await fetch(`${baseUrl}/api/admin/store/price`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': adminInit },
+      body: JSON.stringify({ itemId: 'holo-foil-bundle', stars: 0 }),
+    });
+    assert.equal(setZero.status, 200);
+
+    const catRes = await fetch(`${baseUrl}/api/store/catalog`, { headers });
+    const catJson = (await catRes.json()) as { items: Array<{ id: string; effectiveStars: number; isPriceless?: boolean }> };
+    const holo = catJson.items.find((i) => i.id === 'holo-foil-bundle');
+    assert.equal(holo?.effectiveStars, 0);
+    assert.equal(holo?.isPriceless, true);
+
+    const freeClaimRes = await fetch(`${baseUrl}/api/store/star-invoice`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ item_id: 'holo-foil-bundle' }),
+    });
+    const freeClaimJson = (await freeClaimRes.json()) as { unlockedImmediately?: boolean; isPriceless?: boolean };
+    assert.equal(freeClaimJson.unlockedImmediately, true);
+    assert.equal(freeClaimJson.isPriceless, true);
+  } finally {
+    if (prevToken === undefined) {
+      delete process.env.TELEGRAM_BOT_TOKEN;
+    } else {
+      process.env.TELEGRAM_BOT_TOKEN = prevToken;
+    }
+    if (prevAdminIds === undefined) {
+      delete process.env.ADMIN_TELEGRAM_IDS;
+    } else {
+      process.env.ADMIN_TELEGRAM_IDS = prevAdminIds;
+    }
+    await close();
+  }
+});
+
+

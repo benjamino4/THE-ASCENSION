@@ -2370,8 +2370,42 @@
     transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
     opacity: 1;
   }
+  18% {
+    transform: translate3d(0, -10px, 0) rotate(-3deg) scale(1.01);
+    opacity: 1;
+  }
   100% {
-    transform: translate3d(6px, 115%, 0) rotate(11deg) scale(0.92);
+    transform: translate3d(8px, 140%, 0) rotate(11deg) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes dashPanelTumbleLeft {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  20% {
+    transform: translate3d(-4px, -10px, 0) rotate(-4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-14px, 145%, 0) rotate(-14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes dashPanelTumbleRight {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 1;
+  }
+  20% {
+    transform: translate3d(4px, -12px, 0) rotate(4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(16px, 142%, 0) rotate(16deg);
     opacity: 0;
   }
 }
@@ -2383,6 +2417,25 @@
   }
   72% {
     transform: translate3d(0, 2px, 0) scale(1.01);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes quickBounceIn {
+  0% {
+    transform: translate3d(0, -18%, 0) scale(0.96);
+    opacity: 0;
+  }
+  68% {
+    transform: translate3d(0, 8px, 0) scale(1.012);
+    opacity: 1;
+  }
+  86% {
+    transform: translate3d(0, -3px, 0) scale(0.996);
     opacity: 1;
   }
   100% {
@@ -2428,6 +2481,75 @@
   50% {
     transform: scale(1.08);
     opacity: 1;
+  }
+}
+
+@keyframes cardLidClose {
+  0%, 84%, 100% {
+    opacity: 0;
+    transform: scaleY(0.15);
+  }
+  89%, 93% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes cardPupilDart {
+  0%, 58%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  66%, 78% {
+    transform: translate3d(1.6px, -0.6px, 0);
+  }
+  84%, 92% {
+    transform: translate3d(-1.4px, 0.4px, 0);
+  }
+}
+
+@keyframes cardMouthSwapA {
+  0%, 66%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  70%, 92% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes cardMouthSwapB {
+  0%, 66%, 100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  70%, 92% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes cardPropBob {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -1.8px, 0) rotate(2.5deg);
+  }
+}
+
+@keyframes starOrnamentGlint {
+  0%, 72%, 100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.88;
+  }
+  82% {
+    transform: scale(1.18) rotate(12deg);
+    opacity: 1;
+  }
+  90% {
+    transform: scale(0.98) rotate(0deg);
+    opacity: 0.92;
   }
 }
 
@@ -2495,9 +2617,29 @@
   animation: layoutFallOut 280ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
+.animate-dash-fall-1 {
+  will-change: transform, opacity;
+  animation: dashPanelTumbleRight 300ms cubic-bezier(0.45, 0, 0.88, 0.38) forwards;
+}
+
+.animate-dash-fall-2 {
+  will-change: transform, opacity;
+  animation: dashPanelTumbleLeft 320ms cubic-bezier(0.45, 0, 0.88, 0.38) 32ms forwards;
+}
+
+.animate-dash-fall-3 {
+  will-change: transform, opacity;
+  animation: layoutFallOut 310ms cubic-bezier(0.45, 0, 0.88, 0.38) 58ms forwards;
+}
+
 .animate-fall-in {
   will-change: transform, opacity;
   animation: layoutFallIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-quick-bounce-in {
+  will-change: transform, opacity;
+  animation: quickBounceIn 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-ember-mote {
@@ -2513,6 +2655,51 @@
 .animate-gem-pulse {
   will-change: transform, opacity;
   animation: gemPulse 2.8s ease-in-out infinite;
+}
+
+.lca-blink-lid {
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: cardLidClose 4.1s ease-in-out infinite;
+}
+
+.lca-pupil {
+  will-change: transform;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cardPupilDart 4.6s ease-in-out infinite;
+}
+
+.lca-mouth-a {
+  will-change: transform, opacity;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cardMouthSwapA 5.2s ease-in-out infinite;
+}
+
+.lca-mouth-b {
+  opacity: 0;
+  will-change: transform, opacity;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cardMouthSwapB 5.2s ease-in-out infinite;
+}
+
+.lca-prop {
+  will-change: transform;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cardPropBob 3.4s ease-in-out infinite;
+}
+
+.animate-star-glint {
+  will-change: transform, opacity;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: starOrnamentGlint 3.8s ease-in-out infinite;
 }
 
 .card-eye-blink {
@@ -2634,10 +2821,20 @@
   .animate-toast-exit,
   .animate-season-pill,
   .animate-fall-out,
+  .animate-dash-fall-1,
+  .animate-dash-fall-2,
+  .animate-dash-fall-3,
   .animate-fall-in,
+  .animate-quick-bounce-in,
   .animate-ember-mote,
   .animate-coin-tap,
   .animate-gem-pulse,
+  .lca-blink-lid,
+  .lca-pupil,
+  .lca-mouth-a,
+  .lca-mouth-b,
+  .lca-prop,
+  .animate-star-glint,
   .card-eye-blink,
   .card-orb-pulse,
   .card-smoke-drift,

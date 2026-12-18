@@ -5,6 +5,7 @@ import { createAiMoveHandler } from './ai-move/index.mjs';
 import { createBattleEngineHandler } from './battle-engine/index.mjs';
 import { createNightlyLearningHandler } from './nightly-learning/index.mjs';
 import { createPackOpenHandler } from './pack-open/index.mjs';
+import { createStoreHandler } from './store/index.mjs';
 import {
   INITIAL_DECK,
   buildSignedTelegramInitDataForTest,
@@ -197,5 +198,104 @@ test('Lambda 4: admin-bot handles Telegram webhook commands, rejects non-admins 
     });
     assert.equal(okAdminApi.statusCode, 200);
     assert.ok(JSON.parse(okAdminApi.body).totalGlobalCards >= 8);
+
+    // 5. Upgraded admin-bot actions: cards pagination, update-game-config, set-store-price, gift-store-item
+    const cardsPageRes = await adminBot({
+      headers: { 'X-Telegram-Init-Data': adminInit },
+      body: JSON.stringify({ action: 'cards', page: 1, pageSize: 5 }),
+    });
+    assert.equal(cardsPageRes.statusCode, 200);
+    assert.equal(JSON.parse(cardsPageRes.body).page, 1);
+
+    const cfgRes = await adminBot({
+      headers: { 'X-Telegram-Init-Data': adminInit },
+      body: JSON.stringify({ action: 'update-game-config', payload: { baseCoreHp: 14, packPrice: 35 } }),
+    });
+    assert.equal(cfgRes.statusCode, 200);
+    assert.equal(JSON.parse(cfgRes.body).gameConfig.baseCoreHp, 14);
   });
 });
+
+test('Lambda 6: store handles catalog, XTR star-invoice, verify-stars (paid & cancelled), and admin priceless unlock', async () => {
+  await withEnv(async () => {
+    const store = createLambdaStore();
+    const storeHandler = createStoreHandler(store);
+    const adminBot = createAdminBotHandler(store);
+    const playerInit = makeSignedInitData(PLAYER_TG_ID, 'LambdaBuyer');
+    const adminInit = makeSignedInitData(ADMIN_TG_ID, 'LambdaAdmin');
+
+    // 1. Unauthenticated request rejected (401)
+    const unauth = await storeHandler({ rawPath: '/store/catalog', httpMethod: 'GET' });
+    assert.equal(unauth.statusCode, 401);
+
+    // 2. Fetch catalog
+    const catRes = await storeHandler({
+      rawPath: '/store/catalog',
+      httpMethod: 'GET',
+      headers: { 'X-Telegram-Init-Data': playerInit },
+    });
+    assert.equal(catRes.statusCode, 200);
+    const catBody = JSON.parse(catRes.body);
+    assert.equal(catBody.items.length, 5);
+
+    // 3. Create XTR star-invoice + cancelled verify does not unlock + paid verify unlocks
+    const invRes = await storeHandler({
+      rawPath: '/store/star-invoice',
+      httpMethod: 'POST',
+      headers: { 'X-Telegram-Init-Data': playerInit },
+      body: JSON.stringify({ item_id: 'living-card-art' }),
+    });
+    assert.equal(invRes.statusCode, 200);
+    const invBody = JSON.parse(invRes.body);
+    assert.equal(invBody.currency, 'XTR');
+    assert.ok(Buffer.byteLength(invBody.payload, 'utf8') <= 128);
+
+    const cancelRes = await storeHandler({
+      rawPath: '/store/verify-stars',
+      httpMethod: 'POST',
+      headers: { 'X-Telegram-Init-Data': playerInit },
+      body: JSON.stringify({ payload: invBody.payload, status: 'cancelled' }),
+    });
+    assert.equal(cancelRes.statusCode, 200);
+    assert.equal(JSON.parse(cancelRes.body).unlocked, false);
+
+    // New invoice -> paid
+    const invPaidRes = await storeHandler({
+      rawPath: '/store/star-invoice',
+      httpMethod: 'POST',
+      headers: { 'X-Telegram-Init-Data': playerInit },
+      body: JSON.stringify({ item_id: 'living-card-art' }),
+    });
+    const invPaidBody = JSON.parse(invPaidRes.body);
+    const verifyPaid = await storeHandler({
+      rawPath: '/store/verify-stars',
+      httpMethod: 'POST',
+      headers: { 'X-Telegram-Init-Data': playerInit },
+      body: JSON.stringify({ payload: invPaidBody.payload, status: 'paid' }),
+    });
+    assert.equal(verifyPaid.statusCode, 200);
+    const verifyPaidBody = JSON.parse(verifyPaid.body);
+    assert.equal(verifyPaidBody.unlocked, true);
+    assert.equal(verifyPaidBody.player.livingCardArt, true);
+
+    // 4. Admin sets elite-aura to 0 (PRICELESS) -> store lambda unlocks immediately
+    const priceRes = await adminBot({
+      headers: { 'X-Telegram-Init-Data': adminInit },
+      body: JSON.stringify({ action: 'set-store-price', itemId: 'elite-aura', stars: 0 }),
+    });
+    assert.equal(priceRes.statusCode, 200);
+
+    const freeInv = await storeHandler({
+      rawPath: '/store/star-invoice',
+      httpMethod: 'POST',
+      headers: { 'X-Telegram-Init-Data': playerInit },
+      body: JSON.stringify({ item_id: 'elite-aura' }),
+    });
+    assert.equal(freeInv.statusCode, 200);
+    const freeBody = JSON.parse(freeInv.body);
+    assert.equal(freeBody.unlockedImmediately, true);
+    assert.equal(freeBody.isPriceless, true);
+    assert.equal(freeBody.player.eliteAuraUnlocked, true);
+  });
+});
+

@@ -610,3 +610,106 @@ test('Telegram Bot Webhook: enforces admin/private-group auth, executes guided w
     }
   });
 });
+
+test('Admin Bot & API Upgrades: /help, /adminhelp, /cards pagination, /stats game config, /setprice PRICELESS, /giftitem, and 0-5★ + supply editing', async () => {
+  await withAdminEnv(async () => {
+    const { baseUrl, close } = await startTestServer();
+    try {
+      const adminInit = makeSignedInitData(ADMIN_TG_ID, 'CommanderAdmin');
+      const playerInit = makeSignedInitData(NORMAL_TG_ID, 'StoreTarget');
+
+      await fetch(`${baseUrl}/api/auth/telegram`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': playerInit },
+        body: JSON.stringify({}),
+      });
+
+      const sendBot = async (text: string) => {
+        const res = await fetch(`${baseUrl}/api/telegram/webhook`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Telegram-Bot-Api-Secret-Token': WEBHOOK_SECRET,
+          },
+          body: JSON.stringify({
+            update_id: 99,
+            message: {
+              message_id: 99,
+              from: { id: ADMIN_TG_ID, username: 'admin' },
+              chat: { id: ADMIN_TG_ID, type: 'private' },
+              text,
+            },
+          }),
+        });
+        return (await res.json()) as { handled?: boolean; replies?: { text: string }[] };
+      };
+
+      // 1. /help and /adminhelp
+      const helpRes = await sendBot('/help');
+      assert.equal(helpRes.handled, true);
+      assert.ok(helpRes.replies?.[0]?.text.includes('ADMIN COMMAND GUIDE'));
+      assert.ok(helpRes.replies?.[0]?.text.includes('/giftitem'));
+
+      const adminHelpRes = await sendBot('/adminhelp');
+      assert.ok(adminHelpRes.replies?.[0]?.text.includes('/setprice'));
+
+      // 2. /cards 1 pagination + GET /api/admin/cards?page=1
+      const cardsBot = await sendBot('/cards 1');
+      assert.ok(cardsBot.replies?.[0]?.text.includes('GLOBAL CARDS REGISTRY (Page 1/'));
+
+      const cardsApi = await fetch(`${baseUrl}/api/admin/cards?page=1`, {
+        headers: { 'X-Telegram-Init-Data': adminInit },
+      });
+      assert.equal(cardsApi.status, 200);
+      const cardsJson = (await cardsApi.json()) as { page: number; cards: unknown[]; totalCards: number };
+      assert.equal(cardsJson.page, 1);
+      assert.ok(cardsJson.cards.length > 0);
+
+      // 3. /stats view & update + PUT /api/admin/game-config validation
+      const statsView = await sendBot('/stats');
+      assert.ok(statsView.replies?.[0]?.text.includes('GLOBAL GAME STATS'));
+
+      const statsUpdate = await sendBot('/stats baseCoreHp=14 packPrice=35 perfectFitWarriorAtk=2');
+      assert.ok(statsUpdate.replies?.[0]?.text.includes('Global Stats Updated!'));
+      assert.ok(statsUpdate.replies?.[0]?.text.includes('Core HP: 14'));
+
+      const badConfigRes = await fetch(`${baseUrl}/api/admin/game-config`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': adminInit },
+        body: JSON.stringify({ baseCoreHp: 999 }),
+      });
+      assert.equal(badConfigRes.status, 400);
+
+      // 4. /editcard with 0-5 stars, motif, and supply=N
+      const created = await fetch(`${baseUrl}/api/admin/cards`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': adminInit },
+        body: JSON.stringify({
+          id: 'card-star-test',
+          name: 'Starlight Crab',
+          classType: 'SENTINEL',
+          rarity: 'RARE',
+          starTier: 0,
+          atk: 2,
+          def: 5,
+          hp: 11,
+          artMotifKey: 'paperclip-crab',
+        }),
+      });
+      assert.equal(created.status, 201);
+
+      const editRes = await sendBot('/editcard card-star-test stars=3 motif=hoodie-void-kid supply=25');
+      assert.ok(editRes.replies?.[0]?.text.includes('3★'));
+
+      // 5. /setprice priceless & /giftitem
+      const setPriceRes = await sendBot('/setprice extra-emotes priceless');
+      assert.ok(setPriceRes.replies?.[0]?.text.includes('PRICELESS (0★)'));
+
+      const giftItemRes = await sendBot(`/giftitem ${NORMAL_TG_ID} founder-bundle`);
+      assert.ok(giftItemRes.replies?.[0]?.text.includes('GIFTED & unlocked'));
+    } finally {
+      await close();
+    }
+  });
+});
+

@@ -4,6 +4,7 @@ import {
   adminCreateCard,
   adminCreateEffect,
   adminEditCard,
+  adminGetCardsPage,
   adminGiftPlayer,
   adminGiftStoreItem,
   adminResetDatabase,
@@ -12,6 +13,7 @@ import {
   adminSetStorePrice,
   adminToggleScenario,
   adminUnbanPlayer,
+  adminUpdateGameConfig,
   adminUpdatePackConfig,
   adminUpdateSeason,
   adminUpsertScenario,
@@ -33,7 +35,12 @@ import {
   type DatabaseState,
   type ServerStore,
 } from './store.ts';
-import type { StoreItemId } from '../src/gameState.ts';
+import {
+  ALL_CARD_ART_MOTIF_KEYS,
+  DEFAULT_GAME_CONFIG,
+  STORE_CATALOG,
+  type StoreItemId,
+} from '../src/gameState.ts';
 
 export interface TelegramInlineButton {
   text: string;
@@ -109,6 +116,11 @@ function buildAdminMainMenu(): { inline_keyboard: TelegramInlineButton[][] } {
     inline_keyboard: [
       [
         { text: 'Summary', callback_data: 'menu:admin' },
+        { text: 'Help Guide', callback_data: 'menu:help' },
+        { text: 'Cards', callback_data: 'menu:cards:1' },
+      ],
+      [
+        { text: 'Global Stats', callback_data: 'menu:stats' },
         { text: 'Economy', callback_data: 'menu:economy' },
         { text: 'Season', callback_data: 'menu:season' },
       ],
@@ -164,7 +176,77 @@ function formatSummaryText(db: DatabaseState): string {
     `Pack Opens: ${s.totalPackOpens} · Battles: ${s.totalBattles}`,
     `Anti-Cheat Events: ${s.antiCheatEvents} · Audit Logs: ${s.auditLogCount}`,
     ``,
-    `Commands: /createeffect /createcard /editcard /packconfig /scenario /gift /report /ban /unban /season /ascend /resetdb /economy`,
+    `Commands: /help /cards /stats /createeffect /createcard /editcard /packconfig /scenario /gift /giftitem /setprice /report /ban /unban /season /ascend /resetdb /economy`,
+  ].join('\n');
+}
+
+function formatAdminHelpText(): string {
+  const itemIds = STORE_CATALOG.map((it) => it.id).join(', ');
+  return [
+    `THE ASCENDED · ADMIN COMMAND GUIDE`,
+    ``,
+    `1. OVERVIEW & REPORTS`,
+    `• /admin — Dashboard summary & interactive menu`,
+    `• /help or /adminhelp — This complete command reference`,
+    `• /report <tg_id|season|economy> — Detailed player ledger or global report`,
+    `• /economy — Cores flow, pack drop rates & drift audit`,
+    ``,
+    `2. CARDS & EFFECTS (0–5★, 30 MOTIFS)`,
+    `• /cards [page] — Paginated global cards with stars, ATK/DEF/HP, motif, supply & weight`,
+    `• /createcard — 8-step guided card builder (or /createcard {JSON})`,
+    `• /editcard <id> key=val — Edit card: atk=6 def=4 hp=14 stars=0..5 weight=20 supply=100 motif=<key> effectId=<id> active=true|false`,
+    `• /createeffect — Guided effect creator or /createeffect template=empower_atk`,
+    ``,
+    `3. BALANCE & STORE PRICING`,
+    `• /stats — View Core HP, Perfect Fit bonuses, Pack price, Season days & Store prices`,
+    `• /stats baseCoreHp=14 packPrice=35 perfectFitWarriorAtk=2 liquidHpScale=1.1 — Adjust live balance`,
+    `• /packconfig price=40 COMMON=38 RARE=30 MYTHIC=19 SHADOW=9 LEGENDARY=4 holo=25`,
+    `• /setprice <item_id> <stars|free|priceless> [tg_id] — Set Telegram Stars price (0 = PRICELESS)`,
+    `• /giftitem <tg_id> <item_id> — Instantly grant Store item (${itemIds})`,
+    ``,
+    `4. PLAYERS, SCENARIOS & SEASON`,
+    `• /gift <tg_id> cores=100 insight=2 rp=50 card=<id> shadow=<id>`,
+    `• /scenario list | /scenario toggle <id> on|off | /scenario {JSON}`,
+    `• /season day=<N> days=<N> | /season reset | /season reset_leaderboard`,
+    `• /ban <tg_id> [reason] | /unban <tg_id> | /ascend <tg_id> [rank] | /resetdb`,
+    `• /cancel — Abort any active wizard`,
+  ].join('\n');
+}
+
+function formatCardsPageText(db: DatabaseState, page = 1): { text: string; totalPages: number; page: number } {
+  const res = adminGetCardsPage(db, page, 8);
+  const lines = res.cards.map((c) => {
+    const supply = c.maxSupply ? `${c.mintedCount ?? 0}/${c.maxSupply}` : `${c.mintedCount ?? 0}/∞`;
+    return `• ${c.id} | ${c.name} [${c.classType}·${c.rarity}·${c.starTier}★] ATK:${c.atk} DEF:${c.def} HP:${c.hp ?? '?'} Mot:${c.artMotifKey} Eff:${c.effectId ?? 'none'} Wt:${c.packWeight} Sup:${supply}${c.active ? '' : ' [OFF]'}`;
+  });
+  const text = [
+    `GLOBAL CARDS REGISTRY (Page ${res.page}/${res.totalPages} · Total ${res.totalCards})`,
+    ...lines,
+    ``,
+    `Usage: /cards <page> | /editcard <id> atk=6 def=4 hp=14 stars=3 motif=<key> weight=20 supply=50`,
+    `Available 30 Motifs: ${ALL_CARD_ART_MOTIF_KEYS.slice(0, 10).join(', ')} (+20 more)`,
+  ].join('\n');
+  return { text, totalPages: res.totalPages, page: res.page };
+}
+
+function formatGlobalStatsText(db: DatabaseState): string {
+  const gc = db.game_config ?? DEFAULT_GAME_CONFIG;
+  const pc = db.pack_config;
+  const sc = ensureStoreConfig(db);
+  const storeLines = STORE_CATALOG.map((it) => {
+    const price = sc.priceOverrides[it.id] ?? it.defaultStars;
+    return `${it.id}: ${price === 0 ? 'PRICELESS (0★)' : `${price}★`}`;
+  }).join(' | ');
+  return [
+    `GLOBAL GAME STATS & BALANCE CONFIG`,
+    `Core HP: ${gc.baseCoreHp} · Liquid HP Scale: ${gc.liquidHpScale}x`,
+    `Perfect Fit Bonuses: Warrior +${gc.perfectFitWarriorAtk} ATK · Sentinel +${gc.perfectFitSentinelDef} DEF · Mage +${gc.perfectFitMageSpecial}`,
+    `Pack Price: ${gc.packPrice} Cores · Holo Odds: ${pc.holoUnlockOddsPct}%`,
+    `Rarity Odds: C ${pc.rarityWeights.COMMON}% / R ${pc.rarityWeights.RARE}% / M ${pc.rarityWeights.MYTHIC}% / S ${pc.rarityWeights.SHADOW}% / L ${pc.rarityWeights.LEGENDARY}%`,
+    `Season Length: ${gc.seasonTotalDays} days (Season ${db.season_config.season_id} Day ${db.season_config.season_day})`,
+    `Store Stars: ${storeLines}`,
+    ``,
+    `Adjust: /stats baseCoreHp=14 packPrice=35 perfectFitWarriorAtk=2 perfectFitSentinelDef=2 perfectFitMageSpecial=2 liquidHpScale=1.1 seasonTotalDays=90`,
   ].join('\n');
 }
 
@@ -275,15 +357,21 @@ export async function handleTelegramWebhookUpdate(opts: {
         const parsed = JSON.parse(String(pq.invoice_payload ?? '{}')) as {
           invoiceId?: string;
           playerId?: string;
+          telegramId?: string;
           itemId?: string;
         };
         const cfg = ensureStoreConfig(db);
         const inv = parsed.invoiceId ? cfg.pendingInvoices[parsed.invoiceId] : undefined;
+        const ownerMatches = Boolean(
+          inv &&
+          ((parsed.playerId && inv.playerId === parsed.playerId) ||
+            (parsed.telegramId && inv.telegramId === parsed.telegramId)),
+        );
         if (
           inv &&
+          ownerMatches &&
           pq.currency === 'XTR' &&
-          Number(pq.total_amount) === inv.amountStars &&
-          inv.playerId === parsed.playerId
+          Number(pq.total_amount) === inv.amountStars
         ) {
           valid = true;
         } else {
@@ -337,10 +425,15 @@ export async function handleTelegramWebhookUpdate(opts: {
         const parsed = JSON.parse(String(sp.invoice_payload ?? '{}')) as {
           invoiceId?: string;
           playerId?: string;
+          telegramId?: string;
           itemId?: StoreItemId;
         };
         const cfg = ensureStoreConfig(db);
         const inv = parsed.invoiceId ? cfg.pendingInvoices[parsed.invoiceId] : undefined;
+        const resolvedPlayerId =
+          inv?.playerId ??
+          parsed.playerId ??
+          (parsed.telegramId ? db.telegramIndex[parsed.telegramId] : undefined);
         if (
           inv &&
           sp.currency === 'XTR' &&
@@ -352,8 +445,8 @@ export async function handleTelegramWebhookUpdate(opts: {
           applyStoreUnlockToPlayerRecord(db, inv.playerId, inv.itemId);
           grantedOk = true;
           grantText = `Unlocked ${inv.itemId} via Telegram Stars!`;
-        } else if (parsed.playerId && parsed.itemId && db.players[parsed.playerId]) {
-          applyStoreUnlockToPlayerRecord(db, parsed.playerId, parsed.itemId);
+        } else if (resolvedPlayerId && parsed.itemId && db.players[resolvedPlayerId]) {
+          applyStoreUnlockToPlayerRecord(db, resolvedPlayerId, parsed.itemId);
           grantedOk = true;
           grantText = `Unlocked ${parsed.itemId} via Telegram Stars!`;
         }
@@ -445,6 +538,28 @@ export async function handleTelegramWebhookUpdate(opts: {
       const data = callbackQuery.data;
       if (data === 'menu:admin') {
         reply(formatSummaryText(db), buildAdminMainMenu());
+        return;
+      }
+      if (data === 'menu:help') {
+        reply(formatAdminHelpText(), buildAdminMainMenu());
+        return;
+      }
+      if (data.startsWith('menu:cards:')) {
+        const pageNum = Math.max(1, Number(data.slice('menu:cards:'.length)) || 1);
+        const pageView = formatCardsPageText(db, pageNum);
+        const navRow: TelegramInlineButton[] = [];
+        if (pageView.page > 1) {
+          navRow.push({ text: '← Prev', callback_data: `menu:cards:${pageView.page - 1}` });
+        }
+        if (pageView.page < pageView.totalPages) {
+          navRow.push({ text: 'Next →', callback_data: `menu:cards:${pageView.page + 1}` });
+        }
+        navRow.push({ text: 'Admin Menu', callback_data: 'menu:admin' });
+        reply(pageView.text, { inline_keyboard: [navRow] });
+        return;
+      }
+      if (data === 'menu:stats') {
+        reply(formatGlobalStatsText(db), buildAdminMainMenu());
         return;
       }
       if (data === 'menu:economy') {
@@ -552,9 +667,63 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
 
-      if (cmd === '/admin' || cmd === '/start' || cmd === '/help') {
+      if (cmd === '/admin' || cmd === '/start') {
         clearWizard();
         reply(formatSummaryText(db), buildAdminMainMenu());
+        return;
+      }
+
+      if (cmd === '/help' || cmd === '/adminhelp') {
+        clearWizard();
+        reply(formatAdminHelpText(), buildAdminMainMenu());
+        return;
+      }
+
+      if (cmd === '/cards') {
+        const pageNum = Math.max(1, Number(restTokens[0] ?? 1) || 1);
+        const pageView = formatCardsPageText(db, pageNum);
+        const navRow: TelegramInlineButton[] = [];
+        if (pageView.page > 1) {
+          navRow.push({ text: '← Prev', callback_data: `menu:cards:${pageView.page - 1}` });
+        }
+        if (pageView.page < pageView.totalPages) {
+          navRow.push({ text: 'Next →', callback_data: `menu:cards:${pageView.page + 1}` });
+        }
+        navRow.push({ text: 'Admin Menu', callback_data: 'menu:admin' });
+        reply(pageView.text, { inline_keyboard: [navRow] });
+        return;
+      }
+
+      if (cmd === '/stats') {
+        const jsonPayload = tryParseJsonTail(restStr);
+        if (jsonPayload) {
+          const res = adminUpdateGameConfig(db, actor, jsonPayload);
+          reply(
+            res.ok
+              ? `Global Stats Updated!\n${formatGlobalStatsText(db)}`
+              : `Stats update rejected: ${res.error}`,
+          );
+          return;
+        }
+        const kvs = parseInlineKeyValues(restTokens);
+        if (Object.keys(kvs).length > 0) {
+          const patch: Record<string, unknown> = {};
+          if (kvs.baseCoreHp) patch.baseCoreHp = Number(kvs.baseCoreHp);
+          if (kvs.packPrice) patch.packPrice = Number(kvs.packPrice);
+          if (kvs.perfectFitWarriorAtk) patch.perfectFitWarriorAtk = Number(kvs.perfectFitWarriorAtk);
+          if (kvs.perfectFitSentinelDef) patch.perfectFitSentinelDef = Number(kvs.perfectFitSentinelDef);
+          if (kvs.perfectFitMageSpecial) patch.perfectFitMageSpecial = Number(kvs.perfectFitMageSpecial);
+          if (kvs.liquidHpScale) patch.liquidHpScale = Number(kvs.liquidHpScale);
+          if (kvs.seasonTotalDays) patch.seasonTotalDays = Number(kvs.seasonTotalDays);
+          const res = adminUpdateGameConfig(db, actor, patch);
+          reply(
+            res.ok
+              ? `Global Stats Updated!\n${formatGlobalStatsText(db)}`
+              : `Stats update rejected: ${res.error}`,
+          );
+          return;
+        }
+        reply(formatGlobalStatsText(db), buildAdminMainMenu());
         return;
       }
 
@@ -675,7 +844,13 @@ export async function handleTelegramWebhookUpdate(opts: {
           if (kvs.def) patch.def = Number(kvs.def);
           if (kvs.hp) patch.hp = Number(kvs.hp);
           if (kvs.effectId !== undefined) patch.effectId = kvs.effectId === 'none' ? undefined : kvs.effectId;
+          if (kvs.motif) patch.artMotifKey = kvs.motif;
+          if (kvs.color) patch.visualColor = kvs.color;
           if (kvs.weight) patch.packWeight = Number(kvs.weight);
+          if (kvs.supply !== undefined || kvs.maxSupply !== undefined) {
+            const rawSup = kvs.supply ?? kvs.maxSupply;
+            patch.maxSupply = rawSup === 'unlimited' || rawSup === 'null' ? null : Number(rawSup);
+          }
           if (kvs.cap) patch.maxUpgradeCap = Number(kvs.cap);
           if (kvs.burn) patch.burnValue = Number(kvs.burn);
           if (kvs.penalty) patch.mythicPenalty = kvs.penalty;
@@ -683,14 +858,14 @@ export async function handleTelegramWebhookUpdate(opts: {
           const res = adminEditCard(db, actor, cardId, patch);
           reply(
             res.ok
-              ? `Updated card '${res.data!.card.id}' (${res.data!.card.rarity} ${res.data!.card.starTier}★ ATK ${res.data!.card.atk} DEF ${res.data!.card.def})`
+              ? `Updated card '${res.data!.card.id}' (${res.data!.card.rarity} ${res.data!.card.starTier}★ ATK ${res.data!.card.atk} DEF ${res.data!.card.def} HP ${res.data!.card.hp ?? ''})`
               : `Edit rejected: ${res.error}`,
           );
           return;
         }
         setWizard('editcard', 1, { cardId });
         reply(
-          `EDITING ${card.id} (${card.name}, ${card.classType}, ${card.rarity} ${card.starTier}★, ATK ${card.atk}/DEF ${card.def}/HP ${card.hp ?? 10}, Effect: ${card.effectId ?? 'none'}, Weight: ${card.packWeight}).\nSend JSON patch or key=value pairs (e.g. atk=6 def=4 weight=20):`,
+          `EDITING ${card.id} (${card.name}, ${card.classType}, ${card.rarity} ${card.starTier}★, ATK ${card.atk}/DEF ${card.def}/HP ${card.hp ?? 10}, Motif: ${card.artMotifKey}, Effect: ${card.effectId ?? 'none'}, Weight: ${card.packWeight}, Supply: ${card.maxSupply ?? '∞'}).\nSend JSON patch or key=value pairs (e.g. atk=6 def=4 stars=3 motif=hoodie-void-kid weight=20 supply=100):`,
         );
         return;
       }
@@ -868,12 +1043,12 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
 
-      if (cmd === '/giftstore') {
+      if (cmd === '/giftstore' || cmd === '/giftitem') {
         const targetTg = restTokens[0];
         const itemId = restTokens[1] || 'living-card-art';
         const freeOfferOnly = restTokens.includes('free');
         if (!targetTg) {
-          reply('Usage: /giftstore <telegram_id> <itemId> [free]\nItems: living-card-art, holo-foil-bundle, elite-aura, extra-emotes, founder-bundle');
+          reply('Usage: /giftitem <telegram_id> <item_id> [free]\nItems: living-card-art, holo-foil-bundle, elite-aura, extra-emotes, founder-bundle');
           return;
         }
         const res = adminGiftStoreItem(db, actor, {
@@ -881,9 +1056,15 @@ export async function handleTelegramWebhookUpdate(opts: {
           itemId,
           freeOfferOnly,
         });
+        if (!freeOfferOnly && res.ok) {
+          const pid = db.telegramIndex[targetTg.trim()];
+          if (pid && db.players[pid]) {
+            applyStoreUnlockToPlayerRecord(db, pid, itemId as StoreItemId, { gifted: true });
+          }
+        }
         reply(
           res.ok
-            ? `Store gift applied for ${targetTg}: ${res.data!.itemId} (${res.data!.unlockedDirectly ? 'unlocked directly' : 'FREE FOR YOU in Store'})`
+            ? `Store gift applied for ${targetTg}: ${res.data!.itemId} (${res.data!.unlockedDirectly ? 'GIFTED & unlocked' : 'FREE FOR YOU in Store'})`
             : `Store gift rejected: ${res.error}`,
         );
         return;
@@ -909,12 +1090,18 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
 
-      if (cmd === '/setstarprice') {
+      if (cmd === '/setstarprice' || cmd === '/setprice') {
         const itemId = restTokens[0];
-        const stars = restTokens[1] !== undefined ? Number(restTokens[1]) : NaN;
+        const rawPrice = restTokens[1]?.toLowerCase();
+        const stars =
+          rawPrice === 'free' || rawPrice === 'priceless'
+            ? 0
+            : restTokens[1] !== undefined
+              ? Number(restTokens[1])
+              : NaN;
         const targetTg = restTokens[2];
         if (!itemId || !Number.isFinite(stars)) {
-          reply('Usage: /setstarprice <itemId> <stars> [telegram_id]');
+          reply('Usage: /setprice <item_id> <stars|free|priceless> [telegram_id]');
           return;
         }
         const res = adminSetStorePrice(db, actor, {
@@ -924,7 +1111,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         });
         reply(
           res.ok
-            ? `Store price updated (${res.data!.scope}): ${res.data!.itemId} = ${res.data!.stars} Stars${res.data!.telegramId ? ` for ${res.data!.telegramId}` : ''}`
+            ? `Store price updated (${res.data!.scope}): ${res.data!.itemId} = ${res.data!.stars === 0 ? 'PRICELESS (0★)' : `${res.data!.stars} Stars`}${res.data!.telegramId ? ` for ${res.data!.telegramId}` : ''}`
             : `Store price rejected: ${res.error}`,
         );
         return;
@@ -1009,7 +1196,7 @@ export async function handleTelegramWebhookUpdate(opts: {
       if (wiz.step === 3) {
         wiz.draft.rarity = trimmed.toUpperCase();
         wiz.step = 4;
-        reply('CREATE CARD (Step 4/8) · Enter Star Tier (1 to 5):');
+        reply('CREATE CARD (Step 4/8) · Enter Star Tier (0 to 5):');
         return;
       }
       if (wiz.step === 4) {
@@ -1024,7 +1211,9 @@ export async function handleTelegramWebhookUpdate(opts: {
         wiz.draft.def = d;
         wiz.draft.hp = h;
         wiz.step = 6;
-        reply('CREATE CARD (Step 6/8) · Enter motif & #hex color (e.g. "abyss-blade #DC2626" or "auto"):');
+        reply(
+          `CREATE CARD (Step 6/8) · Enter art motif & #hex color (e.g. "hoodie-void-kid #7C3AED" or "auto").\nMotifs: ${ALL_CARD_ART_MOTIF_KEYS.slice(0, 12).join(', ')} (+18 more)`,
+        );
         return;
       }
       if (wiz.step === 6) {
@@ -1048,7 +1237,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         }
         wiz.step = 8;
         reply(
-          'CREATE CARD (Step 8/8) · Enter packWeight maxUpgradeCap burnValue shadowExtractable [mythicPenalty] (e.g. "12 5 25 true" or "12 5 25 true Recoil -1 Core"):',
+          'CREATE CARD (Step 8/8) · Enter packWeight maxUpgradeCap burnValue shadowExtractable [mythicPenalty] [supply=N] (e.g. "12 5 25 true" or "12 5 25 true Recoil -1 Core"):',
         );
         return;
       }
@@ -1058,12 +1247,22 @@ export async function handleTelegramWebhookUpdate(opts: {
         if (parts[1]) wiz.draft.maxUpgradeCap = Number(parts[1]);
         if (parts[2]) wiz.draft.burnValue = Number(parts[2]);
         if (parts[3]) wiz.draft.shadowExtractable = parts[3] === 'true';
-        if (parts.length > 4) wiz.draft.mythicPenalty = parts.slice(4).join(' ');
+        const remaining = parts.slice(4);
+        const penaltyTokens: string[] = [];
+        for (const tok of remaining) {
+          if (tok.startsWith('supply=')) {
+            const val = tok.slice('supply='.length);
+            wiz.draft.maxSupply = val === 'unlimited' ? null : Number(val);
+          } else {
+            penaltyTokens.push(tok);
+          }
+        }
+        if (penaltyTokens.length > 0) wiz.draft.mythicPenalty = penaltyTokens.join(' ');
         const res = adminCreateCard(db, actor, wiz.draft);
         clearWizard();
         reply(
           res.ok
-            ? `Card Registered!\nID: ${res.data!.card.id}\nName: ${res.data!.card.name} (${res.data!.card.rarity} ${res.data!.card.starTier}★)\nStats: ATK ${res.data!.card.atk} DEF ${res.data!.card.def} HP ${res.data!.card.hp}\nEffect: ${res.data!.card.effectId ?? 'None'}\nGlobal Pool Count: ${res.data!.totalCards}`
+            ? `Card Registered!\nID: ${res.data!.card.id}\nName: ${res.data!.card.name} (${res.data!.card.rarity} ${res.data!.card.starTier}★)\nStats: ATK ${res.data!.card.atk} DEF ${res.data!.card.def} HP ${res.data!.card.hp}\nMotif: ${res.data!.card.artMotifKey} · Supply: ${res.data!.card.maxSupply ?? '∞'}\nEffect: ${res.data!.card.effectId ?? 'None'}\nGlobal Pool Count: ${res.data!.totalCards}`
             : `Card validation failed: ${res.error}`,
         );
         return;
@@ -1082,6 +1281,11 @@ export async function handleTelegramWebhookUpdate(opts: {
         if (kvs.weight) out.packWeight = Number(kvs.weight);
         if (kvs.rarity) out.rarity = kvs.rarity.toUpperCase();
         if (kvs.stars) out.starTier = Number(kvs.stars);
+        if (kvs.motif) out.artMotifKey = kvs.motif;
+        if (kvs.supply !== undefined || kvs.maxSupply !== undefined) {
+          const rawSup = kvs.supply ?? kvs.maxSupply;
+          out.maxSupply = rawSup === 'unlimited' || rawSup === 'null' ? null : Number(rawSup);
+        }
         if (kvs.effectId !== undefined) out.effectId = kvs.effectId === 'none' ? undefined : kvs.effectId;
         return out;
       })();

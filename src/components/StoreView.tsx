@@ -9,9 +9,9 @@ import {
   type StoreItemId,
 } from '../gameState';
 import {
-  confirmStorePurchase,
-  createStoreInvoice,
+  createStoreStarInvoice,
   fetchStoreCatalog,
+  verifyStoreStarsPurchase,
 } from '../apiClient';
 import {
   AuraRingEmblemIcon,
@@ -122,7 +122,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
 
     setBusyItemId(item.id);
     try {
-      const invoice = await createStoreInvoice(item.id, player);
+      const invoice = await createStoreStarInvoice(item.id, player);
 
       if (invoice.alreadyOwned && invoice.player) {
         setPlayer(invoice.player);
@@ -135,36 +135,48 @@ export const StoreView: React.FC<StoreViewProps> = ({
         setPlayer(invoice.player);
         await refreshCatalog(invoice.player);
         onNotice({
-          title: `${item.title} Claimed Free`,
-          subtitle: invoice.isGiftedFree ? 'Admin Gift Unlocked' : 'Added to your Vault',
+          title: invoice.isPriceless ? `${item.title} Claimed (PRICELESS)` : `${item.title} Claimed Free`,
+          subtitle: invoice.isGiftedFree ? 'GIFTED by Admin · Added to Vault' : 'Unlocked in your Vault',
           kind: 'star',
         });
         return;
       }
 
       const tgOpenInvoice = window.Telegram?.WebApp?.openInvoice;
-      if (invoice.invoiceUrl && tgOpenInvoice && invoice.invoiceId) {
+      if (invoice.invoiceUrl && tgOpenInvoice) {
         const status = await new Promise<string>((resolve) => {
           tgOpenInvoice(invoice.invoiceUrl!, (st) => resolve(st));
         });
-        if (status !== 'paid') {
+        const verified = await verifyStoreStarsPurchase(
+          {
+            invoiceId: invoice.invoiceId,
+            payload: invoice.payload,
+            itemId: item.id,
+            status,
+          },
+          player,
+        );
+        if (verified.player) {
+          setPlayer(verified.player);
+          await refreshCatalog(verified.player);
+        }
+        if (status !== 'paid' || !verified.unlocked) {
+          const normalized = status.toLowerCase();
           onNotice({
-            title: 'Telegram Stars Checkout Cancelled',
-            subtitle: `Status: ${status}`,
+            title:
+              normalized === 'refunded'
+                ? 'Telegram Stars Refunded'
+                : normalized === 'failed'
+                  ? 'Telegram Stars Payment Failed'
+                  : 'Telegram Stars Checkout Cancelled',
+            subtitle:
+              normalized === 'refunded'
+                ? `${item.title} refund processed cleanly`
+                : `No Stars charged (${status})`,
             kind: 'warn',
           });
           return;
         }
-        const confirmed = await confirmStorePurchase(
-          {
-            invoiceId: invoice.invoiceId,
-            itemId: item.id,
-            telegramStatus: status,
-          },
-          player,
-        );
-        setPlayer(confirmed.player);
-        await refreshCatalog(confirmed.player);
         onNotice({
           title: `Unlocked ${item.title}`,
           subtitle: `Paid ${invoice.amountStars ?? item.defaultStars} Telegram Stars`,
@@ -174,10 +186,12 @@ export const StoreView: React.FC<StoreViewProps> = ({
       }
 
       // Preview checkout flow when running outside Telegram WebApp or without bot token
-      const confirmed = await confirmStorePurchase(
+      const confirmed = await verifyStoreStarsPurchase(
         {
           invoiceId: invoice.invoiceId ?? `preview-inv-${item.id}`,
+          payload: invoice.payload,
           itemId: item.id,
+          status: 'paid',
           previewToken: invoice.previewToken,
         },
         player,
@@ -272,8 +286,10 @@ export const StoreView: React.FC<StoreViewProps> = ({
       >
         {items.map((item) => {
           const owned = Boolean(item.owned || isStoreItemOwned(player, item.id));
+          const gifted = Boolean(item.gifted || player.storeGiftedItems?.includes(item.id));
           const stars = item.effectiveStars ?? item.defaultStars;
-          const isFreeGift = !owned && (Boolean(item.isGiftedFree) || stars === 0);
+          const isPriceless = !owned && (Boolean(item.isPriceless) || (stars === 0 && !item.isGiftedFree));
+          const isFreeGift = !owned && Boolean(item.isGiftedFree);
           const isBusy = busyItemId === item.id;
 
           return (
@@ -300,7 +316,11 @@ export const StoreView: React.FC<StoreViewProps> = ({
                     </h2>
                     {isFreeGift ? (
                       <span className="rounded-md px-1.5 py-[1px] bg-gradient-to-r from-[#F59E0B] to-[#FEF08A] text-[8px] font-black text-[#1A0D02] whitespace-nowrap">
-                        FREE FOR YOU
+                        GIFTED · FREE
+                      </span>
+                    ) : isPriceless ? (
+                      <span className="rounded-md px-1.5 py-[1px] bg-gradient-to-r from-[#FDE047] to-[#34D399] text-[8px] font-black text-[#0F172A] whitespace-nowrap">
+                        PRICELESS
                       </span>
                     ) : item.badge ? (
                       <span className="df-mini-well rounded-md px-1.5 py-[1px] text-[7.5px] font-black text-[#FFE2A8] whitespace-nowrap">
@@ -321,7 +341,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                     className="df-mini-well rounded-xl px-2.5 py-1.5 flex items-center gap-1 text-[10px] font-black text-[#A7F3D0]"
                   >
                     <CheckRuneIcon className="w-3.5 h-3.5 text-[#34D399]" />
-                    <span>OWNED</span>
+                    <span>{gifted ? 'GIFTED' : 'OWNED'}</span>
                   </span>
                 ) : (
                   <button
@@ -331,7 +351,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                     onClick={() => handlePurchase(item)}
                     className="rounded-xl px-2.5 py-1.5 flex items-center gap-1 text-[10.5px] font-black text-[#1A0D02] cursor-pointer active:scale-95 transition-transform disabled:opacity-50 border-t border-[#FFFBEB]/85 border-b border-[#78350F]"
                     style={{
-                      background: isFreeGift
+                      background: isFreeGift || isPriceless
                         ? 'linear-gradient(175deg, #FDE047 0%, #34D399 100%)'
                         : 'linear-gradient(175deg, #FEF08A 0%, #F59E0B 62%, #B45309 100%)',
                       boxShadow: '1px 2px 0 rgba(3, 2, 8, 0.85)',
@@ -339,7 +359,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                   >
                     <TelegramStarCoinIcon className="w-4 h-4 shrink-0" />
                     <span className="tabular-nums">
-                      {isBusy ? '...' : isFreeGift ? 'CLAIM FREE' : `${stars} ★`}
+                      {isBusy ? '...' : isPriceless ? 'PRICELESS' : isFreeGift ? 'CLAIM FREE' : `${stars} ★`}
                     </span>
                   </button>
                 )}

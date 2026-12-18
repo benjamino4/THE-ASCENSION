@@ -166,6 +166,7 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
           activeScenario,
           unlimitedTurns: true,
           maxTurns: 999,
+          balanceConfig: db.game_config,
         });
 
         duel = { ...duel, unlimitedTurns: true, maxTurns: 999 };
@@ -257,6 +258,7 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
           activeScenario,
           unlimitedTurns,
           maxTurns: unlimitedTurns ? 999 : 4,
+          balanceConfig: db.game_config,
         });
 
         const battleId = `btl-${crypto.randomBytes(8).toString('hex')}`;

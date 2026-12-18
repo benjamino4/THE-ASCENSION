@@ -88,6 +88,47 @@ var GLOBAL_S_RANK_LADDER = [
   { username: "@ChaHaeIn", rank: "S", rp: 5320, wins: 129, losses: 48, streak: 4 },
   { username: "@GoGunhee", rank: "S", rp: 5090, wins: 118, losses: 51, streak: 2 }
 ];
+var DEFAULT_GAME_CONFIG = {
+  baseCoreHp: 12,
+  packPrice: 40,
+  perfectFitWarriorAtk: 1,
+  perfectFitSentinelDef: 1,
+  perfectFitMageSpecial: 1,
+  liquidHpScale: 1,
+  seasonTotalDays: SEASON_LENGTH_DAYS
+};
+var ALL_CARD_ART_MOTIF_KEYS = [
+  "sprinkles-donut-monk",
+  "rubber-duck-reaper",
+  "pocket-cactus-cowboy",
+  "sock-puppet-sorcerer",
+  "bubble-tea-cyclops",
+  "paperclip-crab",
+  "vending-machine-mimic",
+  "toilet-paper-mummy",
+  "traffic-cone-knight",
+  "alarm-clock-demon",
+  "brick-back-yama",
+  "fang-wolf-tie",
+  "tin-can-ronin",
+  "grinning-ember-imp",
+  "blindfolded-axe-cat",
+  "fridge-box-paladin",
+  "sleepy-chain-turtle",
+  "bubble-helm-diver",
+  "goldfish-tank-guard",
+  "two-headed-door-golem",
+  "hoodie-void-kid",
+  "mask-selling-owl",
+  "screaming-teapot-wizard",
+  "three-eyed-jelly",
+  "static-tv-ghost",
+  "no-color-dog",
+  "paper-bag-phantom",
+  "inverted-cat",
+  "spiral-eye-mask",
+  "cracked-statue"
+];
 var STORE_CATALOG = [
   {
     id: "living-card-art",
@@ -135,6 +176,71 @@ var STORE_CATALOG = [
     cosmeticOnly: true
   }
 ];
+function getDefaultStarTierForRarity(rarity) {
+  switch (rarity) {
+    case "COMMON":
+      return 0;
+    case "RARE":
+      return 1;
+    case "MYTHIC":
+    case "EPIC":
+      return 3;
+    case "SHADOW":
+      return 4;
+    case "LEGENDARY":
+      return 5;
+  }
+}
+var RARITY_STAR_RANGES = {
+  COMMON: [0, 1, 2],
+  RARE: [0, 1, 2, 3],
+  MYTHIC: [2, 3, 4],
+  EPIC: [2, 3, 4],
+  SHADOW: [3, 4, 5],
+  LEGENDARY: [3, 4, 5]
+};
+function rollStarTierForCard(rarity, seed, baseTier) {
+  const allowed = RARITY_STAR_RANGES[rarity] ?? [0, 1, 2];
+  const roll = seededUnit(seed);
+  const picked = allowed[Math.min(allowed.length - 1, Math.floor(roll * allowed.length))];
+  if (typeof baseTier === "number" && roll > 0.72) {
+    return baseTier;
+  }
+  return picked;
+}
+function scaleCardStatsForStarTier(card, targetStarTier) {
+  const baseline = card.starTier ?? getDefaultStarTierForRarity(card.rarity);
+  const delta = targetStarTier - baseline;
+  const baseHp = getCardDisplayHp(card);
+  const role = getCardRole(card.special);
+  const maxStatByRarity = {
+    COMMON: { atk: 7, def: 6, hp: 14 },
+    RARE: { atk: 7, def: 7, hp: 15 },
+    MYTHIC: { atk: 8, def: 7, hp: 17 },
+    EPIC: { atk: 8, def: 7, hp: 17 },
+    SHADOW: { atk: 9, def: 8, hp: 18 },
+    LEGENDARY: { atk: 10, def: 8, hp: 18 }
+  };
+  const cap = maxStatByRarity[card.rarity];
+  let nextAtk = card.atk;
+  let nextDef = card.def;
+  let nextHp = baseHp;
+  if (delta !== 0) {
+    const atkShift = role === "STRIKE" ? delta : Math.trunc(delta / 2);
+    const defShift = role === "GUARD" ? delta : Math.trunc(delta / 2);
+    const hpShift = delta;
+    nextAtk = Math.max(1, Math.min(cap.atk, card.atk + atkShift));
+    nextDef = Math.max(1, Math.min(cap.def, card.def + defShift));
+    nextHp = Math.max(7, Math.min(cap.hp, baseHp + hpShift));
+  }
+  return {
+    ...card,
+    atk: nextAtk,
+    def: nextDef,
+    hp: nextHp,
+    starTier: targetStarTier
+  };
+}
 function getCardRole(special) {
   if (special === "Pierce" || special === "Double Attack") return "STRIKE";
   if (special === "Shield") return "GUARD";
@@ -157,6 +263,7 @@ var INITIAL_DECK = [
     special: "Double Attack",
     penaltyTag: "FROZEN -20%",
     artSourceName: "No-Color Dog",
+    starTier: 4,
     upgradeLevel: 0,
     equipped: true
   },
@@ -171,6 +278,7 @@ var INITIAL_DECK = [
     hp: 12,
     special: "Drain",
     mythicPenalty: "Recoil -1 Core",
+    starTier: 3,
     upgradeLevel: 0,
     equipped: true
   },
@@ -184,6 +292,7 @@ var INITIAL_DECK = [
     def: 5,
     hp: 14,
     special: "Shield",
+    starTier: 2,
     upgradeLevel: 0,
     equipped: true
   },
@@ -197,6 +306,7 @@ var INITIAL_DECK = [
     def: 2,
     hp: 10,
     special: "Pierce",
+    starTier: 0,
     upgradeLevel: 0,
     equipped: false
   },
@@ -210,6 +320,7 @@ var INITIAL_DECK = [
     def: 4,
     hp: 12,
     special: "Heal",
+    starTier: 1,
     upgradeLevel: 0,
     equipped: false
   }
@@ -263,6 +374,7 @@ var INITIAL_PLAYER_STATE = {
   packOpenCount: 0,
   livingCardArt: false,
   storeUnlocks: [],
+  storeGiftedItems: [],
   eliteAuraUnlocked: false,
   emotePackUnlocked: false,
   founderBundleUnlocked: false
@@ -527,7 +639,8 @@ var PACK_CARD_POOL = [
     atk: 4,
     def: 2,
     hp: 10,
-    special: "Pierce"
+    special: "Pierce",
+    starTier: 0
   },
   {
     id: "pack-common-sentinel",
@@ -538,7 +651,8 @@ var PACK_CARD_POOL = [
     atk: 2,
     def: 4,
     hp: 11,
-    special: "Shield"
+    special: "Shield",
+    starTier: 0
   },
   {
     id: "pack-rare-lancer",
@@ -549,7 +663,8 @@ var PACK_CARD_POOL = [
     atk: 5,
     def: 3,
     hp: 12,
-    special: "Pierce"
+    special: "Pierce",
+    starTier: 2
   },
   {
     id: "pack-rare-oracle",
@@ -560,7 +675,8 @@ var PACK_CARD_POOL = [
     atk: 3,
     def: 5,
     hp: 13,
-    special: "Shield"
+    special: "Shield",
+    starTier: 1
   },
   {
     id: "pack-mythic-blade",
@@ -572,7 +688,8 @@ var PACK_CARD_POOL = [
     def: 4,
     hp: 14,
     special: "Double Attack",
-    mythicPenalty: "Recoil -1 Core"
+    mythicPenalty: "Recoil -1 Core",
+    starTier: 3
   },
   {
     id: "pack-mythic-syphon",
@@ -584,7 +701,8 @@ var PACK_CARD_POOL = [
     def: 4,
     hp: 13,
     special: "Drain",
-    mythicPenalty: "Expose -1 DEF"
+    mythicPenalty: "Expose -1 DEF",
+    starTier: 3
   },
   {
     id: "pack-shadow-tank",
@@ -597,7 +715,8 @@ var PACK_CARD_POOL = [
     hp: 16,
     special: "Shield",
     penaltyTag: "FROZEN -20%",
-    artSourceName: "Paper-Bag Phantom"
+    artSourceName: "Paper-Bag Phantom",
+    starTier: 4
   },
   {
     id: "pack-legendary-monarch",
@@ -608,7 +727,8 @@ var PACK_CARD_POOL = [
     atk: 7,
     def: 5,
     hp: 15,
-    special: "Double Attack"
+    special: "Double Attack",
+    starTier: 5
   },
   {
     id: "pack-warrior-yama",
@@ -619,7 +739,8 @@ var PACK_CARD_POOL = [
     atk: 5,
     def: 3,
     hp: 12,
-    special: "Pierce"
+    special: "Pierce",
+    starTier: 2
   },
   {
     id: "pack-sentinel-goldfish",
@@ -630,7 +751,8 @@ var PACK_CARD_POOL = [
     atk: 3,
     def: 4,
     hp: 12,
-    special: "Shield"
+    special: "Shield",
+    starTier: 1
   },
   {
     id: "pack-sentinel-door",
@@ -642,7 +764,8 @@ var PACK_CARD_POOL = [
     def: 5,
     hp: 14,
     special: "Shield",
-    mythicPenalty: "Recoil -1 Core"
+    mythicPenalty: "Recoil -1 Core",
+    starTier: 3
   },
   {
     id: "pack-mage-jelly",
@@ -653,7 +776,8 @@ var PACK_CARD_POOL = [
     atk: 4,
     def: 4,
     hp: 14,
-    special: "Heal"
+    special: "Heal",
+    starTier: 5
   },
   {
     id: "pack-mage-tv",
@@ -665,7 +789,8 @@ var PACK_CARD_POOL = [
     def: 3,
     hp: 13,
     special: "Steal",
-    mythicPenalty: "Expose -1 DEF"
+    mythicPenalty: "Expose -1 DEF",
+    starTier: 3
   },
   {
     id: "pack-shadow-cat",
@@ -678,7 +803,8 @@ var PACK_CARD_POOL = [
     hp: 13,
     special: "Pierce",
     penaltyTag: "FROZEN -20%",
-    artSourceName: "Inverted Cat"
+    artSourceName: "Inverted Cat",
+    starTier: 4
   },
   {
     id: "pack-shadow-spiral",
@@ -691,7 +817,8 @@ var PACK_CARD_POOL = [
     hp: 14,
     special: "Drain",
     penaltyTag: "FROZEN -20%",
-    artSourceName: "Spiral-Eye Mask"
+    artSourceName: "Spiral-Eye Mask",
+    starTier: 4
   },
   {
     id: "pack-shadow-statue",
@@ -704,7 +831,8 @@ var PACK_CARD_POOL = [
     hp: 15,
     special: "Heal",
     penaltyTag: "FROZEN -20%",
-    artSourceName: "Cracked Statue"
+    artSourceName: "Cracked Statue",
+    starTier: 3
   },
   {
     id: "pack-donut-monk",
@@ -715,7 +843,8 @@ var PACK_CARD_POOL = [
     atk: 3,
     def: 4,
     hp: 13,
-    special: "Heal"
+    special: "Heal",
+    starTier: 2
   },
   {
     id: "pack-duck-reaper",
@@ -728,7 +857,8 @@ var PACK_CARD_POOL = [
     hp: 14,
     special: "Drain",
     penaltyTag: "FROZEN -20%",
-    artSourceName: "Rubber Duck Reaper"
+    artSourceName: "Rubber Duck Reaper",
+    starTier: 4
   },
   {
     id: "pack-cactus-cowboy",
@@ -739,7 +869,8 @@ var PACK_CARD_POOL = [
     atk: 5,
     def: 3,
     hp: 12,
-    special: "Double Attack"
+    special: "Double Attack",
+    starTier: 2
   },
   {
     id: "pack-sock-sorcerer",
@@ -750,7 +881,8 @@ var PACK_CARD_POOL = [
     atk: 3,
     def: 3,
     hp: 11,
-    special: "Steal"
+    special: "Steal",
+    starTier: 1
   },
   {
     id: "pack-boba-cyclops",
@@ -762,7 +894,8 @@ var PACK_CARD_POOL = [
     def: 4,
     hp: 14,
     special: "Drain",
-    mythicPenalty: "Expose -1 DEF"
+    mythicPenalty: "Expose -1 DEF",
+    starTier: 3
   },
   {
     id: "pack-paperclip-crab",
@@ -773,7 +906,8 @@ var PACK_CARD_POOL = [
     atk: 4,
     def: 2,
     hp: 10,
-    special: "Pierce"
+    special: "Pierce",
+    starTier: 0
   },
   {
     id: "pack-vending-mimic",
@@ -784,7 +918,8 @@ var PACK_CARD_POOL = [
     atk: 4,
     def: 6,
     hp: 15,
-    special: "Shield"
+    special: "Shield",
+    starTier: 5
   },
   {
     id: "pack-tp-mummy",
@@ -795,7 +930,8 @@ var PACK_CARD_POOL = [
     atk: 2,
     def: 4,
     hp: 11,
-    special: "Shield"
+    special: "Shield",
+    starTier: 0
   },
   {
     id: "pack-cone-knight",
@@ -806,7 +942,8 @@ var PACK_CARD_POOL = [
     atk: 3,
     def: 5,
     hp: 13,
-    special: "Shield"
+    special: "Shield",
+    starTier: 1
   },
   {
     id: "pack-clock-demon",
@@ -818,7 +955,8 @@ var PACK_CARD_POOL = [
     def: 3,
     hp: 13,
     special: "Double Attack",
-    mythicPenalty: "Recoil -1 Core"
+    mythicPenalty: "Recoil -1 Core",
+    starTier: 4
   }
 ];
 var DEFAULT_PACK_CONFIG = {
@@ -881,7 +1019,10 @@ function unsealObsidianPack(state, opts) {
   if (state.cores < cost) {
     return { nextState: state, opened: null, error: `Need ${cost} Cores to unseal pack.` };
   }
-  const activePool = opts?.cardPool && opts.cardPool.length >= 2 ? opts.cardPool : PACK_CARD_POOL;
+  const supplyFiltered = opts?.cardPool && opts.cardPool.length >= 2 ? opts.cardPool.filter(
+    (c) => typeof c.maxSupply !== "number" || c.maxSupply <= 0 || (c.mintedCount ?? 0) < c.maxSupply
+  ) : PACK_CARD_POOL;
+  const activePool = supplyFiltered.length >= 2 ? supplyFiltered : PACK_CARD_POOL;
   const packIdx = state.packOpenCount ?? 0;
   const hasSeed = typeof opts?.seed === "number";
   let rawDrops;
@@ -896,11 +1037,11 @@ function unsealObsidianPack(state, opts) {
       activePool.find((c) => c.id === "c4") ?? activePool[1 % activePool.length]
     ];
   } else {
-    const baseSeed = hasSeed ? Math.abs(Math.floor(opts.seed)) : packIdx * 37 + state.deck.length * 13;
+    const baseSeed2 = hasSeed ? Math.abs(Math.floor(opts.seed)) : packIdx * 37 + state.deck.length * 13;
     const weights = cfg?.rarityWeights ?? DEFAULT_PACK_CONFIG.rarityWeights;
     const rollRarity = (offset) => {
       const total = weights.COMMON + weights.RARE + weights.MYTHIC + weights.SHADOW + weights.LEGENDARY;
-      const n = seededUnit(baseSeed + offset) * (total > 0 ? total : 100);
+      const n = seededUnit(baseSeed2 + offset) * (total > 0 ? total : 100);
       let cursor = weights.COMMON;
       if (n < cursor) return "COMMON";
       cursor += weights.RARE;
@@ -912,8 +1053,8 @@ function unsealObsidianPack(state, opts) {
       return "LEGENDARY";
     };
     const overrides = cfg?.cardWeightOverrides ?? {};
-    const first = pickCardFromPoolByRarity(rollRarity(1), baseSeed + 3, activePool, overrides);
-    let second = pickCardFromPoolByRarity(rollRarity(2), baseSeed + 11, activePool, overrides);
+    const first = pickCardFromPoolByRarity(rollRarity(1), baseSeed2 + 3, activePool, overrides);
+    let second = pickCardFromPoolByRarity(rollRarity(2), baseSeed2 + 11, activePool, overrides);
     if (second.id === first.id && activePool.length > 1) {
       const fallbackIdx = (activePool.findIndex((c) => c.id === first.id) + 1) % activePool.length;
       second = activePool[fallbackIdx];
@@ -926,7 +1067,10 @@ function unsealObsidianPack(state, opts) {
   const dupMultiplier = collectorEquipped ? 1 + (25 + (collectorLv - 1) * 10) / 100 : 1;
   let workingDeck = [...state.deck];
   let totalDuplicateCores = 0;
+  const baseSeed = hasSeed ? Math.abs(Math.floor(opts.seed)) : packIdx * 37 + state.deck.length * 13;
   const dropResults = rawDrops.map((template, idx) => {
+    const rolledStarTier = hasSeed || packIdx >= 2 ? rollStarTierForCard(template.rarity, baseSeed + idx * 17 + 5, template.starTier) : template.starTier ?? getDefaultStarTierForRarity(template.rarity);
+    const scaled = scaleCardStatsForStarTier(template, rolledStarTier);
     const existing = workingDeck.find(
       (c) => c.id === template.id || c.name.toLowerCase() === template.name.toLowerCase()
     );
@@ -935,14 +1079,22 @@ function unsealObsidianPack(state, opts) {
       const dupCores = Math.round(baseDup * dupMultiplier);
       totalDuplicateCores += dupCores;
       return {
-        card: { ...existing },
+        card: {
+          ...existing,
+          starTier: existing.starTier ?? rolledStarTier
+        },
         isDuplicate: true,
         duplicateCores: dupCores
       };
     }
     const newCard = {
-      ...template,
+      ...scaled,
       id: `${template.id}-${packIdx + 1}-${idx + 1}`,
+      sourceCardId: template.sourceCardId ?? template.id,
+      baseAtk: scaled.atk,
+      baseDef: scaled.def,
+      baseHp: scaled.hp,
+      starTier: rolledStarTier,
       equipped: false
     };
     workingDeck = [...workingDeck, newCard];
@@ -980,6 +1132,19 @@ function unsealObsidianPack(state, opts) {
       packCost: cost
     }
   };
+}
+function isStoreItemOwned(state, itemId) {
+  const unlocks = new Set(state.storeUnlocks ?? []);
+  if (unlocks.has(itemId)) return true;
+  if (itemId === "living-card-art") return Boolean(state.livingCardArt);
+  if (itemId === "elite-aura") return Boolean(state.eliteAuraUnlocked);
+  if (itemId === "extra-emotes") return Boolean(state.emotePackUnlocked);
+  if (itemId === "founder-bundle") return Boolean(state.founderBundleUnlocked);
+  if (itemId === "holo-foil-bundle") {
+    const owned = new Set(state.unlockedFoils);
+    return owned.has("foil") && owned.has("etched") && owned.has("galaxy") && owned.has("oil-slick");
+  }
+  return false;
 }
 function applyStoreUnlockToState(state, itemId) {
   const unlocks = new Set(state.storeUnlocks ?? []);
@@ -1031,6 +1196,13 @@ function applyStoreUnlockToState(state, itemId) {
 
 // src/arenaEngine.ts
 var ROLE_SLOTS = ["WARRIOR", "SENTINEL", "MAGE"];
+var DEFAULT_ARENA_BALANCE_CONFIG = {
+  baseCoreHp: 12,
+  perfectFitWarriorAtk: 1,
+  perfectFitSentinelDef: 1,
+  perfectFitMageSpecial: 1,
+  liquidHpScale: 1
+};
 var RAW_FALLBACK_CARDS = [
   {
     id: "h-igris",
@@ -1444,12 +1616,14 @@ var RAW_VEX_POOL = [
     artSourceName: "Rubber Duck Reaper"
   }
 ];
-function computeArenaCardHp(raw) {
-  const base = typeof raw.hp === "number" ? Math.min(12, Math.max(7, raw.hp - 3)) : 4 + raw.def + Math.floor(raw.atk / 2);
-  return Math.min(12, Math.max(7, base));
+function computeArenaCardHp(raw, liquidHpScale = 1) {
+  const scale = Number.isFinite(liquidHpScale) && liquidHpScale > 0 ? liquidHpScale : 1;
+  const rawBase = typeof raw.hp === "number" ? raw.hp - 3 : 4 + raw.def + Math.floor(raw.atk / 2);
+  const scaled = Math.round(rawBase * scale);
+  return Math.min(18, Math.max(5, scaled));
 }
-function hydrateCard(raw, ownerSide = "PLAYER") {
-  const maxHp = computeArenaCardHp(raw);
+function hydrateCard(raw, ownerSide = "PLAYER", liquidHpScale = 1) {
+  const maxHp = computeArenaCardHp(raw, liquidHpScale);
   return {
     id: raw.id,
     name: raw.name,
@@ -1560,20 +1734,25 @@ function createInitialColiseumState(deck, opts) {
   const playerRank = opts?.playerRank ?? "E";
   const playerWinStreak = opts?.playerWinStreak ?? 0;
   const isFinalTrial = Boolean(opts?.isFinalTrial);
+  const baseCoreHp = Math.max(6, Math.min(30, Math.round(opts?.balanceConfig?.baseCoreHp ?? DEFAULT_ARENA_BALANCE_CONFIG.baseCoreHp)));
+  const pfWarrior = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitWarriorAtk ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitWarriorAtk)));
+  const pfSentinel = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitSentinelDef ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitSentinelDef)));
+  const pfMage = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitMageSpecial ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitMageSpecial)));
+  const liquidHpScale = Math.max(0.6, Math.min(1.5, Number(opts?.balanceConfig?.liquidHpScale ?? DEFAULT_ARENA_BALANCE_CONFIG.liquidHpScale) || 1));
   const equippedFirst = [
     ...deck.filter((c) => c.equipped),
     ...deck.filter((c) => !c.equipped)
   ];
   const { hand: playerHand, reserve: playerReserve } = buildBalancedPool(
-    equippedFirst.map((c) => hydrateCard(c, "PLAYER")),
-    RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, "PLAYER"))
+    equippedFirst.map((c) => hydrateCard(c, "PLAYER", liquidHpScale)),
+    RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, "PLAYER", liquidHpScale))
   );
   const { hand: partnerHand, reserve: partnerReserve } = mode === "2v2" ? buildBalancedPool(
-    RAW_KAEL_POOL.map((r) => hydrateCard(r, "PARTNER")),
+    RAW_KAEL_POOL.map((r) => hydrateCard(r, "PARTNER", liquidHpScale)),
     []
   ) : { hand: [], reserve: [] };
   const oppSource = opts?.customOpponentPool && opts.customOpponentPool.length >= 6 ? opts.customOpponentPool.slice(0, 12) : RAW_VEX_POOL.slice(0, 6);
-  const opponentPool = oppSource.slice(0, 6).map((raw) => hydrateCard(raw));
+  const opponentPool = oppSource.slice(0, 6).map((raw) => hydrateCard(raw, "PLAYER", liquidHpScale));
   const opponentRank = isFinalTrial ? "ASCENDED" : "B";
   const upsetBonus = opponentRank !== playerRank;
   const extractionChancePct = calculateShadowExtractionChance({
@@ -1589,6 +1768,9 @@ function createInitialColiseumState(deck, opts) {
     unlimitedTurns: Boolean(opts?.unlimitedTurns),
     playerShadowPerfectFitUsed: false,
     opponentShadowPerfectFitUsed: false,
+    perfectFitWarriorAtk: pfWarrior,
+    perfectFitSentinelDef: pfSentinel,
+    perfectFitMageSpecial: pfMage,
     phase: is2v2 ? "PRE_MATCH" : "PLANNING",
     playerName,
     playerRank,
@@ -1602,10 +1784,10 @@ function createInitialColiseumState(deck, opts) {
     leaderDecision: null,
     canSwapLeader: false,
     leaderSwappedAfterTurn2: false,
-    playerHp: 12,
-    playerMaxHp: 12,
-    opponentHp: 12,
-    opponentMaxHp: 12,
+    playerHp: baseCoreHp,
+    playerMaxHp: baseCoreHp,
+    opponentHp: baseCoreHp,
+    opponentMaxHp: baseCoreHp,
     playerShield: 0,
     opponentShield: 0,
     playerHand,
@@ -1947,8 +2129,9 @@ function resolveFormationClash(state, opts) {
   const resonanceTriggered = warResonance > 0 || senResonance > 0 || mageResonance > 0;
   const pMage = pForm.MAGE;
   const oMage = oForm.MAGE;
-  const pMageFitBonus = pMageFit.perfectFit ? 1 : 0;
-  const oMageFitBonus = oMageFit.perfectFit ? 1 : 0;
+  const pfMageBonus = state.perfectFitMageSpecial ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitMageSpecial;
+  const pMageFitBonus = pMageFit.perfectFit ? pfMageBonus : 0;
+  const oMageFitBonus = oMageFit.perfectFit ? pfMageBonus : 0;
   let pHeal = 0;
   let oHeal = 0;
   let pShieldGrant = 0;
@@ -2233,8 +2416,10 @@ function resolveFormationClash(state, opts) {
   const oWar = oForm.WARRIOR;
   const pSen = pForm.SENTINEL;
   const oSen = oForm.SENTINEL;
+  const pfWarAtk = state.perfectFitWarriorAtk ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitWarriorAtk;
+  const pfSenDef = state.perfectFitSentinelDef ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitSentinelDef;
   const pWarFrozenDelta = pWar?.penaltyTag ? getEffectiveCardAtk(pWar) - pWar.atk : 0;
-  const pWarRoleDelta = pWarFit.perfectFit ? 1 : 0;
+  const pWarRoleDelta = pWarFit.perfectFit ? pfWarAtk : 0;
   const pWarEscDelta = pWar && escalationActive ? 2 : 0;
   const pWarAwakeDelta = pWar && playerAwakened ? 2 : 0;
   const pWarDoubleDelta = pWar ? (cardHasActiveEffect(pWar) && pWar.special === "Double Attack" ? 2 : 0) + warResonance : 0;
@@ -2250,7 +2435,7 @@ function resolveFormationClash(state, opts) {
   ] : [];
   const pWarAtk = pWar ? Math.max(1, pWar.atk + pWarMods.reduce((sum, m) => sum + m.delta, 0)) : 0;
   const oWarFrozenDelta = oWar?.penaltyTag ? getEffectiveCardAtk(oWar) - oWar.atk : 0;
-  const oWarRoleDelta = oWarFit.perfectFit ? 1 : 0;
+  const oWarRoleDelta = oWarFit.perfectFit ? pfWarAtk : 0;
   const oWarEscDelta = oWar && escalationActive ? 2 : 0;
   const oWarAwakeDelta = oWar && opponentAwakened ? 2 : 0;
   const oWarDoubleDelta = oWar && cardHasActiveEffect(oWar) && oWar.special === "Double Attack" ? 2 : 0;
@@ -2266,7 +2451,7 @@ function resolveFormationClash(state, opts) {
   ] : [];
   const oWarAtk = oWar ? Math.max(1, oWar.atk + oWarMods.reduce((sum, m) => sum + m.delta, 0)) : 0;
   const pSenFrozenDelta = pSen?.penaltyTag ? getEffectiveCardDef(pSen) - pSen.def : 0;
-  const pSenGuardDelta = !playerGuardStolen && pSenFit.perfectFit ? 1 : 0;
+  const pSenGuardDelta = !playerGuardStolen && pSenFit.perfectFit ? pfSenDef : 0;
   const pSenEscDelta = pSen && escalationActive ? 2 : 0;
   const pSenAwakeDelta = pSen && playerAwakened ? 2 : 0;
   const pSenResDelta = pSen && cardHasActiveEffect(pSen) && pSen.special === "Shield" ? senResonance : 0;
@@ -2281,7 +2466,7 @@ function resolveFormationClash(state, opts) {
   ] : [];
   const pSenDef = pSen ? Math.max(1, pSen.def + pSenMods.reduce((sum, m) => sum + m.delta, 0)) : 0;
   const oSenFrozenDelta = oSen?.penaltyTag ? getEffectiveCardDef(oSen) - oSen.def : 0;
-  const oSenGuardDelta = !enemyGuardStolen && oSenFit.perfectFit ? 1 : 0;
+  const oSenGuardDelta = !enemyGuardStolen && oSenFit.perfectFit ? pfSenDef : 0;
   const oSenEscDelta = oSen && escalationActive ? 2 : 0;
   const oSenAwakeDelta = oSen && opponentAwakened ? 2 : 0;
   const oSenMods = oSen ? [
@@ -2901,7 +3086,8 @@ function createBattleStateFromPlayer(opts) {
     customOpponentPool: opts.customOpponentPool,
     activeScenario: opts.activeScenario,
     maxTurns: opts.maxTurns,
-    unlimitedTurns: opts.unlimitedTurns
+    unlimitedTurns: opts.unlimitedTurns,
+    balanceConfig: opts.balanceConfig
   });
 }
 function resolveSeededPreMatchLeader(state, seed, nonce, opts) {
@@ -3460,6 +3646,7 @@ var EFFECT_BOUNDS = {
 };
 var CARD_STAT_BUDGETS = {
   COMMON: {
+    0: { minTotal: 9, maxTotal: 17, maxAtk: 5, maxDef: 5, maxHp: 11 },
     1: { minTotal: 10, maxTotal: 18, maxAtk: 5, maxDef: 5, maxHp: 12 },
     2: { minTotal: 12, maxTotal: 20, maxAtk: 6, maxDef: 5, maxHp: 13 },
     3: { minTotal: 12, maxTotal: 21, maxAtk: 6, maxDef: 6, maxHp: 13 },
@@ -3467,6 +3654,7 @@ var CARD_STAT_BUDGETS = {
     5: { minTotal: 14, maxTotal: 23, maxAtk: 7, maxDef: 6, maxHp: 14 }
   },
   RARE: {
+    0: { minTotal: 12, maxTotal: 20, maxAtk: 5, maxDef: 5, maxHp: 12 },
     1: { minTotal: 13, maxTotal: 21, maxAtk: 6, maxDef: 6, maxHp: 13 },
     2: { minTotal: 14, maxTotal: 23, maxAtk: 6, maxDef: 6, maxHp: 14 },
     3: { minTotal: 15, maxTotal: 24, maxAtk: 7, maxDef: 6, maxHp: 14 },
@@ -3474,6 +3662,7 @@ var CARD_STAT_BUDGETS = {
     5: { minTotal: 16, maxTotal: 26, maxAtk: 7, maxDef: 7, maxHp: 15 }
   },
   MYTHIC: {
+    0: { minTotal: 14, maxTotal: 24, maxAtk: 6, maxDef: 6, maxHp: 14 },
     1: { minTotal: 16, maxTotal: 25, maxAtk: 7, maxDef: 6, maxHp: 15 },
     2: { minTotal: 17, maxTotal: 26, maxAtk: 7, maxDef: 6, maxHp: 15 },
     3: { minTotal: 18, maxTotal: 28, maxAtk: 8, maxDef: 7, maxHp: 16 },
@@ -3481,6 +3670,7 @@ var CARD_STAT_BUDGETS = {
     5: { minTotal: 20, maxTotal: 30, maxAtk: 8, maxDef: 7, maxHp: 17 }
   },
   EPIC: {
+    0: { minTotal: 14, maxTotal: 24, maxAtk: 6, maxDef: 6, maxHp: 14 },
     1: { minTotal: 16, maxTotal: 25, maxAtk: 7, maxDef: 6, maxHp: 15 },
     2: { minTotal: 17, maxTotal: 26, maxAtk: 7, maxDef: 6, maxHp: 15 },
     3: { minTotal: 18, maxTotal: 28, maxAtk: 8, maxDef: 7, maxHp: 16 },
@@ -3488,6 +3678,7 @@ var CARD_STAT_BUDGETS = {
     5: { minTotal: 20, maxTotal: 30, maxAtk: 8, maxDef: 7, maxHp: 17 }
   },
   LEGENDARY: {
+    0: { minTotal: 16, maxTotal: 26, maxAtk: 7, maxDef: 6, maxHp: 15 },
     1: { minTotal: 18, maxTotal: 28, maxAtk: 8, maxDef: 7, maxHp: 16 },
     2: { minTotal: 19, maxTotal: 29, maxAtk: 8, maxDef: 7, maxHp: 16 },
     3: { minTotal: 20, maxTotal: 31, maxAtk: 9, maxDef: 7, maxHp: 17 },
@@ -3495,6 +3686,7 @@ var CARD_STAT_BUDGETS = {
     5: { minTotal: 22, maxTotal: 34, maxAtk: 10, maxDef: 8, maxHp: 18 }
   },
   SHADOW: {
+    0: { minTotal: 15, maxTotal: 25, maxAtk: 7, maxDef: 6, maxHp: 15 },
     1: { minTotal: 16, maxTotal: 26, maxAtk: 7, maxDef: 6, maxHp: 16 },
     2: { minTotal: 17, maxTotal: 28, maxAtk: 7, maxDef: 7, maxHp: 16 },
     3: { minTotal: 18, maxTotal: 29, maxAtk: 8, maxDef: 7, maxHp: 17 },
@@ -3545,7 +3737,7 @@ function createDefaultGlobalCards() {
   const out = {};
   for (const card of PACK_CARD_POOL) {
     const classType = inferCardClassFromSpecial(card.special, card.rarity);
-    const starTier = card.rarity === "LEGENDARY" ? 5 : card.rarity === "SHADOW" || card.rarity === "MYTHIC" ? 4 : card.rarity === "RARE" ? 2 : 1;
+    const starTier = card.starTier ?? getDefaultStarTierForRarity(card.rarity);
     out[card.id] = {
       ...card,
       classType,
@@ -3555,6 +3747,8 @@ function createDefaultGlobalCards() {
       packWeight: card.packWeight ?? 10,
       maxUpgradeCap: card.maxUpgradeCap ?? (card.rarity === "SHADOW" ? 0 : 5),
       burnValue: card.burnValue ?? (card.rarity === "LEGENDARY" ? 30 : card.rarity === "MYTHIC" ? 25 : card.rarity === "RARE" ? 20 : 15),
+      maxSupply: card.maxSupply ?? null,
+      mintedCount: card.mintedCount ?? 0,
       shadowExtractable: card.shadowExtractable ?? card.rarity !== "SHADOW",
       active: true,
       created_by: "SYSTEM",
@@ -3716,9 +3910,9 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
   if (!validRarities.includes(rarity)) {
     return { ok: false, error: "Invalid rarity. Must be COMMON, RARE, MYTHIC, LEGENDARY, or SHADOW." };
   }
-  const starTierRaw = Number(raw.starTier ?? raw.stars ?? (rarity === "LEGENDARY" ? 5 : rarity === "MYTHIC" ? 4 : rarity === "RARE" ? 2 : 1));
-  if (!Number.isInteger(starTierRaw) || starTierRaw < 1 || starTierRaw > 5) {
-    return { ok: false, error: "Star tier must be an integer between 1 and 5." };
+  const starTierRaw = Number(raw.starTier ?? raw.stars ?? getDefaultStarTierForRarity(rarity));
+  if (!Number.isInteger(starTierRaw) || starTierRaw < 0 || starTierRaw > 5) {
+    return { ok: false, error: "Star tier must be an integer between 0 and 5." };
   }
   const starTier = starTierRaw;
   const atk = Number(raw.atk);
@@ -3775,7 +3969,17 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
     return { ok: false, error: "burnValue must be an integer between 5 and 100." };
   }
   const shadowExtractable = raw.shadowExtractable !== void 0 ? Boolean(raw.shadowExtractable) : rarity !== "SHADOW";
-  const artMotifKey = typeof raw.artMotifKey === "string" && raw.artMotifKey.trim() ? raw.artMotifKey.trim().slice(0, 48) : name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  let maxSupply = null;
+  if (raw.maxSupply !== void 0 && raw.maxSupply !== null && raw.maxSupply !== "" && String(raw.maxSupply).toLowerCase() !== "unlimited") {
+    const parsedSupply = Number(raw.maxSupply);
+    if (!Number.isInteger(parsedSupply) || parsedSupply < 1 || parsedSupply > 1e5) {
+      return { ok: false, error: "maxSupply must be null/unlimited or an integer between 1 and 100000." };
+    }
+    maxSupply = parsedSupply;
+  }
+  const mintedCount = raw.mintedCount !== void 0 && Number.isInteger(Number(raw.mintedCount)) ? Math.max(0, Number(raw.mintedCount)) : 0;
+  const rawMotif = typeof raw.artMotifKey === "string" && raw.artMotifKey.trim() ? raw.artMotifKey.trim().toLowerCase().slice(0, 48) : "";
+  const artMotifKey = ALL_CARD_ART_MOTIF_KEYS.includes(rawMotif) ? rawMotif : rawMotif || name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   const visualColor = typeof raw.visualColor === "string" && /^#[0-9a-fA-F]{6}$/.test(raw.visualColor.trim()) ? raw.visualColor.trim() : classType === "WARRIOR" ? "#DC2626" : classType === "SENTINEL" ? "#0284C7" : classType === "SHADOW" ? "#71717A" : "#7C3AED";
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24);
   const id = typeof raw.id === "string" && /^[a-zA-Z0-9_-]{3,48}$/.test(raw.id) ? raw.id : `card-${slug || "vessel"}-${crypto2.randomBytes(3).toString("hex")}`;
@@ -3807,11 +4011,55 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
       packWeight,
       maxUpgradeCap,
       burnValue,
+      maxSupply,
+      mintedCount,
       shadowExtractable,
       active: true,
       created_by: adminId,
       created_at: now,
       updated_at: now
+    }
+  };
+}
+function validateGameConfig(raw, current = DEFAULT_GAME_CONFIG) {
+  const baseCoreHp = raw.baseCoreHp !== void 0 ? Number(raw.baseCoreHp) : current.baseCoreHp;
+  if (!Number.isInteger(baseCoreHp) || baseCoreHp < 6 || baseCoreHp > 30) {
+    return { ok: false, error: "baseCoreHp must be an integer between 6 and 30." };
+  }
+  const packPrice = raw.packPrice !== void 0 ? Number(raw.packPrice) : current.packPrice;
+  if (!Number.isInteger(packPrice) || packPrice < 10 || packPrice > 500) {
+    return { ok: false, error: "packPrice must be an integer between 10 and 500." };
+  }
+  const perfectFitWarriorAtk = raw.perfectFitWarriorAtk !== void 0 ? Number(raw.perfectFitWarriorAtk) : current.perfectFitWarriorAtk;
+  if (!Number.isInteger(perfectFitWarriorAtk) || perfectFitWarriorAtk < 0 || perfectFitWarriorAtk > 5) {
+    return { ok: false, error: "perfectFitWarriorAtk must be 0..5." };
+  }
+  const perfectFitSentinelDef = raw.perfectFitSentinelDef !== void 0 ? Number(raw.perfectFitSentinelDef) : current.perfectFitSentinelDef;
+  if (!Number.isInteger(perfectFitSentinelDef) || perfectFitSentinelDef < 0 || perfectFitSentinelDef > 5) {
+    return { ok: false, error: "perfectFitSentinelDef must be 0..5." };
+  }
+  const perfectFitMageSpecial = raw.perfectFitMageSpecial !== void 0 ? Number(raw.perfectFitMageSpecial) : current.perfectFitMageSpecial;
+  if (!Number.isInteger(perfectFitMageSpecial) || perfectFitMageSpecial < 0 || perfectFitMageSpecial > 5) {
+    return { ok: false, error: "perfectFitMageSpecial must be 0..5." };
+  }
+  const liquidHpScale = raw.liquidHpScale !== void 0 ? Number(raw.liquidHpScale) : current.liquidHpScale;
+  if (!Number.isFinite(liquidHpScale) || liquidHpScale < 0.6 || liquidHpScale > 1.5) {
+    return { ok: false, error: "liquidHpScale must be between 0.6 and 1.5." };
+  }
+  const seasonTotalDays = raw.seasonTotalDays !== void 0 ? Number(raw.seasonTotalDays) : current.seasonTotalDays;
+  if (!Number.isInteger(seasonTotalDays) || seasonTotalDays < 15 || seasonTotalDays > 180) {
+    return { ok: false, error: "seasonTotalDays must be an integer between 15 and 180." };
+  }
+  return {
+    ok: true,
+    config: {
+      baseCoreHp,
+      packPrice,
+      perfectFitWarriorAtk,
+      perfectFitSentinelDef,
+      perfectFitMageSpecial,
+      liquidHpScale: Number(liquidHpScale.toFixed(2)),
+      seasonTotalDays
     }
   };
 }
@@ -4042,7 +4290,8 @@ function createEmptyDb(preserveAuditLogs = [], preserveBackups = []) {
       playerPriceOverrides: {},
       playerFreeGrants: {},
       pendingInvoices: {}
-    }
+    },
+    game_config: { ...DEFAULT_GAME_CONFIG }
   };
 }
 function cardRoleToInventoryClass(card) {
@@ -4145,6 +4394,10 @@ var ServerStore = class {
           playerPriceOverrides: parsed.store_config?.playerPriceOverrides ?? {},
           playerFreeGrants: parsed.store_config?.playerFreeGrants ?? {},
           pendingInvoices: parsed.store_config?.pendingInvoices ?? {}
+        },
+        game_config: {
+          ...DEFAULT_GAME_CONFIG,
+          ...parsed.game_config ?? {}
         }
       };
     } catch {
@@ -4310,7 +4563,9 @@ function createInitialPlayerInDb(db, params) {
     skill_levels: { ...INITIAL_PLAYER_STATE.skillLevels },
     pack_open_count: INITIAL_PLAYER_STATE.packOpenCount,
     living_card_art: false,
+    unlocked_living_art: false,
     store_unlocks: [],
+    store_gifted_items: [],
     elite_aura_unlocked: false,
     emote_pack_unlocked: false,
     founder_bundle_unlocked: false,
@@ -4485,8 +4740,9 @@ function toClientPlayerState(db, playerId) {
     equippedSkillIds: [...p.equipped_skill_ids],
     skillLevels: { ...p.skill_levels },
     packOpenCount: p.pack_open_count,
-    livingCardArt: Boolean(p.living_card_art),
+    livingCardArt: Boolean(p.living_card_art || p.unlocked_living_art),
     storeUnlocks: [...p.store_unlocks ?? []],
+    storeGiftedItems: [...p.store_gifted_items ?? []],
     eliteAuraUnlocked: Boolean(p.elite_aura_unlocked),
     emotePackUnlocked: Boolean(p.emote_pack_unlocked),
     founderBundleUnlocked: Boolean(p.founder_bundle_unlocked)
@@ -4503,16 +4759,48 @@ function ensureStoreConfig(db) {
   }
   return db.store_config;
 }
-function applyStoreUnlockToPlayerRecord(db, playerId, itemId) {
+function buildPlayerStoreCatalog(db, playerId) {
+  const player = db.players[playerId];
+  const cfg = ensureStoreConfig(db);
+  const tgId = player?.telegram_id ?? "";
+  const clientState = toClientPlayerState(db, playerId);
+  const freeGrants = new Set(cfg.playerFreeGrants[tgId] ?? []);
+  const playerPrices = cfg.playerPriceOverrides[tgId] ?? {};
+  return STORE_CATALOG.map((item) => {
+    const owned = isStoreItemOwned(clientState, item.id);
+    const playerOverride = playerPrices[item.id];
+    const globalOverride = cfg.priceOverrides[item.id];
+    const isFreeGranted = freeGrants.has(item.id) || (player?.store_gifted_items ?? []).includes(item.id);
+    const rawStars = isFreeGranted ? 0 : playerOverride !== void 0 ? playerOverride : globalOverride !== void 0 ? globalOverride : item.defaultStars;
+    const effectiveStars = Math.max(0, Math.round(rawStars));
+    const isGiftedFree = !owned && effectiveStars === 0;
+    const isPriceless = !owned && effectiveStars === 0 && !isFreeGranted;
+    return {
+      ...item,
+      effectiveStars,
+      isGiftedFree,
+      isPriceless,
+      gifted: isFreeGranted && owned ? true : isFreeGranted,
+      owned
+    };
+  });
+}
+function applyStoreUnlockToPlayerRecord(db, playerId, itemId, opts) {
   const p = db.players[playerId];
   if (!p) return null;
   const current = toClientPlayerState(db, playerId);
   const next = applyStoreUnlockToState(current, itemId);
   p.living_card_art = Boolean(next.livingCardArt);
+  p.unlocked_living_art = Boolean(next.livingCardArt);
   p.elite_aura_unlocked = Boolean(next.eliteAuraUnlocked);
   p.emote_pack_unlocked = Boolean(next.emotePackUnlocked);
   p.founder_bundle_unlocked = Boolean(next.founderBundleUnlocked);
   p.store_unlocks = [...next.storeUnlocks ?? []];
+  if (opts?.gifted) {
+    const giftedSet = new Set(p.store_gifted_items ?? []);
+    giftedSet.add(itemId);
+    p.store_gifted_items = Array.from(giftedSet);
+  }
   p.unlocked_foils = [...next.unlockedFoils];
   p.equipped_foil = next.equippedFoil;
   p.updated_at = (/* @__PURE__ */ new Date()).toISOString();
@@ -4695,6 +4983,8 @@ function adminEditCard(db, actor, cardId, updates) {
     packWeight: updates.packWeight ?? existing.packWeight,
     maxUpgradeCap: updates.maxUpgradeCap ?? existing.maxUpgradeCap,
     burnValue: updates.burnValue ?? existing.burnValue,
+    maxSupply: updates.maxSupply !== void 0 ? updates.maxSupply : existing.maxSupply,
+    mintedCount: updates.mintedCount !== void 0 ? updates.mintedCount : existing.mintedCount,
     shadowExtractable: updates.shadowExtractable ?? existing.shadowExtractable,
     artMotifKey: updates.artMotifKey ?? existing.artMotifKey,
     visualColor: updates.visualColor ?? existing.visualColor
@@ -4730,6 +5020,60 @@ function adminEditCard(db, actor, cardId, updates) {
   });
   return { ok: true, status: 200, data: { card: updatedCard } };
 }
+function adminGetCardsPage(db, page = 1, pageSize = 8) {
+  const all = Object.values(db.global_cards).sort((a, b) => {
+    if (a.created_by !== b.created_by) return a.created_by === "SYSTEM" ? 1 : -1;
+    return a.name.localeCompare(b.name);
+  });
+  const safeSize = Math.max(1, Math.min(20, Math.round(pageSize)));
+  const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
+  const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
+  const start = (safePage - 1) * safeSize;
+  return {
+    page: safePage,
+    pageSize: safeSize,
+    totalPages,
+    totalCards: all.length,
+    cards: all.slice(start, start + safeSize)
+  };
+}
+function adminUpdateGameConfig(db, actor, rawPayload) {
+  const current = db.game_config ?? { ...DEFAULT_GAME_CONFIG };
+  const res = validateGameConfig(rawPayload, current);
+  if (!res.ok) {
+    appendAdminAuditLog(db, {
+      admin_id: actor.adminId,
+      action: "UPDATE_GAME_CONFIG",
+      target: "game_config",
+      payload: rawPayload,
+      ip: actor.ip,
+      result: "REJECTED",
+      details: res.error
+    });
+    return { ok: false, status: 400, error: res.error };
+  }
+  db.game_config = res.config;
+  if (rawPayload.packPrice !== void 0) {
+    db.pack_config.packPrice = res.config.packPrice;
+    db.pack_config.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+  }
+  if (rawPayload.seasonTotalDays !== void 0) {
+    db.season_config.season_total_days = res.config.seasonTotalDays;
+    db.season_config.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+    for (const p of Object.values(db.players)) {
+      p.season_total_days = res.config.seasonTotalDays;
+    }
+  }
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "UPDATE_GAME_CONFIG",
+    target: "game_config",
+    payload: rawPayload,
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return { ok: true, status: 200, data: { gameConfig: db.game_config } };
+}
 function adminUpdatePackConfig(db, actor, rawPayload) {
   const res = validatePackConfig(rawPayload, db.pack_config);
   if (!res.ok) {
@@ -4745,6 +5089,12 @@ function adminUpdatePackConfig(db, actor, rawPayload) {
     return { ok: false, status: 400, error: res.error };
   }
   db.pack_config = res.config;
+  if (db.game_config && rawPayload.packPrice !== void 0) {
+    db.game_config = {
+      ...db.game_config,
+      packPrice: res.config.packPrice
+    };
+  }
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: "UPDATE_PACK_CONFIG",
@@ -5383,6 +5733,8 @@ async function adminResetDatabase(db, storeFilePath, actor, confirmationPhrase, 
   db.admin_audit_logs = fresh.admin_audit_logs;
   db.db_backups = fresh.db_backups;
   db.bot_sessions = fresh.bot_sessions;
+  db.store_config = fresh.store_config;
+  db.game_config = fresh.game_config;
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: "RESET_DATABASE",
@@ -5814,6 +6166,11 @@ function buildAdminMainMenu() {
     inline_keyboard: [
       [
         { text: "Summary", callback_data: "menu:admin" },
+        { text: "Help Guide", callback_data: "menu:help" },
+        { text: "Cards", callback_data: "menu:cards:1" }
+      ],
+      [
+        { text: "Global Stats", callback_data: "menu:stats" },
         { text: "Economy", callback_data: "menu:economy" },
         { text: "Season", callback_data: "menu:season" }
       ],
@@ -5866,7 +6223,74 @@ function formatSummaryText(db) {
     `Pack Opens: ${s.totalPackOpens} \xB7 Battles: ${s.totalBattles}`,
     `Anti-Cheat Events: ${s.antiCheatEvents} \xB7 Audit Logs: ${s.auditLogCount}`,
     ``,
-    `Commands: /createeffect /createcard /editcard /packconfig /scenario /gift /report /ban /unban /season /ascend /resetdb /economy`
+    `Commands: /help /cards /stats /createeffect /createcard /editcard /packconfig /scenario /gift /giftitem /setprice /report /ban /unban /season /ascend /resetdb /economy`
+  ].join("\n");
+}
+function formatAdminHelpText() {
+  const itemIds = STORE_CATALOG.map((it) => it.id).join(", ");
+  return [
+    `THE ASCENDED \xB7 ADMIN COMMAND GUIDE`,
+    ``,
+    `1. OVERVIEW & REPORTS`,
+    `\u2022 /admin \u2014 Dashboard summary & interactive menu`,
+    `\u2022 /help or /adminhelp \u2014 This complete command reference`,
+    `\u2022 /report <tg_id|season|economy> \u2014 Detailed player ledger or global report`,
+    `\u2022 /economy \u2014 Cores flow, pack drop rates & drift audit`,
+    ``,
+    `2. CARDS & EFFECTS (0\u20135\u2605, 30 MOTIFS)`,
+    `\u2022 /cards [page] \u2014 Paginated global cards with stars, ATK/DEF/HP, motif, supply & weight`,
+    `\u2022 /createcard \u2014 8-step guided card builder (or /createcard {JSON})`,
+    `\u2022 /editcard <id> key=val \u2014 Edit card: atk=6 def=4 hp=14 stars=0..5 weight=20 supply=100 motif=<key> effectId=<id> active=true|false`,
+    `\u2022 /createeffect \u2014 Guided effect creator or /createeffect template=empower_atk`,
+    ``,
+    `3. BALANCE & STORE PRICING`,
+    `\u2022 /stats \u2014 View Core HP, Perfect Fit bonuses, Pack price, Season days & Store prices`,
+    `\u2022 /stats baseCoreHp=14 packPrice=35 perfectFitWarriorAtk=2 liquidHpScale=1.1 \u2014 Adjust live balance`,
+    `\u2022 /packconfig price=40 COMMON=38 RARE=30 MYTHIC=19 SHADOW=9 LEGENDARY=4 holo=25`,
+    `\u2022 /setprice <item_id> <stars|free|priceless> [tg_id] \u2014 Set Telegram Stars price (0 = PRICELESS)`,
+    `\u2022 /giftitem <tg_id> <item_id> \u2014 Instantly grant Store item (${itemIds})`,
+    ``,
+    `4. PLAYERS, SCENARIOS & SEASON`,
+    `\u2022 /gift <tg_id> cores=100 insight=2 rp=50 card=<id> shadow=<id>`,
+    `\u2022 /scenario list | /scenario toggle <id> on|off | /scenario {JSON}`,
+    `\u2022 /season day=<N> days=<N> | /season reset | /season reset_leaderboard`,
+    `\u2022 /ban <tg_id> [reason] | /unban <tg_id> | /ascend <tg_id> [rank] | /resetdb`,
+    `\u2022 /cancel \u2014 Abort any active wizard`
+  ].join("\n");
+}
+function formatCardsPageText(db, page = 1) {
+  const res = adminGetCardsPage(db, page, 8);
+  const lines = res.cards.map((c) => {
+    const supply = c.maxSupply ? `${c.mintedCount ?? 0}/${c.maxSupply}` : `${c.mintedCount ?? 0}/\u221E`;
+    return `\u2022 ${c.id} | ${c.name} [${c.classType}\xB7${c.rarity}\xB7${c.starTier}\u2605] ATK:${c.atk} DEF:${c.def} HP:${c.hp ?? "?"} Mot:${c.artMotifKey} Eff:${c.effectId ?? "none"} Wt:${c.packWeight} Sup:${supply}${c.active ? "" : " [OFF]"}`;
+  });
+  const text = [
+    `GLOBAL CARDS REGISTRY (Page ${res.page}/${res.totalPages} \xB7 Total ${res.totalCards})`,
+    ...lines,
+    ``,
+    `Usage: /cards <page> | /editcard <id> atk=6 def=4 hp=14 stars=3 motif=<key> weight=20 supply=50`,
+    `Available 30 Motifs: ${ALL_CARD_ART_MOTIF_KEYS.slice(0, 10).join(", ")} (+20 more)`
+  ].join("\n");
+  return { text, totalPages: res.totalPages, page: res.page };
+}
+function formatGlobalStatsText(db) {
+  const gc = db.game_config ?? DEFAULT_GAME_CONFIG;
+  const pc = db.pack_config;
+  const sc = ensureStoreConfig(db);
+  const storeLines = STORE_CATALOG.map((it) => {
+    const price = sc.priceOverrides[it.id] ?? it.defaultStars;
+    return `${it.id}: ${price === 0 ? "PRICELESS (0\u2605)" : `${price}\u2605`}`;
+  }).join(" | ");
+  return [
+    `GLOBAL GAME STATS & BALANCE CONFIG`,
+    `Core HP: ${gc.baseCoreHp} \xB7 Liquid HP Scale: ${gc.liquidHpScale}x`,
+    `Perfect Fit Bonuses: Warrior +${gc.perfectFitWarriorAtk} ATK \xB7 Sentinel +${gc.perfectFitSentinelDef} DEF \xB7 Mage +${gc.perfectFitMageSpecial}`,
+    `Pack Price: ${gc.packPrice} Cores \xB7 Holo Odds: ${pc.holoUnlockOddsPct}%`,
+    `Rarity Odds: C ${pc.rarityWeights.COMMON}% / R ${pc.rarityWeights.RARE}% / M ${pc.rarityWeights.MYTHIC}% / S ${pc.rarityWeights.SHADOW}% / L ${pc.rarityWeights.LEGENDARY}%`,
+    `Season Length: ${gc.seasonTotalDays} days (Season ${db.season_config.season_id} Day ${db.season_config.season_day})`,
+    `Store Stars: ${storeLines}`,
+    ``,
+    `Adjust: /stats baseCoreHp=14 packPrice=35 perfectFitWarriorAtk=2 perfectFitSentinelDef=2 perfectFitMageSpecial=2 liquidHpScale=1.1 seasonTotalDays=90`
   ].join("\n");
 }
 function formatEconomyText(db) {
@@ -5950,7 +6374,10 @@ async function handleTelegramWebhookUpdate(opts) {
         const parsed = JSON.parse(String(pq.invoice_payload ?? "{}"));
         const cfg = ensureStoreConfig(db);
         const inv = parsed.invoiceId ? cfg.pendingInvoices[parsed.invoiceId] : void 0;
-        if (inv && pq.currency === "XTR" && Number(pq.total_amount) === inv.amountStars && inv.playerId === parsed.playerId) {
+        const ownerMatches = Boolean(
+          inv && (parsed.playerId && inv.playerId === parsed.playerId || parsed.telegramId && inv.telegramId === parsed.telegramId)
+        );
+        if (inv && ownerMatches && pq.currency === "XTR" && Number(pq.total_amount) === inv.amountStars) {
           valid = true;
         } else {
           errorMessage = "Invoice amount or session mismatch.";
@@ -5997,6 +6424,7 @@ async function handleTelegramWebhookUpdate(opts) {
         const parsed = JSON.parse(String(sp.invoice_payload ?? "{}"));
         const cfg = ensureStoreConfig(db);
         const inv = parsed.invoiceId ? cfg.pendingInvoices[parsed.invoiceId] : void 0;
+        const resolvedPlayerId = inv?.playerId ?? parsed.playerId ?? (parsed.telegramId ? db.telegramIndex[parsed.telegramId] : void 0);
         if (inv && sp.currency === "XTR" && Number(sp.total_amount) >= inv.amountStars) {
           inv.status = "PAID";
           inv.paidAt = (/* @__PURE__ */ new Date()).toISOString();
@@ -6004,8 +6432,8 @@ async function handleTelegramWebhookUpdate(opts) {
           applyStoreUnlockToPlayerRecord(db, inv.playerId, inv.itemId);
           grantedOk = true;
           grantText = `Unlocked ${inv.itemId} via Telegram Stars!`;
-        } else if (parsed.playerId && parsed.itemId && db.players[parsed.playerId]) {
-          applyStoreUnlockToPlayerRecord(db, parsed.playerId, parsed.itemId);
+        } else if (resolvedPlayerId && parsed.itemId && db.players[resolvedPlayerId]) {
+          applyStoreUnlockToPlayerRecord(db, resolvedPlayerId, parsed.itemId);
           grantedOk = true;
           grantText = `Unlocked ${parsed.itemId} via Telegram Stars!`;
         }
@@ -6077,6 +6505,28 @@ async function handleTelegramWebhookUpdate(opts) {
       const data = callbackQuery.data;
       if (data === "menu:admin") {
         reply(formatSummaryText(db), buildAdminMainMenu());
+        return;
+      }
+      if (data === "menu:help") {
+        reply(formatAdminHelpText(), buildAdminMainMenu());
+        return;
+      }
+      if (data.startsWith("menu:cards:")) {
+        const pageNum = Math.max(1, Number(data.slice("menu:cards:".length)) || 1);
+        const pageView = formatCardsPageText(db, pageNum);
+        const navRow = [];
+        if (pageView.page > 1) {
+          navRow.push({ text: "\u2190 Prev", callback_data: `menu:cards:${pageView.page - 1}` });
+        }
+        if (pageView.page < pageView.totalPages) {
+          navRow.push({ text: "Next \u2192", callback_data: `menu:cards:${pageView.page + 1}` });
+        }
+        navRow.push({ text: "Admin Menu", callback_data: "menu:admin" });
+        reply(pageView.text, { inline_keyboard: [navRow] });
+        return;
+      }
+      if (data === "menu:stats") {
+        reply(formatGlobalStatsText(db), buildAdminMainMenu());
         return;
       }
       if (data === "menu:economy") {
@@ -6193,9 +6643,58 @@ To create a Scenario, enter Title (or /scenario toggle <id> on|off):`
         reply("Cancelled active operation.", buildAdminMainMenu());
         return;
       }
-      if (cmd === "/admin" || cmd === "/start" || cmd === "/help") {
+      if (cmd === "/admin" || cmd === "/start") {
         clearWizard();
         reply(formatSummaryText(db), buildAdminMainMenu());
+        return;
+      }
+      if (cmd === "/help" || cmd === "/adminhelp") {
+        clearWizard();
+        reply(formatAdminHelpText(), buildAdminMainMenu());
+        return;
+      }
+      if (cmd === "/cards") {
+        const pageNum = Math.max(1, Number(restTokens[0] ?? 1) || 1);
+        const pageView = formatCardsPageText(db, pageNum);
+        const navRow = [];
+        if (pageView.page > 1) {
+          navRow.push({ text: "\u2190 Prev", callback_data: `menu:cards:${pageView.page - 1}` });
+        }
+        if (pageView.page < pageView.totalPages) {
+          navRow.push({ text: "Next \u2192", callback_data: `menu:cards:${pageView.page + 1}` });
+        }
+        navRow.push({ text: "Admin Menu", callback_data: "menu:admin" });
+        reply(pageView.text, { inline_keyboard: [navRow] });
+        return;
+      }
+      if (cmd === "/stats") {
+        const jsonPayload = tryParseJsonTail(restStr);
+        if (jsonPayload) {
+          const res = adminUpdateGameConfig(db, actor, jsonPayload);
+          reply(
+            res.ok ? `Global Stats Updated!
+${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`
+          );
+          return;
+        }
+        const kvs = parseInlineKeyValues(restTokens);
+        if (Object.keys(kvs).length > 0) {
+          const patch = {};
+          if (kvs.baseCoreHp) patch.baseCoreHp = Number(kvs.baseCoreHp);
+          if (kvs.packPrice) patch.packPrice = Number(kvs.packPrice);
+          if (kvs.perfectFitWarriorAtk) patch.perfectFitWarriorAtk = Number(kvs.perfectFitWarriorAtk);
+          if (kvs.perfectFitSentinelDef) patch.perfectFitSentinelDef = Number(kvs.perfectFitSentinelDef);
+          if (kvs.perfectFitMageSpecial) patch.perfectFitMageSpecial = Number(kvs.perfectFitMageSpecial);
+          if (kvs.liquidHpScale) patch.liquidHpScale = Number(kvs.liquidHpScale);
+          if (kvs.seasonTotalDays) patch.seasonTotalDays = Number(kvs.seasonTotalDays);
+          const res = adminUpdateGameConfig(db, actor, patch);
+          reply(
+            res.ok ? `Global Stats Updated!
+${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`
+          );
+          return;
+        }
+        reply(formatGlobalStatsText(db), buildAdminMainMenu());
         return;
       }
       if (cmd === "/economy") {
@@ -6301,21 +6800,27 @@ Recent cards: ${sample}`);
           if (kvs.def) patch.def = Number(kvs.def);
           if (kvs.hp) patch.hp = Number(kvs.hp);
           if (kvs.effectId !== void 0) patch.effectId = kvs.effectId === "none" ? void 0 : kvs.effectId;
+          if (kvs.motif) patch.artMotifKey = kvs.motif;
+          if (kvs.color) patch.visualColor = kvs.color;
           if (kvs.weight) patch.packWeight = Number(kvs.weight);
+          if (kvs.supply !== void 0 || kvs.maxSupply !== void 0) {
+            const rawSup = kvs.supply ?? kvs.maxSupply;
+            patch.maxSupply = rawSup === "unlimited" || rawSup === "null" ? null : Number(rawSup);
+          }
           if (kvs.cap) patch.maxUpgradeCap = Number(kvs.cap);
           if (kvs.burn) patch.burnValue = Number(kvs.burn);
           if (kvs.penalty) patch.mythicPenalty = kvs.penalty;
           if (kvs.active !== void 0) patch.active = kvs.active === "true";
           const res = adminEditCard(db, actor, cardId, patch);
           reply(
-            res.ok ? `Updated card '${res.data.card.id}' (${res.data.card.rarity} ${res.data.card.starTier}\u2605 ATK ${res.data.card.atk} DEF ${res.data.card.def})` : `Edit rejected: ${res.error}`
+            res.ok ? `Updated card '${res.data.card.id}' (${res.data.card.rarity} ${res.data.card.starTier}\u2605 ATK ${res.data.card.atk} DEF ${res.data.card.def} HP ${res.data.card.hp ?? ""})` : `Edit rejected: ${res.error}`
           );
           return;
         }
         setWizard("editcard", 1, { cardId });
         reply(
-          `EDITING ${card.id} (${card.name}, ${card.classType}, ${card.rarity} ${card.starTier}\u2605, ATK ${card.atk}/DEF ${card.def}/HP ${card.hp ?? 10}, Effect: ${card.effectId ?? "none"}, Weight: ${card.packWeight}).
-Send JSON patch or key=value pairs (e.g. atk=6 def=4 weight=20):`
+          `EDITING ${card.id} (${card.name}, ${card.classType}, ${card.rarity} ${card.starTier}\u2605, ATK ${card.atk}/DEF ${card.def}/HP ${card.hp ?? 10}, Motif: ${card.artMotifKey}, Effect: ${card.effectId ?? "none"}, Weight: ${card.packWeight}, Supply: ${card.maxSupply ?? "\u221E"}).
+Send JSON patch or key=value pairs (e.g. atk=6 def=4 stars=3 motif=hoodie-void-kid weight=20 supply=100):`
         );
         return;
       }
@@ -6489,12 +6994,12 @@ CONFIRM ASCEND ${targetTg}`
         reply(formatSeasonText(db));
         return;
       }
-      if (cmd === "/giftstore") {
+      if (cmd === "/giftstore" || cmd === "/giftitem") {
         const targetTg = restTokens[0];
         const itemId = restTokens[1] || "living-card-art";
         const freeOfferOnly = restTokens.includes("free");
         if (!targetTg) {
-          reply("Usage: /giftstore <telegram_id> <itemId> [free]\nItems: living-card-art, holo-foil-bundle, elite-aura, extra-emotes, founder-bundle");
+          reply("Usage: /giftitem <telegram_id> <item_id> [free]\nItems: living-card-art, holo-foil-bundle, elite-aura, extra-emotes, founder-bundle");
           return;
         }
         const res = adminGiftStoreItem(db, actor, {
@@ -6502,8 +7007,14 @@ CONFIRM ASCEND ${targetTg}`
           itemId,
           freeOfferOnly
         });
+        if (!freeOfferOnly && res.ok) {
+          const pid = db.telegramIndex[targetTg.trim()];
+          if (pid && db.players[pid]) {
+            applyStoreUnlockToPlayerRecord(db, pid, itemId, { gifted: true });
+          }
+        }
         reply(
-          res.ok ? `Store gift applied for ${targetTg}: ${res.data.itemId} (${res.data.unlockedDirectly ? "unlocked directly" : "FREE FOR YOU in Store"})` : `Store gift rejected: ${res.error}`
+          res.ok ? `Store gift applied for ${targetTg}: ${res.data.itemId} (${res.data.unlockedDirectly ? "GIFTED & unlocked" : "FREE FOR YOU in Store"})` : `Store gift rejected: ${res.error}`
         );
         return;
       }
@@ -6524,12 +7035,13 @@ CONFIRM ASCEND ${targetTg}`
         );
         return;
       }
-      if (cmd === "/setstarprice") {
+      if (cmd === "/setstarprice" || cmd === "/setprice") {
         const itemId = restTokens[0];
-        const stars = restTokens[1] !== void 0 ? Number(restTokens[1]) : NaN;
+        const rawPrice = restTokens[1]?.toLowerCase();
+        const stars = rawPrice === "free" || rawPrice === "priceless" ? 0 : restTokens[1] !== void 0 ? Number(restTokens[1]) : NaN;
         const targetTg = restTokens[2];
         if (!itemId || !Number.isFinite(stars)) {
-          reply("Usage: /setstarprice <itemId> <stars> [telegram_id]");
+          reply("Usage: /setprice <item_id> <stars|free|priceless> [telegram_id]");
           return;
         }
         const res = adminSetStorePrice(db, actor, {
@@ -6538,7 +7050,7 @@ CONFIRM ASCEND ${targetTg}`
           ...targetTg ? { telegramId: targetTg } : {}
         });
         reply(
-          res.ok ? `Store price updated (${res.data.scope}): ${res.data.itemId} = ${res.data.stars} Stars${res.data.telegramId ? ` for ${res.data.telegramId}` : ""}` : `Store price rejected: ${res.error}`
+          res.ok ? `Store price updated (${res.data.scope}): ${res.data.itemId} = ${res.data.stars === 0 ? "PRICELESS (0\u2605)" : `${res.data.stars} Stars`}${res.data.telegramId ? ` for ${res.data.telegramId}` : ""}` : `Store price rejected: ${res.error}`
         );
         return;
       }
@@ -6620,7 +7132,7 @@ Total Effects: ${res.data.totalEffects}` : `Effect rejected: ${res.error}`
       if (wiz.step === 3) {
         wiz.draft.rarity = trimmed.toUpperCase();
         wiz.step = 4;
-        reply("CREATE CARD (Step 4/8) \xB7 Enter Star Tier (1 to 5):");
+        reply("CREATE CARD (Step 4/8) \xB7 Enter Star Tier (0 to 5):");
         return;
       }
       if (wiz.step === 4) {
@@ -6635,7 +7147,10 @@ Total Effects: ${res.data.totalEffects}` : `Effect rejected: ${res.error}`
         wiz.draft.def = d;
         wiz.draft.hp = h;
         wiz.step = 6;
-        reply('CREATE CARD (Step 6/8) \xB7 Enter motif & #hex color (e.g. "abyss-blade #DC2626" or "auto"):');
+        reply(
+          `CREATE CARD (Step 6/8) \xB7 Enter art motif & #hex color (e.g. "hoodie-void-kid #7C3AED" or "auto").
+Motifs: ${ALL_CARD_ART_MOTIF_KEYS.slice(0, 12).join(", ")} (+18 more)`
+        );
         return;
       }
       if (wiz.step === 6) {
@@ -6656,7 +7171,7 @@ Available: ${effList}`);
         }
         wiz.step = 8;
         reply(
-          'CREATE CARD (Step 8/8) \xB7 Enter packWeight maxUpgradeCap burnValue shadowExtractable [mythicPenalty] (e.g. "12 5 25 true" or "12 5 25 true Recoil -1 Core"):'
+          'CREATE CARD (Step 8/8) \xB7 Enter packWeight maxUpgradeCap burnValue shadowExtractable [mythicPenalty] [supply=N] (e.g. "12 5 25 true" or "12 5 25 true Recoil -1 Core"):'
         );
         return;
       }
@@ -6666,7 +7181,17 @@ Available: ${effList}`);
         if (parts[1]) wiz.draft.maxUpgradeCap = Number(parts[1]);
         if (parts[2]) wiz.draft.burnValue = Number(parts[2]);
         if (parts[3]) wiz.draft.shadowExtractable = parts[3] === "true";
-        if (parts.length > 4) wiz.draft.mythicPenalty = parts.slice(4).join(" ");
+        const remaining = parts.slice(4);
+        const penaltyTokens = [];
+        for (const tok of remaining) {
+          if (tok.startsWith("supply=")) {
+            const val = tok.slice("supply=".length);
+            wiz.draft.maxSupply = val === "unlimited" ? null : Number(val);
+          } else {
+            penaltyTokens.push(tok);
+          }
+        }
+        if (penaltyTokens.length > 0) wiz.draft.mythicPenalty = penaltyTokens.join(" ");
         const res = adminCreateCard(db, actor, wiz.draft);
         clearWizard();
         reply(
@@ -6674,6 +7199,7 @@ Available: ${effList}`);
 ID: ${res.data.card.id}
 Name: ${res.data.card.name} (${res.data.card.rarity} ${res.data.card.starTier}\u2605)
 Stats: ATK ${res.data.card.atk} DEF ${res.data.card.def} HP ${res.data.card.hp}
+Motif: ${res.data.card.artMotifKey} \xB7 Supply: ${res.data.card.maxSupply ?? "\u221E"}
 Effect: ${res.data.card.effectId ?? "None"}
 Global Pool Count: ${res.data.totalCards}` : `Card validation failed: ${res.error}`
         );
@@ -6692,6 +7218,11 @@ Global Pool Count: ${res.data.totalCards}` : `Card validation failed: ${res.erro
         if (kvs.weight) out.packWeight = Number(kvs.weight);
         if (kvs.rarity) out.rarity = kvs.rarity.toUpperCase();
         if (kvs.stars) out.starTier = Number(kvs.stars);
+        if (kvs.motif) out.artMotifKey = kvs.motif;
+        if (kvs.supply !== void 0 || kvs.maxSupply !== void 0) {
+          const rawSup = kvs.supply ?? kvs.maxSupply;
+          out.maxSupply = rawSup === "unlimited" || rawSup === "null" ? null : Number(rawSup);
+        }
         if (kvs.effectId !== void 0) out.effectId = kvs.effectId === "none" ? void 0 : kvs.effectId;
         return out;
       })();
@@ -6830,6 +7361,7 @@ Audit logs preserved.` : `Full DB reset aborted: ${res.error}`
 export {
   ACTIVE_HAND_LIMIT,
   AI_RANK_PROFILES,
+  DEFAULT_GAME_CONFIG,
   DEFAULT_PACK_CONFIG,
   EFFECT_TEMPLATES,
   INITIAL_DECK,
@@ -6843,12 +7375,16 @@ export {
   adminCreateCard,
   adminCreateEffect,
   adminEditCard,
+  adminGetCardsPage,
   adminGiftPlayer,
+  adminGiftStoreItem,
   adminResetDatabase,
   adminResetLeaderboard,
   adminResetSeason,
+  adminSetStorePrice,
   adminToggleScenario,
   adminUnbanPlayer,
+  adminUpdateGameConfig,
   adminUpdatePackConfig,
   adminUpdateSeason,
   adminUpsertScenario,
@@ -6857,10 +7393,12 @@ export {
   appendLedgerEntry,
   applyColiseumOutcome,
   applyRequestedFormationSlots,
+  applyStoreUnlockToPlayerRecord,
   autoAssignTimeoutFormation,
   buildAiOpponentPoolForRank,
   buildEconomyReport,
   buildPlayerReport,
+  buildPlayerStoreCatalog,
   buildSeasonReport,
   buildServerSRankLeaderboard,
   buildSignedTelegramInitDataForTest,
@@ -6877,6 +7415,7 @@ export {
   createInitialPlayerInDb,
   createSeededRng,
   doesCardMatchRole,
+  ensureStoreConfig,
   extractAndEquipShadow,
   getActiveScenarioForPlayer,
   getAdminGroupChatId,

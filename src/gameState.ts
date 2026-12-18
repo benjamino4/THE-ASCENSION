@@ -201,6 +201,61 @@ export interface StoreItemDef {
   cosmeticOnly: true;
 }
 
+export interface GlobalGameConfig {
+  baseCoreHp: number;
+  packPrice: number;
+  perfectFitWarriorAtk: number;
+  perfectFitSentinelDef: number;
+  perfectFitMageSpecial: number;
+  liquidHpScale: number;
+  seasonTotalDays: number;
+}
+
+export const DEFAULT_GAME_CONFIG: GlobalGameConfig = {
+  baseCoreHp: 12,
+  packPrice: 40,
+  perfectFitWarriorAtk: 1,
+  perfectFitSentinelDef: 1,
+  perfectFitMageSpecial: 1,
+  liquidHpScale: 1,
+  seasonTotalDays: SEASON_LENGTH_DAYS,
+};
+
+export const ALL_CARD_ART_MOTIF_KEYS = [
+  'sprinkles-donut-monk',
+  'rubber-duck-reaper',
+  'pocket-cactus-cowboy',
+  'sock-puppet-sorcerer',
+  'bubble-tea-cyclops',
+  'paperclip-crab',
+  'vending-machine-mimic',
+  'toilet-paper-mummy',
+  'traffic-cone-knight',
+  'alarm-clock-demon',
+  'brick-back-yama',
+  'fang-wolf-tie',
+  'tin-can-ronin',
+  'grinning-ember-imp',
+  'blindfolded-axe-cat',
+  'fridge-box-paladin',
+  'sleepy-chain-turtle',
+  'bubble-helm-diver',
+  'goldfish-tank-guard',
+  'two-headed-door-golem',
+  'hoodie-void-kid',
+  'mask-selling-owl',
+  'screaming-teapot-wizard',
+  'three-eyed-jelly',
+  'static-tv-ghost',
+  'no-color-dog',
+  'paper-bag-phantom',
+  'inverted-cat',
+  'spiral-eye-mask',
+  'cracked-statue',
+] as const;
+
+export type CardArtMotifKey = (typeof ALL_CARD_ART_MOTIF_KEYS)[number];
+
 export const STORE_CATALOG: StoreItemDef[] = [
   {
     id: 'living-card-art',
@@ -267,6 +322,64 @@ export function getDefaultStarTierForRarity(rarity: CardRarity): CardStarTier {
     case 'LEGENDARY':
       return 5;
   }
+}
+
+export const RARITY_STAR_RANGES: Record<CardRarity, readonly CardStarTier[]> = {
+  COMMON: [0, 1, 2],
+  RARE: [0, 1, 2, 3],
+  MYTHIC: [2, 3, 4],
+  EPIC: [2, 3, 4],
+  SHADOW: [3, 4, 5],
+  LEGENDARY: [3, 4, 5],
+};
+
+export function rollStarTierForCard(rarity: CardRarity, seed: number, baseTier?: CardStarTier): CardStarTier {
+  const allowed = RARITY_STAR_RANGES[rarity] ?? [0, 1, 2];
+  const roll = seededUnit(seed);
+  const picked = allowed[Math.min(allowed.length - 1, Math.floor(roll * allowed.length))]!;
+  if (typeof baseTier === 'number' && roll > 0.72) {
+    return baseTier;
+  }
+  return picked;
+}
+
+export function scaleCardStatsForStarTier<
+  T extends { atk: number; def: number; hp?: number; rarity: CardRarity; special: CardSpecial; starTier?: CardStarTier },
+>(card: T, targetStarTier: CardStarTier): T & { atk: number; def: number; hp: number; starTier: CardStarTier } {
+  const baseline = card.starTier ?? getDefaultStarTierForRarity(card.rarity);
+  const delta = targetStarTier - baseline;
+  const baseHp = getCardDisplayHp(card);
+  const role = getCardRole(card.special);
+  const maxStatByRarity: Record<CardRarity, { atk: number; def: number; hp: number }> = {
+    COMMON: { atk: 7, def: 6, hp: 14 },
+    RARE: { atk: 7, def: 7, hp: 15 },
+    MYTHIC: { atk: 8, def: 7, hp: 17 },
+    EPIC: { atk: 8, def: 7, hp: 17 },
+    SHADOW: { atk: 9, def: 8, hp: 18 },
+    LEGENDARY: { atk: 10, def: 8, hp: 18 },
+  };
+  const cap = maxStatByRarity[card.rarity];
+
+  let nextAtk = card.atk;
+  let nextDef = card.def;
+  let nextHp = baseHp;
+
+  if (delta !== 0) {
+    const atkShift = role === 'STRIKE' ? delta : Math.trunc(delta / 2);
+    const defShift = role === 'GUARD' ? delta : Math.trunc(delta / 2);
+    const hpShift = delta;
+    nextAtk = Math.max(1, Math.min(cap.atk, card.atk + atkShift));
+    nextDef = Math.max(1, Math.min(cap.def, card.def + defShift));
+    nextHp = Math.max(7, Math.min(cap.hp, baseHp + hpShift));
+  }
+
+  return {
+    ...card,
+    atk: nextAtk,
+    def: nextDef,
+    hp: nextHp,
+    starTier: targetStarTier,
+  };
 }
 
 export interface ShadowCard {
@@ -2140,7 +2253,13 @@ export function unsealObsidianPack(
   let workingDeck = [...state.deck];
   let totalDuplicateCores = 0;
 
+  const baseSeed = hasSeed ? Math.abs(Math.floor(opts!.seed!)) : packIdx * 37 + state.deck.length * 13;
   const dropResults: PackDropResult[] = rawDrops.map((template, idx) => {
+    const rolledStarTier = hasSeed || packIdx >= 2
+      ? rollStarTierForCard(template.rarity, baseSeed + idx * 17 + 5, template.starTier)
+      : (template.starTier ?? getDefaultStarTierForRarity(template.rarity));
+    const scaled = scaleCardStatsForStarTier(template, rolledStarTier);
+
     const existing = workingDeck.find(
       (c) => c.id === template.id || c.name.toLowerCase() === template.name.toLowerCase(),
     );
@@ -2151,17 +2270,20 @@ export function unsealObsidianPack(
       return {
         card: {
           ...existing,
-          starTier: existing.starTier ?? getDefaultStarTierForRarity(existing.rarity),
+          starTier: existing.starTier ?? rolledStarTier,
         },
         isDuplicate: true,
         duplicateCores: dupCores,
       };
     }
     const newCard: ShadowCard = {
-      ...template,
+      ...scaled,
       id: `${template.id}-${packIdx + 1}-${idx + 1}`,
       sourceCardId: template.sourceCardId ?? template.id,
-      starTier: template.starTier ?? getDefaultStarTierForRarity(template.rarity),
+      baseAtk: scaled.atk,
+      baseDef: scaled.def,
+      baseHp: scaled.hp,
+      starTier: rolledStarTier,
       equipped: false,
     };
     workingDeck = [...workingDeck, newCard];

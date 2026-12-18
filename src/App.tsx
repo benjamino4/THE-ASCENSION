@@ -53,19 +53,14 @@ declare global {
   }
 }
 
-interface FallOffGhost {
-  key: number;
-  label: string;
-}
-
 export default function App() {
   const [player, setPlayer] = useState<PlayerState>(INITIAL_PLAYER_STATE);
   const [activeWindow, setActiveWindow] = useState<ActiveWindow>(null);
   const [toasts, setToasts] = useState<StackedToastEntry[]>([]);
   const [seasonOpen, setSeasonOpen] = useState(false);
   const [coinTapKey, setCoinTapKey] = useState(0);
-  const [fallGhost, setFallGhost] = useState<FallOffGhost | null>(null);
-  const [enterTick, setEnterTick] = useState(0);
+  const [fallingDash, setFallingDash] = useState(false);
+  const [quickBounceKey, setQuickBounceKey] = useState(0);
 
   const toastTimersRef = useRef<Map<string, number>>(new Map());
   const fallTimerRef = useRef<number | null>(null);
@@ -109,35 +104,47 @@ export default function App() {
   );
 
   const navigateToWindow = useCallback(
-    (nextWin: ActiveWindow) => {
+    (nextWin: ActiveWindow, opts?: { fallOff?: boolean }) => {
       const prevType = activeWindow?.type ?? 'base';
       const nextType = nextWin?.type ?? 'base';
 
       setSeasonOpen(false);
+      if (fallTimerRef.current !== null) {
+        window.clearTimeout(fallTimerRef.current);
+        fallTimerRef.current = null;
+      }
+      setFallingDash(false);
+
       if (prevType === nextType) {
+        setQuickBounceKey(0);
         setActiveWindow(nextWin);
         return;
       }
 
-      if (fallTimerRef.current !== null) {
-        window.clearTimeout(fallTimerRef.current);
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (opts?.fallOff && prevType === 'base' && nextWin !== null) {
+        if (prefersReducedMotion) {
+          setQuickBounceKey(Date.now());
+          setActiveWindow(nextWin);
+          return;
+        }
+        setFallingDash(true);
+        fallTimerRef.current = window.setTimeout(() => {
+          setFallingDash(false);
+          setQuickBounceKey(Date.now());
+          setActiveWindow(nextWin);
+          fallTimerRef.current = null;
+        }, 290);
+        return;
       }
 
-      const prevLabel =
-        prevType === 'base'
-          ? 'Citadel'
-          : prevType === 'status'
-            ? 'Profile'
-            : prevType.charAt(0).toUpperCase() + prevType.slice(1);
-
-      setFallGhost({ key: Date.now(), label: prevLabel });
-      setEnterTick((t) => t + 1);
+      // Main bottom dock & non-quick-action transitions stay clean and smooth (no tumbling)
+      setQuickBounceKey(0);
       setActiveWindow(nextWin);
-
-      fallTimerRef.current = window.setTimeout(() => {
-        setFallGhost(null);
-        fallTimerRef.current = null;
-      }, 290);
     },
     [activeWindow],
   );
@@ -211,16 +218,13 @@ export default function App() {
       >
         {/* BASE SCREEN: completely unmounted while any floating SystemWindow is active */}
         {!isWindowOpen ? (
-          <div
-            key={`base-${enterTick}`}
-            className={`flex-1 min-h-0 flex flex-col overflow-hidden relative ${
-              enterTick > 0 ? 'animate-fall-in' : ''
-            }`}
-          >
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
             {/* 1) COMPACT TOP IDENTITY CAPSULE + INTERACTIVE CURRENCY BAR + CARVED SEASON MEDALLION */}
             <header
               data-fall-panel="true"
-              className="rpg-contain shrink-0 px-3 pt-2.5 pb-1 flex flex-col gap-1.5 z-20 relative"
+              className={`rpg-contain shrink-0 px-3 pt-2.5 pb-1 flex flex-col gap-1.5 z-20 relative ${
+                fallingDash ? 'animate-dash-fall-1 pointer-events-none' : ''
+              }`}
             >
               <div className="df-capsule rounded-[20px] px-2.5 py-2 flex items-center justify-between gap-1.5">
                 <button
@@ -403,18 +407,25 @@ export default function App() {
 
             {/* 2) LIVING ABYSSAL PORTAL + BOTTOM TACTICAL DOCK */}
             <main className="flex-1 min-h-0 overflow-hidden px-3 pb-1.5 flex flex-col justify-between z-10 relative">
-              <div data-fall-panel="true" className="flex-1 min-h-0 flex flex-col">
+              <div
+                data-fall-panel="true"
+                className={`flex-1 min-h-0 flex flex-col ${
+                  fallingDash ? 'animate-dash-fall-2 pointer-events-none' : ''
+                }`}
+              >
                 <BlackHoleHero
                   player={player}
                   onEnterScenario={() => navigateToWindow({ type: 'scenario' })}
                 />
               </div>
 
-              {/* 3) ARENA DUEL BANNER (with subtle ember drift) + 4 CARVED DOCK TILES */}
+              {/* 3) ARENA DUEL BANNER (with subtle ember drift) + 5 QUICK-ACTION TILES */}
               <section
                 data-fall-panel="true"
                 aria-label="Tactical Actions"
-                className="rpg-contain shrink-0 flex flex-col gap-2 pt-1.5"
+                className={`rpg-contain shrink-0 flex flex-col gap-2 pt-1.5 ${
+                  fallingDash ? 'animate-dash-fall-3 pointer-events-none' : ''
+                }`}
               >
                 <button
                   type="button"
@@ -456,8 +467,8 @@ export default function App() {
                   </span>
                 </button>
 
-                {/* 4 Rounded Organic Carved Stone/Metal Tiles (Deck, Packs, Skills, Quests) */}
-                <div className="grid grid-cols-4 gap-2 px-0.5">
+                {/* 5 Rounded Organic Carved Stone/Metal Quick-Action Tiles (Deck, Store, Packs, Skills, Quests) */}
+                <div className="grid grid-cols-5 gap-1.5 px-0.5" data-testid="dashboard-quick-actions">
                   {(
                     [
                       {
@@ -467,6 +478,14 @@ export default function App() {
                         wellBg:
                           'radial-gradient(circle at 36% 28%, rgba(168, 85, 247, 0.28), #0B0716 78%)',
                         Icon: ShadowDeckEmblem,
+                      },
+                      {
+                        aria: 'Stars Store',
+                        label: 'Store',
+                        win: { type: 'store' } as ActiveWindow,
+                        wellBg:
+                          'radial-gradient(circle at 36% 28%, rgba(250, 204, 21, 0.28), #0D0816 78%)',
+                        Icon: StoreEmblemIcon,
                       },
                       {
                         aria: 'Summon Packs',
@@ -497,17 +516,19 @@ export default function App() {
                     <button
                       key={label}
                       type="button"
+                      data-testid={`quick-action-${label.toLowerCase()}`}
                       aria-label={aria}
-                      onClick={() => navigateToWindow(win)}
-                      className="df-dock-tile rounded-[18px] p-1.5 flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform"
+                      disabled={fallingDash}
+                      onClick={() => navigateToWindow(win, { fallOff: true })}
+                      className="df-dock-tile rounded-[16px] p-1 flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform disabled:pointer-events-none"
                     >
                       <span
-                        className="df-dock-well w-full h-[42px] rounded-[13px] flex items-center justify-center"
+                        className="df-dock-well w-full h-[38px] rounded-[12px] flex items-center justify-center"
                         style={{ background: wellBg }}
                       >
-                        <Icon className="w-7 h-7" />
+                        <Icon className="w-6 h-6" />
                       </span>
-                      <span className="text-[11px] font-bold text-[#DED6F2] group-hover:text-[#FFF4DF] leading-none pb-0.5">
+                      <span className="text-[10px] font-bold text-[#DED6F2] group-hover:text-[#FFF4DF] leading-none pb-0.5">
                         {label}
                       </span>
                     </button>
@@ -541,35 +562,21 @@ export default function App() {
         {/* iPhone-Style Stacked Floating Toasts */}
         <StackedToastHost toasts={toasts} onDismiss={dismissToast} />
 
-        {/* Playful Non-Blocking "Layout Falls Off" Ghost Layer During Tab Switch */}
-        {fallGhost && (
-          <div
-            key={fallGhost.key}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-4 top-20 bottom-20 z-30 flex flex-col gap-3"
-          >
-            <div className="df-sculpted-tablet animate-fall-out h-20 rounded-2xl px-4 flex items-center justify-between opacity-70">
-              <span className="text-xs font-black tracking-wider text-[#FFE2A8] uppercase">
-                {fallGhost.label}
-              </span>
-            </div>
-            <div
-              className="df-sculpted-tablet animate-fall-out h-28 rounded-2xl opacity-55"
-              style={{ animationDelay: '35ms' }}
-            />
-          </div>
-        )}
-
         {/* FLOATING SYSTEM WINDOW / SCREEN HOST */}
         {activeWindow && (
-          <ActiveSystemWindowHost
-            activeWindow={activeWindow}
-            player={player}
-            setPlayer={setPlayer}
-            onOpenWindow={navigateToWindow}
-            onClose={() => navigateToWindow(null)}
-            onNotice={flashNotice}
-          />
+          <div
+            key={quickBounceKey > 0 ? `bounce-${quickBounceKey}` : 'dock-smooth'}
+            className={quickBounceKey > 0 ? 'absolute inset-0 z-40 animate-quick-bounce-in' : 'contents'}
+          >
+            <ActiveSystemWindowHost
+              activeWindow={activeWindow}
+              player={player}
+              setPlayer={setPlayer}
+              onOpenWindow={navigateToWindow}
+              onClose={() => navigateToWindow(null)}
+              onNotice={flashNotice}
+            />
+          </div>
         )}
 
         {/* RANK-UP / DEMOTION CREST EVOLUTION FLASH */}

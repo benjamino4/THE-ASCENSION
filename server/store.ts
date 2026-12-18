@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
+  DEFAULT_GAME_CONFIG,
   DEFAULT_PACK_CONFIG,
   INITIAL_DECK,
   INITIAL_PLAYER_STATE,
@@ -18,6 +19,7 @@ import {
   type CardFoilId,
   type DivinePantheonRank,
   type DynamicPackConfig,
+  type GlobalGameConfig,
   type LeaderboardEntry,
   type PlayerRank,
   type PlayerState,
@@ -72,7 +74,9 @@ export interface PlayerRecord extends PlayerRecordForScan {
   equipped_skill_ids: string[];
   skill_levels: Record<string, number>;
   living_card_art?: boolean;
+  unlocked_living_art?: boolean;
   store_unlocks?: string[];
+  store_gifted_items?: string[];
   elite_aura_unlocked?: boolean;
   emote_pack_unlocked?: boolean;
   founder_bundle_unlocked?: boolean;
@@ -260,7 +264,7 @@ export interface StorePendingInvoiceRecord {
   telegramId: string;
   itemId: StoreItemId;
   amountStars: number;
-  status: 'PENDING' | 'PAID';
+  status: 'PENDING' | 'PAID' | 'CANCELLED' | 'FAILED' | 'REFUNDED';
   createdAt: string;
   paidAt?: string;
   telegramPaymentChargeId?: string;
@@ -297,6 +301,7 @@ export interface DatabaseState {
   bot_sessions: Record<string, BotWizardSession>;
   ai_meta_snapshot?: AiMetaSnapshotRecord;
   store_config?: StoreConfigRecord;
+  game_config?: GlobalGameConfig;
 }
 
 export function buildAiOpponentPoolForRank(
@@ -367,6 +372,7 @@ export function createEmptyDb(preserveAuditLogs: AdminAuditLogRecord[] = [], pre
       playerFreeGrants: {},
       pendingInvoices: {},
     },
+    game_config: { ...DEFAULT_GAME_CONFIG },
   };
 }
 
@@ -477,6 +483,10 @@ export class ServerStore {
           playerPriceOverrides: parsed.store_config?.playerPriceOverrides ?? {},
           playerFreeGrants: parsed.store_config?.playerFreeGrants ?? {},
           pendingInvoices: parsed.store_config?.pendingInvoices ?? {},
+        },
+        game_config: {
+          ...DEFAULT_GAME_CONFIG,
+          ...(parsed.game_config ?? {}),
         },
       };
     } catch {
@@ -696,7 +706,9 @@ export function createInitialPlayerInDb(
     skill_levels: { ...INITIAL_PLAYER_STATE.skillLevels },
     pack_open_count: INITIAL_PLAYER_STATE.packOpenCount,
     living_card_art: false,
+    unlocked_living_art: false,
     store_unlocks: [],
+    store_gifted_items: [],
     elite_aura_unlocked: false,
     emote_pack_unlocked: false,
     founder_bundle_unlocked: false,
@@ -894,8 +906,9 @@ export function toClientPlayerState(db: DatabaseState, playerId: string): Player
     equippedSkillIds: [...p.equipped_skill_ids],
     skillLevels: { ...p.skill_levels },
     packOpenCount: p.pack_open_count,
-    livingCardArt: Boolean(p.living_card_art),
+    livingCardArt: Boolean(p.living_card_art || p.unlocked_living_art),
     storeUnlocks: [...(p.store_unlocks ?? [])],
+    storeGiftedItems: [...(p.store_gifted_items ?? [])],
     eliteAuraUnlocked: Boolean(p.elite_aura_unlocked),
     emotePackUnlocked: Boolean(p.emote_pack_unlocked),
     founderBundleUnlocked: Boolean(p.founder_bundle_unlocked),
@@ -929,8 +942,9 @@ export function buildPlayerStoreCatalog(
     const owned = isStoreItemOwned(clientState, item.id);
     const playerOverride = playerPrices[item.id];
     const globalOverride = cfg.priceOverrides[item.id];
+    const isFreeGranted = freeGrants.has(item.id) || (player?.store_gifted_items ?? []).includes(item.id);
     const rawStars =
-      freeGrants.has(item.id)
+      isFreeGranted
         ? 0
         : playerOverride !== undefined
           ? playerOverride
@@ -939,10 +953,13 @@ export function buildPlayerStoreCatalog(
             : item.defaultStars;
     const effectiveStars = Math.max(0, Math.round(rawStars));
     const isGiftedFree = !owned && effectiveStars === 0;
+    const isPriceless = !owned && effectiveStars === 0 && !isFreeGranted;
     return {
       ...item,
       effectiveStars,
       isGiftedFree,
+      isPriceless,
+      gifted: isFreeGranted && owned ? true : isFreeGranted,
       owned,
     };
   });
@@ -952,16 +969,23 @@ export function applyStoreUnlockToPlayerRecord(
   db: DatabaseState,
   playerId: string,
   itemId: StoreItemId,
+  opts?: { gifted?: boolean },
 ): PlayerState | null {
   const p = db.players[playerId];
   if (!p) return null;
   const current = toClientPlayerState(db, playerId);
   const next = applyStoreUnlockToState(current, itemId);
   p.living_card_art = Boolean(next.livingCardArt);
+  p.unlocked_living_art = Boolean(next.livingCardArt);
   p.elite_aura_unlocked = Boolean(next.eliteAuraUnlocked);
   p.emote_pack_unlocked = Boolean(next.emotePackUnlocked);
   p.founder_bundle_unlocked = Boolean(next.founderBundleUnlocked);
   p.store_unlocks = [...(next.storeUnlocks ?? [])];
+  if (opts?.gifted) {
+    const giftedSet = new Set(p.store_gifted_items ?? []);
+    giftedSet.add(itemId);
+    p.store_gifted_items = Array.from(giftedSet);
+  }
   p.unlocked_foils = [...next.unlockedFoils];
   p.equipped_foil = next.equippedFoil;
   p.updated_at = new Date().toISOString();

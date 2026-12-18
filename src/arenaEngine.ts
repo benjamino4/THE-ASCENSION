@@ -753,9 +753,11 @@ const RAW_VEX_POOL: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   },
 ];
 
-function computeArenaCardHp(raw: { atk: number; def: number; hp?: number }): number {
-  const base = typeof raw.hp === 'number' ? Math.min(12, Math.max(7, raw.hp - 3)) : 4 + raw.def + Math.floor(raw.atk / 2);
-  return Math.min(12, Math.max(7, base));
+function computeArenaCardHp(raw: { atk: number; def: number; hp?: number }, liquidHpScale = 1): number {
+  const scale = Number.isFinite(liquidHpScale) && liquidHpScale > 0 ? liquidHpScale : 1;
+  const rawBase = typeof raw.hp === 'number' ? raw.hp - 3 : 4 + raw.def + Math.floor(raw.atk / 2);
+  const scaled = Math.round(rawBase * scale);
+  return Math.min(18, Math.max(5, scaled));
 }
 
 function hydrateCard(
@@ -779,8 +781,9 @@ function hydrateCard(
     shadowExtractable?: boolean;
   },
   ownerSide: TeamCommanderSide = 'PLAYER',
+  liquidHpScale = 1,
 ): ArenaCard {
-  const maxHp = computeArenaCardHp(raw);
+  const maxHp = computeArenaCardHp(raw, liquidHpScale);
   return {
     id: raw.id,
     name: raw.name,
@@ -949,20 +952,21 @@ export function createInitialColiseumState(
   const pfWarrior = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitWarriorAtk ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitWarriorAtk)));
   const pfSentinel = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitSentinelDef ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitSentinelDef)));
   const pfMage = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitMageSpecial ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitMageSpecial)));
+  const liquidHpScale = Math.max(0.6, Math.min(1.5, Number(opts?.balanceConfig?.liquidHpScale ?? DEFAULT_ARENA_BALANCE_CONFIG.liquidHpScale) || 1));
 
   const equippedFirst = [
     ...deck.filter((c) => c.equipped),
     ...deck.filter((c) => !c.equipped),
   ];
   const { hand: playerHand, reserve: playerReserve } = buildBalancedPool(
-    equippedFirst.map((c) => hydrateCard(c, 'PLAYER')),
-    RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, 'PLAYER')),
+    equippedFirst.map((c) => hydrateCard(c, 'PLAYER', liquidHpScale)),
+    RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, 'PLAYER', liquidHpScale)),
   );
 
   const { hand: partnerHand, reserve: partnerReserve } =
     mode === '2v2'
       ? buildBalancedPool(
-          RAW_KAEL_POOL.map((r) => hydrateCard(r, 'PARTNER')),
+          RAW_KAEL_POOL.map((r) => hydrateCard(r, 'PARTNER', liquidHpScale)),
           [],
         )
       : { hand: [], reserve: [] };
@@ -971,7 +975,7 @@ export function createInitialColiseumState(
     opts?.customOpponentPool && opts.customOpponentPool.length >= 6
       ? opts.customOpponentPool.slice(0, 12)
       : RAW_VEX_POOL.slice(0, 6);
-  const opponentPool = oppSource.slice(0, 6).map((raw) => hydrateCard(raw));
+  const opponentPool = oppSource.slice(0, 6).map((raw) => hydrateCard(raw, 'PLAYER', liquidHpScale));
   const opponentRank: PlayerRank = isFinalTrial ? 'ASCENDED' : 'B';
   const upsetBonus = opponentRank !== playerRank;
   const extractionChancePct = calculateShadowExtractionChance({

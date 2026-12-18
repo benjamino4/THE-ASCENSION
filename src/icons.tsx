@@ -1136,13 +1136,15 @@ export const CardArchetypeArt: React.FC<{
   name: string;
   special: CardSpecial;
   rarity: CardRarity;
+  artMotifKey?: string;
   livingCardArt?: boolean;
   className?: string;
-}> = ({ name, special, rarity, livingCardArt = false, className = 'w-full h-full' }) => (
+}> = ({ name, special, rarity, artMotifKey, livingCardArt = false, className = 'w-full h-full' }) => (
   <CardVectorIllustration
     name={name}
     special={special}
     rarity={rarity}
+    artMotifKey={artMotifKey}
     livingCardArt={livingCardArt}
     className={className}
   />
@@ -1966,17 +1968,33 @@ export const PlayerMascotPortraitSvg: React.FC<{
         {/* Cracked Half-Porcelain Cheek Mask & Glowing Asymmetrical Eyes */}
         <path d="M25 36C25 27 33 23 41 23L38 49C30 49 25 44 25 36Z" fill="#F4F4F5" stroke="#05030B" strokeWidth="2" />
         <polyline points="37,25 34,32 39,37 35,45" stroke="#05030B" strokeWidth="1.4" fill="none" />
-        {/* Eyes */}
-        <g className={living ? 'card-eye-blink' : ''}>
+        {/* Existing Drawn Eyes with Living Pupil + Solid Face-Tone Eyelid Blink */}
+        <g>
           <ellipse cx="32" cy="34.5" rx="3.4" ry="3.8" fill="#05030B" />
-          <circle cx="32" cy="34.5" r="2.2" fill={eyeTint} />
-          <circle cx="31.3" cy="33.6" r="0.8" fill="#FFFFFF" />
+          <g className={living ? 'lca-pupil' : ''}>
+            <circle cx="32" cy="34.5" r="2.2" fill={eyeTint} />
+            <circle cx="31.3" cy="33.6" r="0.8" fill="#FFFFFF" />
+          </g>
           <polygon points="44,32.5 53,35.5 45,38" fill="#FFFFFF" />
-          <circle cx="48" cy="35.3" r="1.6" fill="#A855F7" />
+          <circle cx="48" cy="35.3" r="1.6" fill="#A855F7" className={living ? 'lca-pupil' : ''} />
+          {living && (
+            <g className="lca-blink-lid">
+              <rect x="28" y="30" width="8" height="9" rx="2" fill="#F4F4F5" stroke="#05030B" strokeWidth="1.2" />
+              <polygon points="43,31.8 54,35 44.5,38.5" fill="#05030B" />
+            </g>
+          )}
         </g>
-        {/* Jagged Pop-Surreal Mask Grin */}
-        <path d="M29 43Q40 48.5 50 42.5" stroke="#F43F5E" strokeWidth="2.2" strokeLinecap="round" />
-        <polygon points="32,43.5 34,47 36,44.5 38.5,47.5 41,44.5" fill="#FFFFFF" />
+        {/* Jagged Pop-Surreal Mask Grin (Animates existing mouth when living) */}
+        <g className={living ? 'lca-mouth-a' : ''}>
+          <path d="M29 43Q40 48.5 50 42.5" stroke="#F43F5E" strokeWidth="2.2" strokeLinecap="round" />
+          <polygon points="32,43.5 34,47 36,44.5 38.5,47.5 41,44.5" fill="#FFFFFF" />
+        </g>
+        {living && (
+          <g className="lca-mouth-b">
+            <path d="M28.5 42.5Q40 50 51 42" stroke="#F43F5E" strokeWidth="2.5" strokeLinecap="round" />
+            <polygon points="31.5,43 34,48 36.5,44 39.5,48.5 42,44 44.5,47.5 47,43.5" fill="#FFFFFF" />
+          </g>
+        )}
       </g>
 
       {/* Top-Left Inner Specular & Bottom AO */}
@@ -2182,6 +2200,167 @@ export const SeasonRuneMedallionIcon: React.FC<IconProps> = ({ className = 'w-5 
     </svg>
   );
 };
+
+export const AscendedResultCrestSvg: React.FC<{
+  outcome: 'VICTORY' | 'DEFEAT' | 'DRAW';
+  className?: string;
+}> = ({ outcome, className = 'w-14 h-14' }) => {
+  const uid = useId().replace(/:/g, '');
+  const isVictory = outcome === 'VICTORY';
+  const isDraw = outcome === 'DRAW';
+
+  if (isVictory || isDraw) {
+    return (
+      <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
+        <defs>
+          <linearGradient id={`arcGold-${uid}`} x1="12" y1="8" x2="52" y2="56" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFFBEB" />
+            <stop offset="0.32" stopColor="#FBBF24" />
+            <stop offset="0.72" stopColor="#B45309" />
+            <stop offset="100%" stopColor="#451A03" />
+          </linearGradient>
+          <linearGradient id={`arcCore-${uid}`} x1="22" y1="16" x2="42" y2="48" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={isDraw ? '#E0F2FE' : '#FEF08A'} />
+            <stop offset="0.5" stopColor={isDraw ? '#38BDF8' : '#F97316'} />
+            <stop offset="100%" stopColor="#581C87" />
+          </linearGradient>
+        </defs>
+
+        {/* Cast Shadow */}
+        <path
+          d="M34 7L51 19L45 48L34 59L23 48L17 19Z"
+          fill="#020107"
+          fillOpacity="0.88"
+        />
+
+        {/* Beveled Sun-Crown Wings */}
+        <polygon
+          points="8,24 20,16 24,30 12,34"
+          fill={`url(#arcGold-${uid})`}
+          stroke="#09060E"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        <polygon
+          points="56,24 44,16 40,30 52,34"
+          fill="#B45309"
+          stroke="#09060E"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+
+        {/* Crowned Sun-Blade Escutcheon */}
+        <polygon
+          points="32,4 48,16 43,46 32,58 21,46 16,16"
+          fill="#140D28"
+          stroke={`url(#arcGold-${uid})`}
+          strokeWidth="3.2"
+          strokeLinejoin="round"
+        />
+        {/* Inner Faceted Metal Shadow Half */}
+        <polygon points="32,7 46,17 41,45 32,55" fill="#070412" fillOpacity="0.72" />
+
+        {/* Vertical Radiant Sun-Blade */}
+        <polygon
+          points="32,8 37,24 34,52 32,55 30,52 27,24"
+          fill={`url(#arcCore-${uid})`}
+          stroke="#09060E"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        {/* Top-Left Warm Highlight */}
+        <polygon points="32,8 32,54 29.8,50 27.5,24" fill="#FFFBEB" fillOpacity="0.82" />
+
+        {/* Crown Crossguard + Inner Glow Core */}
+        <polygon
+          points="19,21 26,15 32,20 38,15 45,21 38,27 26,27"
+          fill={`url(#arcGold-${uid})`}
+          stroke="#09060E"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <polygon
+          points="32,24 37,31 32,38 27,31"
+          fill="#FEF08A"
+          stroke="#09060E"
+          strokeWidth="1.4"
+        />
+        <circle cx="32" cy="31" r="2.2" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+
+  /* DEFEAT: Shattered Obsidian Crown Sigil */
+  return (
+    <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`arcSteel-${uid}`} x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#E2E8F0" />
+          <stop offset="0.38" stopColor="#64748B" />
+          <stop offset="0.78" stopColor="#1E293B" />
+          <stop offset="100%" stopColor="#09060E" />
+        </linearGradient>
+      </defs>
+
+      {/* Cast Shadow */}
+      <polygon points="18,16 49,16 43,49 33,59 21,49" fill="#020107" fillOpacity="0.9" />
+
+      {/* Left Shattered Obsidian Crown Half */}
+      <polygon
+        points="11,18 22,10 29,22 28,45 18,48 14,30"
+        fill="#1E142B"
+        stroke={`url(#arcSteel-${uid})`}
+        strokeWidth="2.8"
+        strokeLinejoin="round"
+      />
+      <polyline points="15,24 21,14 26,21" stroke="#FCA5A5" strokeOpacity="0.72" strokeWidth="1.4" />
+
+      {/* Right Shattered Crown Half (Offset Downward) */}
+      <polygon
+        points="53,21 42,13 35,25 36,48 46,50 50,32"
+        fill="#110B1C"
+        stroke="#475569"
+        strokeWidth="2.8"
+        strokeLinejoin="round"
+      />
+
+      {/* Cold Crimson Fissure Core */}
+      <polygon
+        points="32,12 36,24 31,34 36,44 31,56 27,42 30,33 26,23"
+        fill="#DC2626"
+        stroke="#09060E"
+        strokeWidth="1.5"
+      />
+      <polygon points="32,25 35,32 32,39 29,32" fill="#FCA5A5" />
+      <polygon points="19,52 24,49 23,55" fill="#94A3B8" stroke="#09060E" strokeWidth="1.2" />
+      <polygon points="44,53 49,50 47,57" fill="#EF4444" stroke="#09060E" strokeWidth="1.2" />
+    </svg>
+  );
+};
+
+export const AscendedEngravedWatermarkSvg: React.FC<{
+  isVictory: boolean;
+  className?: string;
+}> = ({ isVictory, className = 'w-[262px] h-[196px]' }) => {
+  const strokeTone = isVictory ? '#FDE68A' : '#FCA5A5';
+  return (
+    <svg viewBox="0 0 260 196" fill="none" className={className} aria-hidden="true">
+      <circle cx="130" cy="96" r="80" stroke={strokeTone} strokeOpacity="0.14" strokeWidth="1.6" strokeDasharray="8 6" />
+      <circle cx="130" cy="96" r="64" stroke={strokeTone} strokeOpacity="0.18" strokeWidth="1.2" />
+      <polygon points="130,18 198,96 130,174 62,96" stroke={strokeTone} strokeOpacity="0.14" strokeWidth="1.4" />
+      {/* Engraved Twin Laurel Sprigs */}
+      <path d="M52 140C34 114 34 74 56 48" stroke={strokeTone} strokeOpacity="0.22" strokeWidth="2.2" strokeLinecap="round" />
+      <path d="M208 140C226 114 226 74 204 48" stroke={strokeTone} strokeOpacity="0.22" strokeWidth="2.2" strokeLinecap="round" />
+      <ellipse cx="44" cy="116" rx="8" ry="4" transform="rotate(-30 44 116)" fill={strokeTone} fillOpacity="0.16" />
+      <ellipse cx="40" cy="94" rx="8" ry="4" transform="rotate(-12 40 94)" fill={strokeTone} fillOpacity="0.16" />
+      <ellipse cx="44" cy="72" rx="8" ry="4" transform="rotate(14 44 72)" fill={strokeTone} fillOpacity="0.16" />
+      <ellipse cx="216" cy="116" rx="8" ry="4" transform="rotate(30 216 116)" fill={strokeTone} fillOpacity="0.16" />
+      <ellipse cx="220" cy="94" rx="8" ry="4" transform="rotate(12 220 94)" fill={strokeTone} fillOpacity="0.16" />
+      <ellipse cx="216" cy="72" rx="8" ry="4" transform="rotate(-14 216 72)" fill={strokeTone} fillOpacity="0.16" />
+    </svg>
+  );
+};
+
 
 
 

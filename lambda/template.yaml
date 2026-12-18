@@ -23,7 +23,10 @@ Globals:
   HttpApi:
     CorsConfiguration:
       AllowOrigins:
-        - "*"
+        - "https://the-ascension.pages.dev"
+        - "https://*.pages.dev"
+        - "http://localhost:3000"
+        - "http://localhost:5173"
       AllowHeaders:
         - "Content-Type"
         - "Authorization"
@@ -122,6 +125,40 @@ Resources:
           Type: HttpApi
           Properties:
             Path: /admin
+            Method: POST
+
+  StoreFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: store/index.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AscendedTable
+      Events:
+        StoreCatalog:
+          Type: HttpApi
+          Properties:
+            Path: /store/catalog
+            Method: GET
+        StoreStarInvoice:
+          Type: HttpApi
+          Properties:
+            Path: /store/star-invoice
+            Method: POST
+        StoreVerifyStars:
+          Type: HttpApi
+          Properties:
+            Path: /store/verify-stars
+            Method: POST
+        StoreCreateInvoiceAlias:
+          Type: HttpApi
+          Properties:
+            Path: /store/create-invoice
+            Method: POST
+        StoreConfirmPurchaseAlias:
+          Type: HttpApi
+          Properties:
+            Path: /store/confirm-purchase
             Method: POST
 
   NightlyLearningFunction:

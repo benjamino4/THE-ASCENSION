@@ -7,6 +7,7 @@ import {
   type CardRarity,
   type CardRole,
   type CardSpecial,
+  type CardStarTier,
 } from '../gameState';
 import {
   CardArchetypeArt,
@@ -27,7 +28,9 @@ export interface RpgCardProps {
   penaltyTag?: string;
   mythicPenalty?: string;
   upgradeLevel?: number;
+  starTier?: CardStarTier | number;
   artSourceName?: string;
+  artMotifKey?: string;
   foil?: CardFoilId;
   size?: 'slot' | 'hand6' | 'hand' | 'projection' | 'clash' | 'pack' | 'carousel' | 'hero';
   selected?: boolean;
@@ -38,6 +41,61 @@ export interface RpgCardProps {
   showLivingBadge?: boolean;
   className?: string;
 }
+
+const CardStarOrnaments: React.FC<{
+  starTier: number;
+  isShadow: boolean;
+  compact: boolean;
+  tiny: boolean;
+  allowAnimate: boolean;
+}> = ({ starTier, isShadow, compact, tiny, allowAnimate }) => {
+  if (starTier <= 0) return null;
+  const count = Math.min(5, Math.max(1, Math.round(starTier)));
+  const starPx = tiny ? 'w-[7px] h-[7px]' : compact ? 'w-[8.5px] h-[8.5px]' : 'w-[11px] h-[11px]';
+  const topCol = isShadow ? '#FFFFFF' : count >= 5 ? '#FFFBEB' : '#FEF08A';
+  const midCol = isShadow ? '#D4D4D8' : count >= 5 ? '#F472B6' : count >= 4 ? '#FACC15' : '#F59E0B';
+  const botCol = isShadow ? '#52525B' : count >= 5 ? '#7C3AED' : '#B45309';
+  const borderCol = isShadow ? '#E4E4E7' : count >= 4 ? '#FDE047' : '#F59E0B';
+
+  return (
+    <div
+      data-testid="card-star-ornaments"
+      aria-label={`${count} Star Card`}
+      className={`absolute top-1 left-1 z-20 flex items-center rounded-md bg-[#060312]/88 border ${
+        tiny ? 'px-[2.5px] py-[1px] gap-[0.5px]' : compact ? 'px-[3px] py-[1.5px] gap-[1px]' : 'px-1 py-[2px] gap-[1.5px]'
+      }`}
+      style={{
+        borderColor: `${borderCol}88`,
+        boxShadow: '1px 1.5px 0 rgba(2, 1, 7, 0.9)',
+      }}
+    >
+      {Array.from({ length: count }, (_, idx) => {
+        const shouldGlint = allowAnimate && count >= 4 && (idx === 0 || idx === count - 1);
+        return (
+          <svg
+            key={idx}
+            viewBox="0 0 16 16"
+            fill="none"
+            className={`${starPx} ${shouldGlint ? 'animate-star-glint' : ''}`}
+            style={shouldGlint ? { animationDelay: `${idx * 0.65}s` } : undefined}
+            aria-hidden="true"
+          >
+            {/* Custom Drawn Faceted 4/5-Point Star Bevel */}
+            <polygon
+              points="8,0.8 10.1,5.3 15,6 11.4,9.4 12.3,14.4 8,12 3.7,14.4 4.6,9.4 1,6 5.9,5.3"
+              fill={midCol}
+              stroke="#09060E"
+              strokeWidth="1.2"
+              strokeLinejoin="round"
+            />
+            <polygon points="8,1.3 10,5.4 8,8 5.9,5.4" fill={topCol} />
+            <polygon points="8,8 12.1,14 8,11.8 3.9,14" fill={botCol} fillOpacity="0.85" />
+          </svg>
+        );
+      })}
+    </div>
+  );
+};
 
 function formatOnchainSerial(name: string, cardId?: string): string {
   const source = cardId && cardId.trim().length > 0 ? cardId : name;
@@ -210,7 +268,9 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   penaltyTag,
   mythicPenalty,
   upgradeLevel = 0,
+  starTier = 0,
   artSourceName,
+  artMotifKey,
   foil = 'none',
   size = 'hero',
   selected = false,
@@ -670,10 +730,20 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   name={artSourceName ?? name}
                   special={special}
                   rarity={rarity}
+                  artMotifKey={artMotifKey}
                   livingCardArt={livingCardArt}
                   className="w-full h-full"
                 />
               </div>
+
+              {/* 0-5 Star Tier Faceted SVG Ornaments */}
+              <CardStarOrnaments
+                starTier={starTier}
+                isShadow={isShadow}
+                compact={isCompact || isClash}
+                tiny={isSlot || isHand6}
+                allowAnimate={isLarge || isPack || isClash}
+              />
 
               {livingState === 'hit' && (
                 <div

@@ -617,7 +617,9 @@ export const PackOpenerView: React.FC<{
                           penaltyTag={drop.card.penaltyTag}
                           mythicPenalty={drop.card.mythicPenalty}
                           upgradeLevel={drop.card.upgradeLevel}
+                          starTier={drop.card.starTier}
                           artSourceName={drop.card.artSourceName}
+                          artMotifKey={drop.card.artMotifKey}
                           foil={player.equippedFoil}
                           livingCardArt={isFlipped && Boolean(player.livingCardArt) && (cardIdx === 1 || !flipped[1])}
                           showLivingBadge={isFlipped && !player.livingCardArt && idx === 0}

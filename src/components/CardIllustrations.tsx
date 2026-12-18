@@ -133,11 +133,39 @@ const SHADOW_MOTIF_SET = new Set<CardMotifKey>([
   'rubber-duck-reaper',
 ]);
 
+const CORE_MOTIF_SET = new Set<string>([
+  'brick-back-yama',
+  'fang-wolf-tie',
+  'tin-can-ronin',
+  'grinning-ember-imp',
+  'blindfolded-axe-cat',
+  'fridge-box-paladin',
+  'sleepy-chain-turtle',
+  'bubble-helm-diver',
+  'goldfish-tank-guard',
+  'two-headed-door-golem',
+  'hoodie-void-kid',
+  'mask-selling-owl',
+  'screaming-teapot-wizard',
+  'three-eyed-jelly',
+  'static-tv-ghost',
+  'no-color-dog',
+  'paper-bag-phantom',
+  'inverted-cat',
+  'spiral-eye-mask',
+  'cracked-statue',
+]);
+
 export function resolveCardMotif(
   name: string,
   special: CardSpecial,
   rarity?: CardRarity,
+  artMotifKey?: string,
 ): CardMotifKey {
+  if (artMotifKey && (CORE_MOTIF_SET.has(artMotifKey) || EXTENDED_MOTIF_SET.has(artMotifKey))) {
+    return artMotifKey as CardMotifKey;
+  }
+
   const clean = name.trim().toLowerCase().replace(/^shadow\s+/, '');
   const exact = EXACT_MOTIF_MAP[clean];
   if (exact) {
@@ -200,16 +228,47 @@ export function resolveCardMotif(
 
 const INK = '#09060E';
 
+const LidCover: React.FC<{
+  living: boolean;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fill: string;
+  lashCol?: string;
+  delay?: string;
+}> = ({ living, x, y, w, h, fill, lashCol = INK, delay }) => {
+  if (!living) return null;
+  return (
+    <g className="lca-blink-lid" style={delay ? { animationDelay: delay } : undefined}>
+      <rect x={x} y={y} width={w} height={h} rx={Math.min(w, h) * 0.35} fill={fill} stroke={lashCol} strokeWidth="2.4" />
+      <line
+        x1={x + 1}
+        y1={y + h * 0.56}
+        x2={x + w - 1}
+        y2={y + h * 0.56}
+        stroke={lashCol}
+        strokeWidth="3.2"
+        strokeLinecap="round"
+      />
+    </g>
+  );
+};
+
 export const CardVectorIllustration: React.FC<{
   name: string;
   special: CardSpecial;
   rarity: CardRarity;
+  artMotifKey?: string;
   livingCardArt?: boolean;
   className?: string;
-}> = ({ name, special, rarity, livingCardArt = false, className = 'w-full h-full' }) => {
-  const motif = resolveCardMotif(name, special, rarity);
+}> = ({ name, special, rarity, artMotifKey, livingCardArt = false, className = 'w-full h-full' }) => {
+  const motif = resolveCardMotif(name, special, rarity, artMotifKey);
   const isShadow = rarity === 'SHADOW';
   const uid = useId().replace(/:/g, '');
+  const pupilCls = livingCardArt ? 'lca-pupil' : undefined;
+  const propCls = livingCardArt ? 'lca-prop' : undefined;
+  const mouthACls = livingCardArt ? 'lca-mouth-a' : undefined;
 
   return (
     <svg viewBox="0 0 160 128" fill="none" className={className} aria-hidden="true">
@@ -221,7 +280,7 @@ export const CardVectorIllustration: React.FC<{
 
       <g clipPath={`url(#clip-${uid})`}>
         {EXTENDED_MOTIF_SET.has(motif) && (
-          <ExtendedCardArtLayers motif={motif as ExtendedMotifKey} />
+          <ExtendedCardArtLayers motif={motif as ExtendedMotifKey} livingCardArt={livingCardArt} />
         )}
 
         {/* 1. BRICK-BACK YAMA (WARRIOR) */}
@@ -273,23 +332,37 @@ export const CardVectorIllustration: React.FC<{
             {/* Asymmetrical Wild Eyes + Brow + Snout + Fang Grin */}
             <circle cx="63" cy="50" r="10" fill="#FFFFFF" stroke={INK} strokeWidth="3.8" />
             <circle cx="96" cy="50" r="8" fill="#FFFFFF" stroke={INK} strokeWidth="3.8" />
-            <circle cx="66" cy="50" r="3.8" fill={INK} />
-            <circle cx="94" cy="50" r="3" fill={INK} />
-            <circle cx="67.5" cy="48.5" r="1.4" fill="#FFFFFF" />
-            <circle cx="95" cy="48.5" r="1.1" fill="#FFFFFF" />
+            <g className={pupilCls}>
+              <circle cx="66" cy="50" r="3.8" fill={INK} />
+              <circle cx="94" cy="50" r="3" fill={INK} />
+              <circle cx="67.5" cy="48.5" r="1.4" fill="#FFFFFF" />
+              <circle cx="95" cy="48.5" r="1.1" fill="#FFFFFF" />
+            </g>
+            <LidCover living={livingCardArt} x={52} y={39} w={22} h={22} fill="#A3E635" delay="0.2s" />
+            <LidCover living={livingCardArt} x={87} y={41} w={18} h={18} fill="#65A30D" delay="0.2s" />
             <path d="M52 38L73 44M105 40L88 44" stroke={INK} strokeWidth="3.4" strokeLinecap="round" />
             <ellipse cx="80" cy="60" rx="8" ry="5" fill="#1E293B" stroke={INK} strokeWidth="3" />
             <ellipse cx="78" cy="58.5" rx="3" ry="1.5" fill="#94A3B8" />
-            <path d="M60 67Q80 80 100 67" fill="#450A0A" stroke={INK} strokeWidth="3.6" strokeLinecap="round" />
-            <polygon points="66,69 70,76 74,70" fill="#FFFFFF" />
-            <polygon points="86,70 89,76 94,69" fill="#FFFFFF" />
-            <ellipse cx="80" cy="75" rx="6" ry="2.6" fill="#FB7185" />
+            <g className={mouthACls}>
+              <path d="M60 67Q80 80 100 67" fill="#450A0A" stroke={INK} strokeWidth="3.6" strokeLinecap="round" />
+              <polygon points="66,69 70,76 74,70" fill="#FFFFFF" />
+              <polygon points="86,70 89,76 94,69" fill="#FFFFFF" />
+              <ellipse cx="80" cy="75" rx="6" ry="2.6" fill="#FB7185" />
+            </g>
+            {livingCardArt && (
+              <g className="lca-mouth-b">
+                <path d="M62 69Q80 77 98 67" stroke={INK} strokeWidth="3.6" strokeLinecap="round" />
+                <polygon points="86,69 90,76 94,68" fill="#FFFFFF" stroke={INK} strokeWidth="1.6" />
+              </g>
+            )}
             {/* Pointing Forearm + Wrist Wrap + Glowing Energy Spark */}
-            <path d="M108 112L122 82L134 52L144 56L136 90L148 94L138 116Z" fill="#A3E635" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
-            <path d="M118 92L138 98" stroke="#F8FAFC" strokeWidth="5.5" strokeLinecap="round" />
-            <path d="M118 92L138 98" stroke={INK} strokeWidth="2.2" strokeLinecap="round" strokeDasharray="3 3" />
-            <circle cx="139" cy="54" r="5.5" fill="#FEF08A" stroke={INK} strokeWidth="3" />
-            <polygon points="148,38 151,45 157,47 151,50 148,57 146,50 141,47 146,45" fill="#FFFFFF" stroke={INK} strokeWidth="1.5" />
+            <g className={propCls}>
+              <path d="M108 112L122 82L134 52L144 56L136 90L148 94L138 116Z" fill="#A3E635" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
+              <path d="M118 92L138 98" stroke="#F8FAFC" strokeWidth="5.5" strokeLinecap="round" />
+              <path d="M118 92L138 98" stroke={INK} strokeWidth="2.2" strokeLinecap="round" strokeDasharray="3 3" />
+              <circle cx="139" cy="54" r="5.5" fill="#FEF08A" stroke={INK} strokeWidth="3" />
+              <polygon points="148,38 151,45 157,47 151,50 148,57 146,50 141,47 146,45" fill="#FFFFFF" stroke={INK} strokeWidth="1.5" />
+            </g>
           </>
         )}
 
@@ -333,16 +406,28 @@ export const CardVectorIllustration: React.FC<{
             {/* Asymmetric Eyes + Wet Nose Specular + Snarling Jaws */}
             <polygon points="46,45 72,54 49,61" fill="#FFFFFF" stroke={INK} strokeWidth="3.6" strokeLinejoin="round" />
             <polygon points="114,47 88,54 111,59" fill="#FFFFFF" stroke={INK} strokeWidth="3.6" strokeLinejoin="round" />
-            <circle cx="58" cy="54" r="3.2" fill={INK} />
-            <circle cx="101" cy="54" r="2.8" fill={INK} />
-            <circle cx="59" cy="52.5" r="1.2" fill="#FFFFFF" />
+            <g className={pupilCls}>
+              <circle cx="58" cy="54" r="3.2" fill={INK} />
+              <circle cx="101" cy="54" r="2.8" fill={INK} />
+              <circle cx="59" cy="52.5" r="1.2" fill="#FFFFFF" />
+            </g>
+            <LidCover living={livingCardArt} x={45} y={45} w={27} h={17} fill="#EF4444" delay="0.6s" />
+            <LidCover living={livingCardArt} x={88} y={46} w={26} h={15} fill="#991B1B" delay="0.6s" />
             <polygon points="72,62 88,62 80,72" fill={INK} />
             <ellipse cx="77" cy="64.5" rx="3" ry="1.4" fill="#94A3B8" />
-            <path d="M48 73Q80 65 112 73L104 94Q80 100 56 94Z" fill={INK} />
-            <polygon points="54,73 61,88 68,74 75,89 80,73 86,89 93,74 99,88 106,73" fill="#FFFFFF" />
-            <polygon points="62,94 68,83 75,95 85,95 92,83 98,94" fill="#F8FAFC" />
-            {/* Tiny Drool Drop + Collar Pin */}
-            <path d="M62 96C62 102 66 102 66 96Z" fill="#7DD3FC" stroke={INK} strokeWidth="1.8" />
+            <g className={mouthACls}>
+              <path d="M48 73Q80 65 112 73L104 94Q80 100 56 94Z" fill={INK} />
+              <polygon points="54,73 61,88 68,74 75,89 80,73 86,89 93,74 99,88 106,73" fill="#FFFFFF" />
+              <polygon points="62,94 68,83 75,95 85,95 92,83 98,94" fill="#F8FAFC" />
+              <path d="M62 96C62 102 66 102 66 96Z" fill="#7DD3FC" stroke={INK} strokeWidth="1.8" />
+            </g>
+            {livingCardArt && (
+              <g className="lca-mouth-b">
+                <path d="M50 75Q80 71 110 75L103 91Q80 96 57 91Z" fill={INK} />
+                <polygon points="56,75 63,87 70,76 80,75 90,76 97,87 104,75" fill="#FFFFFF" />
+                <ellipse cx="80" cy="89" rx="10" ry="4" fill="#FB7185" />
+              </g>
+            )}
           </>
         )}
 
@@ -357,10 +442,12 @@ export const CardVectorIllustration: React.FC<{
             <polygon points="132,0 160,0 160,128 118,128" fill="#9A3412" />
             <ellipse cx="80" cy="122" rx="54" ry="7" fill={INK} fillOpacity="0.6" />
             {/* Twin Katana Blades with Hilt Guards & Clash Sparks */}
-            <path d="M14 26L58 60L70 50L34 8Q20 12 14 26Z" fill="#E2E8F0" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
-            <path d="M22 20L54 48" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
-            <path d="M108 114L146 68Q152 54 140 36L130 48L134 62L96 106Z" fill="#F8FAFC" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
-            <line x1="94" y1="98" x2="108" y2="112" stroke="#FACC15" strokeWidth="4.5" strokeLinecap="round" />
+            <g className={propCls}>
+              <path d="M14 26L58 60L70 50L34 8Q20 12 14 26Z" fill="#E2E8F0" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
+              <path d="M22 20L54 48" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
+              <path d="M108 114L146 68Q152 54 140 36L130 48L134 62L96 106Z" fill="#F8FAFC" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
+              <line x1="94" y1="98" x2="108" y2="112" stroke="#FACC15" strokeWidth="4.5" strokeLinecap="round" />
+            </g>
             {/* Dented Steel Can Body with Bandage, Welds & Rivets */}
             <rect x="44" y="34" width="72" height="94" rx="10" fill="#94A3B8" stroke={INK} strokeWidth="5.4" />
             <rect x="82" y="34" width="34" height="94" rx="6" fill="#475569" fillOpacity="0.68" />
@@ -381,8 +468,11 @@ export const CardVectorIllustration: React.FC<{
             {/* Glowing Cyclops Visor with Scan Line & Rivets */}
             <rect x="52" y="51" width="56" height="16" rx="5" fill={INK} />
             <polygon points="58,55 102,55 96,63 64,63" fill="#FFFFFF" />
-            <circle cx="80" cy="59" r="4" fill="#FB923C" />
-            <circle cx="79" cy="58" r="1.4" fill="#FEF08A" />
+            <g className={pupilCls}>
+              <circle cx="80" cy="59" r="4" fill="#FB923C" />
+              <circle cx="79" cy="58" r="1.4" fill="#FEF08A" />
+            </g>
+            <LidCover living={livingCardArt} x={54} y={51} w={52} h={16} fill="#64748B" delay="1.1s" />
             <circle cx="49" cy="59" r="1.8" fill="#475569" />
             <circle cx="111" cy="59" r="1.8" fill="#475569" />
             {/* Flying Shards + Sparks */}
@@ -425,21 +515,35 @@ export const CardVectorIllustration: React.FC<{
             <circle cx="51" cy="73" r="1.5" fill="#7C2D12" />
             <circle cx="58" cy="57" r="11" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
             <circle cx="94" cy="58" r="9.5" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
-            <circle cx="60" cy="57" r="4.2" fill={INK} />
-            <circle cx="92" cy="58" r="3.6" fill={INK} />
-            <circle cx="62" cy="55" r="1.5" fill="#FFFFFF" />
-            <circle cx="93.5" cy="56" r="1.2" fill="#FFFFFF" />
+            <g className={pupilCls}>
+              <circle cx="60" cy="57" r="4.2" fill={INK} />
+              <circle cx="92" cy="58" r="3.6" fill={INK} />
+              <circle cx="62" cy="55" r="1.5" fill="#FFFFFF" />
+              <circle cx="93.5" cy="56" r="1.2" fill="#FFFFFF" />
+            </g>
+            <LidCover living={livingCardArt} x={46} y={45} w={24} h={24} fill="#FB923C" delay="0.4s" />
+            <LidCover living={livingCardArt} x={84} y={48} w={20} h={20} fill="#C2410C" delay="0.4s" />
             <path d="M46 43L69 50M105 44L84 50" stroke={INK} strokeWidth="3.8" strokeLinecap="round" />
             {/* Huge Manic Tooth Grin */}
-            <path d="M42 78Q76 96 110 78Q104 108 76 108Q48 108 42 78Z" fill={INK} stroke={INK} strokeWidth="3.5" />
-            <polygon points="48,80 56,94 64,83 72,96 80,84 88,96 96,83 104,92 108,80" fill="#FFFFFF" />
-            <ellipse cx="76" cy="102" rx="12" ry="4" fill="#F43F5E" />
+            <g className={mouthACls}>
+              <path d="M42 78Q76 96 110 78Q104 108 76 108Q48 108 42 78Z" fill={INK} stroke={INK} strokeWidth="3.5" />
+              <polygon points="48,80 56,94 64,83 72,96 80,84 88,96 96,83 104,92 108,80" fill="#FFFFFF" />
+              <ellipse cx="76" cy="102" rx="12" ry="4" fill="#F43F5E" />
+            </g>
+            {livingCardArt && (
+              <g className="lca-mouth-b">
+                <path d="M46 81Q76 92 106 81Q100 102 76 102Q52 102 46 81Z" fill={INK} stroke={INK} strokeWidth="3.5" />
+                <polygon points="52,82 60,93 68,84 76,94 84,84 92,93 100,82" fill="#FFFFFF" />
+              </g>
+            )}
             {/* Clawed Hand + Flaming Match/Torch Staff */}
-            <polygon points="116,128 134,54 146,58 130,128" fill="#FDE68A" stroke={INK} strokeWidth="4.4" />
-            <circle cx="121" cy="104" r="9" fill="#FB923C" stroke={INK} strokeWidth="3.8" />
-            <ellipse cx="141" cy="52" rx="11" ry="13" fill="#991B1B" stroke={INK} strokeWidth="4.2" />
-            <path d="M132 42C126 22 142 8 148 2C158 16 158 34 146 44Z" fill="#FACC15" stroke={INK} strokeWidth="4.2" />
-            <path d="M138 38C136 24 144 15 147 10C152 19 152 30 144 39Z" fill="#FFFFFF" />
+            <g className={propCls}>
+              <polygon points="116,128 134,54 146,58 130,128" fill="#FDE68A" stroke={INK} strokeWidth="4.4" />
+              <circle cx="121" cy="104" r="9" fill="#FB923C" stroke={INK} strokeWidth="3.8" />
+              <ellipse cx="141" cy="52" rx="11" ry="13" fill="#991B1B" stroke={INK} strokeWidth="4.2" />
+              <path d="M132 42C126 22 142 8 148 2C158 16 158 34 146 44Z" fill="#FACC15" stroke={INK} strokeWidth="4.2" />
+              <path d="M138 38C136 24 144 15 147 10C152 19 152 30 144 39Z" fill="#FFFFFF" />
+            </g>
             <circle cx="20" cy="28" r="4.5" fill="#FEF08A" stroke={INK} strokeWidth="2.2" />
             <polygon points="18,86 24,80 26,88 18,92" fill="#FDE047" stroke={INK} strokeWidth="1.8" />
           </>
@@ -460,12 +564,14 @@ export const CardVectorIllustration: React.FC<{
             <line x1="12" y1="98" x2="150" y2="28" stroke="#FEF08A" strokeWidth="3.2" strokeLinecap="round" strokeOpacity="0.55" />
             <ellipse cx="72" cy="122" rx="54" ry="7" fill={INK} fillOpacity="0.6" />
             {/* Twin-Blade Battle Axe with Handle Wraps & Edge Notches */}
-            <rect x="114" y="12" width="12" height="116" rx="4" fill="#78350F" stroke={INK} strokeWidth="4.8" />
-            <path d="M114 78L126 82M114 90L126 94M114 102L126 106" stroke="#FDE68A" strokeWidth="3" />
-            <path d="M88 22C104 14 124 22 124 38C124 54 104 62 88 54L96 42L86 36Z" fill="#E2E8F0" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
-            <path d="M92 26C100 22 106 23 110 26" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" />
-            <path d="M152 22C136 14 116 22 116 38C116 54 136 62 152 54L142 40L152 32Z" fill="#94A3B8" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
-            <circle cx="120" cy="38" r="4" fill="#FACC15" stroke={INK} strokeWidth="2.2" />
+            <g className={propCls}>
+              <rect x="114" y="12" width="12" height="116" rx="4" fill="#78350F" stroke={INK} strokeWidth="4.8" />
+              <path d="M114 78L126 82M114 90L126 94M114 102L126 106" stroke="#FDE68A" strokeWidth="3" />
+              <path d="M88 22C104 14 124 22 124 38C124 54 104 62 88 54L96 42L86 36Z" fill="#E2E8F0" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
+              <path d="M92 26C100 22 106 23 110 26" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" />
+              <path d="M152 22C136 14 116 22 116 38C116 54 136 62 152 54L142 40L152 32Z" fill="#94A3B8" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
+              <circle cx="120" cy="38" r="4" fill="#FACC15" stroke={INK} strokeWidth="2.2" />
+            </g>
             {/* Tabby Cat Ears (One Notched) + Striped Coat + Stitched Patch + Bell */}
             <polygon points="38,50 32,12 64,34" fill="#F97316" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
             <polygon points="40,42 38,22 54,34" fill="#FCA5A5" />
@@ -486,12 +592,24 @@ export const CardVectorIllustration: React.FC<{
             <path d="M36 49H106" stroke="#CBD5E1" strokeWidth="2.4" />
             <path d="M34 52L11 42L18 54L12 61Z" fill="#E2E8F0" stroke={INK} strokeWidth="3.8" strokeLinejoin="round" />
             <circle cx="33" cy="54" r="5" fill="#F8FAFC" stroke={INK} strokeWidth="3.2" />
-            <line x1="46" y1="54" x2="62" y2="54" stroke={INK} strokeWidth="3.2" strokeDasharray="3 3" />
-            <line x1="80" y1="54" x2="96" y2="54" stroke={INK} strokeWidth="3.2" strokeDasharray="3 3" />
+            <g className={pupilCls}>
+              <line x1="46" y1="54" x2="62" y2="54" stroke={INK} strokeWidth="3.2" strokeDasharray="3 3" />
+              <line x1="80" y1="54" x2="96" y2="54" stroke={INK} strokeWidth="3.2" strokeDasharray="3 3" />
+            </g>
+            <LidCover living={livingCardArt} x={43} y={48} w={21} h={12} fill="#CBD5E1" delay="0.9s" />
+            <LidCover living={livingCardArt} x={77} y={48} w={21} h={12} fill="#CBD5E1" delay="0.9s" />
             <polygon points="67,69 75,69 71,75" fill="#F43F5E" stroke={INK} strokeWidth="2.6" />
-            <path d="M58 83Q71 75 84 83" stroke={INK} strokeWidth="4" strokeLinecap="round" />
-            <polygon points="62,82 65,88 68,81" fill="#FFFFFF" />
-            <polygon points="75,81 78,88 81,82" fill="#FFFFFF" />
+            <g className={mouthACls}>
+              <path d="M58 83Q71 75 84 83" stroke={INK} strokeWidth="4" strokeLinecap="round" />
+              <polygon points="62,82 65,88 68,81" fill="#FFFFFF" />
+              <polygon points="75,81 78,88 81,82" fill="#FFFFFF" />
+            </g>
+            {livingCardArt && (
+              <g className="lca-mouth-b">
+                <path d="M59 80Q71 89 83 80" stroke={INK} strokeWidth="4" strokeLinecap="round" />
+                <polygon points="64,82 67,88 70,82" fill="#FFFFFF" />
+              </g>
+            )}
             <path d="M22 69L42 71M22 79L42 77M100 71L118 69M100 77L118 79" stroke={INK} strokeWidth="3" strokeLinecap="round" />
             {/* Tiny Paw Holding Axe Shaft */}
             <circle cx="112" cy="96" r="9.5" fill="#FB923C" stroke={INK} strokeWidth="4" />
@@ -526,20 +644,26 @@ export const CardVectorIllustration: React.FC<{
             {/* Grumpy Paladin Eyes + Steel Brow + Ice-Cream Mace */}
             <circle cx="64" cy="36" r="9.5" fill="#FFFFFF" stroke={INK} strokeWidth="3.6" />
             <circle cx="84" cy="36" r="8.5" fill="#FFFFFF" stroke={INK} strokeWidth="3.6" />
-            <circle cx="65" cy="37" r="3.4" fill={INK} />
-            <circle cx="83" cy="37" r="3.2" fill={INK} />
-            <circle cx="66" cy="35.5" r="1.2" fill="#FFFFFF" />
+            <g className={pupilCls}>
+              <circle cx="65" cy="37" r="3.4" fill={INK} />
+              <circle cx="83" cy="37" r="3.2" fill={INK} />
+              <circle cx="66" cy="35.5" r="1.2" fill="#FFFFFF" />
+            </g>
+            <LidCover living={livingCardArt} x={54} y={26} w={20} h={20} fill="#BAE6FD" delay="0.3s" />
+            <LidCover living={livingCardArt} x={75} y={27} w={18} h={18} fill="#7DD3FC" delay="0.3s" />
             <path d="M53 24L72 30M95 25L76 30" stroke={INK} strokeWidth="4.4" strokeLinecap="round" />
             <rect x="56" y="112" width="12" height="16" fill="#0F172A" stroke={INK} strokeWidth="4" />
             <rect x="90" y="112" width="12" height="16" fill="#0F172A" stroke={INK} strokeWidth="4" />
             {/* Heavy Frying-Pan Lid Buckler with Rivets */}
-            <path d="M16 118L36 98" stroke="#64748B" strokeWidth="7.5" strokeLinecap="round" />
-            <path d="M16 118L36 98" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
-            <ellipse cx="44" cy="84" rx="22" ry="20" fill="#475569" stroke={INK} strokeWidth="5" />
-            <ellipse cx="42" cy="82" rx="14" ry="12" fill="#94A3B8" stroke={INK} strokeWidth="3.4" />
-            <path d="M33 74L44 70" stroke="#FFFFFF" strokeWidth="3.6" strokeLinecap="round" />
-            <circle cx="30" cy="84" r="1.8" fill="#E2E8F0" />
-            <circle cx="56" cy="84" r="1.8" fill="#E2E8F0" />
+            <g className={propCls}>
+              <path d="M16 118L36 98" stroke="#64748B" strokeWidth="7.5" strokeLinecap="round" />
+              <path d="M16 118L36 98" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+              <ellipse cx="44" cy="84" rx="22" ry="20" fill="#475569" stroke={INK} strokeWidth="5" />
+              <ellipse cx="42" cy="82" rx="14" ry="12" fill="#94A3B8" stroke={INK} strokeWidth="3.4" />
+              <path d="M33 74L44 70" stroke="#FFFFFF" strokeWidth="3.6" strokeLinecap="round" />
+              <circle cx="30" cy="84" r="1.8" fill="#E2E8F0" />
+              <circle cx="56" cy="84" r="1.8" fill="#E2E8F0" />
+            </g>
           </>
         )}
 
@@ -575,12 +699,21 @@ export const CardVectorIllustration: React.FC<{
             <circle cx="52" cy="55" r="7.5" fill="#FFFFFF" stroke={INK} strokeWidth="3.4" />
             <rect x="26" y="47" width="16" height="8.5" fill="#0284C7" stroke={INK} strokeWidth="3" />
             <rect x="44" y="47" width="16" height="8.5" fill="#0284C7" stroke={INK} strokeWidth="3" />
-            <circle cx="35" cy="57" r="2.6" fill={INK} />
-            <circle cx="51" cy="57" r="2.6" fill={INK} />
-            <line x1="30" y1="68" x2="52" y2="68" stroke={INK} strokeWidth="3.6" strokeLinecap="round" />
-            <circle cx="18" cy="36" r="4.5" fill="#E0F2FE" stroke={INK} strokeWidth="2.4" />
-            <circle cx="28" cy="24" r="6" fill="#FFFFFF" stroke={INK} strokeWidth="2.4" />
-            <circle cx="14" cy="68" r="5.5" fill="#CFFAFE" fillOpacity="0.85" stroke={INK} strokeWidth="2.4" />
+            <g className={pupilCls}>
+              <circle cx="35" cy="57" r="2.6" fill={INK} />
+              <circle cx="51" cy="57" r="2.6" fill={INK} />
+            </g>
+            <LidCover living={livingCardArt} x={26} y={48} w={16} h={15} fill="#38BDF8" delay="1.4s" />
+            <LidCover living={livingCardArt} x={44} y={48} w={16} h={15} fill="#0284C7" delay="1.4s" />
+            <line x1="30" y1="68" x2="52" y2="68" stroke={INK} strokeWidth="3.6" strokeLinecap="round" className={mouthACls} />
+            {livingCardArt && (
+              <ellipse cx="41" cy="69" rx="5" ry="3" fill={INK} className="lca-mouth-b" />
+            )}
+            <g className={propCls}>
+              <circle cx="18" cy="36" r="4.5" fill="#E0F2FE" stroke={INK} strokeWidth="2.4" />
+              <circle cx="28" cy="24" r="6" fill="#FFFFFF" stroke={INK} strokeWidth="2.4" />
+              <circle cx="14" cy="68" r="5.5" fill="#CFFAFE" fillOpacity="0.85" stroke={INK} strokeWidth="2.4" />
+            </g>
             {/* Cuffed Flipper Feet */}
             <rect x="26" y="102" width="24" height="20" rx="6" fill="#38BDF8" stroke={INK} strokeWidth="4.4" />
             <rect x="108" y="102" width="24" height="20" rx="6" fill="#0284C7" stroke={INK} strokeWidth="4.4" />
@@ -617,15 +750,21 @@ export const CardVectorIllustration: React.FC<{
             <circle cx="80" cy="48" r="24" fill="#082F49" stroke={INK} strokeWidth="4.6" />
             <ellipse cx="71" cy="48" rx="7.5" ry="10.5" fill="#FFFFFF" stroke={INK} strokeWidth="3" />
             <ellipse cx="89" cy="48" rx="7.5" ry="10.5" fill="#FFFFFF" stroke={INK} strokeWidth="3" />
-            <circle cx="72" cy="49" r="3.4" fill={INK} />
-            <circle cx="88" cy="49" r="3.4" fill={INK} />
-            <circle cx="73" cy="47" r="1.2" fill="#FFFFFF" />
+            <g className={pupilCls}>
+              <circle cx="72" cy="49" r="3.4" fill={INK} />
+              <circle cx="88" cy="49" r="3.4" fill={INK} />
+              <circle cx="73" cy="47" r="1.2" fill="#FFFFFF" />
+            </g>
+            <LidCover living={livingCardArt} x={62} y={37} w={18} h={22} fill="#082F49" lashCol="#67E8F9" delay="0.7s" />
+            <LidCover living={livingCardArt} x={80} y={37} w={18} h={22} fill="#082F49" lashCol="#67E8F9" delay="0.7s" />
             <path d="M62 34L72 28" stroke="#67E8F9" strokeWidth="3.5" strokeLinecap="round" />
             {/* Anchor-Crest Tower Shield + Tentacle */}
-            <path d="M98 76H142L138 112L120 126L102 112Z" fill="#22D3EE" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
-            <path d="M120 76H142L138 112L120 126Z" fill="#0891B2" fillOpacity="0.52" />
-            <path d="M120 84V112M110 92H130M108 106Q120 118 132 106" stroke="#083344" strokeWidth="4" strokeLinecap="round" />
-            <path d="M142 104C152 100 156 114 146 122" stroke="#EC4899" strokeWidth="6" strokeLinecap="round" fill="none" />
+            <g className={propCls}>
+              <path d="M98 76H142L138 112L120 126L102 112Z" fill="#22D3EE" stroke={INK} strokeWidth="4.8" strokeLinejoin="round" />
+              <path d="M120 76H142L138 112L120 126Z" fill="#0891B2" fillOpacity="0.52" />
+              <path d="M120 84V112M110 92H130M108 106Q120 118 132 106" stroke="#083344" strokeWidth="4" strokeLinecap="round" />
+              <path d="M142 104C152 100 156 114 146 122" stroke="#EC4899" strokeWidth="6" strokeLinecap="round" fill="none" />
+            </g>
           </>
         )}
 
@@ -655,13 +794,21 @@ export const CardVectorIllustration: React.FC<{
             <path d="M84 15C96 17 101 24 102 32H84Z" fill="#1E3A8A" fillOpacity="0.6" />
             <polygon points="74,14 80,2 86,14" fill="#67E8F9" stroke={INK} strokeWidth="3.4" />
             {/* Angry Boss Goldfish Inside */}
-            <polygon points="48,70 58,76 48,84" fill="#F97316" stroke={INK} strokeWidth="3.6" />
-            <ellipse cx="78" cy="76" rx="22" ry="15" fill="#FB923C" stroke={INK} strokeWidth="4.6" />
-            <path d="M78 61A22 15 0 0 1 100 76A22 15 0 0 1 78 91Z" fill="#EA580C" fillOpacity="0.5" />
-            <circle cx="88" cy="72" r="6" fill="#FFFFFF" stroke={INK} strokeWidth="3" />
-            <circle cx="89" cy="72" r="2.5" fill={INK} />
-            <line x1="82" y1="64" x2="96" y2="67" stroke={INK} strokeWidth="3.6" strokeLinecap="round" />
-            <path d="M84 84Q92 80 96 84" stroke={INK} strokeWidth="3.2" strokeLinecap="round" />
+            <g className={propCls}>
+              <polygon points="48,70 58,76 48,84" fill="#F97316" stroke={INK} strokeWidth="3.6" />
+              <ellipse cx="78" cy="76" rx="22" ry="15" fill="#FB923C" stroke={INK} strokeWidth="4.6" />
+              <path d="M78 61A22 15 0 0 1 100 76A22 15 0 0 1 78 91Z" fill="#EA580C" fillOpacity="0.5" />
+              <circle cx="88" cy="72" r="6" fill="#FFFFFF" stroke={INK} strokeWidth="3" />
+              <g className={pupilCls}>
+                <circle cx="89" cy="72" r="2.5" fill={INK} />
+              </g>
+              <LidCover living={livingCardArt} x={81} y={65} w={14} h={14} fill="#EA580C" delay="1.0s" />
+              <line x1="82" y1="64" x2="96" y2="67" stroke={INK} strokeWidth="3.6" strokeLinecap="round" />
+              <path d="M84 84Q92 80 96 84" stroke={INK} strokeWidth="3.2" strokeLinecap="round" className={mouthACls} />
+              {livingCardArt && (
+                <circle cx="91" cy="83" r="3" fill={INK} className="lca-mouth-b" />
+              )}
+            </g>
             <path d="M52 48A30 30 0 0 1 70 36" stroke="#FFFFFF" strokeWidth="4.5" strokeLinecap="round" />
             {/* Right Shield */}
             <path d="M98 82H134L130 112L116 122L102 112Z" fill="#2563EB" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
@@ -695,20 +842,29 @@ export const CardVectorIllustration: React.FC<{
             {/* Left Sleepy Door Head + Right Angry Door Head + Gold Tooth */}
             <circle cx="54" cy="48" r="8.5" fill="#FFFFFF" stroke={INK} strokeWidth="3.4" />
             <rect x="45" y="40" width="18" height="7" fill="#1E40AF" stroke={INK} strokeWidth="2.8" />
-            <circle cx="54" cy="50" r="2.6" fill={INK} />
+            <g className={pupilCls}>
+              <circle cx="54" cy="50" r="2.6" fill={INK} />
+              <circle cx="105" cy="48" r="3" fill={INK} />
+            </g>
+            <LidCover living={livingCardArt} x={45} y={40} w={18} h={17} fill="#2563EB" delay="0.5s" />
             <path d="M46 62Q54 60 60 64" stroke={INK} strokeWidth="3.4" strokeLinecap="round" />
             <circle cx="106" cy="48" r="9" fill="#FFFFFF" stroke={INK} strokeWidth="3.4" />
-            <circle cx="105" cy="48" r="3" fill={INK} />
+            <LidCover living={livingCardArt} x={96} y={38} w={20} h={20} fill="#1E3A8A" delay="1.3s" />
             <line x1="96" y1="36" x2="116" y2="43" stroke={INK} strokeWidth="4.2" strokeLinecap="round" />
-            <ellipse cx="106" cy="64" rx="7.5" ry="6.5" fill={INK} />
-            <polygon points="103,60 107,60 105,65" fill="#FACC15" />
+            <g className={mouthACls}>
+              <ellipse cx="106" cy="64" rx="7.5" ry="6.5" fill={INK} />
+              <polygon points="103,60 107,60 105,65" fill="#FACC15" />
+            </g>
+            {livingCardArt && (
+              <path d="M98 63Q106 70 114 63" stroke={INK} strokeWidth="3.6" strokeLinecap="round" className="lca-mouth-b" />
+            )}
             {/* Center Ornate Keyhole & Hanging Brass Knocker Ring */}
             <circle cx="80" cy="86" r="12" fill="#FACC15" stroke={INK} strokeWidth="4.2" />
             <polygon points="75,92 85,92 88,116 72,116" fill="#FACC15" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
             <circle cx="80" cy="86" r="4.5" fill={INK} />
-            <circle cx="80" cy="108" r="10" fill="none" stroke="#FEF08A" strokeWidth="4.5" />
+            <circle cx="80" cy="108" r="10" fill="none" stroke="#FEF08A" strokeWidth="4.5" className={propCls} />
             {/* Hidden Keyhole Moth Companion */}
-            <ellipse cx="140" cy="24" rx="5" ry="3.5" fill="#FEF08A" stroke={INK} strokeWidth="2" />
+            <ellipse cx="140" cy="24" rx="5" ry="3.5" fill="#FEF08A" stroke={INK} strokeWidth="2" className={propCls} />
           </>
         )}
 
@@ -742,18 +898,29 @@ export const CardVectorIllustration: React.FC<{
             <path d="M84 18C108 22 122 40 122 66L114 86H84Z" fill="#581C87" fillOpacity="0.62" />
             <path d="M48 34C58 22 72 20 80 22" stroke="#F5D0FE" strokeWidth="4.2" strokeLinecap="round" />
             <ellipse cx="80" cy="54" rx="26" ry="24" fill={INK} />
-            <ellipse cx="69" cy="48" rx="7" ry="9" fill="#FFFFFF" />
-            <ellipse cx="91" cy="49" rx="6" ry="7.5" fill="#FFFFFF" />
-            <path d="M64 64Q80 74 96 64" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" />
-            <line x1="72" y1="66" x2="72" y2="70" stroke="#FFFFFF" strokeWidth="2.6" />
-            <line x1="80" y1="67" x2="80" y2="71" stroke="#FFFFFF" strokeWidth="2.6" />
-            <line x1="88" y1="66" x2="88" y2="70" stroke="#FFFFFF" strokeWidth="2.6" />
+            <g className={pupilCls}>
+              <ellipse cx="69" cy="48" rx="7" ry="9" fill="#FFFFFF" />
+              <ellipse cx="91" cy="49" rx="6" ry="7.5" fill="#FFFFFF" />
+            </g>
+            <LidCover living={livingCardArt} x={61} y={38} w={16} h={20} fill={INK} lashCol="#C084FC" delay="0.4s" />
+            <LidCover living={livingCardArt} x={84} y={40} w={14} h={18} fill={INK} lashCol="#C084FC" delay="0.4s" />
+            <g className={mouthACls}>
+              <path d="M64 64Q80 74 96 64" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" />
+              <line x1="72" y1="66" x2="72" y2="70" stroke="#FFFFFF" strokeWidth="2.6" />
+              <line x1="80" y1="67" x2="80" y2="71" stroke="#FFFFFF" strokeWidth="2.6" />
+              <line x1="88" y1="66" x2="88" y2="70" stroke="#FFFFFF" strokeWidth="2.6" />
+            </g>
+            {livingCardArt && (
+              <ellipse cx="80" cy="68" rx="9" ry="5" fill="#FFFFFF" stroke="#C084FC" strokeWidth="2" className="lca-mouth-b" />
+            )}
             {/* Orbiting Void Pearl + Arcane Eye Orb */}
-            <circle cx="80" cy="102" r="20" fill="#C084FC" stroke={INK} strokeWidth="4.8" />
-            <circle cx="80" cy="102" r="12" fill="#F5D0FE" />
-            <path d="M68 102Q80 90 92 102Q80 114 68 102Z" fill="#6D28D9" />
-            <circle cx="80" cy="102" r="4.2" fill="#FFFFFF" />
-            <circle cx="114" cy="96" r="4.5" fill="#67E8F9" stroke={INK} strokeWidth="2.2" />
+            <g className={propCls}>
+              <circle cx="80" cy="102" r="20" fill="#C084FC" stroke={INK} strokeWidth="4.8" />
+              <circle cx="80" cy="102" r="12" fill="#F5D0FE" />
+              <path d="M68 102Q80 90 92 102Q80 114 68 102Z" fill="#6D28D9" />
+              <circle cx="80" cy="102" r="4.2" fill="#FFFFFF" />
+              <circle cx="114" cy="96" r="4.5" fill="#67E8F9" stroke={INK} strokeWidth="2.2" />
+            </g>
           </>
         )}
 
@@ -783,19 +950,34 @@ export const CardVectorIllustration: React.FC<{
             <path d="M56 36Q80 42 104 36" stroke="#C084FC" strokeWidth="3" fill="none" />
             <circle cx="68" cy="50" r="8" fill={INK} />
             <circle cx="92" cy="50" r="8" fill={INK} />
-            <circle cx="68" cy="50" r="4.2" fill="#FACC15" />
-            <circle cx="92" cy="50" r="4.2" fill="#FACC15" />
+            <g className={pupilCls}>
+              <circle cx="68" cy="50" r="4.2" fill="#FACC15" />
+              <circle cx="92" cy="50" r="4.2" fill="#FACC15" />
+            </g>
+            <LidCover living={livingCardArt} x={59} y={41} w={18} h={18} fill="#F3E8FF" delay="0.9s" />
+            <LidCover living={livingCardArt} x={83} y={41} w={18} h={18} fill="#F3E8FF" delay="0.9s" />
             <circle cx="68" cy="50" r="9.5" fill="none" stroke="#FDE047" strokeWidth="2" />
             <polygon points="76,56 84,56 80,66" fill="#F59E0B" stroke={INK} strokeWidth="3" />
             {/* Lower Held Laughing Mask + Right Hanging Mask + Mini Price Tag */}
-            <ellipse cx="80" cy="82" rx="24" ry="16" fill="#F0ABFC" stroke={INK} strokeWidth="4.4" />
-            <circle cx="71" cy="79" r="3" fill={INK} />
-            <circle cx="89" cy="79" r="3" fill={INK} />
-            <path d="M70 84Q80 94 90 84" stroke={INK} strokeWidth="3.6" fill="none" />
-            <circle cx="130" cy="96" r="16" fill="#E879F9" stroke={INK} strokeWidth="4.2" />
-            <circle cx="126" cy="92" r="6" fill="#FFFFFF" stroke={INK} strokeWidth="2" />
-            <polygon points="22,86 38,84 40,98 24,100" fill="#FEF08A" stroke={INK} strokeWidth="2.8" />
-            <circle cx="31" cy="92" r="2.2" fill={INK} />
+            <g className={mouthACls}>
+              <ellipse cx="80" cy="82" rx="24" ry="16" fill="#F0ABFC" stroke={INK} strokeWidth="4.4" />
+              <circle cx="71" cy="79" r="3" fill={INK} />
+              <circle cx="89" cy="79" r="3" fill={INK} />
+              <path d="M70 84Q80 94 90 84" stroke={INK} strokeWidth="3.6" fill="none" />
+            </g>
+            {livingCardArt && (
+              <g className="lca-mouth-b">
+                <ellipse cx="80" cy="82" rx="24" ry="16" fill="#F0ABFC" stroke={INK} strokeWidth="4.4" />
+                <path d="M68 79L74 79M86 79L92 79" stroke={INK} strokeWidth="3" strokeLinecap="round" />
+                <path d="M70 88Q80 81 90 88" stroke={INK} strokeWidth="3.6" fill="none" />
+              </g>
+            )}
+            <g className={propCls}>
+              <circle cx="130" cy="96" r="16" fill="#E879F9" stroke={INK} strokeWidth="4.2" />
+              <circle cx="126" cy="92" r="6" fill="#FFFFFF" stroke={INK} strokeWidth="2" />
+              <polygon points="22,86 38,84 40,98 24,100" fill="#FEF08A" stroke={INK} strokeWidth="2.8" />
+              <circle cx="31" cy="92" r="2.2" fill={INK} />
+            </g>
           </>
         )}
 
@@ -811,10 +993,12 @@ export const CardVectorIllustration: React.FC<{
             <circle cx="72" cy="78" r="46" fill="#F5D0FE" fillOpacity="0.22" />
             <ellipse cx="72" cy="114" rx="46" ry="7" fill={INK} fillOpacity="0.58" />
             {/* Dense Layered Magic Steam Cloud + Star Runes */}
-            <polygon points="104,68 160,40 160,96" fill="#F5D0FE" stroke={INK} strokeWidth="4" />
-            <polygon points="108,72 160,54 160,84" fill="#FFFFFF" />
-            <circle cx="144" cy="64" r="4" fill="#FACC15" />
-            <circle cx="130" cy="74" r="3" fill="#67E8F9" />
+            <g className={propCls}>
+              <polygon points="104,68 160,40 160,96" fill="#F5D0FE" stroke={INK} strokeWidth="4" />
+              <polygon points="108,72 160,54 160,84" fill="#FFFFFF" />
+              <circle cx="144" cy="64" r="4" fill="#FACC15" />
+              <circle cx="130" cy="74" r="3" fill="#67E8F9" />
+            </g>
             {/* Ceramic Handle + Saucer Collar + Kintsugi Gold Cracks */}
             <path d="M40 58C18 54 18 96 42 94" stroke={INK} strokeWidth="10.5" fill="none" strokeLinecap="round" />
             <path d="M40 58C20 55 20 94 42 92" stroke="#C084FC" strokeWidth="4.8" fill="none" strokeLinecap="round" />
@@ -827,10 +1011,22 @@ export const CardVectorIllustration: React.FC<{
             {/* Wide Screaming Eyes + Open Mouth */}
             <circle cx="58" cy="68" r="8" fill="#FFFFFF" stroke={INK} strokeWidth="3.4" />
             <circle cx="80" cy="68" r="8" fill="#FFFFFF" stroke={INK} strokeWidth="3.4" />
-            <circle cx="59" cy="68" r="2.8" fill={INK} />
-            <circle cx="81" cy="68" r="2.8" fill={INK} />
-            <ellipse cx="70" cy="88" rx="14" ry="12" fill={INK} />
-            <ellipse cx="70" cy="94" rx="8.5" ry="4.5" fill="#F43F5E" />
+            <g className={pupilCls}>
+              <circle cx="59" cy="68" r="2.8" fill={INK} />
+              <circle cx="81" cy="68" r="2.8" fill={INK} />
+            </g>
+            <LidCover living={livingCardArt} x={49} y={59} w={18} h={18} fill="#A855F7" delay="0.3s" />
+            <LidCover living={livingCardArt} x={71} y={59} w={18} h={18} fill="#6B21A8" delay="0.3s" />
+            <g className={mouthACls}>
+              <ellipse cx="70" cy="88" rx="14" ry="12" fill={INK} />
+              <ellipse cx="70" cy="94" rx="8.5" ry="4.5" fill="#F43F5E" />
+            </g>
+            {livingCardArt && (
+              <g className="lca-mouth-b">
+                <ellipse cx="70" cy="88" rx="11" ry="8" fill={INK} />
+                <ellipse cx="70" cy="92" rx="6" ry="3" fill="#F43F5E" />
+              </g>
+            )}
             {/* Wizard Hat Lid with Star Emblem */}
             <ellipse cx="72" cy="46" rx="23" ry="6" fill="#4C1D95" stroke={INK} strokeWidth="4.2" />
             <polygon points="54,44 74,7 90,44" fill="#6D28D9" stroke={INK} strokeWidth="4.6" strokeLinejoin="round" />
@@ -852,8 +1048,10 @@ export const CardVectorIllustration: React.FC<{
             {/* Wriggling Side Tentacles + Floating Wand Prop */}
             <path d="M30 96C14 96 10 112 22 122" stroke="#A855F7" strokeWidth="7" strokeLinecap="round" fill="none" />
             <path d="M130 96C146 96 150 112 138 122" stroke="#9333EA" strokeWidth="7" strokeLinecap="round" fill="none" />
-            <line x1="138" y1="38" x2="128" y2="96" stroke="#FDE047" strokeWidth="4.5" strokeLinecap="round" />
-            <circle cx="138" cy="36" r="7" fill="#67E8F9" stroke={INK} strokeWidth="2.8" />
+            <g className={propCls}>
+              <line x1="138" y1="38" x2="128" y2="96" stroke="#FDE047" strokeWidth="4.5" strokeLinecap="round" />
+              <circle cx="138" cy="36" r="7" fill="#67E8F9" stroke={INK} strokeWidth="2.8" />
+            </g>
             {/* Translucent Blob Body + Deep Cel Shading + Tiny Bone Floating Inside */}
             <path
               d="M30 116C22 90 30 46 56 38C68 34 92 34 104 38C130 46 138 90 130 116C116 126 100 114 84 120C68 126 48 124 30 116Z"
@@ -871,12 +1069,20 @@ export const CardVectorIllustration: React.FC<{
             <circle cx="80" cy="56" r="11" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
             <circle cx="54" cy="74" r="11" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
             <circle cx="106" cy="74" r="11" fill="#FFFFFF" stroke={INK} strokeWidth="4" />
-            <circle cx="80" cy="57" r="4.2" fill="#6D28D9" />
-            <circle cx="55" cy="74" r="4.2" fill="#6D28D9" />
-            <circle cx="105" cy="74" r="4.2" fill="#6D28D9" />
-            <circle cx="81.5" cy="55" r="1.4" fill="#FFFFFF" />
-            <circle cx="56" cy="72" r="1.4" fill="#FFFFFF" />
-            <path d="M64 96Q72 104 80 96Q88 104 96 96" stroke={INK} strokeWidth="4" strokeLinecap="round" fill="none" />
+            <g className={pupilCls}>
+              <circle cx="80" cy="57" r="4.2" fill="#6D28D9" />
+              <circle cx="55" cy="74" r="4.2" fill="#6D28D9" />
+              <circle cx="105" cy="74" r="4.2" fill="#6D28D9" />
+              <circle cx="81.5" cy="55" r="1.4" fill="#FFFFFF" />
+              <circle cx="56" cy="72" r="1.4" fill="#FFFFFF" />
+            </g>
+            <LidCover living={livingCardArt} x={68} y={44} w={24} h={24} fill="#C084FC" delay="0.6s" />
+            <LidCover living={livingCardArt} x={42} y={62} w={24} h={24} fill="#C084FC" delay="0.8s" />
+            <LidCover living={livingCardArt} x={94} y={62} w={24} h={24} fill="#7E22CE" delay="0.8s" />
+            <path d="M64 96Q72 104 80 96Q88 104 96 96" stroke={INK} strokeWidth="4" strokeLinecap="round" fill="none" className={mouthACls} />
+            {livingCardArt && (
+              <ellipse cx="80" cy="99" rx="9" ry="5" fill="#450A0A" stroke={INK} strokeWidth="2.8" className="lca-mouth-b" />
+            )}
           </>
         )}
 
@@ -914,10 +1120,17 @@ export const CardVectorIllustration: React.FC<{
             <rect x="40" y="50" width="6" height="4" fill="#E879F9" />
             <rect x="88" y="56" width="8" height="4" fill="#22D3EE" />
             <path d="M46 104V72A22 22 0 0 1 90 72V104L82 96L74 104L68 96L60 104L54 96Z" fill="#FFFFFF" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-            <circle cx="60" cy="72" r="5" fill={INK} />
-            <circle cx="76" cy="72" r="5" fill={INK} />
-            <circle cx="61" cy="70.5" r="1.4" fill="#FFFFFF" />
-            <ellipse cx="68" cy="85" rx="5.5" ry="6.5" fill={INK} />
+            <g className={pupilCls}>
+              <circle cx="60" cy="72" r="5" fill={INK} />
+              <circle cx="76" cy="72" r="5" fill={INK} />
+              <circle cx="61" cy="70.5" r="1.4" fill="#FFFFFF" />
+            </g>
+            <LidCover living={livingCardArt} x={54} y={66} w={12} h={12} fill="#FFFFFF" delay="1.2s" />
+            <LidCover living={livingCardArt} x={70} y={66} w={12} h={12} fill="#FFFFFF" delay="1.2s" />
+            <ellipse cx="68" cy="85" rx="5.5" ry="6.5" fill={INK} className={mouthACls} />
+            {livingCardArt && (
+              <path d="M60 85Q68 91 76 85" stroke={INK} strokeWidth="3.2" strokeLinecap="round" className="lca-mouth-b" />
+            )}
             <line x1="46" y1="116" x2="38" y2="128" stroke={INK} strokeWidth="5.5" strokeLinecap="round" />
             <line x1="114" y1="116" x2="122" y2="128" stroke={INK} strokeWidth="5.5" strokeLinecap="round" />
           </>
@@ -958,18 +1171,32 @@ export const CardVectorIllustration: React.FC<{
             {/* Asymmetric Hollow Eyes + Dog Snout + Snarling Fangs */}
             <circle cx="63" cy="50" r="9.5" fill="#FFFFFF" stroke="#09090B" strokeWidth="3" />
             <circle cx="96" cy="50" r="8" fill="#FFFFFF" stroke="#09090B" strokeWidth="3" />
-            <circle cx="65" cy="50" r="3.4" fill="#09090B" />
-            <circle cx="95" cy="50" r="2.8" fill="#09090B" />
+            <g className={pupilCls}>
+              <circle cx="65" cy="50" r="3.4" fill="#09090B" />
+              <circle cx="95" cy="50" r="2.8" fill="#09090B" />
+            </g>
+            <LidCover living={livingCardArt} x={52} y={39} w={22} h={22} fill="#18181B" lashCol="#FFFFFF" delay="0.3s" />
+            <LidCover living={livingCardArt} x={87} y={41} w={18} h={18} fill="#3F3F46" lashCol="#FFFFFF" delay="0.3s" />
             <path d="M52 38L72 44M106 40L88 44" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" />
             <ellipse cx="80" cy="60" rx="8.5" ry="5" fill="#FFFFFF" stroke="#09090B" strokeWidth="2.8" />
-            <path d="M60 67Q80 80 100 67" fill="#000000" stroke="#FFFFFF" strokeWidth="3.4" strokeLinecap="round" />
-            <polygon points="65,69 69,76 73,70" fill="#FFFFFF" />
-            <polygon points="87,70 91,76 95,69" fill="#FFFFFF" />
+            <g className={mouthACls}>
+              <path d="M60 67Q80 80 100 67" fill="#000000" stroke="#FFFFFF" strokeWidth="3.4" strokeLinecap="round" />
+              <polygon points="65,69 69,76 73,70" fill="#FFFFFF" />
+              <polygon points="87,70 91,76 95,69" fill="#FFFFFF" />
+            </g>
+            {livingCardArt && (
+              <g className="lca-mouth-b">
+                <path d="M62 69Q80 76 98 67" stroke="#FFFFFF" strokeWidth="3.4" strokeLinecap="round" />
+                <polygon points="87,68 91,75 95,68" fill="#FFFFFF" />
+              </g>
+            )}
             {/* Clawed Arm Gripping Bone-Club Prop */}
-            <path d="M108 112L122 82L134 52L144 56L136 90L148 94L138 116Z" fill="#27272A" stroke="#FFFFFF" strokeWidth="4.2" strokeLinejoin="round" />
-            <path d="M126 16L138 56L146 54L134 14Z" fill="#FFFFFF" stroke="#09090B" strokeWidth="3.4" />
-            <circle cx="126" cy="14" r="5" fill="#E4E4E7" stroke="#09090B" strokeWidth="2.4" />
-            <circle cx="134" cy="12" r="5" fill="#E4E4E7" stroke="#09090B" strokeWidth="2.4" />
+            <g className={propCls}>
+              <path d="M108 112L122 82L134 52L144 56L136 90L148 94L138 116Z" fill="#27272A" stroke="#FFFFFF" strokeWidth="4.2" strokeLinejoin="round" />
+              <path d="M126 16L138 56L146 54L134 14Z" fill="#FFFFFF" stroke="#09090B" strokeWidth="3.4" />
+              <circle cx="126" cy="14" r="5" fill="#E4E4E7" stroke="#09090B" strokeWidth="2.4" />
+              <circle cx="134" cy="12" r="5" fill="#E4E4E7" stroke="#09090B" strokeWidth="2.4" />
+            </g>
           </>
         )}
 
@@ -992,9 +1219,11 @@ export const CardVectorIllustration: React.FC<{
             {/* Tattered Cloak + Hanging Chain Lantern Prop */}
             <path d="M30 128L42 74H118L130 128Z" fill="#050507" stroke="#FFFFFF" strokeWidth="4.8" />
             <path d="M44 84L58 120M114 84L102 120" stroke="#52525B" strokeWidth="2.6" strokeLinecap="round" />
-            <line x1="22" y1="88" x2="22" y2="112" stroke="#D4D4D8" strokeWidth="3" strokeDasharray="3 2" />
-            <rect x="14" y="108" width="16" height="16" rx="3" fill="#FFFFFF" stroke="#09090B" strokeWidth="3" />
-            <rect x="18" y="112" width="8" height="8" fill="#09090B" />
+            <g className={propCls}>
+              <line x1="22" y1="88" x2="22" y2="112" stroke="#D4D4D8" strokeWidth="3" strokeDasharray="3 2" />
+              <rect x="14" y="108" width="16" height="16" rx="3" fill="#FFFFFF" stroke="#09090B" strokeWidth="3" />
+              <rect x="18" y="112" width="8" height="8" fill="#09090B" />
+            </g>
             {/* Crinkled Paper-Bag Head + Jagged Top + Duct-Tape Patch & Creases */}
             <polygon points="48,14 60,24 72,14 84,24 96,14 110,22 114,82 46,82" fill="#F4F4F5" stroke="#09090B" strokeWidth="4.8" strokeLinejoin="round" />
             <polygon points="86,18 110,22 114,82 86,82" fill="#D4D4D8" />
@@ -1004,12 +1233,21 @@ export const CardVectorIllustration: React.FC<{
             {/* Ripped Eye Holes + Hollow Glowing Eyes + Stitched Bag Smile */}
             <circle cx="64" cy="50" r="9" fill="#09090B" />
             <circle cx="96" cy="50" r="8" fill="#09090B" />
-            <circle cx="64" cy="50" r="3.4" fill="#FFFFFF" />
-            <circle cx="96" cy="50" r="2.8" fill="#FFFFFF" />
-            <path d="M62 68Q80 76 98 68" stroke="#09090B" strokeWidth="3.2" fill="none" strokeLinecap="round" />
-            <line x1="68" y1="65" x2="68" y2="73" stroke="#09090B" strokeWidth="2.4" />
-            <line x1="80" y1="67" x2="80" y2="75" stroke="#09090B" strokeWidth="2.4" />
-            <line x1="92" y1="65" x2="92" y2="73" stroke="#09090B" strokeWidth="2.4" />
+            <g className={pupilCls}>
+              <circle cx="64" cy="50" r="3.4" fill="#FFFFFF" />
+              <circle cx="96" cy="50" r="2.8" fill="#FFFFFF" />
+            </g>
+            <LidCover living={livingCardArt} x={55} y={41} w={18} h={18} fill="#F4F4F5" delay="0.8s" />
+            <LidCover living={livingCardArt} x={88} y={42} w={16} h={16} fill="#D4D4D8" delay="0.8s" />
+            <g className={mouthACls}>
+              <path d="M62 68Q80 76 98 68" stroke="#09090B" strokeWidth="3.2" fill="none" strokeLinecap="round" />
+              <line x1="68" y1="65" x2="68" y2="73" stroke="#09090B" strokeWidth="2.4" />
+              <line x1="80" y1="67" x2="80" y2="75" stroke="#09090B" strokeWidth="2.4" />
+              <line x1="92" y1="65" x2="92" y2="73" stroke="#09090B" strokeWidth="2.4" />
+            </g>
+            {livingCardArt && (
+              <path d="M63 70Q80 65 97 70" stroke="#09090B" strokeWidth="3.4" fill="none" strokeLinecap="round" className="lca-mouth-b" />
+            )}
             {/* Skeletal Clawed Hands */}
             <path d="M120 116L134 94L142 104L130 122Z" fill="#E4E4E7" stroke="#09090B" strokeWidth="3" />
           </>
@@ -1041,15 +1279,29 @@ export const CardVectorIllustration: React.FC<{
             {/* Asymmetrical Glowing Eyes + Cheshire Tooth Grin + Bent Whiskers */}
             <polygon points="48,47 71,56 53,64" fill="#FFFFFF" />
             <polygon points="112,49 90,56 107,63" fill="#FFFFFF" />
-            <circle cx="58" cy="56" r="2.8" fill="#09090B" />
-            <circle cx="102" cy="56" r="2.6" fill="#09090B" />
-            <path d="M48 74Q80 94 112 74L104 88Q80 96 56 88Z" fill="#FFFFFF" />
-            <polygon points="56,77 62,86 68,78 74,88 80,79 86,88 92,78 98,86 104,77" fill="#09090B" />
+            <g className={pupilCls}>
+              <circle cx="58" cy="56" r="2.8" fill="#09090B" />
+              <circle cx="102" cy="56" r="2.6" fill="#09090B" />
+            </g>
+            <LidCover living={livingCardArt} x={47} y={46} w={25} h={19} fill="#09090B" lashCol="#FFFFFF" delay="1.0s" />
+            <LidCover living={livingCardArt} x={89} y={48} w={23} h={17} fill="#27272A" lashCol="#FFFFFF" delay="1.0s" />
+            <g className={mouthACls}>
+              <path d="M48 74Q80 94 112 74L104 88Q80 96 56 88Z" fill="#FFFFFF" />
+              <polygon points="56,77 62,86 68,78 74,88 80,79 86,88 92,78 98,86 104,77" fill="#09090B" />
+            </g>
+            {livingCardArt && (
+              <g className="lca-mouth-b">
+                <path d="M52 78Q80 90 108 78L100 86Q80 92 60 86Z" fill="#FFFFFF" />
+                <polygon points="58,79 65,85 72,79 80,86 88,79 95,85 102,79" fill="#09090B" />
+              </g>
+            )}
             <path d="M22 66L44 70M20 78L44 76M116 70L138 64M116 76L136 80" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
             {/* Fishbone Scythe Prop + Slash Arcs */}
-            <line x1="142" y1="22" x2="128" y2="124" stroke="#FFFFFF" strokeWidth="5" strokeLinecap="round" />
-            <path d="M142 22C116 14 102 22 96 34C116 30 130 34 140 42Z" fill="#E4E4E7" stroke="#09090B" strokeWidth="3.4" />
-            <polygon points="146,72 132,64 136,86" fill="#A1A1AA" stroke="#FFFFFF" strokeWidth="2.8" />
+            <g className={propCls}>
+              <line x1="142" y1="22" x2="128" y2="124" stroke="#FFFFFF" strokeWidth="5" strokeLinecap="round" />
+              <path d="M142 22C116 14 102 22 96 34C116 30 130 34 140 42Z" fill="#E4E4E7" stroke="#09090B" strokeWidth="3.4" />
+              <polygon points="146,72 132,64 136,86" fill="#A1A1AA" stroke="#FFFFFF" strokeWidth="2.8" />
+            </g>
           </>
         )}
 
@@ -1083,12 +1335,19 @@ export const CardVectorIllustration: React.FC<{
               strokeWidth="4.2"
               fill="none"
               strokeLinecap="round"
+              className={pupilCls}
             />
-            <circle cx="80" cy="52" r="3.6" fill="#09090B" />
-            <line x1="72" y1="80" x2="88" y2="80" stroke="#09090B" strokeWidth="3.6" strokeLinecap="round" />
+            <circle cx="80" cy="52" r="3.6" fill="#09090B" className={pupilCls} />
+            <LidCover living={livingCardArt} x={60} y={36} w={36} h={32} fill="#FFFFFF" delay="1.3s" />
+            <line x1="72" y1="80" x2="88" y2="80" stroke="#09090B" strokeWidth="3.6" strokeLinecap="round" className={mouthACls} />
+            {livingCardArt && (
+              <ellipse cx="80" cy="80" rx="5" ry="4" fill="#09090B" className="lca-mouth-b" />
+            )}
             {/* Puppeteer Clawed Hands & Floating Shard */}
-            <path d="M18 96L38 86L44 98L28 108Z" fill="#F4F4F5" stroke="#09090B" strokeWidth="3" />
-            <path d="M142 96L122 86L116 98L132 108Z" fill="#D4D4D8" stroke="#09090B" strokeWidth="3" />
+            <g className={propCls}>
+              <path d="M18 96L38 86L44 98L28 108Z" fill="#F4F4F5" stroke="#09090B" strokeWidth="3" />
+              <path d="M142 96L122 86L116 98L132 108Z" fill="#D4D4D8" stroke="#09090B" strokeWidth="3" />
+            </g>
           </>
         )}
 
@@ -1117,85 +1376,15 @@ export const CardVectorIllustration: React.FC<{
             {/* Hollow Shadow Eye + Glowing Right Eye + Deep Fissure Cracks */}
             <polygon points="60,54 74,56 64,62" fill="#09090B" />
             <ellipse cx="92" cy="56" rx="8" ry="6" fill="#09090B" />
-            <circle cx="92" cy="56" r="3.8" fill="#FFFFFF" />
+            <circle cx="92" cy="56" r="3.8" fill="#FFFFFF" className={pupilCls} />
+            <LidCover living={livingCardArt} x={83} y={49} w={18} h={14} fill="#52525B" lashCol="#09090B" delay="0.6s" />
             <polyline points="80,36 74,50 82,62 72,78 82,98" stroke="#09090B" strokeWidth="4.2" fill="none" strokeLinecap="round" />
             <polyline points="102,48 90,64 102,76" stroke="#09090B" strokeWidth="3.2" fill="none" strokeLinecap="round" />
-            <line x1="70" y1="74" x2="88" y2="74" stroke="#09090B" strokeWidth="3.6" strokeLinecap="round" />
+            <line x1="70" y1="74" x2="88" y2="74" stroke="#09090B" strokeWidth="3.6" strokeLinecap="round" className={mouthACls} />
+            {livingCardArt && (
+              <ellipse cx="79" cy="75" rx="6" ry="3.2" fill="#09090B" className="lca-mouth-b" />
+            )}
           </>
-        )}
-
-        {/* LIVING CARD ART LAYER (Eyes Blink, Expression Swap, Orb/Weapon Shimmer, Smoke Drift — max 4 GPU groups) */}
-        {livingCardArt && (
-          <g data-testid="living-card-art-layer" aria-hidden="true">
-            {/* 1. Twin Eye Blink / Glint Layer */}
-            <g className="card-eye-blink">
-              <ellipse
-                cx="64"
-                cy="50"
-                rx="6.2"
-                ry="1.8"
-                fill={isShadow ? '#FFFFFF' : '#FEF08A'}
-                fillOpacity="0.48"
-              />
-              <ellipse
-                cx="96"
-                cy="50"
-                rx="6.2"
-                ry="1.8"
-                fill={isShadow ? '#FFFFFF' : '#FEF08A'}
-                fillOpacity="0.48"
-              />
-            </g>
-
-            {/* 2. Weapon / Orb Star Shimmer */}
-            <g className="card-orb-pulse">
-              <polygon
-                points="136,14 139,21 146,23 139,25 136,32 133,25 126,23 133,21"
-                fill={isShadow ? '#F4F4F5' : '#FEF08A'}
-                stroke={INK}
-                strokeWidth="1.2"
-              />
-              <circle
-                cx="22"
-                cy="26"
-                r="2.6"
-                fill={isShadow ? '#E4E4E7' : '#67E8F9'}
-              />
-            </g>
-
-            {/* 3. Rising Smoke / Ember Wisps */}
-            <g className="card-smoke-drift">
-              <path
-                d="M14 114C16 104 24 102 22 92"
-                stroke={isShadow ? '#E4E4E7' : '#FDE68A'}
-                strokeOpacity="0.52"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-              />
-              <path
-                d="M146 112C142 102 136 98 140 88"
-                stroke={isShadow ? '#A1A1AA' : '#F0ABFC'}
-                strokeOpacity="0.48"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </g>
-
-            {/* 4. Alternating Mischief Expression / Wink Spark */}
-            <g className="card-face-alt">
-              <polygon
-                points="26,38 29,43 34,44 29,46 26,51 24,46 19,44 24,43"
-                fill={isShadow ? '#FFFFFF' : '#FDE047'}
-              />
-              <path
-                d="M72 72Q80 78 88 71"
-                stroke={isShadow ? '#FFFFFF' : '#FEF08A'}
-                strokeOpacity="0.72"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-              />
-            </g>
-          </g>
         )}
       </g>
 

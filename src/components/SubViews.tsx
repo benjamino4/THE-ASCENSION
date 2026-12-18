@@ -634,7 +634,9 @@ const DeckScreenView: React.FC<{
                           penaltyTag={card.penaltyTag}
                           mythicPenalty={card.mythicPenalty}
                           upgradeLevel={card.upgradeLevel}
+                          starTier={card.starTier}
                           artSourceName={card.artSourceName}
+                          artMotifKey={card.artMotifKey}
                           foil={player.equippedFoil}
                           size="carousel"
                         />
@@ -651,7 +653,9 @@ const DeckScreenView: React.FC<{
                           penaltyTag={nextCardAfterTear.penaltyTag}
                           mythicPenalty={nextCardAfterTear.mythicPenalty}
                           upgradeLevel={nextCardAfterTear.upgradeLevel}
+                          starTier={nextCardAfterTear.starTier}
                           artSourceName={nextCardAfterTear.artSourceName}
+                          artMotifKey={nextCardAfterTear.artMotifKey}
                           foil={player.equippedFoil}
                           size="carousel"
                         />
@@ -670,7 +674,9 @@ const DeckScreenView: React.FC<{
                         penaltyTag={card.penaltyTag}
                         mythicPenalty={card.mythicPenalty}
                         upgradeLevel={card.upgradeLevel}
+                        starTier={card.starTier}
                         artSourceName={card.artSourceName}
+                        artMotifKey={card.artMotifKey}
                         foil={player.equippedFoil}
                         selected={isCenter}
                         suppressHalo={!isCenter}
@@ -1174,7 +1180,9 @@ const DeckScreenView: React.FC<{
                 penaltyTag={burnerTargetCard.penaltyTag}
                 mythicPenalty={burnerTargetCard.mythicPenalty}
                 upgradeLevel={burnerTargetCard.upgradeLevel}
+                starTier={burnerTargetCard.starTier}
                 artSourceName={burnerTargetCard.artSourceName}
+                artMotifKey={burnerTargetCard.artMotifKey}
                 foil={player.equippedFoil}
                 livingCardArt={Boolean(player.livingCardArt)}
                 size="clash"
