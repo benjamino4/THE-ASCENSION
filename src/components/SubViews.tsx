@@ -1358,6 +1358,9 @@ export const ActiveSystemWindowHost: React.FC<{
         setPlayer={setPlayer}
         mode={activeWindow.mode ?? '1v1'}
         fromScenario={activeWindow.fromScenario}
+        botId={activeWindow.botId}
+        opponent={activeWindow.opponent}
+        matchedBattle={activeWindow.matchedBattle}
         onClose={onClose}
         onNotice={onNotice}
       />

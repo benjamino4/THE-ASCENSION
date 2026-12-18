@@ -34,6 +34,7 @@ import {
   extractAndEquipShadow,
   getRankTierInfo,
   type ArenaMode,
+  type MatchmakingOpponentInfo,
   type PlayerState,
 } from '../gameState';
 import {
@@ -88,6 +89,15 @@ interface ArenaColiseumProps {
   mode?: ArenaMode;
   fromScenario?: boolean;
   isFinalTrial?: boolean;
+  botId?: string;
+  opponent?: MatchmakingOpponentInfo;
+  matchedBattle?: {
+    battleId: string;
+    seed: string;
+    nonce: string;
+    duel: unknown;
+    lobbyId?: string;
+  };
   onClose: () => void;
   onNotice: (msg: string) => void;
 }
@@ -946,22 +956,33 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   mode = '1v1',
   fromScenario = false,
   isFinalTrial = false,
+  botId,
+  opponent,
+  matchedBattle,
   onClose,
   onNotice,
 }) => {
   const shadowMonarchLevel = getPlayerSkillMonarchLevel(player);
   const sovereignsEchoEquipped = hasSovereignsEchoEquipped(player);
-  const [duel, setDuel] = useState<ColiseumDuelState>(() =>
-    createInitialColiseumState(player.deck, {
+  const [duel, setDuel] = useState<ColiseumDuelState>(() => {
+    if (matchedBattle?.duel) {
+      return matchedBattle.duel as ColiseumDuelState;
+    }
+    return createInitialColiseumState(player.deck, {
       shadowMonarchLevel,
       mode,
       playerName: player.username,
       playerRank: player.rank,
       playerWinStreak: player.streak,
       isFinalTrial,
+      opponentName: opponent?.name,
+      opponentRank: opponent?.rank,
+      opponentRankLabel: opponent
+        ? `${opponent.rank}-RANK${opponent.type === 'BOT' ? ' BOT' : ''}`
+        : undefined,
       unlimitedTurns: true,
-    }),
-  );
+    });
+  });
   const [initializingBattle, setInitializingBattle] = useState<boolean>(true);
   const [secondsLeft, setSecondsLeft] = useState<number>(
     mode === '2v2' ? PRE_MATCH_SECONDS : TURN_TIMER_SECONDS,
@@ -1019,6 +1040,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
     const readyPromise = (async () => {
       try {
+        if (matchedBattle?.battleId && matchedBattle.seed && matchedBattle.nonce && matchedBattle.duel) {
+          serverSessionRef.current = {
+            battleId: matchedBattle.battleId,
+            seed: matchedBattle.seed,
+            nonce: matchedBattle.nonce,
+            lobbyId: matchedBattle.lobbyId,
+          };
+          setDuel(matchedBattle.duel as ColiseumDuelState);
+          return;
+        }
         if (!isAwsBackendConfigured()) {
           if (battleEpochRef.current === epoch) {
             onNotice(MISSING_API_BASE_ERROR);
@@ -1038,9 +1069,9 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         }
 
         const res =
-          mode === '2v2'
+          mode === '2v2' && !botId && !opponent
             ? await createServer2v2Lobby({ fromScenario })
-            : await startServerBattle({ mode: '1v1', fromScenario, isFinalTrial });
+            : await startServerBattle({ mode, fromScenario, isFinalTrial, botId, opponent });
 
         if (battleEpochRef.current !== epoch) return;
         serverSessionRef.current = {
@@ -1077,7 +1108,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     return () => {
       battleEpochRef.current += 1;
     };
-  }, [mode, fromScenario, isFinalTrial]);
+  }, [mode, fromScenario, isFinalTrial, botId, matchedBattle?.battleId]);
 
   const clearCoinTimers = () => {
     coinTimersRef.current.forEach((id) => window.clearTimeout(id));

@@ -3,18 +3,24 @@ import test from 'node:test';
 import {
   MISSING_API_BASE_ERROR,
   PLACEHOLDER_API_BASE_URL,
+  acceptMatchmakingBotFallback,
   adminApiAction,
   assignServerBattleSlots,
   authenticateSession,
   buildApiUrl,
   endServerBattlePhase,
   fetchAiMove,
+  fetchPlayerMailbox,
+  fetchPlayerProfile,
   getApiBaseUrl,
   getRawTelegramInitData,
   hasTelegramInitData,
   isAwsBackendConfigured,
+  joinMatchmaking,
+  markMailboxRead,
   normalizeApiBaseUrl,
   openServerPack,
+  pollMatchmaking,
   setTestApiBaseUrl,
   simulateUnlimitedBattle,
   startServerBattle,
@@ -103,6 +109,36 @@ test('missing VITE_API_BASE_URL refuses requests before fetch is called', async 
     mock.restore();
   }
 });
+
+test('Mailbox and Matchmaking API client helpers dispatch battle-engine actions in AWS mode and fall back cleanly offline', async () => {
+  const sampleInitData = 'user=%7B%22id%22%3A99001%7D&auth_date=1700000000&hash=deadbeef';
+  const mock = installFetchAndTelegramMock(sampleInitData);
+  try {
+    setTestApiBaseUrl('https://live123.execute-api.us-east-1.amazonaws.com');
+    await fetchPlayerProfile();
+    await fetchPlayerMailbox();
+    await markMailboxRead(['m1']);
+    await joinMatchmaking({ mode: '1v1', fromScenario: true });
+    await pollMatchmaking();
+    await acceptMatchmakingBotFallback({ mode: '1v1', botId: 'bot-e-1' });
+
+    assert.equal(mock.calls.length, 6);
+    assert.deepEqual(mock.calls[0].body, { action: 'me' });
+    assert.deepEqual(mock.calls[1].body, { action: 'mailbox' });
+    assert.deepEqual(mock.calls[2].body, { action: 'mailbox-read', ids: ['m1'] });
+    assert.deepEqual(mock.calls[3].body, { action: 'matchmaking-join', mode: '1v1', fromScenario: true });
+    assert.deepEqual(mock.calls[4].body, { action: 'matchmaking-poll' });
+    assert.deepEqual(mock.calls[5].body, {
+      action: 'matchmaking-bot',
+      mode: '1v1',
+      fromScenario: false,
+      botId: 'bot-e-1',
+    });
+  } finally {
+    mock.restore();
+  }
+});
+
 
 test('AWS API Gateway mode posts to exact Lambda endpoints with Content-Type and X-Telegram-Init-Data', async () => {
   const sampleInitData = 'user=%7B%22id%22%3A99001%7D&auth_date=1700000000&hash=deadbeef';

@@ -1,14 +1,24 @@
 import {
+  adminAdjustPlayerResources,
   adminAscendPlayer,
   adminBanPlayer,
+  adminCreateBot,
   adminCreateCard,
   adminCreateEffect,
+  adminDeleteBot,
+  adminEditBot,
   adminEditCard,
+  adminFlagPlayer,
+  adminGetAuditLogsPage,
+  adminGetBotsPage,
+  adminGetCardInstances,
   adminGetCardsPage,
+  adminGetPlayersPage,
   adminGiftPlayer,
   adminGiftStoreItem,
   adminResetDatabase,
   adminResetLeaderboard,
+  adminResetPlayerSeasonRank,
   adminResetSeason,
   adminSetStorePrice,
   adminToggleScenario,
@@ -17,6 +27,7 @@ import {
   adminUpdatePackConfig,
   adminUpdateSeason,
   adminUpsertScenario,
+  adminWipePlayer,
   buildEconomyReport,
   buildPlayerReport,
   buildSeasonReport,
@@ -27,10 +38,11 @@ import {
 } from './adminService.ts';
 import { createAntiCheatLog } from './anticheat.ts';
 import { getTelegramBotToken } from './auth.ts';
-import { EFFECT_TEMPLATES } from './registry.ts';
+import { CARD_STAT_BUDGETS, EFFECT_TEMPLATES } from './registry.ts';
 import {
   applyStoreUnlockToPlayerRecord,
   ensureStoreConfig,
+  hydrateDbDefaults,
   type BotWizardSession,
   type DatabaseState,
   type ServerStore,
@@ -38,7 +50,12 @@ import {
 import {
   ALL_CARD_ART_MOTIF_KEYS,
   DEFAULT_GAME_CONFIG,
+  PANTHEON_DIVINE_RANKS,
+  RANK_TIERS,
   STORE_CATALOG,
+  type CardRarity,
+  type CardStarTier,
+  type GlobalGameConfig,
   type StoreItemId,
 } from '../src/gameState.ts';
 
@@ -111,30 +128,53 @@ export interface TelegramWebhookResult {
   replies: TelegramReplyPayload[];
 }
 
+function assertCallbackLen(code: string): string {
+  return Buffer.byteLength(code, 'utf8') <= 64 ? code : code.slice(0, 64);
+}
+
+function btn(text: string, callback_data: string): TelegramInlineButton {
+  return { text, callback_data: assertCallbackLen(callback_data) };
+}
+
+function withNav(
+  rows: TelegramInlineButton[][],
+  opts: {
+    back?: string;
+    page?: number;
+    totalPages?: number;
+    pagePrefix?: string;
+    includeCancel?: boolean;
+  } = {},
+): { inline_keyboard: TelegramInlineButton[][] } {
+  const out = [...rows];
+  if (opts.pagePrefix && opts.page && opts.totalPages && opts.totalPages > 1) {
+    const pRow: TelegramInlineButton[] = [];
+    if (opts.page > 1) {
+      pRow.push(btn('← Prev', `${opts.pagePrefix}${opts.page - 1}`));
+    }
+    pRow.push(btn(`Page ${opts.page}/${opts.totalPages}`, 'm:noop'));
+    if (opts.page < opts.totalPages) {
+      pRow.push(btn('Next →', `${opts.pagePrefix}${opts.page + 1}`));
+    }
+    out.push(pRow);
+  }
+  const navRow: TelegramInlineButton[] = [];
+  if (opts.back) navRow.push(btn('↩ Back', opts.back));
+  if (opts.includeCancel !== false) navRow.push(btn('❌ Cancel', 'menu:cancel'));
+  navRow.push(btn('🏠 Home', 'menu:admin'));
+  out.push(navRow);
+  return { inline_keyboard: out };
+}
+
 function buildAdminMainMenu(): { inline_keyboard: TelegramInlineButton[][] } {
   return {
     inline_keyboard: [
-      [
-        { text: 'Summary', callback_data: 'menu:admin' },
-        { text: 'Help Guide', callback_data: 'menu:help' },
-        { text: 'Cards', callback_data: 'menu:cards:1' },
-      ],
-      [
-        { text: 'Global Stats', callback_data: 'menu:stats' },
-        { text: 'Economy', callback_data: 'menu:economy' },
-        { text: 'Season', callback_data: 'menu:season' },
-      ],
-      [
-        { text: 'Create Effect', callback_data: 'menu:createeffect' },
-        { text: 'Create Card', callback_data: 'menu:createcard' },
-      ],
-      [
-        { text: 'Pack Config', callback_data: 'menu:packconfig' },
-        { text: 'Scenarios', callback_data: 'menu:scenario' },
-      ],
-      [
-        { text: 'Cancel Active Wizard', callback_data: 'menu:cancel' },
-      ],
+      [btn('📊 Summary', 'menu:admin'), btn('📘 Help Guide', 'menu:help'), btn('🃏 Cards', 'menu:cards:1')],
+      [btn('👥 Players', 'pl:p:1'), btn('🤖 Bots', 'bt:p:1'), btn('⚖️ Global Stats', 'menu:stats')],
+      [btn('💰 Economy', 'menu:economy'), btn('🏆 Season', 'menu:season'), btn('🎒 Packs', 'menu:packconfig')],
+      [btn('🌑 Scenarios', 'menu:scenario'), btn('⭐ Store Items', 'st:m'), btn('📜 Audit Logs', 'au:p:1')],
+      [btn('✨ Create Effect', 'menu:createeffect'), btn('➕ Create Card', 'menu:createcard')],
+      [btn('❌ Cancel Wizard', 'menu:cancel')],
     ],
   };
 }
@@ -167,16 +207,16 @@ function formatSummaryText(db: DatabaseState): string {
   const s = getAdminSummary(db);
   return [
     `THE ASCENDED · ADMIN CONSOLE`,
-    `Season ${s.season.season_id} · Day ${s.season.season_day}/${s.season.season_total_days} · New Gods: ${s.season.season_new_gods_ascended}/10`,
+    `Season ${s.season.season_id} · Day ${s.season.season_day}/${s.season.season_total_days} · New Gods: ${s.season.season_new_gods_ascended}/${db.game_config?.seasonNewGodsCap ?? 12}`,
     `Players: ${s.totalPlayers} (Banned: ${s.bannedPlayers}, Flagged: ${s.flaggedPlayers})`,
-    `Global Cards: ${s.activeGlobalCards}/${s.totalGlobalCards} active`,
-    `Effect Registry: ${s.enabledEffects}/${s.totalEffects} enabled`,
+    `Global Cards: ${s.activeGlobalCards}/${s.totalGlobalCards} active · Effects: ${s.enabledEffects}/${s.totalEffects}`,
+    `Active Bots: ${s.activeBots}/${s.totalBots} · Matchmaking Queue: ${s.queuedMatchmaking}`,
     `Active Scenarios: ${s.activeScenarios}`,
     `Pack Price: ${s.packConfig.packPrice} Cores (C ${s.packConfig.rarityWeights.COMMON}% / R ${s.packConfig.rarityWeights.RARE}% / M ${s.packConfig.rarityWeights.MYTHIC}% / S ${s.packConfig.rarityWeights.SHADOW}% / L ${s.packConfig.rarityWeights.LEGENDARY}%)`,
     `Pack Opens: ${s.totalPackOpens} · Battles: ${s.totalBattles}`,
     `Anti-Cheat Events: ${s.antiCheatEvents} · Audit Logs: ${s.auditLogCount}`,
     ``,
-    `Commands: /help /cards /stats /createeffect /createcard /editcard /packconfig /scenario /gift /giftitem /setprice /report /ban /unban /season /ascend /resetdb /economy`,
+    `Tap a button below or use slash commands (/help for CLI reference).`,
   ].join('\n');
 }
 
@@ -185,52 +225,104 @@ function formatAdminHelpText(): string {
   return [
     `THE ASCENDED · ADMIN COMMAND GUIDE`,
     ``,
-    `1. OVERVIEW & REPORTS`,
-    `• /admin — Dashboard summary & interactive menu`,
+    `GUIDED MENUS (BUTTON-FIRST)`,
+    `• /admin — Main Console with Cards, Players, Bots, Global Stats, Store, Season & Audit Logs`,
+    `• Tap any Card, Player, Bot, or Store Item to open actions + Confirmation summary (no manual ID typing needed!)`,
+    ``,
+    `SLASH COMMAND SHORTCUTS (CLI POWER TOOLS)`,
     `• /help or /adminhelp — This complete command reference`,
     `• /report <tg_id|season|economy> — Detailed player ledger or global report`,
     `• /economy — Cores flow, pack drop rates & drift audit`,
-    ``,
-    `2. CARDS & EFFECTS (0–5★, 30 MOTIFS)`,
     `• /cards [page] — Paginated global cards with stars, ATK/DEF/HP, motif, supply & weight`,
-    `• /createcard — 8-step guided card builder (or /createcard {JSON})`,
-    `• /editcard <id> key=val — Edit card: atk=6 def=4 hp=14 stars=0..5 weight=20 supply=100 motif=<key> effectId=<id> active=true|false`,
+    `• /createcard — 8-step guided card builder (buttons or text)`,
+    `• /editcard <id> key=val — Edit stats/stars/motif/supply/effect`,
     `• /createeffect — Guided effect creator or /createeffect template=empower_atk`,
-    ``,
-    `3. BALANCE & STORE PRICING`,
-    `• /stats — View Core HP, Perfect Fit bonuses, Pack price, Season days & Store prices`,
-    `• /stats baseCoreHp=14 packPrice=35 perfectFitWarriorAtk=2 liquidHpScale=1.1 — Adjust live balance`,
+    `• /stats [key=val] — Adjust Core HP, Liquid HP, Perfect Fit bonuses, Awakening HP, Star/Stat Caps & Season Days`,
     `• /packconfig price=40 COMMON=38 RARE=30 MYTHIC=19 SHADOW=9 LEGENDARY=4 holo=25`,
     `• /setprice <item_id> <stars|free|priceless> [tg_id] — Set Telegram Stars price (0 = PRICELESS)`,
     `• /giftitem <tg_id> <item_id> — Instantly grant Store item (${itemIds})`,
-    ``,
-    `4. PLAYERS, SCENARIOS & SEASON`,
     `• /gift <tg_id> cores=100 insight=2 rp=50 card=<id> shadow=<id>`,
-    `• /scenario list | /scenario toggle <id> on|off | /scenario {JSON}`,
-    `• /season day=<N> days=<N> | /season reset | /season reset_leaderboard`,
+    `• /scenario list | toggle <id> on|off | /season day=<N> | reset | reset_leaderboard`,
     `• /ban <tg_id> [reason] | /unban <tg_id> | /ascend <tg_id> [rank] | /resetdb`,
     `• /cancel — Abort any active wizard`,
   ].join('\n');
 }
 
-function formatCardsPageText(db: DatabaseState, page = 1): { text: string; totalPages: number; page: number } {
+function formatCardsPage(db: DatabaseState, page = 1): {
+  text: string;
+  replyMarkup: { inline_keyboard: TelegramInlineButton[][] };
+} {
   const res = adminGetCardsPage(db, page, 8);
-  const lines = res.cards.map((c) => {
+  const lines = res.cards.map((c, idx) => {
     const supply = c.maxSupply ? `${c.mintedCount ?? 0}/${c.maxSupply}` : `${c.mintedCount ?? 0}/∞`;
-    return `• ${c.id} | ${c.name} [${c.classType}·${c.rarity}·${c.starTier}★] ATK:${c.atk} DEF:${c.def} HP:${c.hp ?? '?'} Mot:${c.artMotifKey} Eff:${c.effectId ?? 'none'} Wt:${c.packWeight} Sup:${supply}${c.active ? '' : ' [OFF]'}`;
+    return `${idx + 1}. ${c.name} • ${c.classType} • ${c.rarity} • ${c.starTier}★ • ${c.atk}/${c.def}/${c.hp ?? 10} • ${c.effectId ?? 'none'} • ${c.artMotifKey} • Sup ${supply}${c.active ? '' : ' [OFF]'}`;
   });
+  const rows: TelegramInlineButton[][] = [];
+  for (let i = 0; i < res.cards.length; i += 2) {
+    const row: TelegramInlineButton[] = [];
+    const c1 = res.cards[i]!;
+    row.push(btn(`${i + 1}. ${c1.name.slice(0, 14)} (${c1.starTier}★)`, `cd:s:${res.page}:${i}`));
+    const c2 = res.cards[i + 1];
+    if (c2) {
+      row.push(btn(`${i + 2}. ${c2.name.slice(0, 14)} (${c2.starTier}★)`, `cd:s:${res.page}:${i + 1}`));
+    }
+    rows.push(row);
+  }
+  rows.push([btn('➕ Create New Card', 'menu:createcard')]);
   const text = [
     `GLOBAL CARDS REGISTRY (Page ${res.page}/${res.totalPages} · Total ${res.totalCards})`,
+    `Tap a card to inspect or edit:`,
     ...lines,
-    ``,
-    `Usage: /cards <page> | /editcard <id> atk=6 def=4 hp=14 stars=3 motif=<key> weight=20 supply=50`,
-    `Available 30 Motifs: ${ALL_CARD_ART_MOTIF_KEYS.slice(0, 10).join(', ')} (+20 more)`,
   ].join('\n');
-  return { text, totalPages: res.totalPages, page: res.page };
+  return {
+    text,
+    replyMarkup: withNav(rows, {
+      back: 'menu:admin',
+      page: res.page,
+      totalPages: res.totalPages,
+      pagePrefix: 'menu:cards:',
+    }),
+  };
+}
+
+function formatCardDetail(db: DatabaseState, cardId: string): {
+  text: string;
+  replyMarkup: { inline_keyboard: TelegramInlineButton[][] };
+} {
+  const c = db.global_cards[cardId];
+  if (!c) {
+    return {
+      text: `Card '${cardId}' no longer exists.`,
+      replyMarkup: withNav([], { back: 'menu:cards:1' }),
+    };
+  }
+  const supply = c.maxSupply ? `${c.mintedCount ?? 0}/${c.maxSupply}` : `${c.mintedCount ?? 0}/Unlimited`;
+  const inst = adminGetCardInstances(db, cardId);
+  const text = [
+    `CARD DETAIL · ${c.name}`,
+    `ID: ${c.id}`,
+    `Class: ${c.classType} · Rarity: ${c.rarity} · Stars: ${c.starTier}★`,
+    `Stats: ATK ${c.atk} / DEF ${c.def} / HP ${c.hp ?? 10}`,
+    `Effect: ${c.effectId ?? 'None'} · Art Motif: ${c.artMotifKey}`,
+    `Weight: ${c.packWeight} · Supply: ${supply} · Active: ${c.active ? 'YES' : 'NO'}`,
+    `Live Player Copies: ${inst.instances.length} (Edits sync automatically)`,
+  ].join('\n');
+  return {
+    text,
+    replyMarkup: withNav(
+      [
+        [btn('⚔️ Edit Stats', 'cd:st'), btn('⭐ Edit Stars', 'cd:sr')],
+        [btn('🎨 Edit Art', 'cd:at:1'), btn('✨ Edit Effect', 'cd:ef:1')],
+        [btn('📦 Edit Supply', 'cd:su'), btn(c.active ? '🚫 Disable Card' : '✅ Enable Card', 'cd:tg')],
+        [btn(`👥 View Instances (${inst.instances.length})`, 'cd:vi')],
+      ],
+      { back: 'menu:cards:1' },
+    ),
+  };
 }
 
 function formatGlobalStatsText(db: DatabaseState): string {
-  const gc = db.game_config ?? DEFAULT_GAME_CONFIG;
+  const gc = { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) };
   const pc = db.pack_config;
   const sc = ensureStoreConfig(db);
   const storeLines = STORE_CATALOG.map((it) => {
@@ -239,15 +331,188 @@ function formatGlobalStatsText(db: DatabaseState): string {
   }).join(' | ');
   return [
     `GLOBAL GAME STATS & BALANCE CONFIG`,
-    `Core HP: ${gc.baseCoreHp} · Liquid HP Scale: ${gc.liquidHpScale}x`,
-    `Perfect Fit Bonuses: Warrior +${gc.perfectFitWarriorAtk} ATK · Sentinel +${gc.perfectFitSentinelDef} DEF · Mage +${gc.perfectFitMageSpecial}`,
-    `Pack Price: ${gc.packPrice} Cores · Holo Odds: ${pc.holoUnlockOddsPct}%`,
-    `Rarity Odds: C ${pc.rarityWeights.COMMON}% / R ${pc.rarityWeights.RARE}% / M ${pc.rarityWeights.MYTHIC}% / S ${pc.rarityWeights.SHADOW}% / L ${pc.rarityWeights.LEGENDARY}%`,
-    `Season Length: ${gc.seasonTotalDays} days (Season ${db.season_config.season_id} Day ${db.season_config.season_day})`,
+    `1. Core HP: ${gc.baseCoreHp} · 2. Liquid HP Scale: ${gc.liquidHpScale}x`,
+    `3. PF Warrior: +${gc.perfectFitWarriorAtk} · 4. PF Sentinel: +${gc.perfectFitSentinelDef} · 5. PF Mage: +${gc.perfectFitMageSpecial}`,
+    `6. Pack Price: ${gc.packPrice} Cores · 7. Season Days: ${gc.seasonTotalDays}d`,
+    `8. Awakening HP Threshold: <=${gc.awakeningHpThreshold} HP`,
+    `9. Star Scale: ${gc.starScalingFactor}x · 10. Stat Cap Mult: ${gc.statCapMultiplier}x`,
+    `11. Ascension Top Cap: Top ${gc.ascensionTopCap} · 12. New Gods Cap: ${gc.seasonNewGodsCap}`,
+    `Pack Odds: C ${pc.rarityWeights.COMMON}% / R ${pc.rarityWeights.RARE}% / M ${pc.rarityWeights.MYTHIC}% / S ${pc.rarityWeights.SHADOW}% / L ${pc.rarityWeights.LEGENDARY}%`,
     `Store Stars: ${storeLines}`,
-    ``,
-    `Adjust: /stats baseCoreHp=14 packPrice=35 perfectFitWarriorAtk=2 perfectFitSentinelDef=2 perfectFitMageSpecial=2 liquidHpScale=1.1 seasonTotalDays=90`,
   ].join('\n');
+}
+
+const GAME_STAT_FIELDS: Array<{
+  key: keyof GlobalGameConfig;
+  label: string;
+  step: number;
+  min: number;
+  max: number;
+}> = [
+  { key: 'baseCoreHp', label: 'Core HP', step: 1, min: 6, max: 30 },
+  { key: 'liquidHpScale', label: 'Liquid HP', step: 0.1, min: 0.6, max: 1.5 },
+  { key: 'perfectFitWarriorAtk', label: 'PF Warrior', step: 1, min: 0, max: 5 },
+  { key: 'perfectFitSentinelDef', label: 'PF Sentinel', step: 1, min: 0, max: 5 },
+  { key: 'perfectFitMageSpecial', label: 'PF Mage', step: 1, min: 0, max: 5 },
+  { key: 'packPrice', label: 'Pack Price', step: 5, min: 10, max: 500 },
+  { key: 'seasonTotalDays', label: 'Season Days', step: 5, min: 15, max: 180 },
+  { key: 'awakeningHpThreshold', label: 'Awaken HP', step: 1, min: 1, max: 8 },
+  { key: 'starScalingFactor', label: 'Star Scale', step: 0.1, min: 0.5, max: 2.0 },
+  { key: 'statCapMultiplier', label: 'Stat Cap', step: 0.1, min: 0.7, max: 1.5 },
+  { key: 'ascensionTopCap', label: 'Ascend Cap', step: 5, min: 5, max: 200 },
+  { key: 'seasonNewGodsCap', label: 'New Gods Cap', step: 1, min: 1, max: 50 },
+];
+
+function buildGlobalStatsMenu(): { inline_keyboard: TelegramInlineButton[][] } {
+  const rows: TelegramInlineButton[][] = [];
+  for (let i = 0; i < GAME_STAT_FIELDS.length; i += 3) {
+    const row: TelegramInlineButton[] = [];
+    for (let j = 0; j < 3 && i + j < GAME_STAT_FIELDS.length; j += 1) {
+      const f = GAME_STAT_FIELDS[i + j]!;
+      row.push(btn(f.label, `gs:f:${i + j}`));
+    }
+    rows.push(row);
+  }
+  return withNav(rows, { back: 'menu:admin' });
+}
+
+function formatPlayersPage(db: DatabaseState, page = 1): {
+  text: string;
+  replyMarkup: { inline_keyboard: TelegramInlineButton[][] };
+} {
+  const res = adminGetPlayersPage(db, page, 8);
+  const lines = res.players.map(
+    (p, idx) =>
+      `${idx + 1}. ${p.username} (${p.telegram_id}) • ${p.rank} (${p.rp} RP) • ${p.wins}W/${p.losses}L • ${p.cores} Cores${p.banned ? ' [BANNED]' : p.flagged_review ? ' [FLAG]' : ''}`,
+  );
+  const rows: TelegramInlineButton[][] = [];
+  for (let i = 0; i < res.players.length; i += 2) {
+    const row: TelegramInlineButton[] = [];
+    const p1 = res.players[i]!;
+    row.push(btn(`${i + 1}. ${p1.username.slice(0, 12)} (${p1.rank})`, `pl:s:${res.page}:${i}`));
+    const p2 = res.players[i + 1];
+    if (p2) {
+      row.push(btn(`${i + 2}. ${p2.username.slice(0, 12)} (${p2.rank})`, `pl:s:${res.page}:${i + 1}`));
+    }
+    rows.push(row);
+  }
+  return {
+    text: [
+      `PLAYERS DIRECTORY (Page ${res.page}/${res.totalPages} · Total ${res.totalPlayers})`,
+      res.players.length > 0 ? 'Select a player to view profile & actions:' : 'No registered players yet.',
+      ...lines,
+    ].join('\n'),
+    replyMarkup: withNav(rows, {
+      back: 'menu:admin',
+      page: res.page,
+      totalPages: res.totalPages,
+      pagePrefix: 'pl:p:',
+    }),
+  };
+}
+
+function formatPlayerDetail(db: DatabaseState, tgId: string): {
+  text: string;
+  replyMarkup: { inline_keyboard: TelegramInlineButton[][] };
+} {
+  const pr = buildPlayerReport(db, tgId);
+  if (!pr) {
+    return {
+      text: `Player ${tgId} not found.`,
+      replyMarkup: withNav([], { back: 'pl:p:1' }),
+    };
+  }
+  const p = pr.player;
+  const text = [
+    `PLAYER PROFILE · ${p.username} (${p.telegram_id})`,
+    `Rank: ${p.rank} (${p.rp} RP · Ladder #${p.ladderRank}) · W/L: ${p.wins}/${p.losses} · Streak: ${p.streak}`,
+    `Cores: ${p.cores} · Insight: ${p.insight} · Ascension: ${p.ascension_status}${p.divine_rank ? ` (${p.divine_rank})` : ''}`,
+    `Inventory: ${pr.cardsCount} Cards · ${pr.shadowCardsCount} Shadows · Battles: ${pr.battles.length}`,
+    `Status: ${p.banned ? `BANNED (${p.ban_reason})` : 'ACTIVE'} · Flagged: ${p.flagged_review ? p.flag_reason : 'NO'}`,
+    `Ledger Drift: ${pr.ledgerDrift.hasDrift ? 'ALERT' : 'CLEAN'}`,
+  ].join('\n');
+
+  return {
+    text,
+    replyMarkup: withNav(
+      [
+        [btn('💎 Edit RP/Cores/Insight', 'pl:ed'), btn('🎁 Gift Card', 'pl:gc:1')],
+        [btn('🌑 Gift Shadow Card', 'pl:gs:1'), btn('⭐ Gift Store Item', 'pl:gi')],
+        [
+          btn(p.flagged_review ? '🏳️ Unflag' : '🚩 Flag Review', 'pl:fl'),
+          btn(p.banned ? '🔓 Unban Player' : '⛔ Ban Player', p.banned ? 'pl:ub' : 'pl:bn'),
+        ],
+        [btn('👑 Ascend God', 'pl:as'), btn('🔄 Reset Season Rank', 'pl:rs')],
+        [btn('🗑️ Wipe Player Data', 'pl:wp')],
+      ],
+      { back: 'pl:p:1' },
+    ),
+  };
+}
+
+function formatBotsPage(db: DatabaseState, page = 1): {
+  text: string;
+  replyMarkup: { inline_keyboard: TelegramInlineButton[][] };
+} {
+  const res = adminGetBotsPage(db, page, 8);
+  const lines = res.bots.map(
+    (b, idx) =>
+      `${idx + 1}. ${b.name} • ${b.rank} • ${b.difficulty} • Deck ${b.deckCardIds.length}/5 • ${b.wins}W/${b.losses}L • ${b.active ? 'ACTIVE' : 'OFF'}`,
+  );
+  const rows: TelegramInlineButton[][] = [];
+  for (let i = 0; i < res.bots.length; i += 2) {
+    const row: TelegramInlineButton[] = [];
+    const b1 = res.bots[i]!;
+    row.push(btn(`${i + 1}. ${b1.name.slice(0, 12)} (${b1.rank})`, `bt:s:${res.page}:${i}`));
+    const b2 = res.bots[i + 1];
+    if (b2) {
+      row.push(btn(`${i + 2}. ${b2.name.slice(0, 12)} (${b2.rank})`, `bt:s:${res.page}:${i + 1}`));
+    }
+    rows.push(row);
+  }
+  rows.push([btn('➕ Create New Bot', 'bt:new')]);
+  return {
+    text: [
+      `ARENA BOTS ROSTER (Page ${res.page}/${res.totalPages} · Total ${res.totalBots})`,
+      `Active bots serve Matchmaking 20s fallback & rank-scaled duels:`,
+      ...lines,
+    ].join('\n'),
+    replyMarkup: withNav(rows, {
+      back: 'menu:admin',
+      page: res.page,
+      totalPages: res.totalPages,
+      pagePrefix: 'bt:p:',
+    }),
+  };
+}
+
+function formatBotDetail(db: DatabaseState, botId: string): {
+  text: string;
+  replyMarkup: { inline_keyboard: TelegramInlineButton[][] };
+} {
+  hydrateDbDefaults(db);
+  const b = db.bots_registry?.[botId];
+  if (!b) {
+    return { text: `Bot '${botId}' not found.`, replyMarkup: withNav([], { back: 'bt:p:1' }) };
+  }
+  const deckNames = b.deckCardIds.map((id) => db.global_cards[id]?.name ?? id).join(', ');
+  return {
+    text: [
+      `BOT PROFILE · ${b.name}`,
+      `ID: ${b.bot_id}`,
+      `Rank: ${b.rank} · Difficulty: ${b.difficulty} · Active: ${b.active ? 'YES' : 'NO'}`,
+      `Record: ${b.wins}W / ${b.losses}L`,
+      `5-Card Deck: ${deckNames}`,
+    ].join('\n'),
+    replyMarkup: withNav(
+      [
+        [btn('🏅 Edit Rank', 'bt:er'), btn('⚙️ Edit Difficulty', 'bt:ed')],
+        [btn('🃏 Edit 5-Card Deck', 'bt:dk:1'), btn(b.active ? '🚫 Disable Bot' : '✅ Enable Bot', 'bt:tg')],
+        [btn('🔄 Reset W/L', 'bt:rw'), btn('🗑️ Delete Bot', 'bt:dl')],
+      ],
+      { back: 'bt:p:1' },
+    ),
+  };
 }
 
 function formatEconomyText(db: DatabaseState): string {
@@ -282,6 +547,44 @@ function formatSeasonText(db: DatabaseState): string {
     ``,
     `Usage: /season day=<N> | /season days=<N> | /season reset | /season reset_leaderboard`,
   ].join('\n');
+}
+
+function formatAuditLogsPage(db: DatabaseState, page = 1): {
+  text: string;
+  replyMarkup: { inline_keyboard: TelegramInlineButton[][] };
+} {
+  const res = adminGetAuditLogsPage(db, page, 8);
+  const lines = res.logs.map(
+    (l, i) =>
+      `${i + 1}. [${l.result}] ${l.action} -> ${l.target} by ${l.admin_id} (${l.timestamp.slice(0, 16).replace('T', ' ')})`,
+  );
+  return {
+    text: [
+      `ADMIN AUDIT LOGS (Page ${res.page}/${res.totalPages} · Total ${res.totalLogs})`,
+      ...lines,
+    ].join('\n'),
+    replyMarkup: withNav([], {
+      back: 'menu:admin',
+      page: res.page,
+      totalPages: res.totalPages,
+      pagePrefix: 'au:p:',
+    }),
+  };
+}
+
+function buildCreateCardPreviewText(draft: Record<string, unknown>): string {
+  return [
+    `CREATE CARD · CONFIRMATION SUMMARY`,
+    `Name: ${String(draft.name ?? 'Unnamed')}`,
+    `Class: ${String(draft.classType ?? 'WARRIOR')} · Rarity: ${String(draft.rarity ?? 'COMMON')} · Stars: ${String(draft.starTier ?? 0)}★`,
+    `Stats: ATK ${String(draft.atk ?? '?')} / DEF ${String(draft.def ?? '?')} / HP ${String(draft.hp ?? '?')}`,
+    `Art Motif: ${String(draft.artMotifKey ?? 'auto')}`,
+    `Effect: ${String(draft.effectId ?? 'None')}`,
+    `Pack Weight: ${String(draft.packWeight ?? 10)} · Supply: ${draft.maxSupply ? String(draft.maxSupply) : 'Unlimited'}`,
+    draft.mythicPenalty ? `Mythic Penalty: ${String(draft.mythicPenalty)}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 function isAuthorizedAdminChat(chat: TelegramUpdateChat | undefined, senderId: string): {
@@ -347,7 +650,7 @@ export async function handleTelegramWebhookUpdate(opts: {
 }): Promise<TelegramWebhookResult> {
   const { store, update, ip } = opts;
 
-  // 0A. Handle Telegram Stars pre_checkout_query from any paying player
+  // 0A. Telegram Stars pre_checkout_query
   if (update.pre_checkout_query) {
     const pq = update.pre_checkout_query;
     let valid = false;
@@ -413,7 +716,7 @@ export async function handleTelegramWebhookUpdate(opts: {
     };
   }
 
-  // 0B. Handle Telegram Stars successful_payment webhook
+  // 0B. Telegram Stars successful_payment webhook
   if (update.message?.successful_payment) {
     const sp = update.message.successful_payment;
     const payerChatId = String(update.message.chat?.id ?? update.message.from?.id ?? '');
@@ -421,6 +724,7 @@ export async function handleTelegramWebhookUpdate(opts: {
     let grantedOk = false;
 
     await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
       try {
         const parsed = JSON.parse(String(sp.invoice_payload ?? '{}')) as {
           invoiceId?: string;
@@ -495,7 +799,6 @@ export async function handleTelegramWebhookUpdate(opts: {
         }),
       );
     });
-    // Silently ignore non-admin or public group commands (zero reply emitted)
     return { ok: true, handled: false, ignoredReason: authCheck.reason, replies: [] };
   }
 
@@ -508,6 +811,8 @@ export async function handleTelegramWebhookUpdate(opts: {
   const replies: TelegramReplyPayload[] = [];
 
   await store.runTransaction(async (db) => {
+    hydrateDbDefaults(db);
+
     const reply = (text: string, replyMarkup?: TelegramReplyPayload['replyMarkup']) => {
       replies.push({ chatId, text, replyMarkup });
     };
@@ -533,59 +838,24 @@ export async function handleTelegramWebhookUpdate(opts: {
 
     const trimmed = rawText.trim();
 
-    // 1. Handle inline callback_query actions
+    // =========================================================================
+    // 1. INLINE CALLBACK QUERY ROUTER (ALL BUTTON-DRIVEN FLOWS, <=64B PAYLOADS)
+    // =========================================================================
     if (callbackQuery?.data) {
       const data = callbackQuery.data;
+      const wiz = db.bot_sessions[sessionKey];
+
+      if (data === 'm:noop') {
+        return;
+      }
       if (data === 'menu:admin') {
+        clearWizard();
         reply(formatSummaryText(db), buildAdminMainMenu());
         return;
       }
       if (data === 'menu:help') {
-        reply(formatAdminHelpText(), buildAdminMainMenu());
-        return;
-      }
-      if (data.startsWith('menu:cards:')) {
-        const pageNum = Math.max(1, Number(data.slice('menu:cards:'.length)) || 1);
-        const pageView = formatCardsPageText(db, pageNum);
-        const navRow: TelegramInlineButton[] = [];
-        if (pageView.page > 1) {
-          navRow.push({ text: '← Prev', callback_data: `menu:cards:${pageView.page - 1}` });
-        }
-        if (pageView.page < pageView.totalPages) {
-          navRow.push({ text: 'Next →', callback_data: `menu:cards:${pageView.page + 1}` });
-        }
-        navRow.push({ text: 'Admin Menu', callback_data: 'menu:admin' });
-        reply(pageView.text, { inline_keyboard: [navRow] });
-        return;
-      }
-      if (data === 'menu:stats') {
-        reply(formatGlobalStatsText(db), buildAdminMainMenu());
-        return;
-      }
-      if (data === 'menu:economy') {
-        reply(formatEconomyText(db), buildAdminMainMenu());
-        return;
-      }
-      if (data === 'menu:season') {
-        reply(formatSeasonText(db), {
-          inline_keyboard: [
-            [
-              { text: 'Reset Season (Confirm)', callback_data: 'season:prompt_reset' },
-              { text: 'Reset Leaderboard', callback_data: 'season:prompt_lb' },
-            ],
-            [{ text: 'Back to Admin', callback_data: 'menu:admin' }],
-          ],
-        });
-        return;
-      }
-      if (data === 'season:prompt_reset') {
-        setWizard('season', 1, { action: 'reset_season' });
-        reply('DESTRUCTIVE ACTION: Reply with exact phrase:\nCONFIRM RESET SEASON');
-        return;
-      }
-      if (data === 'season:prompt_lb') {
-        setWizard('season', 1, { action: 'reset_leaderboard' });
-        reply('DESTRUCTIVE ACTION: Reply with exact phrase:\nCONFIRM RESET LEADERBOARD');
+        clearWizard();
+        reply(formatAdminHelpText(), withNav([], { back: 'menu:admin', includeCancel: false }));
         return;
       }
       if (data === 'menu:cancel') {
@@ -593,26 +863,1134 @@ export async function handleTelegramWebhookUpdate(opts: {
         reply('Active wizard cancelled.', buildAdminMainMenu());
         return;
       }
+
+      // ---- CARDS PAGINATED LIST & DETAIL ----
+      if (data.startsWith('menu:cards:')) {
+        const pageNum = Math.max(1, Number(data.slice('menu:cards:'.length)) || 1);
+        const view = formatCardsPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (data.startsWith('cd:s:')) {
+        const [, , pStr, idxStr] = data.split(':');
+        const pageRes = adminGetCardsPage(db, Number(pStr) || 1, 8);
+        const card = pageRes.cards[Number(idxStr) || 0];
+        if (!card) {
+          reply('Card no longer on page.', buildAdminMainMenu());
+          return;
+        }
+        setWizard('editcard', 0, { cardId: card.id });
+        const detail = formatCardDetail(db, card.id);
+        reply(detail.text, detail.replyMarkup);
+        return;
+      }
+      if (data === 'cd:d' && wiz?.draft.cardId) {
+        const detail = formatCardDetail(db, String(wiz.draft.cardId));
+        reply(detail.text, detail.replyMarkup);
+        return;
+      }
+      if (data === 'cd:st' && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const b = CARD_STAT_BUDGETS[card.rarity]?.[card.starTier] ?? CARD_STAT_BUDGETS.COMMON[0];
+        setWizard('editcard', 10, { cardId: card.id });
+        reply(
+          `EDIT STATS · ${card.name} (${card.rarity} ${card.starTier}★)\nCurrent: ATK ${card.atk} / DEF ${card.def} / HP ${card.hp ?? 10}\nAllowed Budget: Total ${b.minTotal}..${b.maxTotal} (Max ATK ${b.maxAtk}, DEF ${b.maxDef}, HP ${b.maxHp})\nTap a preset or type "ATK DEF HP":`,
+          withNav(
+            [
+              [btn('Low Budget', 'cd:sp:low'), btn('Balanced', 'cd:sp:mid'), btn('Max Budget', 'cd:sp:high')],
+            ],
+            { back: 'cd:d' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('cd:sp:') && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const b = CARD_STAT_BUDGETS[card.rarity]?.[card.starTier] ?? CARD_STAT_BUDGETS.COMMON[0];
+        const tier = data.slice('cd:sp:'.length);
+        const atk = tier === 'low' ? Math.max(2, b.maxAtk - 2) : tier === 'high' ? b.maxAtk : Math.max(2, b.maxAtk - 1);
+        const def = tier === 'low' ? Math.max(2, b.maxDef - 2) : tier === 'high' ? b.maxDef : Math.max(2, b.maxDef - 1);
+        const hp = Math.min(b.maxHp, Math.max(6, (tier === 'high' ? b.maxTotal : Math.round((b.minTotal + b.maxTotal) / 2)) - atk - def));
+        setWizard('editcard', 99, { cardId: card.id, pendingPatch: { atk, def, hp }, summary: `Stats -> ATK ${atk} / DEF ${def} / HP ${hp}` });
+        reply(
+          `CONFIRM CARD EDIT\nCard: ${card.name}\nChange: ATK ${atk} / DEF ${def} / HP ${hp}\n(Live player instances will sync automatically)`,
+          withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data === 'cd:sr' && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        reply(
+          `EDIT STARS · ${card.name} (Current: ${card.starTier}★)`,
+          withNav(
+            [
+              [btn('0★', 'cd:sr:0'), btn('1★', 'cd:sr:1'), btn('2★', 'cd:sr:2')],
+              [btn('3★', 'cd:sr:3'), btn('4★', 'cd:sr:4'), btn('5★', 'cd:sr:5')],
+            ],
+            { back: 'cd:d' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('cd:sr:') && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const stars = Number(data.slice('cd:sr:'.length));
+        setWizard('editcard', 99, { cardId: card.id, pendingPatch: { starTier: stars }, summary: `Star Tier -> ${stars}★` });
+        reply(
+          `CONFIRM CARD EDIT\nCard: ${card.name}\nChange: Star Tier -> ${stars}★`,
+          withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data.startsWith('cd:at:') && wiz?.draft.cardId) {
+        const pageNum = Math.max(1, Number(data.slice('cd:at:'.length)) || 1);
+        const perPage = 6;
+        const totalPages = Math.max(1, Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perPage));
+        const safeP = Math.min(totalPages, pageNum);
+        const slice = ALL_CARD_ART_MOTIF_KEYS.slice((safeP - 1) * perPage, safeP * perPage);
+        const rows: TelegramInlineButton[][] = [];
+        for (let i = 0; i < slice.length; i += 2) {
+          const row = [btn(slice[i]!, `cd:as:${(safeP - 1) * perPage + i}`)];
+          if (slice[i + 1]) row.push(btn(slice[i + 1]!, `cd:as:${(safeP - 1) * perPage + i + 1}`));
+          rows.push(row);
+        }
+        reply(
+          `CHOOSE ART MOTIF (Page ${safeP}/${totalPages}):`,
+          withNav(rows, { back: 'cd:d', page: safeP, totalPages, pagePrefix: 'cd:at:' }),
+        );
+        return;
+      }
+      if (data.startsWith('cd:as:') && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        const motif = ALL_CARD_ART_MOTIF_KEYS[Number(data.slice('cd:as:'.length))];
+        if (!card || !motif) return;
+        setWizard('editcard', 99, { cardId: card.id, pendingPatch: { artMotifKey: motif }, summary: `Art Motif -> ${motif}` });
+        reply(
+          `CONFIRM CARD EDIT\nCard: ${card.name}\nChange: Art Motif -> ${motif}`,
+          withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data.startsWith('cd:ef:') && wiz?.draft.cardId) {
+        const pageNum = Math.max(1, Number(data.slice('cd:ef:'.length)) || 1);
+        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+        const perPage = 6;
+        const totalPages = Math.max(1, Math.ceil(effs.length / perPage));
+        const safeP = Math.min(totalPages, pageNum);
+        const slice = effs.slice((safeP - 1) * perPage, safeP * perPage);
+        const rows = slice.map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cd:es:${(safeP - 1) * perPage + i}`)]);
+        rows.push([btn('🚫 Remove Effect (None)', 'cd:es:none')]);
+        reply(
+          `CHOOSE EFFECT (Page ${safeP}/${totalPages}):`,
+          withNav(rows, { back: 'cd:d', page: safeP, totalPages, pagePrefix: 'cd:ef:' }),
+        );
+        return;
+      }
+      if (data.startsWith('cd:es:') && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const sel = data.slice('cd:es:'.length);
+        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+        const eff = sel === 'none' ? null : effs[Number(sel)];
+        const patch: Record<string, unknown> = eff ? { effectId: eff.effect_id } : { effectId: undefined };
+        if (card.rarity === 'MYTHIC' && eff && !card.mythicPenalty) {
+          patch.mythicPenalty = 'Recoil -1 Core';
+        }
+        setWizard('editcard', 99, {
+          cardId: card.id,
+          pendingPatch: patch,
+          summary: `Effect -> ${eff ? eff.name : 'None'}`,
+        });
+        reply(
+          `CONFIRM CARD EDIT\nCard: ${card.name}\nChange: Effect -> ${eff ? eff.effect_id : 'None'}`,
+          withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data === 'cd:su' && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        reply(
+          `EDIT SUPPLY CAP · ${card.name}\nCurrent: ${card.mintedCount ?? 0} / ${card.maxSupply ?? '∞'}`,
+          withNav(
+            [
+              [btn('25', 'cd:su:25'), btn('50', 'cd:su:50'), btn('100', 'cd:su:100')],
+              [btn('250', 'cd:su:250'), btn('Unlimited (∞)', 'cd:su:null')],
+            ],
+            { back: 'cd:d' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('cd:su:') && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const val = data.slice('cd:su:'.length);
+        const maxSupply = val === 'null' ? null : Number(val);
+        setWizard('editcard', 99, { cardId: card.id, pendingPatch: { maxSupply }, summary: `Max Supply -> ${maxSupply ?? 'Unlimited'}` });
+        reply(
+          `CONFIRM CARD EDIT\nCard: ${card.name}\nChange: Max Supply -> ${maxSupply ?? 'Unlimited'}`,
+          withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data === 'cd:tg' && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const nextActive = !card.active;
+        setWizard('editcard', 99, { cardId: card.id, pendingPatch: { active: nextActive }, summary: `Active -> ${nextActive ? 'ON' : 'OFF'}` });
+        reply(
+          `CONFIRM CARD TOGGLE\nCard: ${card.name}\nNew Status: ${nextActive ? 'ACTIVE' : 'DISABLED'}`,
+          withNav([[btn('✅ Confirm Toggle', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data === 'cd:vi' && wiz?.draft.cardId) {
+        const cardId = String(wiz.draft.cardId);
+        const inst = adminGetCardInstances(db, cardId);
+        const list = inst.instances
+          .slice(0, 15)
+          .map((it) => `• ${it.username} (${it.telegram_id}) Lv.${it.level}${it.equipped ? ' [EQUIPPED]' : ''}`);
+        reply(
+          `LIVE CARD INSTANCES (${inst.instances.length})\nCard: ${cardId}\n${list.join('\n') || 'No player copies owned yet.'}`,
+          withNav([], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data === 'cd:ok' && wiz?.draft.cardId && wiz.draft.pendingPatch) {
+        const cardId = String(wiz.draft.cardId);
+        const res = adminEditCard(db, actor, cardId, wiz.draft.pendingPatch as Record<string, unknown>);
+        if (!res.ok) {
+          reply(`Card edit rejected: ${res.error}`, withNav([], { back: 'cd:d' }));
+          return;
+        }
+        setWizard('editcard', 0, { cardId });
+        const detail = formatCardDetail(db, cardId);
+        reply(
+          `Card Updated & Synced (${res.data!.syncedInstances} live player copies updated)!\n\n${detail.text}`,
+          detail.replyMarkup,
+        );
+        return;
+      }
+
+      // ---- CREATE CARD WIZARD (BUTTON-DRIVEN + TEXT COMPATIBLE) ----
+      if (data === 'menu:createcard') {
+        setWizard('createcard', 1, {});
+        reply(
+          `CREATE CARD (Step 1/8) · Enter new Card Name (2–48 chars), or tap a quick template name:`,
+          withNav(
+            [
+              [btn('Fridge Paladin', 'cw:nm:0'), btn('Teapot Pyromancer', 'cw:nm:1')],
+              [btn('Rubber Duck Reaper', 'cw:nm:2')],
+            ],
+            { back: 'menu:cards:1' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('cw:nm:') && wiz?.flow === 'createcard') {
+        const samples = ['Fridge Paladin', 'Teapot Pyromancer', 'Rubber Duck Reaper'];
+        wiz.draft.name = samples[Number(data.slice('cw:nm:'.length))] ?? 'Abyssal Vessel';
+        wiz.step = 2;
+        reply(
+          `CREATE CARD (Step 2/8) · Name: ${String(wiz.draft.name)}\nChoose Class:`,
+          withNav(
+            [[btn('⚔️ WARRIOR', 'cw:cl:WARRIOR'), btn('🛡️ SENTINEL', 'cw:cl:SENTINEL')], [btn('✨ MAGE', 'cw:cl:MAGE'), btn('🌑 SHADOW', 'cw:cl:SHADOW')]],
+            { back: 'menu:createcard' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('cw:cl:') && wiz?.flow === 'createcard') {
+        wiz.draft.classType = data.slice('cw:cl:'.length);
+        wiz.step = 3;
+        reply(
+          `CREATE CARD (Step 3/8) · Class: ${String(wiz.draft.classType)}\nChoose Rarity:`,
+          withNav(
+            [
+              [btn('COMMON', 'cw:rr:COMMON'), btn('RARE', 'cw:rr:RARE')],
+              [btn('MYTHIC', 'cw:rr:MYTHIC'), btn('LEGENDARY', 'cw:rr:LEGENDARY')],
+              [btn('SHADOW', 'cw:rr:SHADOW')],
+            ],
+            { back: 'menu:createcard' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('cw:rr:') && wiz?.flow === 'createcard') {
+        wiz.draft.rarity = data.slice('cw:rr:'.length);
+        wiz.step = 4;
+        reply(
+          `CREATE CARD (Step 4/8) · Rarity: ${String(wiz.draft.rarity)}\nChoose Star Tier (0★–5★):`,
+          withNav(
+            [
+              [btn('0★', 'cw:st:0'), btn('1★', 'cw:st:1'), btn('2★', 'cw:st:2')],
+              [btn('3★', 'cw:st:3'), btn('4★', 'cw:st:4'), btn('5★', 'cw:st:5')],
+            ],
+            { back: 'menu:createcard' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('cw:st:') && wiz?.flow === 'createcard') {
+        const stars = Number(data.slice('cw:st:'.length)) as CardStarTier;
+        wiz.draft.starTier = stars;
+        wiz.step = 5;
+        const rarity = (String(wiz.draft.rarity ?? 'COMMON') as CardRarity);
+        const b = CARD_STAT_BUDGETS[rarity]?.[stars] ?? CARD_STAT_BUDGETS.COMMON[0];
+        reply(
+          `CREATE CARD (Step 5/8) · ${rarity} ${stars}★\nBudget: Total ${b.minTotal}..${b.maxTotal} (Max ${b.maxAtk}/${b.maxDef}/${b.maxHp})\nTap a preset or type "ATK DEF HP":`,
+          withNav(
+            [[btn('Low', 'cw:sp:low'), btn('Balanced', 'cw:sp:mid'), btn('Max', 'cw:sp:high')]],
+            { back: 'menu:createcard' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('cw:sp:') && wiz?.flow === 'createcard') {
+        const rarity = String(wiz.draft.rarity ?? 'COMMON') as CardRarity;
+        const stars = Number(wiz.draft.starTier ?? 0) as CardStarTier;
+        const b = CARD_STAT_BUDGETS[rarity]?.[stars] ?? CARD_STAT_BUDGETS.COMMON[0];
+        const tier = data.slice('cw:sp:'.length);
+        const atk = tier === 'low' ? Math.max(2, b.maxAtk - 2) : tier === 'high' ? b.maxAtk : Math.max(2, b.maxAtk - 1);
+        const def = tier === 'low' ? Math.max(2, b.maxDef - 2) : tier === 'high' ? b.maxDef : Math.max(2, b.maxDef - 1);
+        const hp = Math.min(b.maxHp, Math.max(6, (tier === 'high' ? b.maxTotal : Math.round((b.minTotal + b.maxTotal) / 2)) - atk - def));
+        wiz.draft.atk = atk;
+        wiz.draft.def = def;
+        wiz.draft.hp = hp;
+        wiz.step = 6;
+        const slice = ALL_CARD_ART_MOTIF_KEYS.slice(0, 6);
+        const rows: TelegramInlineButton[][] = [];
+        for (let i = 0; i < slice.length; i += 2) {
+          const r = [btn(slice[i]!, `cw:ak:${i}`)];
+          if (slice[i + 1]) r.push(btn(slice[i + 1]!, `cw:ak:${i + 1}`));
+          rows.push(r);
+        }
+        rows.push([btn('✨ Auto Match', 'cw:ak:auto')]);
+        reply(
+          `CREATE CARD (Step 6/8) · Stats ${atk}/${def}/${hp}\nChoose Drawn Art Motif:`,
+          withNav(rows, { back: 'menu:createcard', page: 1, totalPages: Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / 6), pagePrefix: 'cw:ap:' }),
+        );
+        return;
+      }
+      if (data.startsWith('cw:ap:') && wiz?.flow === 'createcard') {
+        const pageNum = Math.max(1, Number(data.slice('cw:ap:'.length)) || 1);
+        const perPage = 6;
+        const totalPages = Math.max(1, Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perPage));
+        const safeP = Math.min(totalPages, pageNum);
+        const slice = ALL_CARD_ART_MOTIF_KEYS.slice((safeP - 1) * perPage, safeP * perPage);
+        const rows: TelegramInlineButton[][] = [];
+        for (let i = 0; i < slice.length; i += 2) {
+          const r = [btn(slice[i]!, `cw:ak:${(safeP - 1) * perPage + i}`)];
+          if (slice[i + 1]) r.push(btn(slice[i + 1]!, `cw:ak:${(safeP - 1) * perPage + i + 1}`));
+          rows.push(r);
+        }
+        rows.push([btn('✨ Auto Match', 'cw:ak:auto')]);
+        reply(
+          `CREATE CARD (Step 6/8) · Choose Drawn Art Motif (Page ${safeP}/${totalPages}):`,
+          withNav(rows, { back: 'menu:createcard', page: safeP, totalPages, pagePrefix: 'cw:ap:' }),
+        );
+        return;
+      }
+      if (data.startsWith('cw:ak:') && wiz?.flow === 'createcard') {
+        const key = data.slice('cw:ak:'.length);
+        if (key !== 'auto') {
+          const motif = ALL_CARD_ART_MOTIF_KEYS[Number(key)];
+          if (motif) wiz.draft.artMotifKey = motif;
+        }
+        wiz.step = 7;
+        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+        const slice = effs.slice(0, 6);
+        const rows = slice.map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ek:${i}`)]);
+        rows.push([btn('None (No Effect)', 'cw:ek:none')]);
+        reply(
+          `CREATE CARD (Step 7/8) · Choose Effect:`,
+          withNav(rows, { back: 'menu:createcard', page: 1, totalPages: Math.max(1, Math.ceil(effs.length / 6)), pagePrefix: 'cw:ep:' }),
+        );
+        return;
+      }
+      if (data.startsWith('cw:ep:') && wiz?.flow === 'createcard') {
+        const pageNum = Math.max(1, Number(data.slice('cw:ep:'.length)) || 1);
+        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+        const perPage = 6;
+        const totalPages = Math.max(1, Math.ceil(effs.length / perPage));
+        const safeP = Math.min(totalPages, pageNum);
+        const slice = effs.slice((safeP - 1) * perPage, safeP * perPage);
+        const rows = slice.map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ek:${(safeP - 1) * perPage + i}`)]);
+        rows.push([btn('None (No Effect)', 'cw:ek:none')]);
+        reply(
+          `CREATE CARD (Step 7/8) · Choose Effect (Page ${safeP}/${totalPages}):`,
+          withNav(rows, { back: 'menu:createcard', page: safeP, totalPages, pagePrefix: 'cw:ep:' }),
+        );
+        return;
+      }
+      if (data.startsWith('cw:ek:') && wiz?.flow === 'createcard') {
+        const sel = data.slice('cw:ek:'.length);
+        if (sel === 'none') {
+          delete wiz.draft.effectId;
+        } else {
+          const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+          const eff = effs[Number(sel)];
+          if (eff) wiz.draft.effectId = eff.effect_id;
+        }
+        if (wiz.draft.rarity === 'MYTHIC' && wiz.draft.effectId && !wiz.draft.mythicPenalty) {
+          wiz.draft.mythicPenalty = 'Recoil -1 Core';
+        }
+        wiz.step = 8;
+        reply(
+          `CREATE CARD (Step 8/8) · Choose Pack Weight & Supply Cap:`,
+          withNav(
+            [
+              [btn('Standard (Wt 12, ∞)', 'cw:ws:std'), btn('Rare Drop (Wt 5, ∞)', 'cw:ws:rare')],
+              [btn('Limited 50 (Wt 8)', 'cw:ws:lim50'), btn('Limited 25 (Wt 4)', 'cw:ws:lim25')],
+            ],
+            { back: 'menu:createcard' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('cw:ws:') && wiz?.flow === 'createcard') {
+        const preset = data.slice('cw:ws:'.length);
+        wiz.draft.packWeight = preset === 'rare' ? 5 : preset === 'lim50' ? 8 : preset === 'lim25' ? 4 : 12;
+        wiz.draft.maxSupply = preset === 'lim50' ? 50 : preset === 'lim25' ? 25 : null;
+        wiz.step = 9;
+        reply(
+          buildCreateCardPreviewText(wiz.draft),
+          withNav([[btn('✅ Confirm Create Card', 'cw:ok')]], { back: 'menu:createcard' }),
+        );
+        return;
+      }
+      if (data === 'cw:ok' && wiz?.flow === 'createcard') {
+        const res = adminCreateCard(db, actor, wiz.draft);
+        clearWizard();
+        if (!res.ok) {
+          reply(`Card creation rejected: ${res.error}`, buildAdminMainMenu());
+          return;
+        }
+        const c = res.data!.card;
+        reply(
+          `Card Registered!\nID: ${c.id}\nName: ${c.name} (${c.rarity} ${c.starTier}★)\nStats: ATK ${c.atk} DEF ${c.def} HP ${c.hp}\nMotif: ${c.artMotifKey} · Supply: ${c.maxSupply ?? '∞'}\nEffect: ${c.effectId ?? 'None'}\nGlobal Pool Count: ${res.data!.totalCards}`,
+          buildAdminMainMenu(),
+        );
+        return;
+      }
+
+      // ---- GLOBAL STATS INTERACTIVE EDITOR ----
+      if (data === 'menu:stats') {
+        setWizard('gamestats', 0, { pending: { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) } });
+        reply(formatGlobalStatsText(db), buildGlobalStatsMenu());
+        return;
+      }
+      if (data.startsWith('gs:f:')) {
+        const idx = Number(data.slice('gs:f:'.length));
+        const f = GAME_STAT_FIELDS[idx];
+        if (!f) return;
+        const pending = ((wiz?.flow === 'gamestats' && wiz.draft.pending)
+          ? wiz.draft.pending
+          : { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) }) as GlobalGameConfig;
+        setWizard('gamestats', 1, { fieldIdx: idx, pending });
+        const curVal = pending[f.key];
+        reply(
+          `EDIT GLOBAL STAT · ${f.label}\nCurrent: ${curVal} (Allowed: ${f.min}..${f.max})\nTap +/- to adjust, then Confirm:`,
+          withNav(
+            [
+              [btn(`- ${f.step}`, `gs:d:${idx}:dec`), btn(`+ ${f.step}`, `gs:d:${idx}:inc`)],
+              [btn(`Reset Default (${DEFAULT_GAME_CONFIG[f.key]})`, `gs:d:${idx}:def`)],
+              [btn('✅ Confirm Save Config', 'gs:ok')],
+            ],
+            { back: 'menu:stats' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('gs:d:')) {
+        const [, , idxStr, dir] = data.split(':');
+        const idx = Number(idxStr);
+        const f = GAME_STAT_FIELDS[idx];
+        if (!f) return;
+        const pending = ((wiz?.flow === 'gamestats' && wiz.draft.pending)
+          ? { ...(wiz.draft.pending as GlobalGameConfig) }
+          : { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) });
+        const rawNext =
+          dir === 'def'
+            ? DEFAULT_GAME_CONFIG[f.key]
+            : dir === 'inc'
+              ? Number(pending[f.key]) + f.step
+              : Number(pending[f.key]) - f.step;
+        const clamped = Math.max(f.min, Math.min(f.max, Number(rawNext.toFixed(2))));
+        (pending as Record<string, number>)[f.key] = clamped;
+        setWizard('gamestats', 1, { fieldIdx: idx, pending });
+        reply(
+          `CONFIRM GLOBAL STAT\n${f.label}: ${clamped} (Pending Save)`,
+          withNav(
+            [
+              [btn(`- ${f.step}`, `gs:d:${idx}:dec`), btn(`+ ${f.step}`, `gs:d:${idx}:inc`)],
+              [btn('✅ Confirm Save Config', 'gs:ok')],
+            ],
+            { back: 'menu:stats' },
+          ),
+        );
+        return;
+      }
+      if (data === 'gs:ok' && wiz?.flow === 'gamestats' && wiz.draft.pending) {
+        const res = adminUpdateGameConfig(db, actor, wiz.draft.pending as Record<string, unknown>);
+        clearWizard();
+        reply(
+          res.ok ? `Global Stats Saved!\n\n${formatGlobalStatsText(db)}` : `Rejected: ${res.error}`,
+          buildGlobalStatsMenu(),
+        );
+        return;
+      }
+
+      // ---- PLAYERS DIRECTORY, PROFILE, GIFTS & SAFETY ACTIONS ----
+      if (data.startsWith('pl:p:')) {
+        const pageNum = Math.max(1, Number(data.slice('pl:p:'.length)) || 1);
+        const view = formatPlayersPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (data.startsWith('pl:s:')) {
+        const [, , pStr, idxStr] = data.split(':');
+        const pageRes = adminGetPlayersPage(db, Number(pStr) || 1, 8);
+        const target = pageRes.players[Number(idxStr) || 0];
+        if (!target) {
+          reply('Player no longer on page.', buildAdminMainMenu());
+          return;
+        }
+        setWizard('player', 0, { telegramId: target.telegram_id });
+        const detail = formatPlayerDetail(db, target.telegram_id);
+        reply(detail.text, detail.replyMarkup);
+        return;
+      }
+      if (data === 'pl:d' && wiz?.draft.telegramId) {
+        const detail = formatPlayerDetail(db, String(wiz.draft.telegramId));
+        reply(detail.text, detail.replyMarkup);
+        return;
+      }
+      if (data === 'pl:ed' && wiz?.draft.telegramId) {
+        const tgId = String(wiz.draft.telegramId);
+        setWizard('player', 10, { telegramId: tgId });
+        reply(
+          `ADJUST RESOURCES · Player ${tgId}\nChoose a delta preset or type "cores=100 rp=50 insight=1":`,
+          withNav(
+            [
+              [btn('+100 Cores', 'pl:ad:c:100'), btn('+500 Cores', 'pl:ad:c:500'), btn('-100 Cores', 'pl:ad:c:-100')],
+              [btn('+50 RP', 'pl:ad:r:50'), btn('-50 RP', 'pl:ad:r:-50'), btn('+3 Insight', 'pl:ad:i:3')],
+            ],
+            { back: 'pl:d' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('pl:ad:') && wiz?.draft.telegramId) {
+        const [, , kind, valStr] = data.split(':');
+        const tgId = String(wiz.draft.telegramId);
+        const delta = Number(valStr);
+        const payload =
+          kind === 'c'
+            ? { coresDelta: delta }
+            : kind === 'r'
+              ? { rpDelta: delta }
+              : { insightDelta: delta };
+        const label = kind === 'c' ? `Cores ${delta >= 0 ? '+' : ''}${delta}` : kind === 'r' ? `RP ${delta >= 0 ? '+' : ''}${delta}` : `Insight ${delta >= 0 ? '+' : ''}${delta}`;
+        setWizard('player', 99, { telegramId: tgId, pendingOp: 'adjust', pendingPayload: payload, summary: label });
+        reply(
+          `CONFIRM RESOURCE ADJUSTMENT\nTarget: ${tgId}\nChange: ${label}\n(Player Mailbox will be notified)`,
+          withNav([[btn('✅ Confirm Adjustment', 'pl:ok')]], { back: 'pl:d' }),
+        );
+        return;
+      }
+      if ((data.startsWith('pl:gc:') || data.startsWith('pl:gs:')) && wiz?.draft.telegramId) {
+        const isShadow = data.startsWith('pl:gs:');
+        const pageNum = Math.max(1, Number(data.split(':')[2]) || 1);
+        const cardsPage = adminGetCardsPage(db, pageNum, 8);
+        const rows: TelegramInlineButton[][] = [];
+        for (let i = 0; i < cardsPage.cards.length; i += 2) {
+          const r: TelegramInlineButton[] = [];
+          const c1 = cardsPage.cards[i]!;
+          r.push(btn(c1.name.slice(0, 16), `${isShadow ? 'pl:gss:' : 'pl:gcs:'}${pageNum}:${i}`));
+          const c2 = cardsPage.cards[i + 1];
+          if (c2) r.push(btn(c2.name.slice(0, 16), `${isShadow ? 'pl:gss:' : 'pl:gcs:'}${pageNum}:${i + 1}`));
+          rows.push(r);
+        }
+        reply(
+          `${isShadow ? 'GIFT SHADOW CARD' : 'GIFT CARD'} · Player ${String(wiz.draft.telegramId)} (Page ${cardsPage.page}/${cardsPage.totalPages})`,
+          withNav(rows, {
+            back: 'pl:d',
+            page: cardsPage.page,
+            totalPages: cardsPage.totalPages,
+            pagePrefix: isShadow ? 'pl:gs:' : 'pl:gc:',
+          }),
+        );
+        return;
+      }
+      if ((data.startsWith('pl:gcs:') || data.startsWith('pl:gss:')) && wiz?.draft.telegramId) {
+        const isShadow = data.startsWith('pl:gss:');
+        const [, , pStr, idxStr] = data.split(':');
+        const cardsPage = adminGetCardsPage(db, Number(pStr) || 1, 8);
+        const card = cardsPage.cards[Number(idxStr) || 0];
+        if (!card) return;
+        const tgId = String(wiz.draft.telegramId);
+        setWizard('player', 99, {
+          telegramId: tgId,
+          pendingOp: 'gift',
+          pendingPayload: isShadow ? { shadowCardId: card.id } : { cardId: card.id },
+        });
+        reply(
+          `CONFIRM GIFT\nTarget: ${tgId}\nItem: ${isShadow ? 'Shadow ' : ''}${card.name} (${card.rarity} ${card.starTier}★)`,
+          withNav([[btn('✅ Confirm Gift', 'pl:ok')]], { back: 'pl:d' }),
+        );
+        return;
+      }
+      if (data === 'pl:gi' && wiz?.draft.telegramId) {
+        const rows = STORE_CATALOG.map((it, idx) => [btn(`${it.title} (${it.defaultStars}★)`, `pl:gis:${idx}`)]);
+        reply(
+          `GIFT STORE ITEM · Player ${String(wiz.draft.telegramId)}`,
+          withNav(rows, { back: 'pl:d' }),
+        );
+        return;
+      }
+      if (data.startsWith('pl:gis:') && wiz?.draft.telegramId) {
+        const item = STORE_CATALOG[Number(data.slice('pl:gis:'.length))];
+        if (!item) return;
+        const tgId = String(wiz.draft.telegramId);
+        setWizard('player', 99, { telegramId: tgId, pendingOp: 'giftstore', pendingPayload: { itemId: item.id } });
+        reply(
+          `CONFIRM STORE GIFT\nTarget: ${tgId}\nUnlock Instantly: ${item.title}`,
+          withNav([[btn('✅ Confirm Store Gift', 'pl:ok')]], { back: 'pl:d' }),
+        );
+        return;
+      }
+      if (data === 'pl:fl' && wiz?.draft.telegramId) {
+        const tgId = String(wiz.draft.telegramId);
+        const pid = db.telegramIndex[tgId];
+        const nextFlag = !(pid && db.players[pid]?.flagged_review);
+        setWizard('player', 99, { telegramId: tgId, pendingOp: 'flag', pendingPayload: { flagged: nextFlag } });
+        reply(
+          `CONFIRM ${nextFlag ? 'FLAG' : 'UNFLAG'}\nTarget: ${tgId}`,
+          withNav([[btn(`✅ Confirm ${nextFlag ? 'Flag' : 'Unflag'}`, 'pl:ok')]], { back: 'pl:d' }),
+        );
+        return;
+      }
+      if ((data === 'pl:bn' || data === 'pl:ub') && wiz?.draft.telegramId) {
+        const tgId = String(wiz.draft.telegramId);
+        const isUnban = data === 'pl:ub';
+        setWizard('player', 99, { telegramId: tgId, pendingOp: isUnban ? 'unban' : 'ban' });
+        reply(
+          `CONFIRM ${isUnban ? 'UNBAN' : 'BAN'}\nTarget: ${tgId}\n${isUnban ? 'Restore account access.' : 'Player will be blocked from playing immediately.'}`,
+          withNav([[btn(`✅ Confirm ${isUnban ? 'Unban' : 'Ban'}`, 'pl:ok')]], { back: 'pl:d' }),
+        );
+        return;
+      }
+      if (data === 'pl:as' && wiz?.draft.telegramId) {
+        const rows = PANTHEON_DIVINE_RANKS.map((r, i) => [btn(`👑 ${r}`, `pl:asd:${i}`)]);
+        reply(
+          `ASCEND PLAYER ${String(wiz.draft.telegramId)} · Choose Divine Pantheon Tier:`,
+          withNav(rows, { back: 'pl:d' }),
+        );
+        return;
+      }
+      if (data.startsWith('pl:asd:') && wiz?.draft.telegramId) {
+        const divineRank = PANTHEON_DIVINE_RANKS[Number(data.slice('pl:asd:'.length))] ?? 'Watchers';
+        const tgId = String(wiz.draft.telegramId);
+        setWizard('player', 99, { telegramId: tgId, pendingOp: 'ascend', pendingPayload: { divineRank } });
+        reply(
+          `CONFIRM ASCENSION\nTarget: ${tgId}\nDivine Tier: ${divineRank} (Sets ASCENDED & >=7000 RP)`,
+          withNav([[btn('✅ Confirm Ascend', 'pl:ok')]], { back: 'pl:d' }),
+        );
+        return;
+      }
+      if (data === 'pl:rs' && wiz?.draft.telegramId) {
+        const tgId = String(wiz.draft.telegramId);
+        setWizard('player', 99, { telegramId: tgId, pendingOp: 'resetrank' });
+        reply(
+          `CONFIRM SEASON RANK RESET\nTarget: ${tgId}\nResets player to Rank E (0 RP).`,
+          withNav([[btn('✅ Confirm Reset Rank', 'pl:ok')]], { back: 'pl:d' }),
+        );
+        return;
+      }
+      if (data === 'pl:wp' && wiz?.draft.telegramId) {
+        const tgId = String(wiz.draft.telegramId);
+        setWizard('player', 98, { telegramId: tgId, pendingOp: 'wipe1' });
+        reply(
+          `⚠️ DANGER: WIPE PLAYER (Step 1/2)\nTarget: ${tgId}\nThis permanently deletes their profile, inventory, shadows & leaderboard entry.`,
+          withNav([[btn('⚠️ Proceed to Final Confirm', 'pl:wp2')]], { back: 'pl:d' }),
+        );
+        return;
+      }
+      if (data === 'pl:wp2' && wiz?.draft.telegramId) {
+        const tgId = String(wiz.draft.telegramId);
+        setWizard('player', 99, { telegramId: tgId, pendingOp: 'wipe2' });
+        reply(
+          `⚠️ FINAL WIPE CONFIRMATION (Step 2/2)\nTarget: ${tgId}\nTap Confirm Wipe below or reply "CONFIRM WIPE ${tgId}":`,
+          withNav([[btn('🗑️ CONFIRM WIPE PLAYER', 'pl:ok')]], { back: 'pl:d' }),
+        );
+        return;
+      }
+      if (data === 'pl:ok' && wiz?.draft.telegramId && wiz.draft.pendingOp) {
+        const tgId = String(wiz.draft.telegramId);
+        const op = String(wiz.draft.pendingOp);
+        const pld = (wiz.draft.pendingPayload ?? {}) as Record<string, unknown>;
+        let msgOut = 'Action completed.';
+        if (op === 'adjust') {
+          const r = adminAdjustPlayerResources(db, actor, { telegramId: tgId, ...(pld as object), reason: 'Admin Bot' });
+          msgOut = r.ok ? `Adjusted ${tgId}: Cores ${r.data!.cores}, RP ${r.data!.rp}, Insight ${r.data!.insight}` : `Failed: ${r.error}`;
+        } else if (op === 'gift') {
+          const r = adminGiftPlayer(db, actor, { telegramId: tgId, ...(pld as object), reason: 'Admin Bot' });
+          msgOut = r.ok ? `Gift delivered to ${tgId}!` : `Failed: ${r.error}`;
+        } else if (op === 'giftstore') {
+          const r = adminGiftStoreItem(db, actor, { telegramId: tgId, itemId: String(pld.itemId) });
+          msgOut = r.ok ? `Store item unlocked for ${tgId}!` : `Failed: ${r.error}`;
+        } else if (op === 'flag') {
+          const r = adminFlagPlayer(db, actor, tgId, Boolean(pld.flagged));
+          msgOut = r.ok ? `Player ${tgId} ${r.data!.flagged ? 'flagged' : 'unflagged'}.` : `Failed: ${r.error}`;
+        } else if (op === 'ban') {
+          const r = adminBanPlayer(db, actor, tgId, 'Admin Console Ban', `CONFIRM BAN ${tgId}`);
+          msgOut = r.ok ? `Player ${tgId} BANNED.` : `Failed: ${r.error}`;
+        } else if (op === 'unban') {
+          const r = adminUnbanPlayer(db, actor, tgId);
+          msgOut = r.ok ? `Player ${tgId} unbanned.` : `Failed: ${r.error}`;
+        } else if (op === 'ascend') {
+          const r = adminAscendPlayer(db, actor, tgId, String(pld.divineRank ?? 'Watchers'), `CONFIRM ASCEND ${tgId}`);
+          msgOut = r.ok ? `Player ${tgId} Ascended (${r.data!.divineRank})!` : `Failed: ${r.error}`;
+        } else if (op === 'resetrank') {
+          const r = adminResetPlayerSeasonRank(db, actor, tgId, `CONFIRM RESET RANK ${tgId}`);
+          msgOut = r.ok ? `Player ${tgId} Season Rank reset to E (0 RP).` : `Failed: ${r.error}`;
+        } else if (op === 'wipe2') {
+          const phrase = `CONFIRM WIPE ${tgId}`;
+          const r = adminWipePlayer(db, actor, tgId, phrase, phrase);
+          clearWizard();
+          reply(r.ok ? `Player ${tgId} wiped permanently.` : `Failed: ${r.error}`, withNav([], { back: 'pl:p:1' }));
+          return;
+        }
+        setWizard('player', 0, { telegramId: tgId });
+        const detail = formatPlayerDetail(db, tgId);
+        reply(`${msgOut}\n\n${detail.text}`, detail.replyMarkup);
+        return;
+      }
+
+      // ---- BOTS ROSTER, CREATE & EDIT ----
+      if (data.startsWith('bt:p:')) {
+        const pageNum = Math.max(1, Number(data.slice('bt:p:'.length)) || 1);
+        const view = formatBotsPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+      if (data.startsWith('bt:s:')) {
+        const [, , pStr, idxStr] = data.split(':');
+        const pageRes = adminGetBotsPage(db, Number(pStr) || 1, 8);
+        const bot = pageRes.bots[Number(idxStr) || 0];
+        if (!bot) {
+          reply('Bot not found.', buildAdminMainMenu());
+          return;
+        }
+        setWizard('bot', 0, { botId: bot.bot_id });
+        const detail = formatBotDetail(db, bot.bot_id);
+        reply(detail.text, detail.replyMarkup);
+        return;
+      }
+      if (data === 'bt:d' && wiz?.draft.botId) {
+        const detail = formatBotDetail(db, String(wiz.draft.botId));
+        reply(detail.text, detail.replyMarkup);
+        return;
+      }
+      if (data === 'bt:new') {
+        setWizard('bot', 1, { mode: 'create', deckCardIds: [] });
+        reply(
+          `CREATE BOT (Step 1/4) · Enter Bot Name (or tap a sample name):`,
+          withNav([[btn('@CipherBot', 'bt:nm:CipherBot'), btn('@ObsidianGuard', 'bt:nm:ObsidianGuard')]], { back: 'bt:p:1' }),
+        );
+        return;
+      }
+      if (data.startsWith('bt:nm:') && wiz?.flow === 'bot') {
+        wiz.draft.name = data.slice('bt:nm:'.length);
+        wiz.step = 2;
+        const rows: TelegramInlineButton[][] = [
+          RANK_TIERS.slice(0, 4).map((r) => btn(r.rank, `bt:rk:${r.rank}`)),
+          RANK_TIERS.slice(4).map((r) => btn(r.rank, `bt:rk:${r.rank}`)),
+        ];
+        reply(`CREATE BOT (Step 2/4) · Name: ${String(wiz.draft.name)}\nChoose Rank Tier:`, withNav(rows, { back: 'bt:p:1' }));
+        return;
+      }
+      if (data === 'bt:er' && wiz?.draft.botId) {
+        const rows: TelegramInlineButton[][] = [
+          RANK_TIERS.slice(0, 4).map((r) => btn(r.rank, `bt:rk:${r.rank}`)),
+          RANK_TIERS.slice(4).map((r) => btn(r.rank, `bt:rk:${r.rank}`)),
+        ];
+        reply(`EDIT BOT RANK · ${String(wiz.draft.botId)}`, withNav(rows, { back: 'bt:d' }));
+        return;
+      }
+      if (data.startsWith('bt:rk:') && wiz?.flow === 'bot') {
+        const rank = data.slice('bt:rk:'.length);
+        if (wiz.draft.mode === 'create') {
+          wiz.draft.rank = rank;
+          wiz.step = 3;
+          reply(
+            `CREATE BOT (Step 3/4) · Rank: ${rank}\nChoose AI Difficulty:`,
+            withNav(
+              [[btn('EASY', 'bt:df:EASY'), btn('MEDIUM', 'bt:df:MEDIUM')], [btn('HARD', 'bt:df:HARD'), btn('ELITE', 'bt:df:ELITE')]],
+              { back: 'bt:p:1' },
+            ),
+          );
+          return;
+        }
+        const botId = String(wiz.draft.botId);
+        wiz.draft.pendingOp = 'edit';
+        wiz.draft.pendingUpdates = { rank };
+        reply(
+          `CONFIRM BOT UPDATE\nBot: ${botId}\nRank -> ${rank}`,
+          withNav([[btn('✅ Confirm Save', 'bt:ok')]], { back: 'bt:d' }),
+        );
+        return;
+      }
+      if (data === 'bt:ed' && wiz?.draft.botId) {
+        reply(
+          `EDIT BOT DIFFICULTY · ${String(wiz.draft.botId)}`,
+          withNav(
+            [[btn('EASY', 'bt:df:EASY'), btn('MEDIUM', 'bt:df:MEDIUM')], [btn('HARD', 'bt:df:HARD'), btn('ELITE', 'bt:df:ELITE')]],
+            { back: 'bt:d' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('bt:df:') && wiz?.flow === 'bot') {
+        const difficulty = data.slice('bt:df:'.length);
+        if (wiz.draft.mode === 'create') {
+          wiz.draft.difficulty = difficulty;
+          wiz.draft.deckCardIds = [];
+          wiz.step = 4;
+          const cardsPage = adminGetCardsPage(db, 1, 8);
+          const rows = cardsPage.cards.map((c, i) => [btn(`${c.name} (${c.rarity})`, `bt:dkt:${i}`)]);
+          reply(
+            `CREATE BOT (Step 4/4) · Pick 5 Cards for Deck (0/5 selected):`,
+            withNav(rows, { back: 'bt:p:1', page: cardsPage.page, totalPages: cardsPage.totalPages, pagePrefix: 'bt:dk:' }),
+          );
+          return;
+        }
+        const botId = String(wiz.draft.botId);
+        wiz.draft.pendingOp = 'edit';
+        wiz.draft.pendingUpdates = { difficulty };
+        reply(
+          `CONFIRM BOT UPDATE\nBot: ${botId}\nDifficulty -> ${difficulty}`,
+          withNav([[btn('✅ Confirm Save', 'bt:ok')]], { back: 'bt:d' }),
+        );
+        return;
+      }
+      if (data.startsWith('bt:dk:') && wiz?.flow === 'bot') {
+        const pageNum = Math.max(1, Number(data.slice('bt:dk:'.length)) || 1);
+        const existingBot = wiz.draft.botId ? db.bots_registry?.[String(wiz.draft.botId)] : null;
+        if (!Array.isArray(wiz.draft.deckCardIds)) {
+          wiz.draft.deckCardIds = existingBot ? [...existingBot.deckCardIds] : [];
+        }
+        const picked = new Set<string>(wiz.draft.deckCardIds as string[]);
+        const cardsPage = adminGetCardsPage(db, pageNum, 8);
+        wiz.draft.dkPage = cardsPage.page;
+        const rows = cardsPage.cards.map((c, i) => [
+          btn(`${picked.has(c.id) ? '✓ ' : ''}${c.name} (${c.classType}·${c.rarity})`, `bt:dkt:${i}`),
+        ]);
+        if (picked.size === 5) {
+          rows.push([btn('✅ Confirm 5-Card Deck', 'bt:dks')]);
+        }
+        reply(
+          `BOT DECK PICKER (${picked.size}/5 selected) · Tap cards to toggle:`,
+          withNav(rows, {
+            back: wiz.draft.botId ? 'bt:d' : 'bt:p:1',
+            page: cardsPage.page,
+            totalPages: cardsPage.totalPages,
+            pagePrefix: 'bt:dk:',
+          }),
+        );
+        return;
+      }
+      if (data.startsWith('bt:dkt:') && wiz?.flow === 'bot') {
+        const pageNum = Number(wiz.draft.dkPage ?? 1);
+        const cardsPage = adminGetCardsPage(db, pageNum, 8);
+        const card = cardsPage.cards[Number(data.slice('bt:dkt:'.length))];
+        if (!card) return;
+        const picked = new Set<string>((wiz.draft.deckCardIds as string[] | undefined) ?? []);
+        if (picked.has(card.id)) picked.delete(card.id);
+        else if (picked.size < 5) picked.add(card.id);
+        wiz.draft.deckCardIds = Array.from(picked);
+        const rows = cardsPage.cards.map((c, i) => [
+          btn(`${picked.has(c.id) ? '✓ ' : ''}${c.name} (${c.classType}·${c.rarity})`, `bt:dkt:${i}`),
+        ]);
+        if (picked.size === 5) {
+          rows.push([btn('✅ Continue to Confirm (5/5)', 'bt:dks')]);
+        }
+        reply(
+          `BOT DECK PICKER (${picked.size}/5 selected)\nSelected: ${(wiz.draft.deckCardIds as string[]).map((id) => db.global_cards[id]?.name ?? id).join(', ') || 'None'}`,
+          withNav(rows, {
+            back: wiz.draft.botId ? 'bt:d' : 'bt:p:1',
+            page: cardsPage.page,
+            totalPages: cardsPage.totalPages,
+            pagePrefix: 'bt:dk:',
+          }),
+        );
+        return;
+      }
+      if (data === 'bt:dks' && wiz?.flow === 'bot') {
+        const deckIds = (wiz.draft.deckCardIds as string[] | undefined) ?? [];
+        if (deckIds.length !== 5) return;
+        if (wiz.draft.mode === 'create') {
+          wiz.draft.pendingOp = 'create';
+          reply(
+            `CONFIRM CREATE BOT\nName: ${String(wiz.draft.name)}\nRank: ${String(wiz.draft.rank)} · Difficulty: ${String(wiz.draft.difficulty)}\nDeck: ${deckIds.map((id) => db.global_cards[id]?.name ?? id).join(', ')}`,
+            withNav([[btn('✅ Confirm Create Bot', 'bt:ok')]], { back: 'bt:p:1' }),
+          );
+        } else {
+          wiz.draft.pendingOp = 'edit';
+          wiz.draft.pendingUpdates = { deckCardIds: deckIds };
+          reply(
+            `CONFIRM BOT DECK UPDATE\nBot: ${String(wiz.draft.botId)}\nDeck: ${deckIds.map((id) => db.global_cards[id]?.name ?? id).join(', ')}`,
+            withNav([[btn('✅ Confirm Save Deck', 'bt:ok')]], { back: 'bt:d' }),
+          );
+        }
+        return;
+      }
+      if ((data === 'bt:tg' || data === 'bt:rw' || data === 'bt:dl') && wiz?.draft.botId) {
+        const bot = db.bots_registry?.[String(wiz.draft.botId)];
+        if (!bot) return;
+        if (data === 'bt:tg') {
+          wiz.draft.pendingOp = 'edit';
+          wiz.draft.pendingUpdates = { active: !bot.active };
+          reply(`CONFIRM TOGGLE BOT\nBot: ${bot.name}\nActive -> ${!bot.active ? 'YES' : 'NO'}`, withNav([[btn('✅ Confirm', 'bt:ok')]], { back: 'bt:d' }));
+        } else if (data === 'bt:rw') {
+          wiz.draft.pendingOp = 'edit';
+          wiz.draft.pendingUpdates = { resetRecord: true };
+          reply(`CONFIRM RESET BOT RECORD\nBot: ${bot.name}\nReset W/L to 0/0.`, withNav([[btn('✅ Confirm', 'bt:ok')]], { back: 'bt:d' }));
+        } else {
+          wiz.draft.pendingOp = 'delete';
+          reply(`⚠️ CONFIRM DELETE BOT\nBot: ${bot.name} (${bot.bot_id})`, withNav([[btn('🗑️ Confirm Delete', 'bt:ok')]], { back: 'bt:d' }));
+        }
+        return;
+      }
+      if (data === 'bt:ok' && wiz?.flow === 'bot') {
+        const op = String(wiz.draft.pendingOp ?? '');
+        if (op === 'create') {
+          const res = adminCreateBot(db, actor, {
+            name: String(wiz.draft.name),
+            rank: String(wiz.draft.rank),
+            difficulty: String(wiz.draft.difficulty),
+            deckCardIds: (wiz.draft.deckCardIds as string[]) ?? [],
+          });
+          clearWizard();
+          reply(res.ok ? `Bot Created: ${res.data!.bot.name} (${res.data!.bot.rank} · ${res.data!.bot.difficulty})` : `Failed: ${res.error}`, formatBotsPage(db, 1).replyMarkup);
+          return;
+        }
+        const botId = String(wiz.draft.botId);
+        if (op === 'delete') {
+          const res = adminDeleteBot(db, actor, botId);
+          clearWizard();
+          reply(res.ok ? `Bot '${botId}' deleted.` : `Failed: ${res.error}`, formatBotsPage(db, 1).replyMarkup);
+          return;
+        }
+        const res = adminEditBot(db, actor, botId, (wiz.draft.pendingUpdates ?? {}) as Record<string, unknown>);
+        setWizard('bot', 0, { botId });
+        const detail = formatBotDetail(db, botId);
+        reply(res.ok ? `Bot Updated!\n\n${detail.text}` : `Failed: ${res.error}`, detail.replyMarkup);
+        return;
+      }
+
+      // ---- STORE ITEMS MANAGER ----
+      if (data === 'st:m') {
+        const sc = ensureStoreConfig(db);
+        const lines = STORE_CATALOG.map((it, idx) => {
+          const p = sc.priceOverrides[it.id] ?? it.defaultStars;
+          return `${idx + 1}. ${it.title} — ${p === 0 ? 'PRICELESS (0★)' : `${p}★`}`;
+        });
+        const rows = STORE_CATALOG.map((it, idx) => [btn(`${it.title} (${sc.priceOverrides[it.id] ?? it.defaultStars}★)`, `st:i:${idx}`)]);
+        reply(`STORE ITEMS MANAGER\n${lines.join('\n')}`, withNav(rows, { back: 'menu:admin' }));
+        return;
+      }
+      if (data.startsWith('st:i:')) {
+        const item = STORE_CATALOG[Number(data.slice('st:i:'.length))];
+        if (!item) return;
+        const sc = ensureStoreConfig(db);
+        const p = sc.priceOverrides[item.id] ?? item.defaultStars;
+        setWizard('store', 0, { itemId: item.id });
+        reply(
+          `STORE ITEM · ${item.title}\nCurrent Global Price: ${p === 0 ? 'PRICELESS (0★)' : `${p}★`}`,
+          withNav(
+            [
+              [btn('0★ (PRICELESS)', 'st:gp:0'), btn('50★', 'st:gp:50'), btn('100★', 'st:gp:100'), btn('250★', 'st:gp:250')],
+              [btn('🎁 Free Gift to Player', 'st:g:1'), btn('👤 Set Price for Player', 'st:pl:1')],
+            ],
+            { back: 'st:m' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('st:gp:') && wiz?.draft.itemId) {
+        const stars = Number(data.slice('st:gp:'.length));
+        const itemId = String(wiz.draft.itemId);
+        setWizard('store', 99, { itemId, op: 'globalPrice', stars });
+        reply(
+          `CONFIRM GLOBAL STORE PRICE\nItem: ${itemId}\nNew Price: ${stars === 0 ? 'PRICELESS (0★)' : `${stars}★`}`,
+          withNav([[btn('✅ Confirm Price', 'st:ok')]], { back: 'st:m' }),
+        );
+        return;
+      }
+      if ((data.startsWith('st:g:') || data.startsWith('st:pl:')) && wiz?.draft.itemId) {
+        const isGift = data.startsWith('st:g:');
+        const pageNum = Math.max(1, Number(data.split(':')[2]) || 1);
+        const pPage = adminGetPlayersPage(db, pageNum, 8);
+        const rows = pPage.players.map((p, i) => [
+          btn(`${p.username} (${p.telegram_id})`, `${isGift ? 'st:gs:' : 'st:pls:'}${pageNum}:${i}`),
+        ]);
+        reply(
+          `${isGift ? 'GIFT STORE ITEM' : 'SET 0★ PRICELESS FOR PLAYER'} · ${String(wiz.draft.itemId)}`,
+          withNav(rows, {
+            back: 'st:m',
+            page: pPage.page,
+            totalPages: pPage.totalPages,
+            pagePrefix: isGift ? 'st:g:' : 'st:pl:',
+          }),
+        );
+        return;
+      }
+      if ((data.startsWith('st:gs:') || data.startsWith('st:pls:')) && wiz?.draft.itemId) {
+        const isGift = data.startsWith('st:gs:');
+        const [, , pStr, idxStr] = data.split(':');
+        const pPage = adminGetPlayersPage(db, Number(pStr) || 1, 8);
+        const p = pPage.players[Number(idxStr) || 0];
+        if (!p) return;
+        const itemId = String(wiz.draft.itemId);
+        setWizard('store', 99, { itemId, telegramId: p.telegram_id, op: isGift ? 'gift' : 'playerZero' });
+        reply(
+          `CONFIRM ${isGift ? 'STORE GIFT' : 'PLAYER 0★ OVERRIDE'}\nPlayer: ${p.username} (${p.telegram_id})\nItem: ${itemId}`,
+          withNav([[btn('✅ Confirm', 'st:ok')]], { back: 'st:m' }),
+        );
+        return;
+      }
+      if (data === 'st:ok' && wiz?.flow === 'store') {
+        const op = String(wiz.draft.op);
+        const itemId = String(wiz.draft.itemId);
+        if (op === 'globalPrice') {
+          const r = adminSetStorePrice(db, actor, { itemId, stars: Number(wiz.draft.stars) });
+          clearWizard();
+          reply(r.ok ? `Global price updated: ${itemId} = ${r.data!.stars}★` : `Failed: ${r.error}`, buildAdminMainMenu());
+        } else if (op === 'playerZero') {
+          const r = adminSetStorePrice(db, actor, { itemId, stars: 0, telegramId: String(wiz.draft.telegramId) });
+          clearWizard();
+          reply(r.ok ? `Player override set: ${itemId} = PRICELESS (0★)` : `Failed: ${r.error}`, buildAdminMainMenu());
+        } else if (op === 'gift') {
+          const r = adminGiftStoreItem(db, actor, { telegramId: String(wiz.draft.telegramId), itemId });
+          clearWizard();
+          reply(r.ok ? `Gifted ${itemId} to ${String(wiz.draft.telegramId)}!` : `Failed: ${r.error}`, buildAdminMainMenu());
+        }
+        return;
+      }
+
+      // ---- PACK CONFIG BUTTON PRESETS ----
+      if (data === 'menu:packconfig') {
+        const p = db.pack_config;
+        reply(
+          `PACK CONFIG\nPrice: ${p.packPrice} Cores · Holo Odds: ${p.holoUnlockOddsPct}%\nOdds: C ${p.rarityWeights.COMMON}% / R ${p.rarityWeights.RARE}% / M ${p.rarityWeights.MYTHIC}% / S ${p.rarityWeights.SHADOW}% / L ${p.rarityWeights.LEGENDARY}%`,
+          withNav(
+            [
+              [btn('Price 25', 'pk:p:25'), btn('Price 40', 'pk:p:40'), btn('Price 60', 'pk:p:60')],
+              [btn('Holo 15%', 'pk:h:15'), btn('Holo 30%', 'pk:h:30')],
+              [btn('Standard Odds', 'pk:o:std'), btn('Mythic Festival', 'pk:o:fest')],
+            ],
+            { back: 'menu:admin' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('pk:')) {
+        const [, kind, val] = data.split(':');
+        const patch: Record<string, unknown> =
+          kind === 'p'
+            ? { packPrice: Number(val) }
+            : kind === 'h'
+              ? { holoUnlockOddsPct: Number(val) }
+              : val === 'fest'
+                ? { rarityWeights: { COMMON: 30, RARE: 30, MYTHIC: 20, SHADOW: 10, LEGENDARY: 10 } }
+                : { rarityWeights: { COMMON: 45, RARE: 30, MYTHIC: 13, SHADOW: 7, LEGENDARY: 5 } };
+        const res = adminUpdatePackConfig(db, actor, patch);
+        reply(
+          res.ok
+            ? `Pack Config Updated!\nPrice: ${res.data!.packConfig.packPrice} Cores · Holo: ${res.data!.packConfig.holoUnlockOddsPct}%`
+            : `Pack Config rejected: ${res.error}`,
+          buildAdminMainMenu(),
+        );
+        return;
+      }
+
+      // ---- SCENARIOS LIST & TOGGLE ----
+      if (data === 'menu:scenario') {
+        const all = Object.values(db.scenarios);
+        const lines = all.map(
+          (sc, i) => `${i + 1}. ${sc.title} (Days ${sc.day_start}-${sc.day_end}) [${sc.active ? 'ACTIVE' : 'OFF'}]`,
+        );
+        const rows = all.map((sc, i) => [btn(`${sc.active ? '✅' : '🚫'} Toggle: ${sc.title.slice(0, 18)}`, `sc:t:${i}`)]);
+        setWizard('scenario', 1, {});
+        reply(
+          `SCENARIOS\n${lines.join('\n') || 'None'}\n\nTap to toggle or enter Title to create a Scenario:`,
+          withNav(rows, { back: 'menu:admin' }),
+        );
+        return;
+      }
+      if (data.startsWith('sc:t:')) {
+        const all = Object.values(db.scenarios);
+        const sc = all[Number(data.slice('sc:t:'.length))];
+        if (!sc) return;
+        const res = adminToggleScenario(db, actor, sc.scenario_id, !sc.active);
+        reply(res.ok ? `Scenario '${sc.title}' active=${res.data!.scenario.active}` : `Failed: ${res.error}`, buildAdminMainMenu());
+        return;
+      }
+
+      // ---- ECONOMY, SEASON, AUDIT LOGS, EFFECTS ----
+      if (data === 'menu:economy') {
+        reply(formatEconomyText(db), withNav([], { back: 'menu:admin', includeCancel: false }));
+        return;
+      }
+      if (data === 'menu:season') {
+        reply(
+          formatSeasonText(db),
+          withNav(
+            [
+              [btn('⚠️ Reset Season', 'season:prompt_reset'), btn('⚠️ Reset Leaderboard', 'season:prompt_lb')],
+            ],
+            { back: 'menu:admin', includeCancel: false },
+          ),
+        );
+        return;
+      }
+      if (data === 'season:prompt_reset') {
+        setWizard('season', 1, { action: 'reset_season' });
+        reply('DESTRUCTIVE ACTION: Reply with exact phrase:\nCONFIRM RESET SEASON', withNav([], { back: 'menu:season' }));
+        return;
+      }
+      if (data === 'season:prompt_lb') {
+        setWizard('season', 1, { action: 'reset_leaderboard' });
+        reply('DESTRUCTIVE ACTION: Reply with exact phrase:\nCONFIRM RESET LEADERBOARD', withNav([], { back: 'menu:season' }));
+        return;
+      }
+      if (data.startsWith('au:p:')) {
+        const pageNum = Math.max(1, Number(data.slice('au:p:'.length)) || 1);
+        const view = formatAuditLogsPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
       if (data === 'menu:createeffect') {
         const rows: TelegramInlineButton[][] = [];
         for (let i = 0; i < EFFECT_TEMPLATES.length; i += 2) {
           const row: TelegramInlineButton[] = [];
-          row.push({
-            text: `Clone: ${EFFECT_TEMPLATES[i]!.name}`,
-            callback_data: `tpl:${EFFECT_TEMPLATES[i]!.key}`,
-          });
+          row.push(btn(`Clone: ${EFFECT_TEMPLATES[i]!.name}`, `tpl:${EFFECT_TEMPLATES[i]!.key}`));
           if (EFFECT_TEMPLATES[i + 1]) {
-            row.push({
-              text: `Clone: ${EFFECT_TEMPLATES[i + 1]!.name}`,
-              callback_data: `tpl:${EFFECT_TEMPLATES[i + 1]!.key}`,
-            });
+            row.push(btn(`Clone: ${EFFECT_TEMPLATES[i + 1]!.name}`, `tpl:${EFFECT_TEMPLATES[i + 1]!.key}`));
           }
           rows.push(row);
         }
         setWizard('createeffect', 1, {});
         reply(
           'CREATE EFFECT · Choose a safe template below to clone or send effect Name (step 1 of guided flow):',
-          { inline_keyboard: rows },
+          withNav(rows, { back: 'menu:admin' }),
         );
         return;
       }
@@ -630,32 +2008,11 @@ export async function handleTelegramWebhookUpdate(opts: {
         }
         return;
       }
-      if (data === 'menu:createcard') {
-        setWizard('createcard', 1, {});
-        reply('CREATE CARD (Step 1/8) · Enter the new card Name (2–48 chars):');
-        return;
-      }
-      if (data === 'menu:packconfig') {
-        const p = db.pack_config;
-        reply(
-          `PACK CONFIG\nPrice: ${p.packPrice} Cores\nOdds: ${JSON.stringify(p.rarityWeights)}\nHolo Odds: ${p.holoUnlockOddsPct}%\nOverrides: ${JSON.stringify(p.cardWeightOverrides)}\n\nUpdate via /packconfig price=40 COMMON=45 RARE=30 MYTHIC=13 SHADOW=7 LEGENDARY=5 holo=10`,
-          buildAdminMainMenu(),
-        );
-        return;
-      }
-      if (data === 'menu:scenario') {
-        const lines = Object.values(db.scenarios).map(
-          (sc) => `• ${sc.scenario_id} | ${sc.title} (Days ${sc.day_start}-${sc.day_end}) [${sc.active ? 'ACTIVE' : 'OFF'}]`,
-        );
-        setWizard('scenario', 1, {});
-        reply(
-          `SCENARIOS\n${lines.join('\n') || 'None'}\n\nTo create a Scenario, enter Title (or /scenario toggle <id> on|off):`,
-        );
-        return;
-      }
     }
 
-    // 2. Commands start with /
+    // =========================================================================
+    // 2. SLASH COMMANDS (FULL BACKWARD COMPATIBILITY + POWER CLI)
+    // =========================================================================
     if (trimmed.startsWith('/')) {
       const [rawCmd, ...restTokens] = trimmed.split(/\s+/);
       const cmd = (rawCmd ?? '').split('@')[0]!.toLowerCase();
@@ -679,18 +2036,31 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
 
+      if (cmd === '/players') {
+        const pageNum = Math.max(1, Number(restTokens[0] ?? 1) || 1);
+        const view = formatPlayersPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+
+      if (cmd === '/bots') {
+        const pageNum = Math.max(1, Number(restTokens[0] ?? 1) || 1);
+        const view = formatBotsPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+
+      if (cmd === '/audit' || cmd === '/logs') {
+        const pageNum = Math.max(1, Number(restTokens[0] ?? 1) || 1);
+        const view = formatAuditLogsPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
+        return;
+      }
+
       if (cmd === '/cards') {
         const pageNum = Math.max(1, Number(restTokens[0] ?? 1) || 1);
-        const pageView = formatCardsPageText(db, pageNum);
-        const navRow: TelegramInlineButton[] = [];
-        if (pageView.page > 1) {
-          navRow.push({ text: '← Prev', callback_data: `menu:cards:${pageView.page - 1}` });
-        }
-        if (pageView.page < pageView.totalPages) {
-          navRow.push({ text: 'Next →', callback_data: `menu:cards:${pageView.page + 1}` });
-        }
-        navRow.push({ text: 'Admin Menu', callback_data: 'menu:admin' });
-        reply(pageView.text, { inline_keyboard: [navRow] });
+        const view = formatCardsPage(db, pageNum);
+        reply(view.text, view.replyMarkup);
         return;
       }
 
@@ -702,6 +2072,7 @@ export async function handleTelegramWebhookUpdate(opts: {
             res.ok
               ? `Global Stats Updated!\n${formatGlobalStatsText(db)}`
               : `Stats update rejected: ${res.error}`,
+            buildGlobalStatsMenu(),
           );
           return;
         }
@@ -715,15 +2086,21 @@ export async function handleTelegramWebhookUpdate(opts: {
           if (kvs.perfectFitMageSpecial) patch.perfectFitMageSpecial = Number(kvs.perfectFitMageSpecial);
           if (kvs.liquidHpScale) patch.liquidHpScale = Number(kvs.liquidHpScale);
           if (kvs.seasonTotalDays) patch.seasonTotalDays = Number(kvs.seasonTotalDays);
+          if (kvs.awakeningHpThreshold) patch.awakeningHpThreshold = Number(kvs.awakeningHpThreshold);
+          if (kvs.starScalingFactor) patch.starScalingFactor = Number(kvs.starScalingFactor);
+          if (kvs.statCapMultiplier) patch.statCapMultiplier = Number(kvs.statCapMultiplier);
+          if (kvs.ascensionTopCap) patch.ascensionTopCap = Number(kvs.ascensionTopCap);
+          if (kvs.seasonNewGodsCap) patch.seasonNewGodsCap = Number(kvs.seasonNewGodsCap);
           const res = adminUpdateGameConfig(db, actor, patch);
           reply(
             res.ok
               ? `Global Stats Updated!\n${formatGlobalStatsText(db)}`
               : `Stats update rejected: ${res.error}`,
+            buildGlobalStatsMenu(),
           );
           return;
         }
-        reply(formatGlobalStatsText(db), buildAdminMainMenu());
+        reply(formatGlobalStatsText(db), buildGlobalStatsMenu());
         return;
       }
 
@@ -783,7 +2160,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         }
         setWizard('createeffect', 1, {});
         const rows: TelegramInlineButton[][] = EFFECT_TEMPLATES.slice(0, 6).map((t) => [
-          { text: `Clone: ${t.name}`, callback_data: `tpl:${t.key}` },
+          btn(`Clone: ${t.name}`, `tpl:${t.key}`),
         ]);
         reply(
           'CREATE EFFECT (Step 1/4) · Enter custom Effect Name (or tap a safe template to clone):',
@@ -811,11 +2188,8 @@ export async function handleTelegramWebhookUpdate(opts: {
       if (cmd === '/editcard') {
         const cardId = restTokens[0];
         if (!cardId) {
-          const sample = Object.values(db.global_cards)
-            .slice(-6)
-            .map((c) => `${c.id} (${c.name})`)
-            .join(', ');
-          reply(`Usage: /editcard <card_id> [JSON or key=value]\nRecent cards: ${sample}`);
+          const view = formatCardsPage(db, 1);
+          reply(view.text, view.replyMarkup);
           return;
         }
         const card = db.global_cards[cardId];
@@ -863,10 +2237,9 @@ export async function handleTelegramWebhookUpdate(opts: {
           );
           return;
         }
-        setWizard('editcard', 1, { cardId });
-        reply(
-          `EDITING ${card.id} (${card.name}, ${card.classType}, ${card.rarity} ${card.starTier}★, ATK ${card.atk}/DEF ${card.def}/HP ${card.hp ?? 10}, Motif: ${card.artMotifKey}, Effect: ${card.effectId ?? 'none'}, Weight: ${card.packWeight}, Supply: ${card.maxSupply ?? '∞'}).\nSend JSON patch or key=value pairs (e.g. atk=6 def=4 stars=3 motif=hoodie-void-kid weight=20 supply=100):`,
-        );
+        setWizard('editcard', 0, { cardId });
+        const detail = formatCardDetail(db, cardId);
+        reply(detail.text, detail.replyMarkup);
         return;
       }
 
@@ -906,7 +2279,8 @@ export async function handleTelegramWebhookUpdate(opts: {
         }
         const p = db.pack_config;
         reply(
-          `PACK CONFIG\nPrice: ${p.packPrice} Cores · Cards/Pack: ${p.cardsPerPack} · Holo Odds: ${p.holoUnlockOddsPct}%\nRarity Weights: ${JSON.stringify(p.rarityWeights)}\nUsage: /packconfig price=50 COMMON=45 RARE=30 MYTHIC=13 SHADOW=7 LEGENDARY=5 holo=12`,
+          `PACK CONFIG\nPrice: ${p.packPrice} Cores · Cards/Pack: ${p.cardsPerPack} · Holo Odds: ${p.holoUnlockOddsPct}%\nRarity Weights: ${JSON.stringify(p.rarityWeights)}`,
+          buildAdminMainMenu(),
         );
         return;
       }
@@ -932,9 +2306,7 @@ export async function handleTelegramWebhookUpdate(opts: {
           const list = Object.values(db.scenarios).map(
             (s) => `• ${s.scenario_id}: ${s.title} (Days ${s.day_start}-${s.day_end}) [${s.active ? 'ACTIVE' : 'OFF'}] — ${s.hidden_rule_text}`,
           );
-          reply(
-            `SCENARIOS\n${list.join('\n') || 'None'}\n\nCreate via JSON: /scenario {"title":"...","day_start":1,"day_end":7,"hidden_rule_text":"...","rule_modifier":{"warriorAtkDelta":1},"rewards":{"cores":30,"rp":20}}\nOr toggle: /scenario toggle <id> on|off`,
-          );
+          reply(`SCENARIOS\n${list.join('\n') || 'None'}`, buildAdminMainMenu());
           return;
         }
         setWizard('scenario', 1, {});
@@ -945,7 +2317,8 @@ export async function handleTelegramWebhookUpdate(opts: {
       if (cmd === '/gift') {
         const targetTg = restTokens[0];
         if (!targetTg) {
-          reply('Usage: /gift <telegram_id> cores=100 insight=2 rp=50 card=<card_id> shadow=<card_id> reason=event');
+          const view = formatPlayersPage(db, 1);
+          reply(`Select a player to Gift:\n${view.text}`, view.replyMarkup);
           return;
         }
         const kvs = parseInlineKeyValues(restTokens.slice(1));
@@ -976,7 +2349,8 @@ export async function handleTelegramWebhookUpdate(opts: {
       if (cmd === '/ban') {
         const targetTg = restTokens[0];
         if (!targetTg) {
-          reply('Usage: /ban <telegram_id> [reason]');
+          const view = formatPlayersPage(db, 1);
+          reply(`Select a player from Players menu:\n${view.text}`, view.replyMarkup);
           return;
         }
         const reason = restTokens.slice(1).join(' ').trim() || 'Admin policy violation';
@@ -1048,7 +2422,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         const itemId = restTokens[1] || 'living-card-art';
         const freeOfferOnly = restTokens.includes('free');
         if (!targetTg) {
-          reply('Usage: /giftitem <telegram_id> <item_id> [free]\nItems: living-card-art, holo-foil-bundle, elite-aura, extra-emotes, founder-bundle');
+          reply('Usage: /giftitem <telegram_id> <item_id> [free]');
           return;
         }
         const res = adminGiftStoreItem(db, actor, {
@@ -1056,12 +2430,6 @@ export async function handleTelegramWebhookUpdate(opts: {
           itemId,
           freeOfferOnly,
         });
-        if (!freeOfferOnly && res.ok) {
-          const pid = db.telegramIndex[targetTg.trim()];
-          if (pid && db.players[pid]) {
-            applyStoreUnlockToPlayerRecord(db, pid, itemId as StoreItemId, { gifted: true });
-          }
-        }
         reply(
           res.ok
             ? `Store gift applied for ${targetTg}: ${res.data!.itemId} (${res.data!.unlockedDirectly ? 'GIFTED & unlocked' : 'FREE FOR YOU in Store'})`
@@ -1125,11 +2493,13 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
 
-      reply(`Unknown admin command '${cmd}'. Use /admin for menu.`);
+      reply(`Unknown admin command '${cmd}'. Use /admin for menu.`, buildAdminMainMenu());
       return;
     }
 
-    // 3. Active guided wizard continuation
+    // =========================================================================
+    // 3. GUIDED TEXT WIZARD CONTINUATION (BOTH TEXT & NUMERIC INPUT STEPS)
+    // =========================================================================
     const wiz = db.bot_sessions[sessionKey];
     if (!wiz) {
       reply('Use /admin to open the Admin Console.', buildAdminMainMenu());
@@ -1184,25 +2554,43 @@ export async function handleTelegramWebhookUpdate(opts: {
       if (wiz.step === 1) {
         wiz.draft.name = trimmed;
         wiz.step = 2;
-        reply('CREATE CARD (Step 2/8) · Choose Class: WARRIOR, SENTINEL, MAGE, or SHADOW');
+        reply(
+          'CREATE CARD (Step 2/8) · Choose Class: WARRIOR, SENTINEL, MAGE, or SHADOW',
+          withNav(
+            [[btn('⚔️ WARRIOR', 'cw:cl:WARRIOR'), btn('🛡️ SENTINEL', 'cw:cl:SENTINEL')], [btn('✨ MAGE', 'cw:cl:MAGE'), btn('🌑 SHADOW', 'cw:cl:SHADOW')]],
+            { back: 'menu:cards:1' },
+          ),
+        );
         return;
       }
       if (wiz.step === 2) {
         wiz.draft.classType = trimmed.toUpperCase();
         wiz.step = 3;
-        reply('CREATE CARD (Step 3/8) · Choose Rarity: COMMON, RARE, MYTHIC, LEGENDARY, or SHADOW');
+        reply(
+          'CREATE CARD (Step 3/8) · Choose Rarity: COMMON, RARE, MYTHIC, LEGENDARY, or SHADOW',
+          withNav(
+            [[btn('COMMON', 'cw:rr:COMMON'), btn('RARE', 'cw:rr:RARE')], [btn('MYTHIC', 'cw:rr:MYTHIC'), btn('LEGENDARY', 'cw:rr:LEGENDARY')], [btn('SHADOW', 'cw:rr:SHADOW')]],
+            { back: 'menu:createcard' },
+          ),
+        );
         return;
       }
       if (wiz.step === 3) {
         wiz.draft.rarity = trimmed.toUpperCase();
         wiz.step = 4;
-        reply('CREATE CARD (Step 4/8) · Enter Star Tier (0 to 5):');
+        reply(
+          'CREATE CARD (Step 4/8) · Enter Star Tier (0 to 5):',
+          withNav([[btn('0★', 'cw:st:0'), btn('1★', 'cw:st:1'), btn('2★', 'cw:st:2')], [btn('3★', 'cw:st:3'), btn('4★', 'cw:st:4'), btn('5★', 'cw:st:5')]], { back: 'menu:createcard' }),
+        );
         return;
       }
       if (wiz.step === 4) {
         wiz.draft.starTier = Number(trimmed);
         wiz.step = 5;
-        reply('CREATE CARD (Step 5/8) · Enter ATK DEF HP (space-separated, e.g. "6 4 13"):');
+        reply(
+          'CREATE CARD (Step 5/8) · Enter ATK DEF HP (space-separated, e.g. "6 4 13"):',
+          withNav([[btn('Low', 'cw:sp:low'), btn('Balanced', 'cw:sp:mid'), btn('Max', 'cw:sp:high')]], { back: 'menu:createcard' }),
+        );
         return;
       }
       if (wiz.step === 5) {
@@ -1271,6 +2659,21 @@ export async function handleTelegramWebhookUpdate(opts: {
 
     if (wiz.flow === 'editcard') {
       const cardId = String(wiz.draft.cardId);
+      if (wiz.step === 10) {
+        const nums = trimmed.split(/\s+/).map(Number);
+        if (nums.length === 3 && nums.every((n) => Number.isInteger(n))) {
+          setWizard('editcard', 99, {
+            cardId,
+            pendingPatch: { atk: nums[0], def: nums[1], hp: nums[2] },
+            summary: `Stats -> ATK ${nums[0]} / DEF ${nums[1]} / HP ${nums[2]}`,
+          });
+          reply(
+            `CONFIRM CARD EDIT\nCard: ${cardId}\nStats -> ATK ${nums[0]} / DEF ${nums[1]} / HP ${nums[2]}`,
+            withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+          );
+          return;
+        }
+      }
       const jsonPayload = tryParseJsonTail(trimmed);
       const patch = jsonPayload ?? (() => {
         const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
@@ -1292,6 +2695,41 @@ export async function handleTelegramWebhookUpdate(opts: {
       const res = adminEditCard(db, actor, cardId, patch);
       clearWizard();
       reply(res.ok ? `Card '${cardId}' updated.` : `Edit failed: ${res.error}`);
+      return;
+    }
+
+    if (wiz.flow === 'player') {
+      const tgId = String(wiz.draft.telegramId);
+      if (wiz.step === 10) {
+        const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
+        const res = adminAdjustPlayerResources(db, actor, {
+          telegramId: tgId,
+          ...(kvs.cores !== undefined ? { cores: Number(kvs.cores) } : {}),
+          ...(kvs.rp !== undefined ? { rp: Number(kvs.rp) } : {}),
+          ...(kvs.insight !== undefined ? { insight: Number(kvs.insight) } : {}),
+          reason: kvs.reason ?? 'Admin Bot',
+        });
+        setWizard('player', 0, { telegramId: tgId });
+        const detail = formatPlayerDetail(db, tgId);
+        reply(res.ok ? `Adjusted ${tgId}!\n\n${detail.text}` : `Adjust failed: ${res.error}`, detail.replyMarkup);
+        return;
+      }
+      if (wiz.step === 99 && wiz.draft.pendingOp === 'wipe2') {
+        const res = adminWipePlayer(db, actor, tgId, `CONFIRM WIPE ${tgId}`, trimmed);
+        clearWizard();
+        reply(res.ok ? `Player ${tgId} wiped permanently.` : `Wipe aborted: ${res.error}`, buildAdminMainMenu());
+        return;
+      }
+    }
+
+    if (wiz.flow === 'bot' && wiz.step === 1 && wiz.draft.mode === 'create') {
+      wiz.draft.name = trimmed;
+      wiz.step = 2;
+      const rows: TelegramInlineButton[][] = [
+        RANK_TIERS.slice(0, 4).map((r) => btn(r.rank, `bt:rk:${r.rank}`)),
+        RANK_TIERS.slice(4).map((r) => btn(r.rank, `bt:rk:${r.rank}`)),
+      ];
+      reply(`CREATE BOT (Step 2/4) · Name: ${trimmed}\nChoose Rank Tier:`, withNav(rows, { back: 'bt:p:1' }));
       return;
     }
 

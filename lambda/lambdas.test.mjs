@@ -299,3 +299,93 @@ test('Lambda 6: store handles catalog, XTR star-invoice, verify-stars (paid & ca
   });
 });
 
+test('Lambda 7: battle-engine supports me/mailbox/matchmaking-join/poll/bot-fallback and admin-bot supports bots/players/audit-logs', async () => {
+  await withTempDb(async () => {
+    const p1Init = makeInitData(778801, 'LambdaP1');
+    const p2Init = makeInitData(778802, 'LambdaP2');
+    const adminInit = makeInitData(999111, 'AdminLambda');
+
+    // Register P1 and P2 via profile sync
+    const me1 = await battleEngine({
+      headers: { 'X-Telegram-Init-Data': p1Init },
+      body: JSON.stringify({ action: 'me' }),
+    });
+    assert.equal(me1.statusCode, 200);
+    assert.equal(JSON.parse(me1.body).mailboxUnreadCount, 0);
+
+    await battleEngine({
+      headers: { 'X-Telegram-Init-Data': p2Init },
+      body: JSON.stringify({ action: 'me' }),
+    });
+
+    // Admin creates a bot, adjusts P1 cores (triggers mailbox notification), and fetches audit logs
+    const createBotRes = await adminBot({
+      headers: { 'X-Telegram-Init-Data': adminInit },
+      body: JSON.stringify({
+        action: 'create-bot',
+        name: '@LambdaSentinelBot',
+        rank: 'E',
+        difficulty: 'EASY',
+      }),
+    });
+    assert.equal(createBotRes.statusCode, 201);
+
+    const adjRes = await adminBot({
+      headers: { 'X-Telegram-Init-Data': adminInit },
+      body: JSON.stringify({
+        action: 'adjust-player',
+        telegramId: '778801',
+        coresDelta: 90,
+      }),
+    });
+    assert.equal(adjRes.statusCode, 200);
+
+    const mbRes = await battleEngine({
+      headers: { 'X-Telegram-Init-Data': p1Init },
+      body: JSON.stringify({ action: 'mailbox' }),
+    });
+    assert.equal(mbRes.statusCode, 200);
+    const mbBody = JSON.parse(mbRes.body);
+    assert.equal(mbBody.unreadCount, 1);
+
+    const mbRead = await battleEngine({
+      headers: { 'X-Telegram-Init-Data': p1Init },
+      body: JSON.stringify({ action: 'mailbox-read' }),
+    });
+    assert.equal(mbRead.statusCode, 200);
+    assert.equal(JSON.parse(mbRead.body).unreadCount, 0);
+
+    // Matchmaking join/poll across two players in battle-engine Lambda
+    const q1 = await battleEngine({
+      headers: { 'X-Telegram-Init-Data': p1Init },
+      body: JSON.stringify({ action: 'matchmaking-join', mode: '1v1' }),
+    });
+    assert.equal(JSON.parse(q1.body).matchStatus, 'WAITING');
+
+    const q2 = await battleEngine({
+      headers: { 'X-Telegram-Init-Data': p2Init },
+      body: JSON.stringify({ action: 'matchmaking-join', mode: '1v1' }),
+    });
+    const q2Body = JSON.parse(q2.body);
+    assert.equal(q2Body.matchStatus, 'MATCHED');
+    assert.equal(q2Body.opponent.name, '@LambdaP1');
+
+    // Matchmaking bot fallback
+    const botFb = await battleEngine({
+      headers: { 'X-Telegram-Init-Data': p1Init },
+      body: JSON.stringify({ action: 'matchmaking-bot', mode: '1v1' }),
+    });
+    const botFbBody = JSON.parse(botFb.body);
+    assert.equal(botFbBody.matchStatus, 'MATCHED');
+    assert.equal(botFbBody.opponent.type, 'BOT');
+
+    // Admin lists audit logs
+    const logsRes = await adminBot({
+      headers: { 'X-Telegram-Init-Data': adminInit },
+      body: JSON.stringify({ action: 'audit-logs', page: 1 }),
+    });
+    assert.equal(logsRes.statusCode, 200);
+    assert.ok(JSON.parse(logsRes.body).logs.length >= 2);
+  });
+});
+

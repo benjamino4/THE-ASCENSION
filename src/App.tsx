@@ -9,14 +9,18 @@ import {
   installTelegramWebViewGuard,
   isPlayerAscensionEligible,
   type ActiveWindow,
+  type MailboxNotification,
   type PlayerState,
   type TelegramWebApp,
 } from './gameState';
 import {
   MISSING_API_BASE_ERROR,
   authenticateSession,
+  fetchPlayerMailbox,
+  fetchPlayerProfile,
   hasTelegramInitData,
   isAwsBackendConfigured,
+  markMailboxRead,
   runServerAscensionAction,
 } from './apiClient';
 import {
@@ -27,6 +31,7 @@ import {
   CoreCoinIcon,
   GearIcon,
   InsightGemIcon,
+  MailboxEnvelopeIcon,
   ProfileMonarchMaskIcon,
   QuestsBurningScrollEmblem,
   RankCrestShield,
@@ -38,6 +43,7 @@ import {
 } from './icons';
 import { ActiveSystemWindowHost, RankUpEvolutionOverlay } from './components/SubViews';
 import { BlackHoleHero } from './components/BlackHoleHero';
+import { MailboxOverlay } from './components/MailboxOverlay';
 import {
   StackedToastHost,
   inferToastPayload,
@@ -61,10 +67,15 @@ export default function App() {
   const [coinTapKey, setCoinTapKey] = useState(0);
   const [fallingDash, setFallingDash] = useState(false);
   const [quickBounceKey, setQuickBounceKey] = useState(0);
+  const [mailboxOpen, setMailboxOpen] = useState(false);
+  const [mailboxItems, setMailboxItems] = useState<MailboxNotification[]>([]);
+  const [mailboxUnreadCount, setMailboxUnreadCount] = useState(0);
+  const [mailboxLoading, setMailboxLoading] = useState(false);
 
   const toastTimersRef = useRef<Map<string, number>>(new Map());
   const fallTimerRef = useRef<number | null>(null);
   const toastSeqRef = useRef(0);
+  const seenUnreadMailIdsRef = useRef<Set<string>>(new Set());
   const apiConfigured = isAwsBackendConfigured();
 
   const dismissToast = useCallback((id: string) => {
@@ -149,6 +160,71 @@ export default function App() {
     [activeWindow],
   );
 
+  const syncLiveProfileAndMailbox = useCallback(
+    async (opts?: { notifyNew?: boolean }) => {
+      try {
+        const [profileRes, mailboxRes] = await Promise.all([
+          fetchPlayerProfile(),
+          fetchPlayerMailbox(),
+        ]);
+        if (profileRes?.player) {
+          setPlayer(profileRes.player);
+          if (typeof profileRes.mailboxUnreadCount === 'number' && !mailboxRes) {
+            setMailboxUnreadCount(profileRes.mailboxUnreadCount);
+          }
+        }
+        if (mailboxRes) {
+          setMailboxItems(mailboxRes.notifications);
+          setMailboxUnreadCount(mailboxRes.unreadCount);
+          const unreadList = mailboxRes.notifications.filter((n) => !n.read);
+          if (opts?.notifyNew) {
+            const fresh = unreadList.filter((n) => !seenUnreadMailIdsRef.current.has(n.id));
+            if (fresh.length > 0) {
+              const latest = fresh[0];
+              flashNotice({
+                title: latest.title,
+                subtitle: latest.message,
+                kind: latest.category === 'STORE' ? 'gem' : 'coin',
+              });
+            }
+          }
+          unreadList.forEach((n) => seenUnreadMailIdsRef.current.add(n.id));
+        }
+      } catch {
+        // Ignore transient sync errors in static preview
+      }
+    },
+    [flashNotice],
+  );
+
+  const handleRefreshMailbox = useCallback(async () => {
+    setMailboxLoading(true);
+    try {
+      await syncLiveProfileAndMailbox({ notifyNew: false });
+    } finally {
+      setMailboxLoading(false);
+    }
+  }, [syncLiveProfileAndMailbox]);
+
+  const handleMarkMailboxRead = useCallback(async (ids?: string[]) => {
+    const idSet = ids ? new Set(ids) : null;
+    setMailboxItems((prev) =>
+      prev.map((item) => (!idSet || idSet.has(item.id) ? { ...item, read: true } : item)),
+    );
+    setMailboxUnreadCount((prev) =>
+      idSet ? Math.max(0, prev - idSet.size) : 0,
+    );
+    try {
+      const res = await markMailboxRead(ids);
+      if (res) {
+        setMailboxItems(res.notifications);
+        setMailboxUnreadCount(res.unreadCount);
+      }
+    } catch {
+      // Optimistic state already updated
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const removeWebViewGuard = installTelegramWebViewGuard();
@@ -173,6 +249,23 @@ export default function App() {
         // Ignore session initialization errors outside Telegram
       });
 
+    void syncLiveProfileAndMailbox({ notifyNew: false });
+
+    const syncIntervalId = window.setInterval(() => {
+      if (!cancelled) {
+        void syncLiveProfileAndMailbox({ notifyNew: true });
+      }
+    }, 12000);
+
+    const handleFocusOrVis = () => {
+      if (cancelled) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void syncLiveProfileAndMailbox({ notifyNew: true });
+    };
+
+    window.addEventListener('focus', handleFocusOrVis);
+    document.addEventListener('visibilitychange', handleFocusOrVis);
+
     const preventTouchMove = (e: TouchEvent) => {
       if (!(e.target as HTMLElement | null)?.closest('[data-scrollable="true"]')) {
         e.preventDefault();
@@ -181,6 +274,9 @@ export default function App() {
     document.body.addEventListener('touchmove', preventTouchMove, { passive: false });
     return () => {
       cancelled = true;
+      window.clearInterval(syncIntervalId);
+      window.removeEventListener('focus', handleFocusOrVis);
+      document.removeEventListener('visibilitychange', handleFocusOrVis);
       removeWebViewGuard();
       document.body.removeEventListener('touchmove', preventTouchMove);
       toastTimersRef.current.forEach((timerId) => window.clearTimeout(timerId));
@@ -189,7 +285,7 @@ export default function App() {
         window.clearTimeout(fallTimerRef.current);
       }
     };
-  }, [apiConfigured, flashNotice]);
+  }, [apiConfigured, flashNotice, syncLiveProfileAndMailbox]);
 
   const rankInfo = getRankTierInfo(player.rank);
   const nextThreshold =
@@ -249,9 +345,9 @@ export default function App() {
                   </div>
                 </button>
 
-                {/* Redesigned Interactive Currency Bar + Floating Season Medallion + Settings */}
+                {/* Redesigned Interactive Currency Bar + Floating Season Medallion + Mailbox + Settings */}
                 <div className="flex items-center gap-1 shrink-0">
-                  <div className="df-mini-well rounded-full px-2 py-1 flex items-center gap-1.5">
+                  <div className="df-mini-well rounded-full px-1.5 py-1 flex items-center gap-1">
                     <button
                       type="button"
                       data-testid="currency-core-btn"
@@ -272,7 +368,7 @@ export default function App() {
                       >
                         <CoreCoinIcon className="w-4 h-4 shrink-0" />
                       </span>
-                      <span className="text-[11.5px] font-extrabold text-[#FFF4DF] tabular-nums leading-none">
+                      <span className="text-[11px] font-extrabold text-[#FFF4DF] tabular-nums leading-none">
                         {player.cores}
                       </span>
                     </button>
@@ -296,7 +392,7 @@ export default function App() {
                         <InsightGemIcon
                           key={idx}
                           filled={idx < player.insight}
-                          className="w-3 h-3"
+                          className="w-2.5 h-2.5"
                         />
                       ))}
                     </button>
@@ -309,12 +405,38 @@ export default function App() {
                     aria-expanded={seasonOpen}
                     aria-label={`Season ${player.seasonNumber} Day ${player.seasonDay}`}
                     onClick={() => setSeasonOpen((v) => !v)}
-                    className="df-mini-well h-7 rounded-full px-1.5 flex items-center gap-1 text-[9px] font-black text-[#FFE2A8] cursor-pointer active:scale-95 transition-transform"
+                    className="df-mini-well h-7 rounded-full px-1.5 flex items-center gap-0.5 text-[9px] font-black text-[#FFE2A8] cursor-pointer active:scale-95 transition-transform"
                   >
-                    <SeasonRuneMedallionIcon className="w-4 h-4 shrink-0" />
+                    <SeasonRuneMedallionIcon className="w-3.5 h-3.5 shrink-0" />
                     <span className="tabular-nums">
                       S{player.seasonNumber}·D{player.seasonDay}
                     </span>
+                  </button>
+
+                  {/* Mailbox Medallion Button with Unread Badge */}
+                  <button
+                    type="button"
+                    data-testid="mailbox-btn"
+                    aria-label={
+                      mailboxUnreadCount > 0
+                        ? `Mailbox (${mailboxUnreadCount} unread)`
+                        : 'Mailbox'
+                    }
+                    onClick={() => {
+                      setMailboxOpen(true);
+                      void handleRefreshMailbox();
+                    }}
+                    className="df-mini-well relative w-7 h-7 rounded-full flex items-center justify-center text-[#FFE2A8] cursor-pointer active:scale-95 transition-transform"
+                  >
+                    <MailboxEnvelopeIcon unread={mailboxUnreadCount > 0} className="w-4 h-4" />
+                    {mailboxUnreadCount > 0 && (
+                      <span
+                        data-testid="mailbox-unread-badge"
+                        className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#DC2626] border border-[#FFFBEB] text-[8px] font-black text-white flex items-center justify-center tabular-nums leading-none"
+                      >
+                        {mailboxUnreadCount > 9 ? '9+' : mailboxUnreadCount}
+                      </span>
+                    )}
                   </button>
 
                   <button
@@ -594,6 +716,21 @@ export default function App() {
               }}
             />
           )}
+
+        {/* FLOATING SYSTEM MAILBOX OVERLAY */}
+        <MailboxOverlay
+          open={mailboxOpen}
+          notifications={mailboxItems}
+          unreadCount={mailboxUnreadCount}
+          loading={mailboxLoading}
+          onRefresh={() => {
+            void handleRefreshMailbox();
+          }}
+          onMarkRead={(ids) => {
+            void handleMarkMailboxRead(ids);
+          }}
+          onClose={() => setMailboxOpen(false)}
+        />
 
         {/* 4) SLEEK DARK-METAL BOTTOM NAV DOCK: Base | Arena | Store | Profile */}
         {activeWindow?.type !== 'coliseum' && activeWindow?.type !== 'trial' && (

@@ -709,4 +709,152 @@ test('Telegram Stars /api/store/star-invoice & /api/store/verify-stars enforce <
   }
 });
 
+test('Real Matchmaking pairs 2 live players, prunes stale queue entries, supports bot fallback, and keeps E-rank bots fair', async () => {
+  const prevToken = process.env.TELEGRAM_BOT_TOKEN;
+  process.env.TELEGRAM_BOT_TOKEN = TEST_BOT_TOKEN;
+  const { baseUrl, store, close } = await startTestServer();
 
+  try {
+    const p1Init = makeSignedInitData(331101, 'SeekerOne');
+    const p2Init = makeSignedInitData(331102, 'SeekerTwo');
+    const p3Init = makeSignedInitData(331103, 'SoloFallback');
+
+    await fetch(`${baseUrl}/api/auth/telegram`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': p1Init },
+      body: JSON.stringify({}),
+    });
+    await fetch(`${baseUrl}/api/auth/telegram`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': p2Init },
+      body: JSON.stringify({}),
+    });
+    await fetch(`${baseUrl}/api/auth/telegram`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': p3Init },
+      body: JSON.stringify({}),
+    });
+
+    // 1. Player 1 joins -> WAITING
+    const join1Res = await fetch(`${baseUrl}/api/matchmaking/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': p1Init },
+      body: JSON.stringify({ mode: '1v1', fromScenario: false }),
+    });
+    assert.equal(join1Res.status, 200);
+    const join1 = (await join1Res.json()) as { matchStatus: string; suggestedBot?: { rank: string } };
+    assert.equal(join1.matchStatus, 'WAITING');
+    assert.equal(join1.suggestedBot?.rank, 'E');
+
+    // 2. Player 2 joins -> MATCHED immediately with Player 1
+    const join2Res = await fetch(`${baseUrl}/api/matchmaking/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': p2Init },
+      body: JSON.stringify({ mode: '1v1', fromScenario: false }),
+    });
+    assert.equal(join2Res.status, 200);
+    const join2 = (await join2Res.json()) as {
+      matchStatus: string;
+      battleId: string;
+      opponent: { name: string; type: string };
+    };
+    assert.equal(join2.matchStatus, 'MATCHED');
+    assert.equal(join2.opponent.type, 'PLAYER');
+    assert.equal(join2.opponent.name, '@SeekerOne');
+    assert.ok(join2.battleId);
+
+    // 3. Player 1 polls -> receives matched battle against @SeekerTwo
+    const poll1Res = await fetch(`${baseUrl}/api/matchmaking/poll`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': p1Init },
+      body: JSON.stringify({}),
+    });
+    assert.equal(poll1Res.status, 200);
+    const poll1 = (await poll1Res.json()) as {
+      matchStatus: string;
+      battleId: string;
+      opponent: { name: string; type: string };
+    };
+    assert.equal(poll1.matchStatus, 'MATCHED');
+    assert.equal(poll1.opponent.name, '@SeekerTwo');
+    assert.ok(poll1.battleId);
+    assert.notEqual(poll1.battleId, join2.battleId);
+
+    // 4. Stale queue entry (>35s old) gets pruned automatically
+    await fetch(`${baseUrl}/api/matchmaking/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': p3Init },
+      body: JSON.stringify({ mode: '1v1' }),
+    });
+    await store.runTransaction((db) => {
+      const pid3 = db.telegramIndex['331103']!;
+      const q = db.matchmaking_queue[pid3];
+      if (q) {
+        q.last_heartbeat = new Date(Date.now() - 45_000).toISOString();
+      }
+    });
+    const stalePollRes = await fetch(`${baseUrl}/api/matchmaking/poll`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': p3Init },
+      body: JSON.stringify({}),
+    });
+    assert.equal(stalePollRes.status, 404);
+
+    // 5. 20s Bot Fallback endpoint creates E-rank bot duel with fair non-inflated card stats
+    const botRes = await fetch(`${baseUrl}/api/matchmaking/bot-fallback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': p3Init },
+      body: JSON.stringify({ mode: '1v1' }),
+    });
+    assert.equal(botRes.status, 200);
+    const botJson = (await botRes.json()) as {
+      matchStatus: string;
+      battleId: string;
+      duel: { opponentRank: string; opponentPool: Array<{ atk: number; def: number; maxHp: number }> };
+      opponent: { type: string; rank: string };
+    };
+    assert.equal(botJson.matchStatus, 'MATCHED');
+    assert.equal(botJson.opponent.type, 'BOT');
+    assert.equal(botJson.opponent.rank, 'E');
+    assert.equal(botJson.duel.opponentRank, 'E');
+    const maxOppAtk = Math.max(...botJson.duel.opponentPool.map((c) => c.atk));
+    assert.ok(maxOppAtk <= 7, `E-rank bot ATK should be fair (got ${maxOppAtk})`);
+
+    // 6. Mailbox mark-read updates unreadCount cleanly
+    await store.runTransaction((db) => {
+      const pid3 = db.telegramIndex['331103']!;
+      db.player_mailboxes[pid3] = [
+        {
+          id: 'mail-test-1',
+          player_id: pid3,
+          category: 'GIFT',
+          title: 'Starter Gift',
+          message: '+50 Cores granted.',
+          created_at: new Date().toISOString(),
+          read: false,
+        },
+      ];
+    });
+    const mailBefore = await fetch(`${baseUrl}/api/player/mailbox`, {
+      headers: { 'X-Telegram-Init-Data': p3Init },
+    });
+    const mailBeforeJson = (await mailBefore.json()) as { unreadCount: number };
+    assert.equal(mailBeforeJson.unreadCount, 1);
+
+    const markRes = await fetch(`${baseUrl}/api/player/mailbox/read`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': p3Init },
+      body: JSON.stringify({ ids: ['mail-test-1'] }),
+    });
+    assert.equal(markRes.status, 200);
+    const markJson = (await markRes.json()) as { unreadCount: number };
+    assert.equal(markJson.unreadCount, 0);
+  } finally {
+    if (prevToken === undefined) {
+      delete process.env.TELEGRAM_BOT_TOKEN;
+    } else {
+      process.env.TELEGRAM_BOT_TOKEN = prevToken;
+    }
+    await close();
+  }
+});

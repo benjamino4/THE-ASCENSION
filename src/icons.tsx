@@ -2361,6 +2361,60 @@ export const AscendedEngravedWatermarkSvg: React.FC<{
   );
 };
 
+export const MailboxEnvelopeIcon: React.FC<{
+  unread?: boolean;
+  className?: string;
+}> = ({ unread = false, className = 'w-4 h-4' }) => {
+  const uid = React.useId().replace(/:/g, '');
+  return (
+    <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`mbMetal-${uid}`} x1="3" y1="5" x2="25" y2="23" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFE8B0" />
+          <stop offset="0.45" stopColor="#D69E5C" />
+          <stop offset="100%" stopColor="#4C3016" />
+        </linearGradient>
+        <linearGradient id={`mbBody-${uid}`} x1="4" y1="7" x2="24" y2="22" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#2E1B4B" />
+          <stop offset="0.65" stopColor="#140D26" />
+          <stop offset="100%" stopColor="#07040F" />
+        </linearGradient>
+      </defs>
+      <rect
+        x="3.5"
+        y="6.5"
+        width="21"
+        height="15"
+        rx="3.2"
+        fill={`url(#mbBody-${uid})`}
+        stroke={`url(#mbMetal-${uid})`}
+        strokeWidth="1.6"
+      />
+      <path
+        d="M4.5 8.2 L14 15.2 L23.5 8.2"
+        stroke={`url(#mbMetal-${uid})`}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M5.2 20 L10.6 14.5 M22.8 20 L17.4 14.5"
+        stroke="#8B5CF6"
+        strokeOpacity="0.48"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+      <polygon
+        points="14,12.2 16.3,14.8 14,17.4 11.7,14.8"
+        fill={unread ? '#F59E0B' : '#7C3AED'}
+        stroke="#FFFBEB"
+        strokeOpacity="0.7"
+        strokeWidth="0.9"
+      />
+    </svg>
+  );
+};
+
 
 
 

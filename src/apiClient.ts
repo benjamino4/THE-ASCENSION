@@ -21,6 +21,8 @@ import {
   type ArenaMode,
   type CardFoilId,
   type LeaderboardEntry,
+  type MailboxNotification,
+  type MatchmakingOpponentInfo,
   type OpenedPackResult,
   type PlayerRank,
   type PlayerState,
@@ -148,21 +150,31 @@ export interface BattleSessionResponse {
   nonce: string;
   duel: ColiseumDuelState;
   lobbyId?: string;
+  opponent?: MatchmakingOpponentInfo;
 }
 
 export async function startServerBattle(params: {
   mode: ArenaMode;
   fromScenario?: boolean;
   isFinalTrial?: boolean;
+  botId?: string;
+  opponent?: MatchmakingOpponentInfo;
 }): Promise<BattleSessionResponse> {
+  const body: Record<string, unknown> = {
+    action: 'start',
+    mode: params.mode,
+    fromScenario: Boolean(params.fromScenario),
+    isFinalTrial: Boolean(params.isFinalTrial),
+  };
+  if (params.botId) {
+    body.botId = params.botId;
+  }
+  if (params.opponent) {
+    body.opponent = params.opponent;
+  }
   return apiRequest('/battle-engine', {
     method: 'POST',
-    body: {
-      action: 'start',
-      mode: params.mode,
-      fromScenario: Boolean(params.fromScenario),
-      isFinalTrial: Boolean(params.isFinalTrial),
-    },
+    body,
   });
 }
 
@@ -673,4 +685,242 @@ export async function verifyStoreStarsPurchase(
 
 export const confirmStorePurchase = verifyStoreStarsPurchase;
 
+/* ------------------------------------------------------------------ */
+/* LIVE PROFILE, MAILBOX & REAL MULTIPLAYER MATCHMAKING               */
+/* ------------------------------------------------------------------ */
 
+export interface PlayerProfileSyncResponse {
+  player: PlayerState;
+  mailboxUnreadCount: number;
+  flaggedReview?: boolean;
+  flagReason?: string | null;
+}
+
+export async function fetchPlayerProfile(): Promise<PlayerProfileSyncResponse | null> {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return null;
+  if (isAwsBackendConfigured()) {
+    if (!hasTelegramInitData()) return null;
+    return apiRequest<PlayerProfileSyncResponse>('/battle-engine', {
+      method: 'POST',
+      body: { action: 'me' },
+    });
+  }
+  try {
+    const res = await fetch('/api/player/me', {
+      method: 'GET',
+      headers: {
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as PlayerProfileSyncResponse;
+  } catch {
+    return null;
+  }
+}
+
+export interface MailboxListResponse {
+  notifications: MailboxNotification[];
+  unreadCount: number;
+}
+
+export async function fetchPlayerMailbox(): Promise<MailboxListResponse | null> {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return null;
+  if (isAwsBackendConfigured()) {
+    if (!hasTelegramInitData()) return null;
+    return apiRequest<MailboxListResponse>('/battle-engine', {
+      method: 'POST',
+      body: { action: 'mailbox' },
+    });
+  }
+  try {
+    const res = await fetch('/api/player/mailbox', {
+      method: 'GET',
+      headers: {
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as MailboxListResponse;
+  } catch {
+    return null;
+  }
+}
+
+export async function markMailboxRead(ids?: string[]): Promise<MailboxListResponse | null> {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return null;
+  if (isAwsBackendConfigured()) {
+    if (!hasTelegramInitData()) return null;
+    return apiRequest<MailboxListResponse>('/battle-engine', {
+      method: 'POST',
+      body: { action: 'mailbox-read', ids },
+    });
+  }
+  try {
+    const res = await fetch('/api/player/mailbox/read', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+      body: JSON.stringify({ ids }),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as MailboxListResponse;
+  } catch {
+    return null;
+  }
+}
+
+export interface SuggestedBotPreview {
+  id: string;
+  name: string;
+  rank: PlayerRank;
+  difficulty: 'EASY' | 'MEDIUM' | 'HARD' | 'ELITE';
+  wins: number;
+  losses: number;
+  rp: number;
+}
+
+export interface MatchmakingResponse {
+  ok?: boolean;
+  matchStatus: 'MATCHED' | 'WAITING' | 'CANCELLED' | 'OFFLINE';
+  waitedMs?: number;
+  queueSize?: number;
+  battleId?: string;
+  seed?: string;
+  nonce?: string;
+  duel?: ColiseumDuelState;
+  opponent?: MatchmakingOpponentInfo;
+  suggestedBot?: SuggestedBotPreview;
+}
+
+export async function joinMatchmaking(params: {
+  mode: ArenaMode;
+  fromScenario?: boolean;
+}): Promise<MatchmakingResponse> {
+  if (isAwsBackendConfigured()) {
+    if (!hasTelegramInitData()) {
+      return { matchStatus: 'OFFLINE', waitedMs: 0 };
+    }
+    return apiRequest<MatchmakingResponse>('/battle-engine', {
+      method: 'POST',
+      body: {
+        action: 'matchmaking-join',
+        mode: params.mode,
+        fromScenario: Boolean(params.fromScenario),
+      },
+    });
+  }
+  if (typeof fetch !== 'function') {
+    return { matchStatus: 'OFFLINE', waitedMs: 0 };
+  }
+  try {
+    const res = await fetch('/api/matchmaking/join', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+      body: JSON.stringify({
+        mode: params.mode,
+        fromScenario: Boolean(params.fromScenario),
+      }),
+    });
+    if (!res.ok) return { matchStatus: 'OFFLINE', waitedMs: 0 };
+    return (await res.json()) as MatchmakingResponse;
+  } catch {
+    return { matchStatus: 'OFFLINE', waitedMs: 0 };
+  }
+}
+
+export async function pollMatchmaking(): Promise<MatchmakingResponse> {
+  if (isAwsBackendConfigured()) {
+    if (!hasTelegramInitData()) {
+      return { matchStatus: 'OFFLINE', waitedMs: 0 };
+    }
+    return apiRequest<MatchmakingResponse>('/battle-engine', {
+      method: 'POST',
+      body: { action: 'matchmaking-poll' },
+    });
+  }
+  if (typeof fetch !== 'function') {
+    return { matchStatus: 'OFFLINE', waitedMs: 0 };
+  }
+  try {
+    const res = await fetch('/api/matchmaking/poll', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+      body: JSON.stringify({}),
+    });
+    if (!res.ok) return { matchStatus: 'OFFLINE', waitedMs: 0 };
+    return (await res.json()) as MatchmakingResponse;
+  } catch {
+    return { matchStatus: 'OFFLINE', waitedMs: 0 };
+  }
+}
+
+export async function cancelMatchmaking(): Promise<void> {
+  if (isAwsBackendConfigured()) {
+    if (!hasTelegramInitData()) return;
+    await apiRequest('/battle-engine', {
+      method: 'POST',
+      body: { action: 'matchmaking-cancel' },
+    }).catch(() => {});
+    return;
+  }
+  if (typeof fetch !== 'function') return;
+  await fetch('/api/matchmaking/cancel', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Telegram-Init-Data': getRawTelegramInitData(),
+    },
+    body: JSON.stringify({}),
+  }).catch(() => {});
+}
+
+export async function acceptMatchmakingBotFallback(params: {
+  mode: ArenaMode;
+  fromScenario?: boolean;
+  botId?: string;
+}): Promise<MatchmakingResponse> {
+  if (isAwsBackendConfigured()) {
+    if (!hasTelegramInitData()) {
+      return { matchStatus: 'OFFLINE', waitedMs: 0 };
+    }
+    return apiRequest<MatchmakingResponse>('/battle-engine', {
+      method: 'POST',
+      body: {
+        action: 'matchmaking-bot',
+        mode: params.mode,
+        fromScenario: Boolean(params.fromScenario),
+        botId: params.botId,
+      },
+    });
+  }
+  if (typeof fetch !== 'function') {
+    return { matchStatus: 'OFFLINE', waitedMs: 0 };
+  }
+  try {
+    const res = await fetch('/api/matchmaking/bot-fallback', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': getRawTelegramInitData(),
+      },
+      body: JSON.stringify({
+        mode: params.mode,
+        fromScenario: Boolean(params.fromScenario),
+        botId: params.botId,
+      }),
+    });
+    if (!res.ok) return { matchStatus: 'OFFLINE', waitedMs: 0 };
+    return (await res.json()) as MatchmakingResponse;
+  } catch {
+    return { matchStatus: 'OFFLINE', waitedMs: 0 };
+  }
+}

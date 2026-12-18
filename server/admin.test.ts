@@ -713,3 +713,246 @@ test('Admin Bot & API Upgrades: /help, /adminhelp, /cards pagination, /stats gam
   });
 });
 
+test('Admin Bot Overhaul: button-driven Card Wizard, live inventory sync, Player Adjust/Flag/Mailbox, Bot CRUD, Global Stats, Audit Logs & <=64B callbacks', async () => {
+  await withAdminEnv(async () => {
+    const { baseUrl, store, close } = await startTestServer();
+    try {
+      const playerInit = makeSignedInitData(NORMAL_TG_ID, 'MailReceiver');
+      const adminInit = makeSignedInitData(ADMIN_TG_ID, 'CommanderAdmin');
+      const adminHeaders = { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': adminInit };
+      const playerHeaders = { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': playerInit };
+
+      await fetch(`${baseUrl}/api/auth/telegram`, {
+        method: 'POST',
+        headers: playerHeaders,
+        body: JSON.stringify({}),
+      });
+
+      const sendUpdate = async (payload: Record<string, unknown>) => {
+        const res = await fetch(`${baseUrl}/api/telegram/webhook`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Telegram-Bot-Api-Secret-Token': WEBHOOK_SECRET,
+          },
+          body: JSON.stringify({ update_id: Math.floor(Math.random() * 100000), ...payload }),
+        });
+        assert.equal(res.status, 200);
+        return (await res.json()) as {
+          handled?: boolean;
+          replies?: Array<{
+            text: string;
+            replyMarkup?: {
+              inline_keyboard?: Array<Array<{ text: string; callback_data?: string }>>;
+            };
+          }>;
+        };
+      };
+
+      const sendMsg = (text: string, message_id = 101) =>
+        sendUpdate({
+          message: {
+            message_id,
+            from: { id: ADMIN_TG_ID, username: 'admin' },
+            chat: { id: ADMIN_TG_ID, type: 'private' },
+            text,
+          },
+        });
+
+      const sendCb = (data: string) =>
+        sendUpdate({
+          callback_query: {
+            id: `cb-${Math.random()}`,
+            from: { id: ADMIN_TG_ID, username: 'admin' },
+            message: {
+              message_id: 202,
+              chat: { id: ADMIN_TG_ID, type: 'private' },
+            },
+            data,
+          },
+        });
+
+      const assertAllCallbacksUnder64B = (
+        replies?: Array<{ replyMarkup?: { inline_keyboard?: Array<Array<{ callback_data?: string }>> } }>,
+      ) => {
+        for (const r of replies ?? []) {
+          for (const row of r.replyMarkup?.inline_keyboard ?? []) {
+            for (const btn of row) {
+              if (btn.callback_data) {
+                assert.ok(
+                  Buffer.byteLength(btn.callback_data, 'utf8') <= 64,
+                  `callback_data exceeds 64B: ${btn.callback_data}`,
+                );
+              }
+            }
+          }
+        }
+      };
+
+      // 1. /admin menu & Help button
+      const menuRes = await sendMsg('/admin');
+      assertAllCallbacksUnder64B(menuRes.replies);
+      assert.ok(menuRes.replies?.[0]?.replyMarkup?.inline_keyboard?.some((r) => r.some((b) => b.callback_data === 'bt:p:1')));
+
+      const helpCb = await sendCb('menu:help');
+      assertAllCallbacksUnder64B(helpCb.replies);
+      assert.ok(helpCb.replies?.[0]?.text.includes('ADMIN COMMAND GUIDE'));
+
+      // 2. Paginated Players list + Player Adjust + Gift + Flag
+      const plPage = await sendCb('pl:p:1');
+      assertAllCallbacksUnder64B(plPage.replies);
+      assert.ok(plPage.replies?.[0]?.text.includes('PLAYERS'));
+
+      const adjustRes = await fetch(`${baseUrl}/api/admin/players/${NORMAL_TG_ID}/adjust`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ coresDelta: 250, rpDelta: 45, insightDelta: 1, starsDelta: 100 }),
+      });
+      assert.equal(adjustRes.status, 200);
+
+      const giftStoreRes = await fetch(`${baseUrl}/api/admin/store/gift`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ telegramId: String(NORMAL_TG_ID), itemId: 'living-card-art' }),
+      });
+      assert.equal(giftStoreRes.status, 200);
+
+      const flagRes = await fetch(`${baseUrl}/api/admin/players/${NORMAL_TG_ID}/flag`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ flagged: true, reason: 'Manual verification check' }),
+      });
+      assert.equal(flagRes.status, 200);
+
+      // 3. Player's /api/player/me and /api/player/mailbox immediately show adjustments & gifts
+      const meRes = await fetch(`${baseUrl}/api/player/me`, { headers: playerHeaders });
+      assert.equal(meRes.status, 200);
+      const meJson = (await meRes.json()) as {
+        player: { livingCardArt?: boolean; rp: number; cores: number };
+        mailboxUnreadCount: number;
+      };
+      assert.equal(meJson.player.livingCardArt, true);
+      assert.ok(meJson.mailboxUnreadCount >= 2);
+
+      const mailRes = await fetch(`${baseUrl}/api/player/mailbox`, { headers: playerHeaders });
+      assert.equal(mailRes.status, 200);
+      const mailJson = (await mailRes.json()) as { notifications: Array<{ id: string; read: boolean }>; unreadCount: number };
+      assert.ok(mailJson.unreadCount >= 2);
+
+      // 4. Button-driven 8-Step Create Card Wizard (cw:*)
+      await sendCb('menu:createcard');
+      await sendCb('cw:nm:2');
+      await sendCb('cw:cl:WARRIOR');
+      await sendCb('cw:rr:MYTHIC');
+      await sendCb('cw:st:4');
+      await sendCb('cw:sp:mid');
+      await sendCb('cw:ak:0');
+      await sendCb('cw:ek:none');
+      const confirmPrompt = await sendCb('cw:ws:lim50');
+      assertAllCallbacksUnder64B(confirmPrompt.replies);
+      assert.ok(confirmPrompt.replies?.[0]?.text.includes('CREATE CARD · CONFIRMATION SUMMARY'));
+
+      const wizardConfirm = await sendCb('cw:ok');
+      assert.ok(wizardConfirm.replies?.[0]?.text.includes('Card Registered!'));
+
+      // 5. Edit card stats -> verify existing player card instance syncs cleanly
+      const regSyncRes = await fetch(`${baseUrl}/api/admin/cards`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          id: 'card-starlight-sync',
+          name: 'Original Knight',
+          classType: 'WARRIOR',
+          rarity: 'RARE',
+          starTier: 1,
+          atk: 4,
+          def: 3,
+          hp: 9,
+          artMotifKey: 'paperclip-crab',
+        }),
+      });
+      assert.equal(regSyncRes.status, 201);
+
+      const giftCardRes = await fetch(`${baseUrl}/api/admin/gift`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          telegramId: String(NORMAL_TG_ID),
+          cardId: 'card-starlight-sync',
+        }),
+      });
+      assert.equal(giftCardRes.status, 200);
+
+      const editSyncRes = await fetch(`${baseUrl}/api/admin/cards/card-starlight-sync`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ name: 'Synced Knight V2', atk: 6, def: 4, hp: 11, starTier: 4 }),
+      });
+      assert.equal(editSyncRes.status, 200);
+      const editSyncJson = (await editSyncRes.json()) as { syncedInstances?: number };
+      assert.equal(editSyncJson.syncedInstances, 1);
+
+      const meSynced = await fetch(`${baseUrl}/api/player/me`, { headers: playerHeaders });
+      const meSyncedJson = (await meSynced.json()) as { player: { deck: Array<{ name: string; atk: number; starTier?: number }> } };
+      const syncedCard = meSyncedJson.player.deck.find((c) => c.name === 'Synced Knight V2');
+      assert.ok(syncedCard);
+      assert.equal(syncedCard.atk, 6);
+      assert.equal(syncedCard.starTier, 4);
+
+      // 6. Card instances inspection endpoint
+      const instRes = await fetch(`${baseUrl}/api/admin/cards/card-starlight-sync/instances`, {
+        headers: adminHeaders,
+      });
+      assert.equal(instRes.status, 200);
+      const instJson = (await instRes.json()) as { instances: unknown[] };
+      assert.equal(instJson.instances.length, 1);
+
+      // 7. Bot CRUD + Telegram Bot pagination (bt:p:1) + Global Stats (gs:*) + Audit Logs (au:p:1)
+      const botsMenu = await sendCb('bt:p:1');
+      assertAllCallbacksUnder64B(botsMenu.replies);
+      assert.ok(botsMenu.replies?.[0]?.text.includes('ARENA BOTS'));
+
+      const createBotRes = await fetch(`${baseUrl}/api/admin/bots`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: '@CustomAdminBot',
+          rank: 'D',
+          difficulty: 'NORMAL',
+          rp: 160,
+          active: true,
+        }),
+      });
+      assert.equal(createBotRes.status, 201);
+      const createdBot = (await createBotRes.json()) as { bot: { bot_id: string; name: string } };
+      assert.equal(createdBot.bot.name, '@CustomAdminBot');
+
+      const editBotRes = await fetch(`${baseUrl}/api/admin/bots/${createdBot.bot.bot_id}`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ rank: 'C', difficulty: 'HARD', active: false }),
+      });
+      assert.equal(editBotRes.status, 200);
+
+      const delBotRes = await fetch(`${baseUrl}/api/admin/bots/${createdBot.bot.bot_id}`, {
+        method: 'DELETE',
+        headers: adminHeaders,
+      });
+      assert.equal(delBotRes.status, 200);
+
+      const gsView = await sendCb('menu:stats');
+      assertAllCallbacksUnder64B(gsView.replies);
+      assert.ok(gsView.replies?.[0]?.text.includes('Awakening HP'));
+
+      const auditPage = await fetch(`${baseUrl}/api/admin/audit-logs?page=1`, {
+        headers: adminHeaders,
+      });
+      assert.equal(auditPage.status, 200);
+      const auditJson = (await auditPage.json()) as { logs: Array<{ action: string }> };
+      assert.ok(auditJson.logs.length > 0);
+    } finally {
+      await close();
+    }
+  });
+});
+

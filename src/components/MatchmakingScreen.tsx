@@ -1,11 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   calculateRpChange,
   getRankTierInfo,
   type ActiveWindow,
   type ArenaMode,
+  type MatchmakingOpponentInfo,
+  type PlayerRank,
   type PlayerState,
 } from '../gameState';
+import {
+  acceptMatchmakingBotFallback,
+  cancelMatchmaking,
+  joinMatchmaking,
+  pollMatchmaking,
+  type SuggestedBotPreview,
+} from '../apiClient';
 import { CloseRuneIcon, RankCrestShield, VexBossCrestSvg } from '../icons';
 
 interface MatchmakingScreenProps {
@@ -13,8 +22,17 @@ interface MatchmakingScreenProps {
   setPlayer?: React.Dispatch<React.SetStateAction<PlayerState>>;
   initialMode?: ArenaMode;
   fromScenario?: boolean;
+  botFallbackTimeoutMs?: number;
   onOpenWindow: (win: ActiveWindow) => void;
   onClose: () => void;
+}
+
+interface ResolvedMatchPayload {
+  battleId?: string;
+  seed?: string;
+  nonce?: string;
+  duel?: unknown;
+  opponent: MatchmakingOpponentInfo;
 }
 
 type MatchmakingStage = 'searching' | 'ripple_burst' | 'vs_reveal' | 'entering';
@@ -46,10 +64,33 @@ function formatSearchClock(elapsedMs: number): string {
   return `${mins}:${secs}`;
 }
 
+function buildLocalFallbackBot(playerRank: PlayerRank, mode: ArenaMode): SuggestedBotPreview {
+  const rankMap: Record<PlayerRank, { name: string; difficulty: SuggestedBotPreview['difficulty']; rp: number; wins: number; losses: number }> = {
+    E: { name: mode === '2v2' ? '@EmberInitiate Duo' : '@EmberInitiate', difficulty: 'EASY', rp: 110, wins: 6, losses: 7 },
+    D: { name: mode === '2v2' ? '@AshSentry Duo' : '@AshSentry', difficulty: 'EASY', rp: 165, wins: 11, losses: 9 },
+    C: { name: mode === '2v2' ? '@Runewarden Duo' : '@Runewarden', difficulty: 'MEDIUM', rp: 240, wins: 16, losses: 11 },
+    B: { name: mode === '2v2' ? '@Vex & @Riven' : '@Vex', difficulty: 'MEDIUM', rp: 340, wins: 24, losses: 12 },
+    A: { name: mode === '2v2' ? '@Nightblade Duo' : '@Nightblade', difficulty: 'HARD', rp: 470, wins: 33, losses: 14 },
+    S: { name: mode === '2v2' ? '@SovereignEcho Duo' : '@SovereignEcho', difficulty: 'ELITE', rp: 680, wins: 45, losses: 13 },
+    ASCENDED: { name: mode === '2v2' ? '@FirstShadow Duo' : '@FirstShadow', difficulty: 'ELITE', rp: 920, wins: 64, losses: 12 },
+  };
+  const pick = rankMap[playerRank] ?? rankMap.E;
+  return {
+    id: `bot-${playerRank.toLowerCase()}-local`,
+    name: pick.name,
+    rank: playerRank,
+    difficulty: pick.difficulty,
+    wins: pick.wins,
+    losses: pick.losses,
+    rp: pick.rp,
+  };
+}
+
 export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   player,
   initialMode = '1v1',
   fromScenario,
+  botFallbackTimeoutMs = 20000,
   onOpenWindow,
   onClose,
 }) => {
@@ -57,78 +98,164 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   const [stage, setStage] = useState<MatchmakingStage>('searching');
   const [dotStep, setDotStep] = useState(1);
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [showBotPrompt, setShowBotPrompt] = useState(false);
+  const [botPromptBusy, setBotPromptBusy] = useState(false);
+  const [suggestedBot, setSuggestedBot] = useState<SuggestedBotPreview>(() =>
+    buildLocalFallbackBot(player.rank, initialMode),
+  );
+  const [resolvedMatch, setResolvedMatch] = useState<ResolvedMatchPayload | null>(null);
+
+  const stageRef = useRef<MatchmakingStage>('searching');
+  stageRef.current = stage;
+  const searchWindowStartRef = useRef<number>(Date.now());
+  const transitionTimersRef = useRef<number[]>([]);
+  const manualEnterTimerRef = useRef<number | null>(null);
+  const resolvedMatchRef = useRef<ResolvedMatchPayload | null>(null);
+  resolvedMatchRef.current = resolvedMatch;
 
   const is2v2 = draftMode === '2v2';
   const playerRankInfo = getRankTierInfo(player.rank);
   const totalGames = Math.max(1, player.wins + player.losses);
   const playerWinRatePct = Math.round((player.wins / totalGames) * 100);
 
-  const oppWins = is2v2 ? 34 : 28;
-  const oppLosses = is2v2 ? 11 : 9;
-  const oppWinRatePct = Math.round((oppWins / (oppWins + oppLosses)) * 100);
+  const activeOpp: MatchmakingOpponentInfo = resolvedMatch?.opponent ?? {
+    type: 'BOT',
+    botId: suggestedBot.id,
+    name: suggestedBot.name,
+    rank: suggestedBot.rank,
+    rp: suggestedBot.rp,
+    wins: suggestedBot.wins,
+    losses: suggestedBot.losses,
+    difficulty: suggestedBot.difficulty,
+  };
+  const oppWins = activeOpp.wins;
+  const oppLosses = activeOpp.losses;
+  const oppWinRatePct = Math.round((oppWins / Math.max(1, oppWins + oppLosses)) * 100);
 
   const winPreview = calculateRpChange({
     won: true,
     playerRank: player.rank,
-    opponentRank: 'B',
+    opponentRank: activeOpp.rank,
     winStreak: player.streak,
     is2v2,
   });
   const lossPreview = calculateRpChange({
     won: false,
     playerRank: player.rank,
-    opponentRank: 'B',
+    opponentRank: activeOpp.rank,
     winStreak: 0,
     is2v2,
   });
 
+  const clearTransitionTimers = () => {
+    transitionTimersRef.current.forEach((id) => window.clearTimeout(id));
+    transitionTimersRef.current = [];
+  };
+
+  const launchColiseumWithMatch = (payload: ResolvedMatchPayload) => {
+    onOpenWindow({
+      type: 'coliseum',
+      mode: draftMode,
+      fromScenario,
+      botId: payload.opponent.botId,
+      opponent: payload.opponent,
+      matchedBattle:
+        payload.battleId && payload.seed && payload.nonce && payload.duel
+          ? {
+              battleId: payload.battleId,
+              seed: payload.seed,
+              nonce: payload.nonce,
+              duel: payload.duel,
+            }
+          : undefined,
+    });
+  };
+
+  const triggerMatchFoundSequence = (payload: ResolvedMatchPayload) => {
+    if (stageRef.current !== 'searching') return;
+    clearTransitionTimers();
+    setShowBotPrompt(false);
+    setResolvedMatch(payload);
+    resolvedMatchRef.current = payload;
+    setStage('ripple_burst');
+
+    const revealTimer = window.setTimeout(() => {
+      setStage('vs_reveal');
+      const wipeTimer = window.setTimeout(() => {
+        setStage('entering');
+        const enterTimer = window.setTimeout(() => {
+          launchColiseumWithMatch(payload);
+        }, 320);
+        transitionTimersRef.current.push(enterTimer);
+      }, 2200);
+      transitionTimersRef.current.push(wipeTimer);
+    }, 280);
+    transitionTimersRef.current.push(revealTimer);
+  };
+
   useEffect(() => {
+    let active = true;
+    clearTransitionTimers();
     setStage('searching');
     setElapsedMs(0);
     setDotStep(1);
+    setShowBotPrompt(false);
+    setResolvedMatch(null);
+    setSuggestedBot(buildLocalFallbackBot(player.rank, draftMode));
+    const startedAt = Date.now();
+    searchWindowStartRef.current = startedAt;
 
-    let wipeTimer = 0;
-    let enterTimer = 0;
-    const startTs = Date.now();
+    const handleQueueResponse = (res: Awaited<ReturnType<typeof joinMatchmaking>>) => {
+      if (!active || stageRef.current !== 'searching') return;
+      if (res.suggestedBot) {
+        setSuggestedBot(res.suggestedBot);
+      }
+      if (res.matchStatus === 'MATCHED' && res.opponent) {
+        triggerMatchFoundSequence({
+          battleId: res.battleId,
+          seed: res.seed,
+          nonce: res.nonce,
+          duel: res.duel,
+          opponent: res.opponent,
+        });
+      }
+    };
+
+    void joinMatchmaking({ mode: draftMode, fromScenario }).then(handleQueueResponse).catch(() => {});
 
     const tickInterval = window.setInterval(() => {
-      setElapsedMs(Date.now() - startTs);
+      if (!active || stageRef.current !== 'searching') return;
+      const now = Date.now();
+      setElapsedMs(now - startedAt);
       setDotStep((prev) => (prev % 3) + 1);
-    }, 450);
+      if (now - searchWindowStartRef.current >= botFallbackTimeoutMs) {
+        setShowBotPrompt(true);
+      }
+    }, 400);
 
-    const burstTimer = window.setTimeout(() => {
-      setStage('ripple_burst');
-    }, 1500);
-
-    const revealTimer = window.setTimeout(() => {
-      window.clearInterval(tickInterval);
-      setStage('vs_reveal');
-      wipeTimer = window.setTimeout(() => {
-        setStage('entering');
-        enterTimer = window.setTimeout(() => {
-          onOpenWindow({
-            type: 'coliseum',
-            mode: draftMode,
-            fromScenario,
-          });
-        }, 320);
-      }, 2200);
-    }, 1740);
+    const pollInterval = window.setInterval(() => {
+      if (!active || stageRef.current !== 'searching') return;
+      void pollMatchmaking().then(handleQueueResponse).catch(() => {});
+    }, 1200);
 
     return () => {
+      active = false;
       window.clearInterval(tickInterval);
-      window.clearTimeout(burstTimer);
-      window.clearTimeout(revealTimer);
-      window.clearTimeout(wipeTimer);
-      window.clearTimeout(enterTimer);
+      window.clearInterval(pollInterval);
+      clearTransitionTimers();
+      if (stageRef.current === 'searching') {
+        void cancelMatchmaking();
+      }
     };
-  }, [draftMode, fromScenario, onOpenWindow]);
-
-  const manualEnterTimerRef = React.useRef<number | null>(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftMode, fromScenario, botFallbackTimeoutMs]);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        void cancelMatchmaking();
+        onClose();
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => {
@@ -139,15 +266,62 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     };
   }, [onClose]);
 
-  const handleEnterClashNow = () => {
-    if (stage === 'entering') return;
-    setStage('entering');
-    manualEnterTimerRef.current = window.setTimeout(() => {
-      onOpenWindow({
-        type: 'coliseum',
+  const handlePlayBotFallback = async () => {
+    if (botPromptBusy || stageRef.current !== 'searching') return;
+    setBotPromptBusy(true);
+    try {
+      const res = await acceptMatchmakingBotFallback({
         mode: draftMode,
         fromScenario,
+        botId: suggestedBot.id,
       });
+      if (res.matchStatus === 'MATCHED' && res.opponent) {
+        triggerMatchFoundSequence({
+          battleId: res.battleId,
+          seed: res.seed,
+          nonce: res.nonce,
+          duel: res.duel,
+          opponent: res.opponent,
+        });
+        return;
+      }
+    } catch {
+      // Offline / preview fallback below
+    } finally {
+      setBotPromptBusy(false);
+    }
+    triggerMatchFoundSequence({
+      opponent: {
+        type: 'BOT',
+        botId: suggestedBot.id,
+        name: suggestedBot.name,
+        rank: suggestedBot.rank,
+        rp: suggestedBot.rp,
+        wins: suggestedBot.wins,
+        losses: suggestedBot.losses,
+        difficulty: suggestedBot.difficulty,
+      },
+    });
+  };
+
+  const handleKeepSearching = () => {
+    searchWindowStartRef.current = Date.now();
+    setShowBotPrompt(false);
+  };
+
+  const handleCancelAll = () => {
+    clearTransitionTimers();
+    void cancelMatchmaking();
+    onClose();
+  };
+
+  const handleEnterClashNow = () => {
+    if (stage === 'entering') return;
+    clearTransitionTimers();
+    setStage('entering');
+    const payload = resolvedMatchRef.current ?? { opponent: activeOpp };
+    manualEnterTimerRef.current = window.setTimeout(() => {
+      launchColiseumWithMatch(payload);
     }, 300);
   };
 
@@ -209,7 +383,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
               navigator.vibrate(10);
             }
-            onClose();
+            handleCancelAll();
           }}
           className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer hover:scale-105 active:scale-90 transition-transform"
         >
@@ -747,13 +921,13 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             >
               <VexBossCrestSvg className="w-[56px] h-[58px]" />
               <h2 className="mt-2 text-[14px] font-black text-[#FFFFFF] truncate w-full leading-tight">
-                {is2v2 ? '@Vex & @Riven' : '@Vex'}
+                {activeOpp.name}
               </h2>
               <span className="mt-1 rounded-full px-2 py-[2px] bg-[#450A0A] border border-[#FFB84D]/75 text-[8.5px] font-black text-[#FFE08A] uppercase tracking-wider whitespace-nowrap">
-                {is2v2 ? 'B-Rank Duo' : 'B-Rank Elite'}
+                {activeOpp.rank}-Rank {activeOpp.type === 'BOT' ? `Bot · ${activeOpp.difficulty ?? 'NORMAL'}` : 'Challenger'}
               </span>
               <span className="mt-2 text-[14px] font-black text-[#FFE08A] tabular-nums leading-none">
-                420 RP
+                {activeOpp.rp.toLocaleString()} RP
               </span>
               <span className="mt-1 text-[9.5px] font-bold text-[#FECACA] tabular-nums">
                 {oppWins}W • {oppLosses}L • {oppWinRatePct}%
@@ -842,7 +1016,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             <button
               type="button"
               data-testid="cancel-matchmaking-btn"
-              onClick={onClose}
+              onClick={handleCancelAll}
               className="w-full h-11 rounded-2xl text-xs font-black tracking-[0.2em] text-[#E2D9F3] uppercase cursor-pointer active:scale-[0.98] border-t border-l border-[#FFE08A]/35 border-r border-b-2 border-r-[#2E1B4B] border-b-[#020105]"
               style={{
                 background: 'linear-gradient(180deg, #1B142C 0%, #0D0918 58%, #07050E 100%)',
@@ -867,6 +1041,71 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
           </button>
         )}
       </footer>
+
+      {/* 20-SECOND NO-OPPONENT BOT FALLBACK MODAL (Pure 2D, Zero Blur) */}
+      {showBotPrompt && stage === 'searching' && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Bot Match Prompt"
+          data-testid="bot-fallback-modal"
+          className="absolute inset-0 z-40 bg-[#04020B]/90 flex items-center justify-center p-4"
+        >
+          <div
+            className="w-full max-w-[342px] rounded-[24px] bg-[#0B0718] p-4 flex flex-col items-center text-center gap-3"
+            style={{
+              borderTop: '1.5px solid rgba(255, 224, 138, 0.55)',
+              borderLeft: '1.5px solid rgba(167, 139, 250, 0.38)',
+              borderRight: '1.5px solid rgba(220, 38, 38, 0.38)',
+              borderBottom: '2px solid #020105',
+              boxShadow: '0 14px 28px rgba(1, 0, 5, 0.96)',
+            }}
+          >
+            <VexBossCrestSvg className="w-12 h-12" />
+            <div className="flex flex-col gap-1">
+              <h2 className="rpg-engraved-title text-[15px] font-black text-[#FFFBEB] leading-snug">
+                No real opponents found nearby. Play against a Bot?
+              </h2>
+              <p className="text-[11px] font-semibold text-[#C4B5FD]">
+                {suggestedBot.name} • {suggestedBot.rank}-Rank • {suggestedBot.difficulty} ({suggestedBot.wins}W/{suggestedBot.losses}L)
+              </p>
+            </div>
+
+            <div className="w-full flex flex-col gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="play-bot-btn"
+                disabled={botPromptBusy}
+                onClick={() => {
+                  void handlePlayBotFallback();
+                }}
+                className="df-bronze-cta rounded-2xl w-full h-11 flex items-center justify-center text-xs font-black tracking-[0.16em] uppercase cursor-pointer active:scale-[0.98] disabled:opacity-50"
+              >
+                {botPromptBusy ? 'Summoning Bot...' : 'Play Bot'}
+              </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-testid="keep-searching-btn"
+                  onClick={handleKeepSearching}
+                  className="rounded-xl h-10 bg-[#1B142C] border border-[#8B5CF6]/45 text-[11px] font-black text-[#E9D5FF] uppercase tracking-wider cursor-pointer active:scale-95"
+                >
+                  Keep Searching
+                </button>
+                <button
+                  type="button"
+                  data-testid="cancel-fallback-btn"
+                  onClick={handleCancelAll}
+                  className="rounded-xl h-10 bg-[#140A12] border border-[#EF4444]/45 text-[11px] font-black text-[#FECACA] uppercase tracking-wider cursor-pointer active:scale-95"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* STAGE 3: SMOOTH SOLID 2D LIQUID WIPE COLLAPSE INTO ARENA */}
       {stage === 'entering' && (
