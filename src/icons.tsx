@@ -2553,26 +2553,38 @@ export const SkillEffectIconSvg: React.FC<{
         </radialGradient>
       </defs>
 
-      {/* Solid cast shadow */}
-      <circle cx="33.5" cy="34.5" r="27" fill="#020107" fillOpacity="0.92" />
+      {/* Solid offset cast shadow */}
+      <circle cx="34.2" cy="35.6" r="27.2" fill="#020107" fillOpacity="0.94" />
       {/* Special or Tier-5 outer crown rim */}
       {(isSpecial || level >= 5) && (
         <circle
           cx="32"
           cy="32"
-          r="29.5"
+          r="29.8"
           stroke={isSpecial ? '#FDE68A' : p.rimTop}
-          strokeWidth="1.6"
+          strokeWidth="1.9"
           strokeDasharray={isSpecial ? '6 3' : undefined}
         />
       )}
+      {/* Thick 3.5px dark comic outer silhouette */}
+      <circle cx="32" cy="32" r="27.4" fill="#04020A" />
       {/* Outer beveled rim ring */}
-      <circle cx="32" cy="32" r="26.5" fill={`url(#skRim-${uid})`} stroke="#06040E" strokeWidth="2" />
+      <circle cx="32" cy="32" r="26.2" fill={`url(#skRim-${uid})`} stroke="#05030C" strokeWidth="3.2" />
+      {/* Bottom-right deep bevel shadow arc */}
+      <path d="M51 20 A22.5 22.5 0 0 1 20 51" stroke="#030109" strokeOpacity="0.72" strokeWidth="3.2" strokeLinecap="round" fill="none" />
       {/* Recessed inner well + cel-shade crescent */}
-      <circle cx="32" cy="32" r="21" fill={p.well} stroke="#04020B" strokeWidth="2" />
+      <circle cx="32" cy="32" r="20.8" fill={p.well} stroke="#03010A" strokeWidth="2.8" />
       <circle cx="32" cy="32" r="19.5" fill={`url(#skCore-${uid})`} />
-      {/* Top-left specular highlight */}
-      <path d="M16 24 A18 18 0 0 1 38 14" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="2" strokeLinecap="round" />
+      {/* Deep inner shadow crescent (bottom-right occlusion) */}
+      <path d="M47.5 22.5 A18.2 18.2 0 0 1 22.5 47.5 A17 17 0 0 0 47.5 22.5Z" fill="#020107" fillOpacity="0.58" />
+      {/* Crisp top-left specular rim highlight */}
+      <path d="M13 24 A20 20 0 0 1 39 11.5" stroke="#FFFFFF" strokeOpacity="0.78" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+      <path d="M17.5 24.5 A16 16 0 0 1 36 15.5" stroke="#FFFFFF" strokeOpacity="0.4" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+      {/* 4 sculpted cardinal rivets */}
+      <circle cx="32" cy="7.2" r="1.4" fill="#FFFBEB" stroke="#05030C" strokeWidth="0.7" />
+      <circle cx="32" cy="56.8" r="1.4" fill={p.rimMid} stroke="#05030C" strokeWidth="0.7" />
+      <circle cx="7.2" cy="32" r="1.4" fill={p.rimTop} stroke="#05030C" strokeWidth="0.7" />
+      <circle cx="56.8" cy="32" r="1.4" fill={p.rimBot} stroke="#05030C" strokeWidth="0.7" />
 
       {/* ===== HEALING MOTIFS ===== */}
       {resolvedKey === 'heal-chalice' && (

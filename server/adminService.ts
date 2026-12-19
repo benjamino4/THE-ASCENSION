@@ -179,8 +179,12 @@ export function adminCreateCard(
   db: DatabaseState,
   actor: AdminActorContext,
   rawPayload: Record<string, unknown>,
-): AdminOpResult<{ card: GlobalCardRecord; totalCards: number }> {
-  const res = validateAndBuildCard(rawPayload, db.effect_registry, actor.adminId);
+): AdminOpResult<{ card: GlobalCardRecord; totalCards: number; notifiedPlayers: number }> {
+  const effectivePayload: Record<string, unknown> = {
+    ...rawPayload,
+    adminOverride: rawPayload.adminOverride !== false,
+  };
+  const res = validateAndBuildCard(effectivePayload, db.effect_registry, actor.adminId);
   if (!res.ok) {
     appendAdminAuditLog(db, {
       admin_id: actor.adminId,
@@ -208,12 +212,46 @@ export function adminCreateCard(
     return { ok: false, status: 409, error: err };
   }
 
+  res.card.existingCount = res.card.existingCount ?? 0;
   db.global_cards[res.card.id] = res.card;
+
+  // Broadcast NEW_CARD Mailbox notification with preview to ALL players
+  const attachedEff = res.card.effectId ? db.effect_registry[res.card.effectId] : undefined;
+  const supplyLabel = res.card.maxSupply ? `0 / ${res.card.maxSupply}` : 'Unlimited';
+  let notifiedPlayers = 0;
+  for (const player of Object.values(db.players)) {
+    pushPlayerMailboxNotification(db, player.player_id, {
+      category: 'NEW_CARD',
+      title: `New Card: ${res.card.name}`,
+      message: `${res.card.rarity} ${res.card.classType} (${res.card.starTier}★) added to Summon Packs! ATK ${res.card.atk} · DEF ${res.card.def} · HP ${res.card.hp}.`,
+      details: `Supply: ${supplyLabel}${attachedEff ? ` · Effect: ${attachedEff.name}` : ''}`,
+      cardPreview: {
+        id: res.card.id,
+        name: res.card.name,
+        classType: res.card.classType,
+        rarity: res.card.rarity,
+        starTier: res.card.starTier,
+        atk: res.card.atk,
+        def: res.card.def,
+        hp: res.card.hp ?? 10,
+        special: res.card.special,
+        effectName: attachedEff?.name,
+        effectSummary: attachedEff?.description_template,
+        artMotifKey: res.card.artMotifKey,
+        visualColor: res.card.visualColor,
+        mythicPenalty: res.card.mythicPenalty,
+        existingCount: res.card.existingCount ?? 0,
+        maxSupply: res.card.maxSupply ?? null,
+      },
+    });
+    notifiedPlayers += 1;
+  }
+
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: 'CREATE_CARD',
     target: res.card.id,
-    payload: rawPayload,
+    payload: { ...rawPayload, notifiedPlayers },
     ip: actor.ip,
     result: 'SUCCESS',
   });
@@ -224,6 +262,7 @@ export function adminCreateCard(
     data: {
       card: res.card,
       totalCards: Object.keys(db.global_cards).length,
+      notifiedPlayers,
     },
   };
 }
@@ -269,6 +308,8 @@ export function adminEditCard(
     shadowExtractable: updates.shadowExtractable ?? existing.shadowExtractable,
     artMotifKey: updates.artMotifKey ?? existing.artMotifKey,
     visualColor: updates.visualColor ?? existing.visualColor,
+    existingCount: updates.existingCount !== undefined ? updates.existingCount : existing.existingCount,
+    adminOverride: updates.adminOverride !== false,
   };
 
   const validated = validateAndBuildCard(mergedPayload, db.effect_registry, actor.adminId);
@@ -633,10 +674,19 @@ export function adminGiftPlayer(
       });
       return { ok: false, status: 404, error: err };
     }
+    const curExisting = typeof template.existingCount === 'number' ? template.existingCount : (template.mintedCount ?? 0);
+    const nextSerial = (template.mintedCount ?? 0) + 1;
+    const nextExisting = curExisting + 1;
+    template.mintedCount = nextSerial;
+    template.existingCount = nextExisting;
+    template.updated_at = new Date().toISOString();
     const newCard: ShadowCard = {
       ...template,
       id: `${template.id}-gift-${crypto.randomBytes(3).toString('hex')}`,
       sourceCardId: template.id,
+      serialNumber: nextSerial,
+      existingCount: nextExisting,
+      maxSupply: template.maxSupply ?? null,
       equipped: false,
     };
     const inv = db.cards_inventory[player.player_id] ?? [];
@@ -644,6 +694,7 @@ export function adminGiftPlayer(
     db.cards_inventory[player.player_id] = inv;
     granted.cardId = newCard.id;
     granted.cardName = newCard.name;
+    granted.serialNumber = nextSerial;
   }
 
   if (payload.shadowCardId) {
@@ -1998,9 +2049,6 @@ const VALID_ICON_KEYS = new Set<SkillIconKey>(SKILL_ICON_MOTIFS.map((m) => m.key
 function ensureSkillRegistry(db: DatabaseState): Record<string, DynamicSkillDef> {
   if (!db.skill_registry || typeof db.skill_registry !== 'object') {
     db.skill_registry = {};
-    for (const s of DEFAULT_DYNAMIC_SKILLS) {
-      db.skill_registry[s.skill_id] = { ...s };
-    }
   }
   return db.skill_registry;
 }

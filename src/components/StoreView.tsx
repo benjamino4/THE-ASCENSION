@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   STORE_CATALOG,
+  formatLivingArtExpiry,
   getNormalizedDeckSlots,
+  isLivingCardArtActive,
   isStoreItemOwned,
   type ActiveWindow,
   type PlayerState,
@@ -103,21 +105,21 @@ export const StoreView: React.FC<StoreViewProps> = ({
     setItems(res.items);
   };
 
-  const handlePurchase = async (item: StoreItemDef) => {
+  const handlePurchase = async (item: StoreItemDef, isRenew = false) => {
     if (busyItemId) return;
-    if (item.owned || isStoreItemOwned(player, item.id)) {
+    if (!isRenew && (item.owned || isStoreItemOwned(player, item.id))) {
       onNotice({ title: `${item.title} Already Owned`, kind: 'star' });
       return;
     }
 
     setBusyItemId(item.id);
     try {
-      const invoice = await createStoreStarInvoice(item.id, player);
+      const invoice = await createStoreStarInvoice(item.id, player, isRenew ? { renew: true } : undefined);
 
       if (invoice.alreadyOwned && invoice.player) {
         setPlayer(invoice.player);
         await refreshCatalog(invoice.player);
-        onNotice({ title: `${item.title} Already Owned`, kind: 'star' });
+        onNotice({ title: `${item.title} Already Active`, kind: 'star' });
         return;
       }
 
@@ -261,9 +263,12 @@ export const StoreView: React.FC<StoreViewProps> = ({
         <span className="text-[9.5px] font-extrabold tracking-wider text-[#B8B0D0] uppercase">
           Pure Visual Upgrades · Zero Pay-to-Win
         </span>
-        {player.livingCardArt && (
-          <span className="rounded-full px-2 py-0.5 bg-[#6366F1]/25 border border-[#6366F1] text-[8.5px] font-black text-[#E0E7FF]">
-            ACTIVE
+        {isLivingCardArtActive(player) && (
+          <span
+            data-testid="store-living-art-expiry"
+            className="rounded-full px-2 py-0.5 bg-[#6366F1]/25 border border-[#6366F1] text-[8.5px] font-black text-[#E0E7FF] whitespace-nowrap"
+          >
+            {formatLivingArtExpiry(player.livingCardArtExpiresAt).label}
           </span>
         )}
       </div>
@@ -298,6 +303,9 @@ export const StoreView: React.FC<StoreViewProps> = ({
               starTier={player.deck[0].starTier}
               artSourceName={player.deck[0].artSourceName}
               artMotifKey={player.deck[0].artMotifKey}
+              serialNumber={player.deck[0].serialNumber}
+              existingCount={player.deck[0].existingCount}
+              maxSupply={player.deck[0].maxSupply}
               livingCardArt={Boolean(player.livingCardArt)}
               size="slot"
             />
@@ -361,8 +369,32 @@ export const StoreView: React.FC<StoreViewProps> = ({
                 </div>
               </div>
 
-              <div className="shrink-0">
-                {owned ? (
+              <div className="shrink-0 flex flex-col items-end gap-1">
+                {owned && item.id === 'living-card-art' ? (
+                  <>
+                    <span
+                      data-testid={`store-owned-${item.id}`}
+                      className="rounded-lg px-2 py-0.5 flex items-center gap-1 text-[8.5px] font-black border bg-[#14B8A6]/20 border-[#14B8A6] text-[#99F6E4] whitespace-nowrap"
+                    >
+                      <CheckRuneIcon className="w-3 h-3 text-[#14B8A6]" />
+                      <span>{formatLivingArtExpiry(item.expiresAt ?? player.livingCardArtExpiresAt).label}</span>
+                    </span>
+                    <button
+                      type="button"
+                      data-testid={`store-renew-${item.id}`}
+                      disabled={Boolean(busyItemId)}
+                      onClick={() => handlePurchase(item, true)}
+                      className="rounded-xl px-2.5 py-1 flex items-center gap-1 text-[9.5px] font-black text-[#110C02] cursor-pointer active:scale-95 transition-transform disabled:opacity-50 border-t border-[#FFFBEB]/85 border-b border-[#92400E]"
+                      style={{
+                        background: 'linear-gradient(135deg, #FDE68A 0%, #FBBF24 58%, #D97706 100%)',
+                        boxShadow: '1px 2px 0 rgba(3, 3, 6, 0.88)',
+                      }}
+                    >
+                      <TelegramStarCoinIcon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="tabular-nums">{isBusy ? '...' : `Renew 30d (${stars} ★)`}</span>
+                    </button>
+                  </>
+                ) : owned ? (
                   <span
                     data-testid={`store-owned-${item.id}`}
                     className={`rounded-xl px-2.5 py-1.5 flex items-center gap-1 text-[10px] font-black border ${
@@ -390,7 +422,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                   >
                     <TelegramStarCoinIcon className="w-4 h-4 shrink-0" />
                     <span className="tabular-nums">
-                      {isBusy ? '...' : isPriceless ? 'PRICELESS' : isFreeGift ? 'CLAIM FREE' : `${stars} ★`}
+                      {isBusy ? '...' : isPriceless ? 'PRICELESS' : isFreeGift ? 'CLAIM FREE' : item.id === 'living-card-art' ? `${stars} ★ / 30d` : `${stars} ★`}
                     </span>
                   </button>
                 )}

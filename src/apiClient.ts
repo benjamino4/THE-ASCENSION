@@ -476,6 +476,21 @@ export async function openServerPack(packId = 'obsidian-rune-pack'): Promise<{
   opened: OpenedPackResult;
   player: PlayerState;
 }> {
+  if (!isAwsBackendConfigured()) {
+    const res = await fetchLocalWithAuth('/api/packs/open', {
+      method: 'POST',
+      body: { packId },
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      opened?: OpenedPackResult;
+      player?: PlayerState;
+      error?: string;
+    };
+    if (!res.ok || !data.opened || !data.player) {
+      throw new Error(data.error ?? `Pack opening failed (HTTP ${res.status}).`);
+    }
+    return { opened: data.opened, player: data.player };
+  }
   return apiRequest('/pack-open', {
     method: 'POST',
     body: { packId },
@@ -1287,8 +1302,10 @@ export interface CreateStoreInvoiceResponse {
 export async function createStoreStarInvoice(
   itemId: StoreItemId,
   currentPlayer?: PlayerState,
+  opts?: { renew?: boolean },
 ): Promise<CreateStoreInvoiceResponse> {
   const basePlayer = currentPlayer ?? INITIAL_PLAYER_STATE;
+  const renew = Boolean(opts?.renew);
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
       const res = isAwsBackendConfigured()
@@ -1298,11 +1315,11 @@ export async function createStoreStarInvoice(
               'Content-Type': 'application/json',
               'X-Telegram-Init-Data': getRawTelegramInitData(),
             },
-            body: JSON.stringify({ item_id: itemId, itemId }),
+            body: JSON.stringify({ item_id: itemId, itemId, renew }),
           })
         : await fetchLocalWithAuth('/api/store/star-invoice', {
             method: 'POST',
-            body: { item_id: itemId, itemId },
+            body: { item_id: itemId, itemId, renew },
           });
       if (res.ok) {
         return (await res.json()) as CreateStoreInvoiceResponse;

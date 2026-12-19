@@ -279,7 +279,8 @@ const LivingBoardCardDisplay: React.FC<{
   card: ArenaCard;
   clashFx?: SocketClashVisualProps;
   subLabel?: string;
-}> = ({ side, role, card, clashFx, subLabel }) => {
+  livingArt?: boolean;
+}> = ({ side, role, card, clashFx, subLabel, livingArt = false }) => {
   const animState: SpiritAnimState =
     clashFx?.spiritAnim ??
     (clashFx?.shatteringNow
@@ -369,9 +370,13 @@ const LivingBoardCardDisplay: React.FC<{
           starTier={card.starTier}
           artSourceName={card.artSourceName}
           artMotifKey={card.artMotifKey}
+          serialNumber={card.serialNumber}
+          existingCount={card.existingCount}
+          maxSupply={card.maxSupply}
           size="slot"
           drained={card.defeated}
           livingState={livingState}
+          livingCardArt={livingArt && !card.defeated}
           suppressHalo={side === 'OPPONENT'}
         />
 
@@ -412,6 +417,7 @@ const PlayerRoleSocket: React.FC<{
   flipReady: boolean;
   resolvedCard?: ArenaCard | null;
   clashFx?: SocketClashVisualProps;
+  livingArt?: boolean;
   onTap: () => void;
 }> = ({
   role,
@@ -424,6 +430,7 @@ const PlayerRoleSocket: React.FC<{
   flipReady,
   resolvedCard,
   clashFx,
+  livingArt = false,
   onTap,
 }) => {
   const meta = ROLE_META[role];
@@ -464,6 +471,7 @@ const PlayerRoleSocket: React.FC<{
             role={role}
             card={resolvedCard}
             clashFx={clashFx}
+            livingArt={livingArt}
           />
         ) : (
           <div className="flex flex-col items-center">
@@ -489,6 +497,7 @@ const PlayerRoleSocket: React.FC<{
           side="PLAYER"
           role={role}
           card={card}
+          livingArt={livingArt}
           subLabel={highlighted && canReplaceSurvivor ? (highlightLabel === 'PERFECT FIT' ? 'PERFECT REPLACE' : 'TAP REPLACE') : undefined}
         />
       </button>
@@ -534,6 +543,7 @@ const PlayerRoleSocket: React.FC<{
                   side="PLAYER"
                   role={role}
                   card={card}
+                  livingArt={livingArt}
                   subLabel={isPerfect ? 'PERFECT FIT +1' : 'OFF-ROLE'}
                 />
               </div>
@@ -555,7 +565,8 @@ const OpponentRoleSocket: React.FC<{
   flipReady: boolean;
   revealedCard?: ArenaCard | null;
   clashFx?: SocketClashVisualProps;
-}> = ({ role, phase, lockedSurvivorCard, lockedSurvivor, flipReady, revealedCard, clashFx }) => {
+  livingArt?: boolean;
+}> = ({ role, phase, lockedSurvivorCard, lockedSurvivor, flipReady, revealedCard, clashFx, livingArt = false }) => {
   const meta = ROLE_META[role];
   const isRevealOrClash = phase === 'REVEAL' || phase === 'CLASH_RESOLVE';
 
@@ -587,6 +598,7 @@ const OpponentRoleSocket: React.FC<{
               role={role}
               card={revealedCard}
               clashFx={clashFx}
+              livingArt={livingArt}
             />
           </div>
         ) : (
@@ -601,7 +613,7 @@ const OpponentRoleSocket: React.FC<{
   if (lockedSurvivor && lockedSurvivorCard) {
     return (
       <div data-testid={`opp-slot-${role}`} className="relative flex flex-col items-center">
-        <LivingBoardCardDisplay side="OPPONENT" role={role} card={lockedSurvivorCard} />
+        <LivingBoardCardDisplay side="OPPONENT" role={role} card={lockedSurvivorCard} livingArt={livingArt} />
       </div>
     );
   }
@@ -2066,6 +2078,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 lockedSurvivor={duel.opponentSlotsLocked.MAGE}
                 flipReady={flipReady}
                 revealedCard={getDisplayedRoleCard('OPPONENT', 'MAGE')}
+                livingArt={Boolean(duel.opponentLivingArt)}
                 clashFx={
                   activeClash
                     ? buildSocketClashVisuals('OPPONENT', 'MAGE', activeClash, clashSubPhase, lungePulse)
@@ -2081,6 +2094,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 lockedSurvivor={duel.opponentSlotsLocked.WARRIOR}
                 flipReady={flipReady}
                 revealedCard={getDisplayedRoleCard('OPPONENT', 'WARRIOR')}
+                livingArt={Boolean(duel.opponentLivingArt)}
                 clashFx={
                   activeClash
                     ? buildSocketClashVisuals('OPPONENT', 'WARRIOR', activeClash, clashSubPhase, lungePulse)
@@ -2096,6 +2110,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 lockedSurvivor={duel.opponentSlotsLocked.SENTINEL}
                 flipReady={flipReady}
                 revealedCard={getDisplayedRoleCard('OPPONENT', 'SENTINEL')}
+                livingArt={Boolean(duel.opponentLivingArt)}
                 clashFx={
                   activeClash
                     ? buildSocketClashVisuals('OPPONENT', 'SENTINEL', activeClash, clashSubPhase, lungePulse)
@@ -2175,6 +2190,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                       highlightLabel={getHighlightLabel('WARRIOR')}
                       flipReady={flipReady}
                       resolvedCard={getDisplayedRoleCard('PLAYER', 'WARRIOR')}
+                      livingArt={Boolean(duel.playerLivingArt ?? player.livingCardArt)}
                       clashFx={
                         activeClash
                           ? buildSocketClashVisuals('PLAYER', 'WARRIOR', activeClash, clashSubPhase, lungePulse)
@@ -2194,6 +2210,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                       highlightLabel={getHighlightLabel('SENTINEL')}
                       flipReady={flipReady}
                       resolvedCard={getDisplayedRoleCard('PLAYER', 'SENTINEL')}
+                      livingArt={Boolean(duel.playerLivingArt ?? player.livingCardArt)}
                       clashFx={
                         activeClash
                           ? buildSocketClashVisuals('PLAYER', 'SENTINEL', activeClash, clashSubPhase, lungePulse)
@@ -2213,6 +2230,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                       highlightLabel={getHighlightLabel('MAGE')}
                       flipReady={flipReady}
                       resolvedCard={getDisplayedRoleCard('PLAYER', 'MAGE')}
+                      livingArt={Boolean(duel.playerLivingArt ?? player.livingCardArt)}
                       clashFx={
                         activeClash
                           ? buildSocketClashVisuals('PLAYER', 'MAGE', activeClash, clashSubPhase, lungePulse)
@@ -2624,7 +2642,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     starTier={card.starTier}
                     artSourceName={card.artSourceName}
                     artMotifKey={card.artMotifKey}
-                    livingCardArt={isSelected && Boolean(player.livingCardArt)}
+                    serialNumber={card.serialNumber}
+                    existingCount={card.existingCount}
+                    maxSupply={card.maxSupply}
+                    livingCardArt={isSelected && Boolean(duel.playerLivingArt ?? player.livingCardArt)}
                     size="hand"
                     selected={isSelected}
                   />

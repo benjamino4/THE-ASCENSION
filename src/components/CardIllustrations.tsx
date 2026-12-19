@@ -4,6 +4,11 @@ import {
   ExtendedCardArtLayers,
   type ExtendedMotifKey,
 } from './CardIllustrationsExtended';
+import {
+  NEW_20_MOTIF_SET,
+  New20CardArtLayers,
+  type New20MotifKey,
+} from './CardIllustrationsNew20';
 
 export type CoreMotifKey =
   | 'brick-back-yama'
@@ -27,7 +32,7 @@ export type CoreMotifKey =
   | 'spiral-eye-mask'
   | 'cracked-statue';
 
-export type CardMotifKey = CoreMotifKey | ExtendedMotifKey;
+export type CardMotifKey = CoreMotifKey | ExtendedMotifKey | New20MotifKey;
 
 const EXTENDED_MOTIF_SET = new Set<string>([
   'sprinkles-donut-monk',
@@ -162,7 +167,12 @@ export function resolveCardMotif(
   rarity?: CardRarity,
   artMotifKey?: string,
 ): CardMotifKey {
-  if (artMotifKey && (CORE_MOTIF_SET.has(artMotifKey) || EXTENDED_MOTIF_SET.has(artMotifKey))) {
+  if (
+    artMotifKey &&
+    (CORE_MOTIF_SET.has(artMotifKey) ||
+      EXTENDED_MOTIF_SET.has(artMotifKey) ||
+      NEW_20_MOTIF_SET.has(artMotifKey))
+  ) {
     return artMotifKey as CardMotifKey;
   }
 
@@ -281,6 +291,9 @@ export const CardVectorIllustration: React.FC<{
       <g clipPath={`url(#clip-${uid})`}>
         {EXTENDED_MOTIF_SET.has(motif) && (
           <ExtendedCardArtLayers motif={motif as ExtendedMotifKey} livingCardArt={livingCardArt} />
+        )}
+        {NEW_20_MOTIF_SET.has(motif) && (
+          <New20CardArtLayers motif={motif as New20MotifKey} livingCardArt={livingCardArt} />
         )}
 
         {/* 1. BRICK-BACK YAMA (WARRIOR) */}

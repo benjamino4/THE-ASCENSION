@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ALL_CARD_ART_MOTIF_KEYS,
   BLACK_HOLE_VORTEX_STREAMS,
   BURN_RARITY_GAIN_PCT,
+  CARD_ART_MOTIF_LABELS,
   CARD_FOIL_CATALOG,
   DEFAULT_DYNAMIC_SKILLS,
   DEFAULT_GAME_CONFIG,
   INITIAL_PLAYER_STATE,
+  LIVING_CARD_ART_SUBSCRIPTION_DAYS,
   MAX_CARD_UPGRADE_LEVEL,
   MAX_DECK_SLOTS,
   MAX_MAIN_SKILL_SLOTS,
@@ -292,17 +295,41 @@ test('extractAndEquipShadow, 5-slot Deck Arsenal, sacrificeDeckCard, foils, pack
   assert.equal(p1.opened?.cards.length, 2);
   assert.equal(p1.opened?.unlockedFoil, null);
 
-  assert.equal(PASSIVE_SKILLS_CATALOG.length, 8);
+  // Default passive skills have been removed — only admin-created skills exist
+  assert.equal(PASSIVE_SKILLS_CATALOG.length, 0);
+  assert.equal(DEFAULT_DYNAMIC_SKILLS.length, 0);
   assert.equal(MAX_MAIN_SKILL_SLOTS, 2);
-  assert.equal(equipPassiveSkill(INITIAL_PLAYER_STATE, 'blade-resonance').action, 'slots_full');
-  const swapped = equipPassiveSkill(INITIAL_PLAYER_STATE, 'blade-resonance', 1);
-  assert.equal(swapped.action, 'swapped');
-  const unequipped = unequipPassiveSkill(swapped.nextState, 'blade-resonance');
-  assert.equal(unequipped.removed, true);
-  assert.equal(getSkillUpgradeCost('shadow-affinity', 1), 30);
-  const upg1 = upgradePassiveSkill(INITIAL_PLAYER_STATE, 'shadow-affinity');
-  assert.equal(upg1.upgraded, true);
-  assert.equal(upg1.newLevel, 2);
+  assert.deepEqual(INITIAL_PLAYER_STATE.equippedSkillIds, []);
+  assert.equal(equipPassiveSkill(INITIAL_PLAYER_STATE, 'non-existent').action, 'invalid');
+  const stateWithAdminSkill = {
+    ...INITIAL_PLAYER_STATE,
+    ownedSkillIds: ['custom-admin-skill'],
+    dynamicSkills: [
+      {
+        skill_id: 'custom-admin-skill',
+        name: 'Custom Admin Skill',
+        type: 'NORMAL' as const,
+        effect_type: 'BOOSTER' as const,
+        icon_key: 'boost-chevron' as const,
+        category: 'combat' as const,
+        rarity: 'RARE' as const,
+        shortDesc: '+1 ATK',
+        target_count: 1 as const,
+        target_scope: 'ALL' as const,
+        stat_type: 'ATK' as const,
+        boost_amount: 1,
+        duration: 'PHASE' as const,
+        trigger_phase: 'PHASE_1_AUTO_CLASH' as const,
+        frequency: 'ONCE_PER_DUEL' as const,
+        cooldown_seconds: 0,
+        unlock_source: { kind: 'ADMIN_GIFT' as const },
+        active: true,
+        maxLevel: 3,
+        baseCost: 20,
+      },
+    ],
+  };
+  assert.equal(equipPassiveSkill(stateWithAdminSkill, 'custom-admin-skill').action, 'equipped');
 
   assert.equal(getActiveDockTab({ type: 'ladder' }), 'profile');
   assert.equal(getActiveDockTab({ type: 'trial' }), 'arena');
@@ -448,18 +475,51 @@ test('Card Burning enforces rarity gains, class weights, min +1 primary, +25% ca
   assert.ok(sixth.error);
 });
 
-test('Sovereign Echo Legendary Passive, Card Rarity text rules, and Season New Gods Cap work as specified', () => {
-  const echo = PASSIVE_SKILLS_CATALOG.find((s) => s.id === 'sovereigns-echo');
-  assert.ok(echo);
-  assert.equal(echo.rarity, 'LEGENDARY');
-  assert.equal(echo.name, "Sovereign's Echo");
-  const equippedEcho = equipPassiveSkill(INITIAL_PLAYER_STATE, 'sovereigns-echo', 0);
-  assert.ok(equippedEcho.action === 'equipped' || equippedEcho.action === 'swapped');
-  assert.ok(equippedEcho.nextState.equippedSkillIds.includes('sovereigns-echo'));
-  assert.ok(INITIAL_PLAYER_STATE.equippedSkillIds.includes('emerald-chalice'));
-  assert.ok(INITIAL_PLAYER_STATE.equippedSkillIds.includes('iron-surge'));
+test('No default passive skills, 20 new drawn art motifs, Living Card Art 30-day renewal, Card Rarity text rules, and Season New Gods Cap', () => {
+  assert.equal(PASSIVE_SKILLS_CATALOG.length, 0);
+  assert.equal(DEFAULT_DYNAMIC_SKILLS.length, 0);
   assert.equal(SKILL_ICON_MOTIFS.length, 16);
-  assert.ok(DEFAULT_DYNAMIC_SKILLS.length >= 8);
+
+  // Verify 20 new drawn card art motifs are registered with labels
+  const newMotifs = [
+    'velvet-moth-oracle',
+    'neon-ronin-cat',
+    'gumball-golem',
+    'cassette-wraith',
+    'mossback-knight',
+    'obsidian-swan',
+    'pixel-jester',
+    'lunar-ramen-chef',
+    'rust-heart-automaton',
+    'candy-cane-viper',
+    'clockwork-owl',
+    'glitch-axolotl',
+    'paper-crane-shogun',
+    'mushroom-duelist',
+    'spiked-coral-brute',
+    'frost-lantern-yeti',
+    'magma-snail-tank',
+    'mirror-face-twin',
+    'void-balloon-pup',
+    'chrome-talon-falcon',
+  ];
+  for (const key of newMotifs) {
+    assert.ok(ALL_CARD_ART_MOTIF_KEYS.includes(key as (typeof ALL_CARD_ART_MOTIF_KEYS)[number]), `Missing motif ${key}`);
+    assert.ok(CARD_ART_MOTIF_LABELS[key as keyof typeof CARD_ART_MOTIF_LABELS], `Missing label for motif ${key}`);
+  }
+
+  // Living Card Art 30-day Monthly Subscription & renewal stacking
+  const passItem = STORE_CATALOG.find((it) => it.id === 'living-card-art');
+  assert.ok(passItem);
+  assert.equal(passItem.subscriptionDays, LIVING_CARD_ART_SUBSCRIPTION_DAYS);
+  assert.equal(passItem.badge, 'MONTHLY');
+  const firstPurchase = applyStoreUnlockToState(INITIAL_PLAYER_STATE, 'living-card-art');
+  assert.equal(firstPurchase.livingCardArt, true);
+  assert.ok(firstPurchase.livingCardArtExpiresAt);
+  const t1 = Date.parse(firstPurchase.livingCardArtExpiresAt!);
+  const renewed = applyStoreUnlockToState(firstPurchase, 'living-card-art');
+  const t2 = Date.parse(renewed.livingCardArtExpiresAt!);
+  assert.ok(t2 - t1 >= 29 * 86_400_000, 'Renewal must extend by 30 days from existing expiry');
 
   assert.match(getCardEffectText('Pierce', 'COMMON'), /No Effect/i);
   assert.match(getCardEffectText('Shield', 'RARE'), /No Effect/i);

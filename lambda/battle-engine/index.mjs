@@ -152,6 +152,9 @@ function applyLedgerSyncedPlayer(db, player, nextState, reason, battleId) {
   player.divine_rank = nextState.godTier;
   player.last_duel_result = nextState.lastDuelResult;
   player.deck_slots = Array.isArray(nextState.deckSlots) ? [...nextState.deckSlots] : [null, null, null, null, null];
+  if (typeof nextState.livingCardArtExpiresAt !== 'undefined') {
+    player.living_card_art_expires_at = nextState.livingCardArtExpiresAt;
+  }
   player.updated_at = new Date().toISOString();
 
   syncPlayerFromClientDeckMutation(db, player.player_id, nextState);
@@ -390,6 +393,8 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
           unlimitedTurns,
           maxTurns: unlimitedTurns ? 999 : 4,
           balanceConfig: db.game_config,
+          playerLivingArt: Boolean(clientPlayer.livingCardArt),
+          opponentLivingArt: false,
         });
 
         const battleId = `btl-${crypto.randomBytes(8).toString('hex')}`;
@@ -774,6 +779,14 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
         }
         syncPlayerFromClientDeckMutation(db, playerId, multiRes.nextState);
         const burnedSet = new Set(multiRes.burnedCards.map((bc) => bc.id));
+        const burnedRecords = (db.cards_inventory[playerId] ?? []).filter((r) => burnedSet.has(r.card_id));
+        for (const rec of burnedRecords) {
+          const srcId = rec.source_card_id;
+          if (srcId && db.global_cards?.[srcId]) {
+            const gc = db.global_cards[srcId];
+            gc.existingCount = Math.max(0, (gc.existingCount ?? gc.mintedCount ?? 1) - 1);
+          }
+        }
         db.cards_inventory[playerId] = (db.cards_inventory[playerId] ?? []).filter(
           (r) => !burnedSet.has(r.card_id),
         );

@@ -7,6 +7,7 @@ import {
   PANTHEON_DIVINE_RANKS,
   SEASON_NEW_GODS_CAP,
   canBurnCardToUpgrade,
+  formatLivingArtExpiry,
   getCardCurrentHp,
   getCardDisplayHp,
   getCardEffectText,
@@ -21,6 +22,7 @@ import {
   getS_RankLeaderboard,
   getShadowSlotOccupied,
   getTelegramPhotoUrl,
+  isLivingCardArtActive,
   isPlayerAscensionEligible,
   previewMultiCardBurnUpgrade,
   sanitizeTelegramPhotoUrl,
@@ -799,6 +801,9 @@ const DeckScreenView: React.FC<{
                         starTier={card.starTier}
                         artSourceName={card.artSourceName}
                         artMotifKey={card.artMotifKey}
+                        serialNumber={card.serialNumber}
+                        existingCount={card.existingCount}
+                        maxSupply={card.maxSupply}
                         selected={isCenter}
                         suppressHalo={!isCenter}
                         livingCardArt={isCenter && Boolean(player.livingCardArt)}
@@ -1260,6 +1265,9 @@ const DeckScreenView: React.FC<{
                 starTier={burnerTargetCard.starTier}
                 artSourceName={burnerTargetCard.artSourceName}
                 artMotifKey={burnerTargetCard.artMotifKey}
+                serialNumber={burnerTargetCard.serialNumber}
+                existingCount={burnerTargetCard.existingCount}
+                maxSupply={burnerTargetCard.maxSupply}
                 livingCardArt={Boolean(player.livingCardArt)}
                 size="clash"
               />
@@ -1977,6 +1985,40 @@ export const ActiveSystemWindowHost: React.FC<{
               {slot.unlocked && <CheckRuneIcon className="w-4 h-4 shrink-0 text-[#FFE2A8]" />}
             </div>
           ))}
+          {/* Living Card Art 30-Day Subscription Status */}
+          <div
+            data-testid="profile-living-art-status"
+            className="df-sculpted-tablet rounded-2xl px-2.5 py-1.5 flex items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AuraRingEmblemIcon unlocked={isLivingCardArtActive(player)} className="w-8 h-8 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-[10.5px] font-extrabold text-[#F8F5FF] truncate">
+                  Living Card Art Pass (30-Day)
+                </p>
+                <p
+                  className={`text-[8.5px] font-bold tracking-wider uppercase ${
+                    isLivingCardArtActive(player) ? 'text-[#99F6E4]' : 'text-[#9F96BA]'
+                  }`}
+                >
+                  {isLivingCardArtActive(player)
+                    ? formatLivingArtExpiry(player.livingCardArtExpiresAt).label
+                    : 'INACTIVE · RENEW IN STORE'}
+                </p>
+              </div>
+            </div>
+            {isLivingCardArtActive(player) ? (
+              <CheckRuneIcon className="w-4 h-4 shrink-0 text-[#14B8A6]" />
+            ) : (
+              <button
+                type="button"
+                onClick={() => onOpenWindow({ type: 'store' })}
+                className="rounded-lg px-2 py-0.5 bg-[#312E81] border border-[#818CF8]/70 text-[8.5px] font-black text-[#E0E7FF] uppercase cursor-pointer active:scale-95 shrink-0"
+              >
+                Store
+              </button>
+            )}
+          </div>
         </div>
 
         {/* QUICK SHADOW DECK SHORTCUT + TREASURY CORES */}

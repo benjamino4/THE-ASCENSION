@@ -121,6 +121,9 @@ export interface ArenaCard {
   defeated?: boolean;
   ownerSide?: TeamCommanderSide;
   resonanceBonus?: number;
+  serialNumber?: number;
+  existingCount?: number;
+  maxSupply?: number | null;
 }
 
 export interface ArenaBalanceConfig {
@@ -349,6 +352,8 @@ export interface ColiseumDuelState {
   usedSkillIdsPhase?: string[];
   tempStatBuffs?: TempSkillStatBuff[];
   lastSkillActivation?: DuelSkillActivationRecord | null;
+  playerLivingArt?: boolean;
+  opponentLivingArt?: boolean;
 }
 
 export interface TempSkillStatBuff {
@@ -819,6 +824,9 @@ function hydrateCard(
     artMotifKey?: string;
     visualColor?: string;
     shadowExtractable?: boolean;
+    serialNumber?: number;
+    existingCount?: number;
+    maxSupply?: number | null;
   },
   ownerSide: TeamCommanderSide = 'PLAYER',
   liquidHpScale = 1,
@@ -850,6 +858,9 @@ function hydrateCard(
     artMotifKey: raw.artMotifKey,
     visualColor: raw.visualColor,
     shadowExtractable: raw.shadowExtractable,
+    serialNumber: raw.serialNumber,
+    existingCount: raw.existingCount,
+    maxSupply: raw.maxSupply,
     statusTags: raw.penaltyTag ? [raw.penaltyTag] : [],
     defeated: currentHp <= 0,
     ownerSide,
@@ -1032,6 +1043,8 @@ export function createInitialColiseumState(
     maxTurns?: number;
     unlimitedTurns?: boolean;
     balanceConfig?: Partial<ArenaBalanceConfig>;
+    playerLivingArt?: boolean;
+    opponentLivingArt?: boolean;
   },
 ): ColiseumDuelState {
   const mode: ArenaMode = opts?.mode ?? '1v1';
@@ -1108,6 +1121,8 @@ export function createInitialColiseumState(
     perfectFitSentinelDef: pfSentinel,
     perfectFitMageSpecial: pfMage,
     awakeningHpThreshold,
+    playerLivingArt: Boolean(opts?.playerLivingArt),
+    opponentLivingArt: Boolean(opts?.opponentLivingArt),
     phase: is2v2 ? 'PRE_MATCH' : 'PLANNING',
     playerName,
     playerRank,

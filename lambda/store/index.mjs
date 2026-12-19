@@ -126,7 +126,8 @@ export function createStoreHandler(store = createLambdaStore()) {
         const item = catalog.find((it) => it.id === itemId);
         if (!item) return { status: 400, error: 'Unknown Store item.' };
 
-        if (item.owned) {
+        const allowRenew = item.id === 'living-card-art' && Boolean(body.renew);
+        if (item.owned && !allowRenew) {
           return {
             status: 200,
             alreadyOwned: true,

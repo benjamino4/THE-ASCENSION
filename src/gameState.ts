@@ -163,13 +163,33 @@ export const INITIAL_PANTHEON_GODS: PantheonGodEntry[] = [
   { username: '@SlumberingStar', divineRank: 'Dormant', seasonAscended: 0, rp: 7020 },
 ];
 
+export interface MailboxCardPreview {
+  id: string;
+  name: string;
+  classType?: DynamicCardClass;
+  rarity: CardRarity;
+  starTier?: CardStarTier;
+  atk: number;
+  def: number;
+  hp: number;
+  special: CardSpecial;
+  effectName?: string;
+  effectSummary?: string;
+  artMotifKey?: string;
+  visualColor?: string;
+  mythicPenalty?: string;
+  existingCount?: number;
+  maxSupply?: number | null;
+}
+
 export interface MailboxNotification {
   id: string;
   player_id: string;
-  category: 'GIFT' | 'STORE' | 'ADJUSTMENT' | 'RANK' | 'SYSTEM';
+  category: 'GIFT' | 'STORE' | 'ADJUSTMENT' | 'RANK' | 'SYSTEM' | 'NEW_CARD' | 'REWARD';
   title: string;
   message: string;
   details?: string;
+  cardPreview?: MailboxCardPreview;
   created_at: string;
   read: boolean;
 }
@@ -265,6 +285,9 @@ export interface StoreItemDef {
   isPriceless?: boolean;
   gifted?: boolean;
   owned?: boolean;
+  subscriptionDays?: number;
+  expiresAt?: string | null;
+  subscriptionActive?: boolean;
   cosmeticOnly: true;
 }
 
@@ -329,18 +352,94 @@ export const ALL_CARD_ART_MOTIF_KEYS = [
   'inverted-cat',
   'spiral-eye-mask',
   'cracked-statue',
+  'velvet-moth-oracle',
+  'neon-ronin-cat',
+  'gumball-golem',
+  'cassette-wraith',
+  'mossback-knight',
+  'obsidian-swan',
+  'pixel-jester',
+  'lunar-ramen-chef',
+  'rust-heart-automaton',
+  'candy-cane-viper',
+  'clockwork-owl',
+  'glitch-axolotl',
+  'paper-crane-shogun',
+  'mushroom-duelist',
+  'spiked-coral-brute',
+  'frost-lantern-yeti',
+  'magma-snail-tank',
+  'mirror-face-twin',
+  'void-balloon-pup',
+  'chrome-talon-falcon',
 ] as const;
 
 export type CardArtMotifKey = (typeof ALL_CARD_ART_MOTIF_KEYS)[number];
 
+export const CARD_ART_MOTIF_LABELS: Record<CardArtMotifKey, string> = {
+  'sprinkles-donut-monk': 'Donut Monk',
+  'rubber-duck-reaper': 'Duck Reaper',
+  'pocket-cactus-cowboy': 'Cactus Cowboy',
+  'sock-puppet-sorcerer': 'Sock Sorcerer',
+  'bubble-tea-cyclops': 'Boba Cyclops',
+  'paperclip-crab': 'Paperclip Crab',
+  'vending-machine-mimic': 'Vending Mimic',
+  'toilet-paper-mummy': 'TP Mummy',
+  'traffic-cone-knight': 'Cone Knight',
+  'alarm-clock-demon': 'Clock Demon',
+  'brick-back-yama': 'Brick Yama',
+  'fang-wolf-tie': 'Wolf in Tie',
+  'tin-can-ronin': 'Tin Ronin',
+  'grinning-ember-imp': 'Ember Imp',
+  'blindfolded-axe-cat': 'Axe Cat',
+  'fridge-box-paladin': 'Fridge Paladin',
+  'sleepy-chain-turtle': 'Chain Turtle',
+  'bubble-helm-diver': 'Bubble Diver',
+  'goldfish-tank-guard': 'Goldfish Guard',
+  'two-headed-door-golem': 'Door Golem',
+  'hoodie-void-kid': 'Hoodie Void',
+  'mask-selling-owl': 'Mask Owl',
+  'screaming-teapot-wizard': 'Teapot Wizard',
+  'three-eyed-jelly': '3-Eyed Jelly',
+  'static-tv-ghost': 'TV Ghost',
+  'no-color-dog': 'No-Color Dog',
+  'paper-bag-phantom': 'Bag Phantom',
+  'inverted-cat': 'Inverted Cat',
+  'spiral-eye-mask': 'Spiral Mask',
+  'cracked-statue': 'Cracked Statue',
+  'velvet-moth-oracle': 'Velvet Moth Oracle',
+  'neon-ronin-cat': 'Neon Ronin Cat',
+  'gumball-golem': 'Gumball Golem',
+  'cassette-wraith': 'Cassette Wraith',
+  'mossback-knight': 'Mossback Knight',
+  'obsidian-swan': 'Obsidian Swan',
+  'pixel-jester': 'Pixel Jester',
+  'lunar-ramen-chef': 'Lunar Ramen Chef',
+  'rust-heart-automaton': 'Rust-Heart Automaton',
+  'candy-cane-viper': 'Candy-Cane Viper',
+  'clockwork-owl': 'Clockwork Owl',
+  'glitch-axolotl': 'Glitch Axolotl',
+  'paper-crane-shogun': 'Paper-Crane Shogun',
+  'mushroom-duelist': 'Mushroom Duelist',
+  'spiked-coral-brute': 'Spiked Coral Brute',
+  'frost-lantern-yeti': 'Frost-Lantern Yeti',
+  'magma-snail-tank': 'Magma Snail Tank',
+  'mirror-face-twin': 'Mirror-Face Twin',
+  'void-balloon-pup': 'Void-Balloon Pup',
+  'chrome-talon-falcon': 'Chrome Talon Falcon',
+};
+
+export const LIVING_CARD_ART_SUBSCRIPTION_DAYS = 30;
+
 export const STORE_CATALOG: StoreItemDef[] = [
   {
     id: 'living-card-art',
-    title: 'Living Card Art Pack',
-    subtitle: 'Animates card eyes, expressions, orbs & shadow smoke.',
-    badge: 'PREMIUM',
+    title: 'Living Card Art Pass',
+    subtitle: '30-day monthly pass: animates card art & visible to opponents in Arena.',
+    badge: 'MONTHLY',
     category: 'ART',
     defaultStars: 150,
+    subscriptionDays: LIVING_CARD_ART_SUBSCRIPTION_DAYS,
     cosmeticOnly: true,
   },
   {
@@ -481,6 +580,8 @@ export interface ShadowCard {
   burnValue?: number;
   maxSupply?: number | null;
   mintedCount?: number;
+  existingCount?: number;
+  serialNumber?: number;
   shadowExtractable?: boolean;
   equipped: boolean;
 }
@@ -579,182 +680,8 @@ export interface DynamicSkillDef {
   updated_at?: string;
 }
 
-export const DEFAULT_DYNAMIC_SKILLS: DynamicSkillDef[] = [
-  {
-    skill_id: 'emerald-chalice',
-    name: 'Emerald Chalice',
-    type: 'NORMAL',
-    effect_type: 'HEALING',
-    icon_key: 'heal-chalice',
-    category: 'oracle',
-    rarity: 'RARE',
-    shortDesc: 'Restore +3 temp HP to 2 allies & +1 Core HP.',
-    target_count: 2,
-    target_scope: 'ALL',
-    heal_per_card: 3,
-    core_heal: 1,
-    duration: 'DUEL',
-    trigger_phase: 'PHASE_2_FLEX',
-    frequency: 'ONCE_PER_DUEL',
-    cooldown_seconds: 0,
-    unlock_source: { kind: 'RANK', refId: 'E' },
-    active: true,
-    maxLevel: 5,
-    baseCost: 30,
-  },
-  {
-    skill_id: 'iron-surge',
-    name: 'Iron Surge',
-    type: 'NORMAL',
-    effect_type: 'BOOSTER',
-    icon_key: 'boost-chevron',
-    category: 'combat',
-    rarity: 'RARE',
-    shortDesc: 'Boost 2 allies +2 ATK for this phase.',
-    target_count: 2,
-    target_scope: 'ALL',
-    stat_type: 'ATK',
-    boost_amount: 2,
-    duration: 'PHASE',
-    trigger_phase: 'PHASE_2_FLEX',
-    frequency: 'ONCE_PER_PHASE',
-    cooldown_seconds: 0,
-    unlock_source: { kind: 'RANK', refId: 'E' },
-    active: true,
-    maxLevel: 5,
-    baseCost: 30,
-  },
-  {
-    skill_id: 'bastion-anvil',
-    name: 'Bastion Anvil',
-    type: 'NORMAL',
-    effect_type: 'BOOSTER',
-    icon_key: 'boost-anvil',
-    category: 'utility',
-    rarity: 'COMMON',
-    shortDesc: 'Fortify Sentinel with +3 DEF this phase.',
-    target_count: 1,
-    target_scope: 'SENTINEL',
-    stat_type: 'DEF',
-    boost_amount: 3,
-    duration: 'PHASE',
-    trigger_phase: 'PHASE_2_FLEX',
-    frequency: 'ONCE_PER_PHASE',
-    cooldown_seconds: 0,
-    unlock_source: { kind: 'RANK', refId: 'E' },
-    active: true,
-    maxLevel: 5,
-    baseCost: 25,
-  },
-  {
-    skill_id: 'astral-swap',
-    name: 'Astral Swap',
-    type: 'SPECIAL',
-    effect_type: 'STANCE_SWAP',
-    icon_key: 'swap-twin-arrows',
-    category: 'shadow',
-    rarity: 'LEGENDARY',
-    shortDesc: 'Stance I: Swap 1 enemy card with your slot card. 2h CD.',
-    target_count: 1,
-    target_scope: 'ALL',
-    duration: 'DUEL',
-    trigger_phase: 'PHASE_2_FLEX',
-    frequency: 'ONCE_PER_PHASE',
-    cooldown_seconds: 7200,
-    unlock_source: { kind: 'SCENARIO', refId: 'crimson-gate' },
-    active: true,
-    maxLevel: 5,
-    baseCost: 50,
-  },
-  {
-    skill_id: 'shatter-curse',
-    name: 'Shatter Curse',
-    type: 'SPECIAL',
-    effect_type: 'STANCE_NERF',
-    icon_key: 'nerf-shard',
-    category: 'combat',
-    rarity: 'MYTHIC',
-    shortDesc: 'Stance II: Reduce 1 enemy DEF by 2 for this phase.',
-    target_count: 1,
-    target_scope: 'ALL',
-    stat_type: 'DEF',
-    reduction_amount: 2,
-    duration: 'PHASE',
-    trigger_phase: 'PHASE_2_FLEX',
-    frequency: 'ONCE_PER_PHASE',
-    cooldown_seconds: 1800,
-    unlock_source: { kind: 'QUEST', refId: 'q-crimson-trial' },
-    active: true,
-    maxLevel: 5,
-    baseCost: 40,
-  },
-  {
-    skill_id: 'lotus-sanctum',
-    name: 'Lotus Sanctum',
-    type: 'NORMAL',
-    effect_type: 'HEALING',
-    icon_key: 'heal-bloom',
-    category: 'oracle',
-    rarity: 'MYTHIC',
-    shortDesc: 'Restore +4 temp HP to 1 Warrior & +2 Core HP.',
-    target_count: 1,
-    target_scope: 'WARRIOR',
-    heal_per_card: 4,
-    core_heal: 2,
-    duration: 'DUEL',
-    trigger_phase: 'POST_CLASH',
-    frequency: 'ONCE_PER_DUEL',
-    cooldown_seconds: 0,
-    unlock_source: { kind: 'RANK', refId: 'D' },
-    active: true,
-    maxLevel: 5,
-    baseCost: 35,
-  },
-  {
-    skill_id: 'warlord-banner',
-    name: 'Warlord Banner',
-    type: 'NORMAL',
-    effect_type: 'BOOSTER',
-    icon_key: 'boost-banner',
-    category: 'combat',
-    rarity: 'MYTHIC',
-    shortDesc: 'Boost 3 allies +1 ATK for the entire duel.',
-    target_count: 3,
-    target_scope: 'ALL',
-    stat_type: 'ATK',
-    boost_amount: 1,
-    duration: 'DUEL',
-    trigger_phase: 'PHASE_1_AUTO_CLASH',
-    frequency: 'ONCE_PER_DUEL',
-    cooldown_seconds: 0,
-    unlock_source: { kind: 'RANK', refId: 'D' },
-    active: true,
-    maxLevel: 5,
-    baseCost: 35,
-  },
-  {
-    skill_id: 'ruin-meteor',
-    name: 'Ruin Meteor',
-    type: 'NORMAL',
-    effect_type: 'STANCE_NERF',
-    icon_key: 'nerf-meteor',
-    category: 'shadow',
-    rarity: 'MYTHIC',
-    shortDesc: 'Stance II: Reduce 1 enemy ATK by 3 this phase.',
-    target_count: 1,
-    target_scope: 'ALL',
-    stat_type: 'ATK',
-    reduction_amount: 3,
-    duration: 'PHASE',
-    trigger_phase: 'PHASE_2_FLEX',
-    frequency: 'ONCE_PER_PHASE',
-    cooldown_seconds: 900,
-    unlock_source: { kind: 'RANK', refId: 'D' },
-    active: true,
-    maxLevel: 5,
-    baseCost: 40,
-  },
-];
+// Built-in default passive skills removed: only Admin-created skills exist in the game.
+export const DEFAULT_DYNAMIC_SKILLS: DynamicSkillDef[] = [];
 
 export function getSkillEffectSummary(skill: DynamicSkillDef): string {
   if (skill.effect_type === 'HEALING') {
@@ -824,9 +751,7 @@ export function formatSkillCooldownRemaining(readyAtMs: number | undefined, nowM
 export function getAllDynamicSkillsForPlayer(
   player: Pick<PlayerState, 'dynamicSkills'>,
 ): DynamicSkillDef[] {
-  const list = Array.isArray(player.dynamicSkills) && player.dynamicSkills.length > 0
-    ? player.dynamicSkills
-    : DEFAULT_DYNAMIC_SKILLS;
+  const list = Array.isArray(player.dynamicSkills) ? player.dynamicSkills : [];
   return list.filter((s) => s.active !== false);
 }
 
@@ -850,88 +775,8 @@ export interface PassiveSkillDef {
   maxLevel: number;
 }
 
-export const PASSIVE_SKILLS_CATALOG: PassiveSkillDef[] = [
-  {
-    id: 'shadow-affinity',
-    name: 'Shadow Affinity',
-    rarity: 'RARE',
-    category: 'shadow',
-    shortDesc: '+10% Core yield on Coliseum upsets & Gate clears.',
-    effectValue: (lv) => `+${10 + (lv - 1) * 5}% Core yield`,
-    baseCost: 30,
-    maxLevel: 5,
-  },
-  {
-    id: 'prophets-eye',
-    name: "Prophet's Eye",
-    rarity: 'RARE',
-    category: 'oracle',
-    shortDesc: 'Discounts Hidden Rule deciphering & reveals Stage 1 hints on entry.',
-    effectValue: (lv) => (lv <= 1 ? 'Rule Peek Discount' : `-${Math.min(10, lv * 2)} Core Peek Cost`),
-    baseCost: 30,
-    maxLevel: 5,
-  },
-  {
-    id: 'blade-resonance',
-    name: 'Blade Resonance',
-    rarity: 'COMMON',
-    category: 'combat',
-    shortDesc: '+1 ATK when playing Strike on Turn 1.',
-    effectValue: (lv) => `+${lv} Turn-1 Strike ATK`,
-    baseCost: 30,
-    maxLevel: 5,
-  },
-  {
-    id: 'aegis-ward',
-    name: 'Aegis Ward',
-    rarity: 'COMMON',
-    category: 'combat',
-    shortDesc: '+2 DEF when playing Guard in Awakening (HP <= 3).',
-    effectValue: (lv) => `+${2 + (lv - 1)} Awakening DEF`,
-    baseCost: 30,
-    maxLevel: 5,
-  },
-  {
-    id: 'chain-weaver',
-    name: 'Chain Weaver',
-    rarity: 'MYTHIC',
-    category: 'combat',
-    shortDesc: 'Chain x2 bonus increases from +2 to +3.',
-    effectValue: (lv) => `+${3 + (lv - 1)} Chain x2`,
-    baseCost: 30,
-    maxLevel: 5,
-  },
-  {
-    id: 'sovereigns-echo',
-    name: "Sovereign's Echo",
-    rarity: 'LEGENDARY',
-    category: 'shadow',
-    shortDesc: 'Once per battle on win: extract 1 destroyed foe as a -20% monochrome Shadow.',
-    effectValue: (tier) => `Extract 1x/Battle (-20% Frozen)${tier >= 5 ? ' · 2 Slots' : ''}`,
-    baseCost: 50,
-    maxLevel: 5,
-  },
-  {
-    id: 'collectors-focus',
-    name: "Collector's Focus",
-    rarity: 'RARE',
-    category: 'utility',
-    shortDesc: 'Duplicate card conversion yields +25% extra Cores.',
-    effectValue: (tier) => `+${25 + (tier - 1) * 10}% Dup Cores`,
-    baseCost: 30,
-    maxLevel: 5,
-  },
-  {
-    id: 'gatebreaker',
-    name: 'Gatebreaker',
-    rarity: 'MYTHIC',
-    category: 'utility',
-    shortDesc: '+5 Bonus RP & +10% Core yield from Scenario stages.',
-    effectValue: (tier) => `+${5 + (tier - 1) * 2} RP · +${10 + (tier - 1) * 5}% Cores`,
-    baseCost: 30,
-    maxLevel: 5,
-  },
-];
+// Built-in passive skill catalog removed: only Admin-created skills exist in the game.
+export const PASSIVE_SKILLS_CATALOG: PassiveSkillDef[] = [];
 
 export interface RankTransitionNotice {
   from: PlayerRank;
@@ -982,6 +827,7 @@ export interface PlayerState {
   dynamicSkills?: DynamicSkillDef[];
   packOpenCount: number;
   livingCardArt?: boolean;
+  livingCardArtExpiresAt?: string | null;
   storeUnlocks?: string[];
   storeGiftedItems?: string[];
   eliteAuraUnlocked?: boolean;
@@ -1171,39 +1017,15 @@ export const INITIAL_PLAYER_STATE: PlayerState = {
   deckSlots: ['c1', 'c2', 'c3', null, null],
   unlockedFoils: ['none'],
   equippedFoil: 'none',
-  equippedSkillIds: ['emerald-chalice', 'iron-surge'],
-  skillLevels: {
-    'shadow-affinity': 1,
-    'prophets-eye': 1,
-    'blade-resonance': 1,
-    'aegis-ward': 1,
-    'chain-weaver': 1,
-    'sovereigns-echo': 1,
-    'collectors-focus': 1,
-    gatebreaker: 1,
-    'emerald-chalice': 1,
-    'iron-surge': 1,
-    'astral-swap': 1,
-    'shatter-curse': 1,
-  },
-  ownedSkillIds: [
-    'shadow-affinity',
-    'prophets-eye',
-    'blade-resonance',
-    'aegis-ward',
-    'chain-weaver',
-    'sovereigns-echo',
-    'collectors-focus',
-    'gatebreaker',
-    'emerald-chalice',
-    'iron-surge',
-    'astral-swap',
-    'shatter-curse',
-  ],
+  equippedSkillIds: [],
+  skillLevels: {},
+  ownedSkillIds: [],
   skillCooldowns: {},
   rankSkillChoices: {},
+  dynamicSkills: [],
   packOpenCount: 0,
   livingCardArt: false,
+  livingCardArtExpiresAt: null,
   storeUnlocks: [],
   storeGiftedItems: [],
   eliteAuraUnlocked: false,
@@ -2796,18 +2618,23 @@ function pickCardFromPoolByRarity(
 ): Omit<ShadowCard, 'equipped'> {
   const candidates = pool.filter((c) => c.rarity === rarity);
   const source = candidates.length > 0 ? candidates : pool.length > 0 ? pool : PACK_CARD_POOL;
-  const weighted = source.map((c) => ({
-    card: c,
-    weight: Math.max(1, Math.round(weightOverrides[c.id] ?? c.packWeight ?? 10)),
-  }));
-  const totalWeight = weighted.reduce((acc, w) => acc + w.weight, 0);
+  const weighted = source.map((c) => {
+    const rawW = weightOverrides[c.id] ?? c.packWeight ?? 10;
+    return {
+      card: c,
+      weight: Math.max(0, Math.round(rawW)),
+    };
+  });
+  const eligible = weighted.filter((w) => w.weight > 0);
+  const poolToRoll = eligible.length > 0 ? eligible : weighted.map((w) => ({ ...w, weight: 1 }));
+  const totalWeight = poolToRoll.reduce((acc, w) => acc + w.weight, 0);
   if (totalWeight <= 0) return source[0]!;
   let roll = Math.floor(seededUnit(pickSeed) * totalWeight);
-  for (const item of weighted) {
+  for (const item of poolToRoll) {
     if (roll < item.weight) return item.card;
     roll -= item.weight;
   }
-  return source[Math.abs(pickSeed) % source.length]!;
+  return poolToRoll[Math.abs(pickSeed) % poolToRoll.length]!.card;
 }
 
 export function unsealObsidianPack(
@@ -2822,15 +2649,18 @@ export function unsealObsidianPack(
   const cfg = opts?.packConfig;
   const cost = opts?.cost ?? cfg?.packPrice ?? 40;
   if (state.cores < cost) {
-    return { nextState: state, opened: null, error: `Need ${cost} Cores to unseal pack.` };
+    return { nextState: state, opened: null, error: `Not enough Cores — need ${cost}` };
   }
 
+  const isSupplyAvailable = (c: Omit<ShadowCard, 'equipped'>): boolean => {
+    if (typeof c.maxSupply !== 'number' || c.maxSupply <= 0) return true;
+    const current = typeof c.existingCount === 'number' ? c.existingCount : (c.mintedCount ?? 0);
+    return current < c.maxSupply;
+  };
   const supplyFiltered =
     opts?.cardPool && opts.cardPool.length >= 2
-      ? opts.cardPool.filter(
-          (c) => typeof c.maxSupply !== 'number' || c.maxSupply <= 0 || (c.mintedCount ?? 0) < c.maxSupply,
-        )
-      : PACK_CARD_POOL;
+      ? opts.cardPool.filter(isSupplyAvailable)
+      : PACK_CARD_POOL.filter(isSupplyAvailable);
   const activePool = supplyFiltered.length >= 2 ? supplyFiltered : PACK_CARD_POOL;
   const packIdx = state.packOpenCount ?? 0;
   const hasSeed = typeof opts?.seed === 'number';
@@ -2907,6 +2737,11 @@ export function unsealObsidianPack(
         duplicateCores: dupCores,
       };
     }
+    const nextSerial = (template.mintedCount ?? 0) + 1;
+    const nextExisting =
+      typeof template.existingCount === 'number'
+        ? template.existingCount + 1
+        : nextSerial;
     const newCard: ShadowCard = {
       ...scaled,
       id: `${template.id}-${packIdx + 1}-${idx + 1}`,
@@ -2915,6 +2750,9 @@ export function unsealObsidianPack(
       baseDef: scaled.def,
       baseHp: scaled.hp,
       starTier: rolledStarTier,
+      serialNumber: nextSerial,
+      existingCount: nextExisting,
+      maxSupply: template.maxSupply ?? null,
       equipped: false,
     };
     workingDeck = [...workingDeck, newCard];
@@ -2952,10 +2790,8 @@ function resolveSkillMeta(
   state: Pick<PlayerState, 'dynamicSkills'>,
   skillId: string,
 ): { id: string; name: string; baseCost: number; maxLevel: number } | undefined {
-  const legacy = PASSIVE_SKILLS_CATALOG.find((s) => s.id === skillId);
-  if (legacy) return legacy;
   const dynPool = getAllDynamicSkillsForPlayer(state);
-  const dyn = dynPool.find((s) => s.skill_id === skillId) ?? DEFAULT_DYNAMIC_SKILLS.find((s) => s.skill_id === skillId);
+  const dyn = dynPool.find((s) => s.skill_id === skillId);
   if (dyn) {
     return { id: dyn.skill_id, name: dyn.name, baseCost: dyn.baseCost, maxLevel: dyn.maxLevel };
   }
@@ -2963,9 +2799,8 @@ function resolveSkillMeta(
 }
 
 export function getSkillUpgradeCost(skillId: string, level: number, dynamicSkills?: DynamicSkillDef[]): number {
-  const def = PASSIVE_SKILLS_CATALOG.find((s) => s.id === skillId);
-  const dyn = (dynamicSkills ?? DEFAULT_DYNAMIC_SKILLS).find((s) => s.skill_id === skillId);
-  const base = def?.baseCost ?? dyn?.baseCost ?? 30;
+  const dyn = (dynamicSkills ?? []).find((s) => s.skill_id === skillId);
+  const base = dyn?.baseCost ?? 30;
   return base + Math.max(0, level - 1) * 20;
 }
 
@@ -3087,10 +2922,40 @@ export function upgradePassiveSkill(
   };
 }
 
+export function isLivingCardArtActive(
+  state: Pick<PlayerState, 'livingCardArt' | 'livingCardArtExpiresAt'>,
+  nowMs = Date.now(),
+): boolean {
+  const expiresAt = state.livingCardArtExpiresAt;
+  if (expiresAt) {
+    const expMs = Date.parse(expiresAt);
+    if (Number.isFinite(expMs)) {
+      return expMs > nowMs;
+    }
+  }
+  return Boolean(state.livingCardArt);
+}
+
+export function formatLivingArtExpiry(
+  expiresAt: string | null | undefined,
+  nowMs = Date.now(),
+): { active: boolean; daysLeft: number; label: string } {
+  if (!expiresAt) {
+    return { active: false, daysLeft: 0, label: 'Not active' };
+  }
+  const expMs = Date.parse(expiresAt);
+  if (!Number.isFinite(expMs) || expMs <= nowMs) {
+    return { active: false, daysLeft: 0, label: 'Expired · Renew' };
+  }
+  const daysLeft = Math.max(1, Math.ceil((expMs - nowMs) / (24 * 60 * 60 * 1000)));
+  const dateStr = new Date(expMs).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return { active: true, daysLeft, label: `${daysLeft}d left · ${dateStr}` };
+}
+
 export function isStoreItemOwned(state: PlayerState, itemId: StoreItemId): boolean {
+  if (itemId === 'living-card-art') return isLivingCardArtActive(state);
   const unlocks = new Set(state.storeUnlocks ?? []);
   if (unlocks.has(itemId)) return true;
-  if (itemId === 'living-card-art') return Boolean(state.livingCardArt);
   if (itemId === 'elite-aura') return Boolean(state.eliteAuraUnlocked);
   if (itemId === 'extra-emotes') return Boolean(state.emotePackUnlocked);
   if (itemId === 'founder-bundle') return Boolean(state.founderBundleUnlocked);
@@ -3100,17 +2965,28 @@ export function isStoreItemOwned(state: PlayerState, itemId: StoreItemId): boole
 export function applyStoreUnlockToState(
   state: PlayerState,
   itemId: StoreItemId,
+  opts?: { nowMs?: number; subscriptionDays?: number },
 ): PlayerState {
+  const nowMs = opts?.nowMs ?? Date.now();
+  const subDays = opts?.subscriptionDays ?? LIVING_CARD_ART_SUBSCRIPTION_DAYS;
+  const extendLivingArt = (): string => {
+    const existingMs = state.livingCardArtExpiresAt ? Date.parse(state.livingCardArtExpiresAt) : NaN;
+    const baseMs = Number.isFinite(existingMs) && existingMs > nowMs ? existingMs : nowMs;
+    return new Date(baseMs + subDays * 24 * 60 * 60 * 1000).toISOString();
+  };
+
   const unlocks = new Set(state.storeUnlocks ?? []);
   unlocks.add(itemId);
 
-  let livingCardArt = Boolean(state.livingCardArt);
+  let livingCardArt = isLivingCardArtActive(state, nowMs);
+  let livingCardArtExpiresAt = state.livingCardArtExpiresAt ?? null;
   let eliteAuraUnlocked = Boolean(state.eliteAuraUnlocked);
   let emotePackUnlocked = Boolean(state.emotePackUnlocked);
   let founderBundleUnlocked = Boolean(state.founderBundleUnlocked);
 
   if (itemId === 'living-card-art') {
     livingCardArt = true;
+    livingCardArtExpiresAt = extendLivingArt();
   } else if (itemId === 'elite-aura') {
     eliteAuraUnlocked = true;
   } else if (itemId === 'extra-emotes') {
@@ -3118,6 +2994,7 @@ export function applyStoreUnlockToState(
   } else if (itemId === 'founder-bundle') {
     founderBundleUnlocked = true;
     livingCardArt = true;
+    livingCardArtExpiresAt = extendLivingArt();
     eliteAuraUnlocked = true;
     emotePackUnlocked = true;
     unlocks.add('living-card-art');
@@ -3128,6 +3005,7 @@ export function applyStoreUnlockToState(
   return {
     ...state,
     livingCardArt,
+    livingCardArtExpiresAt,
     eliteAuraUnlocked,
     emotePackUnlocked,
     founderBundleUnlocked,

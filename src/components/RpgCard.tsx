@@ -38,6 +38,9 @@ export interface RpgCardProps {
   livingCardArt?: boolean;
   showLivingBadge?: boolean;
   animationsPaused?: boolean;
+  serialNumber?: number;
+  existingCount?: number;
+  maxSupply?: number | null;
   className?: string;
 }
 
@@ -287,6 +290,9 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   livingCardArt = false,
   showLivingBadge = false,
   animationsPaused = false,
+  serialNumber,
+  existingCount,
+  maxSupply,
   className = '',
 }) => {
   const isCommon = rarity === 'COMMON';
@@ -310,7 +316,18 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const isShattered = drained || displayHp <= 0;
   const shortName = name.split(',')[0] ?? name;
   const clampedUpgrade = Math.max(0, Math.min(5, upgradeLevel));
-  const serialCode = formatOnchainSerial(artSourceName ?? name, cardId);
+  const serialCode =
+    typeof serialNumber === 'number' && Number.isFinite(serialNumber) && serialNumber > 0
+      ? `ASC-#${String(Math.floor(serialNumber)).padStart(3, '0')}`
+      : formatOnchainSerial(artSourceName ?? name, cardId);
+  const hasSupplyMeta = typeof existingCount === 'number' && Number.isFinite(existingCount);
+  const supplyLabel = hasSupplyMeta
+    ? `${Math.max(0, Math.floor(existingCount))} / ${
+        typeof maxSupply === 'number' && Number.isFinite(maxSupply) && maxSupply > 0
+          ? Math.floor(maxSupply)
+          : '∞'
+      }`
+    : null;
 
   const prevHpRef = useRef(displayHp);
   const [dropBurst, setDropBurst] = useState<{ delta: number; key: number; tipPct: number } | null>(null);
@@ -1124,11 +1141,16 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             {showFooterBarMeta && (
               <div className="flex items-center justify-between leading-none tabular-nums">
                 <span
-                  className={`font-extrabold tracking-[0.14em] uppercase text-white/55 ${
-                    isLarge ? 'text-[6.2px]' : isPack ? 'text-[5.4px]' : 'text-[4.6px]'
+                  data-testid="card-serial-supply"
+                  className={`font-extrabold tracking-[0.11em] uppercase text-white/65 truncate ${
+                    isLarge ? 'text-[6.2px]' : isPack ? 'text-[5.2px]' : 'text-[4.5px]'
                   }`}
                 >
-                  {isLarge ? `${serialCode} · ONCHAIN` : serialCode}
+                  {supplyLabel
+                    ? `${serialCode} • ${supplyLabel}`
+                    : isLarge
+                      ? `${serialCode} · ONCHAIN`
+                      : serialCode}
                 </span>
                 <span
                   className={`font-black ${

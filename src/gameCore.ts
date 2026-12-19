@@ -111,6 +111,8 @@ export function createBattleStateFromPlayer(opts: {
   maxTurns?: number;
   unlimitedTurns?: boolean;
   balanceConfig?: Partial<ArenaBalanceConfig>;
+  playerLivingArt?: boolean;
+  opponentLivingArt?: boolean;
 }): ColiseumDuelState {
   return createInitialColiseumState(opts.deck, {
     deckSlots: opts.deckSlots,
@@ -129,6 +131,8 @@ export function createBattleStateFromPlayer(opts: {
     maxTurns: opts.maxTurns,
     unlimitedTurns: opts.unlimitedTurns,
     balanceConfig: opts.balanceConfig,
+    playerLivingArt: opts.playerLivingArt,
+    opponentLivingArt: opts.opponentLivingArt,
   });
 }
 

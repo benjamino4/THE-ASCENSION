@@ -98,16 +98,16 @@ test('normalizeApiBaseUrl strips trailing slashes and missing/placeholder URLs b
   assert.throws(() => buildApiUrl('pack-open', ''), new RegExp(MISSING_API_BASE_ERROR));
 });
 
-test('missing VITE_API_BASE_URL refuses requests before fetch is called', async () => {
+test('missing VITE_API_BASE_URL routes openServerPack to local /api/packs/open', async () => {
   const mock = installFetchAndTelegramMock('user=%7B%22id%22%3A99001%7D');
   try {
     setTestApiBaseUrl('');
     assert.equal(isAwsBackendConfigured(), false);
-    await assert.rejects(
-      () => openServerPack('obsidian-rune-pack'),
-      new RegExp(MISSING_API_BASE_ERROR),
-    );
-    assert.equal(mock.calls.length, 0);
+    assert.throws(() => buildApiUrl('pack-open', ''), new RegExp(MISSING_API_BASE_ERROR));
+    const res = await openServerPack('obsidian-rune-pack');
+    assert.ok(res.player);
+    assert.equal(mock.calls.length, 1);
+    assert.equal(mock.calls[0].url, '/api/packs/open');
   } finally {
     mock.restore();
   }

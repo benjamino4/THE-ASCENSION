@@ -86,6 +86,12 @@ export function createPackOpenHandler(store = createLambdaStore()) {
       const serverSeed = crypto.randomInt(10_000, 9_999_999);
       const activeCardPool = Object.values(db.global_cards).filter((c) => c.active);
       const effectivePackPrice = db.game_config?.packPrice ?? db.pack_config?.packPrice ?? 40;
+      if (player.cores < effectivePackPrice) {
+        return {
+          status: 400,
+          error: `Not enough Cores — need ${effectivePackPrice}`,
+        };
+      }
       const hasCustomPackOrCards =
         effectivePackPrice !== 40 ||
         Object.keys(db.pack_config?.cardWeightOverrides ?? {}).length > 0 ||
@@ -100,13 +106,28 @@ export function createPackOpenHandler(store = createLambdaStore()) {
       });
 
       if (!packRes.opened) {
-        return { status: 400, error: packRes.error ?? 'Insufficient Cores to open pack.' };
+        return {
+          status: 400,
+          error: packRes.error ?? `Not enough Cores — need ${effectivePackPrice}`,
+        };
       }
 
       for (const drop of packRes.opened.cards) {
         if (!drop.isDuplicate && drop.card.sourceCardId && db.global_cards[drop.card.sourceCardId]) {
           const gc = db.global_cards[drop.card.sourceCardId];
-          gc.mintedCount = (gc.mintedCount ?? 0) + 1;
+          const nextMinted = (gc.mintedCount ?? 0) + 1;
+          const nextExisting = (gc.existingCount ?? gc.mintedCount ?? 0) + 1;
+          gc.mintedCount = nextMinted;
+          gc.existingCount = nextExisting;
+          drop.card.serialNumber = nextMinted;
+          drop.card.existingCount = nextExisting;
+          drop.card.maxSupply = gc.maxSupply ?? null;
+          const deckCopy = packRes.nextState.deck.find((c) => c.id === drop.card.id);
+          if (deckCopy) {
+            deckCopy.serialNumber = nextMinted;
+            deckCopy.existingCount = nextExisting;
+            deckCopy.maxSupply = gc.maxSupply ?? null;
+          }
         }
       }
 

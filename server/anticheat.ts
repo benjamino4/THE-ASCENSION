@@ -80,6 +80,9 @@ export interface CardInventoryRecord {
   burn_value?: number;
   shadow_extractable?: boolean;
   source_card_id?: string;
+  serial_number?: number;
+  existing_count?: number;
+  max_supply?: number | null;
 }
 
 export function createAntiCheatLog(params: {

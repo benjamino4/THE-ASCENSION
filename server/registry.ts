@@ -31,6 +31,7 @@ export interface GlobalCardRecord extends Omit<ShadowCard, 'equipped'> {
   burnValue: number;
   maxSupply?: number | null;
   mintedCount?: number;
+  existingCount?: number;
   shadowExtractable: boolean;
   active: boolean;
   created_by: string;
@@ -410,6 +411,7 @@ export function validateAndBuildEffect(
     rawParams.cardHeal = rawParams.cardHpDelta ?? rawParams.hpDelta;
   }
 
+  const adminOverride = Boolean(raw.adminOverride);
   const validatedParams: EffectParams = {};
   for (const [k, bound] of Object.entries(EFFECT_BOUNDS)) {
     const val = rawParams[k];
@@ -417,37 +419,41 @@ export function validateAndBuildEffect(
     if (typeof val !== 'number' || !Number.isFinite(val) || !Number.isInteger(val)) {
       return { ok: false, error: `Effect parameter '${k}' must be an integer.` };
     }
-    if (val < bound.min || val > bound.max) {
+    if (!adminOverride && (val < bound.min || val > bound.max)) {
       return {
         ok: false,
         error: `Effect parameter '${k}'=${val} violates fairness bounds [${bound.min}..${bound.max}] (prevents infinite scaling / Turn-1 KO / uncapped DEF).`,
       };
+    }
+    if (adminOverride && val < 0) {
+      return { ok: false, error: `Effect parameter '${k}' must be a non-negative integer.` };
     }
     if (val > 0) {
       (validatedParams as Record<string, number>)[k] = val;
     }
   }
 
-  // Prevent uncapped DEF wall: defBoost + shield <= 6
-  const totalDefWall = (validatedParams.defBoost ?? 0) + (validatedParams.shield ?? 0);
-  if (totalDefWall > 6) {
-    return {
-      ok: false,
-      error: `Combined defBoost + shield (${totalDefWall}) exceeds fairness cap of 6 (prevents uncapped DEF wall).`,
-    };
-  }
+  // Prevent uncapped DEF wall / Turn-1 KO burst for non-admin overrides
+  if (!adminOverride) {
+    const totalDefWall = (validatedParams.defBoost ?? 0) + (validatedParams.shield ?? 0);
+    if (totalDefWall > 6) {
+      return {
+        ok: false,
+        error: `Combined defBoost + shield (${totalDefWall}) exceeds fairness cap of 6 (prevents uncapped DEF wall).`,
+      };
+    }
 
-  // Prevent Turn-1 instant KO burst: atkBoost + hpDrain + chainBonus + onDeathAtkShard <= 6
-  const totalBurst =
-    (validatedParams.atkBoost ?? 0) +
-    (validatedParams.hpDrain ?? 0) +
-    (validatedParams.chainBonus ?? 0) +
-    (validatedParams.onDeathAtkShard ?? 0);
-  if (totalBurst > 6) {
-    return {
-      ok: false,
-      error: `Combined offensive burst (${totalBurst}) exceeds fairness cap of 6 (prevents Turn-1 instant KO).`,
-    };
+    const totalBurst =
+      (validatedParams.atkBoost ?? 0) +
+      (validatedParams.hpDrain ?? 0) +
+      (validatedParams.chainBonus ?? 0) +
+      (validatedParams.onDeathAtkShard ?? 0);
+    if (totalBurst > 6) {
+      return {
+        ok: false,
+        error: `Combined offensive burst (${totalBurst}) exceeds fairness cap of 6 (prevents Turn-1 instant KO).`,
+      };
+    }
   }
 
   if (Object.keys(validatedParams).length === 0) {
@@ -521,26 +527,33 @@ export function validateAndBuildCard(
   }
   const starTier = starTierRaw as CardStarTier;
 
+  const adminOverride = Boolean(raw.adminOverride);
   const atk = Number(raw.atk);
   const def = Number(raw.def);
   const hp = Number(raw.hp ?? raw.cardHp);
-  if (!Number.isInteger(atk) || !Number.isInteger(def) || !Number.isInteger(hp) || atk < 1 || def < 1 || hp < 6) {
-    return { ok: false, error: 'ATK (>=1), DEF (>=1), and Card HP (>=6) must be valid integers.' };
+  const minHp = adminOverride ? 1 : 6;
+  if (!Number.isInteger(atk) || !Number.isInteger(def) || !Number.isInteger(hp) || atk < 1 || def < 1 || hp < minHp) {
+    return {
+      ok: false,
+      error: `ATK (>=1), DEF (>=1), and Card HP (>=${minHp}) must be valid integers.`,
+    };
   }
 
-  const budget = CARD_STAT_BUDGETS[rarity][starTier];
-  const totalStats = atk + def + hp;
-  if (atk > budget.maxAtk || def > budget.maxDef || hp > budget.maxHp) {
-    return {
-      ok: false,
-      error: `Stats exceed ${rarity} ${starTier}★ caps (max ATK ${budget.maxAtk}, DEF ${budget.maxDef}, HP ${budget.maxHp}).`,
-    };
-  }
-  if (totalStats < budget.minTotal || totalStats > budget.maxTotal) {
-    return {
-      ok: false,
-      error: `Total stat budget (${totalStats}) outside ${rarity} ${starTier}★ allowed range [${budget.minTotal}..${budget.maxTotal}].`,
-    };
+  if (!adminOverride) {
+    const budget = CARD_STAT_BUDGETS[rarity][starTier];
+    const totalStats = atk + def + hp;
+    if (atk > budget.maxAtk || def > budget.maxDef || hp > budget.maxHp) {
+      return {
+        ok: false,
+        error: `Stats exceed ${rarity} ${starTier}★ caps (max ATK ${budget.maxAtk}, DEF ${budget.maxDef}, HP ${budget.maxHp}).`,
+      };
+    }
+    if (totalStats < budget.minTotal || totalStats > budget.maxTotal) {
+      return {
+        ok: false,
+        error: `Total stat budget (${totalStats}) outside ${rarity} ${starTier}★ allowed range [${budget.minTotal}..${budget.maxTotal}].`,
+      };
+    }
   }
 
   let effectId: string | undefined;
@@ -557,10 +570,10 @@ export function validateAndBuildCard(
   }
 
   const mythicPenalty =
-    typeof raw.mythicPenalty === 'string' && raw.mythicPenalty.trim().length > 0
+    typeof raw.mythicPenalty === 'string' && raw.mythicPenalty.trim().length > 0 && raw.mythicPenalty.trim().toLowerCase() !== 'none'
       ? raw.mythicPenalty.trim().slice(0, 64)
       : undefined;
-  if (rarity === 'MYTHIC' && effectId && !mythicPenalty) {
+  if (!adminOverride && rarity === 'MYTHIC' && effectId && !mythicPenalty) {
     return {
       ok: false,
       error: 'MYTHIC cards with an attached effect require a mythicPenalty (e.g. "Recoil -1 Core" or "Expose -1 DEF").',
@@ -574,14 +587,32 @@ export function validateAndBuildCard(
       : classToDefaultSpecial(classType);
 
   const packWeight = raw.packWeight !== undefined ? Number(raw.packWeight) : 10;
-  if (!Number.isFinite(packWeight) || packWeight < 1 || packWeight > 100) {
-    return { ok: false, error: 'packWeight must be between 1 and 100.' };
+  if (
+    !Number.isFinite(packWeight) ||
+    packWeight < (adminOverride ? 0 : 1) ||
+    (!adminOverride && packWeight > 100)
+  ) {
+    return {
+      ok: false,
+      error: adminOverride
+        ? 'packWeight must be a non-negative number (>= 0).'
+        : 'packWeight must be between 1 and 100.',
+    };
   }
 
   const maxUpgradeCap =
     raw.maxUpgradeCap !== undefined ? Number(raw.maxUpgradeCap) : rarity === 'SHADOW' ? 0 : 5;
-  if (!Number.isInteger(maxUpgradeCap) || maxUpgradeCap < 0 || maxUpgradeCap > 5) {
-    return { ok: false, error: 'maxUpgradeCap must be an integer between 0 and 5.' };
+  if (
+    !Number.isInteger(maxUpgradeCap) ||
+    maxUpgradeCap < 0 ||
+    (!adminOverride && maxUpgradeCap > 5)
+  ) {
+    return {
+      ok: false,
+      error: adminOverride
+        ? 'maxUpgradeCap must be an integer >= 0.'
+        : 'maxUpgradeCap must be an integer between 0 and 5.',
+    };
   }
 
   const burnValue =
@@ -594,8 +625,17 @@ export function validateAndBuildCard(
           : rarity === 'RARE'
             ? 20
             : 15;
-  if (!Number.isInteger(burnValue) || burnValue < 5 || burnValue > 100) {
-    return { ok: false, error: 'burnValue must be an integer between 5 and 100.' };
+  if (
+    !Number.isInteger(burnValue) ||
+    burnValue < (adminOverride ? 0 : 5) ||
+    (!adminOverride && burnValue > 100)
+  ) {
+    return {
+      ok: false,
+      error: adminOverride
+        ? 'burnValue must be an integer >= 0.'
+        : 'burnValue must be an integer between 5 and 100.',
+    };
   }
 
   const shadowExtractable =
@@ -604,8 +644,13 @@ export function validateAndBuildCard(
   let maxSupply: number | null = null;
   if (raw.maxSupply !== undefined && raw.maxSupply !== null && raw.maxSupply !== '' && String(raw.maxSupply).toLowerCase() !== 'unlimited') {
     const parsedSupply = Number(raw.maxSupply);
-    if (!Number.isInteger(parsedSupply) || parsedSupply < 1 || parsedSupply > 100000) {
-      return { ok: false, error: 'maxSupply must be null/unlimited or an integer between 1 and 100000.' };
+    if (!Number.isInteger(parsedSupply) || parsedSupply < 1 || (!adminOverride && parsedSupply > 100000)) {
+      return {
+        ok: false,
+        error: adminOverride
+          ? 'maxSupply must be null/unlimited or an integer >= 1.'
+          : 'maxSupply must be null/unlimited or an integer between 1 and 100000.',
+      };
     }
     maxSupply = parsedSupply;
   }
@@ -614,6 +659,10 @@ export function validateAndBuildCard(
     raw.mintedCount !== undefined && Number.isInteger(Number(raw.mintedCount))
       ? Math.max(0, Number(raw.mintedCount))
       : 0;
+  const existingCount =
+    raw.existingCount !== undefined && Number.isInteger(Number(raw.existingCount))
+      ? Math.max(0, Number(raw.existingCount))
+      : mintedCount;
 
   const rawMotif =
     typeof raw.artMotifKey === 'string' && raw.artMotifKey.trim()
@@ -675,6 +724,7 @@ export function validateAndBuildCard(
       burnValue,
       maxSupply,
       mintedCount,
+      existingCount,
       shadowExtractable,
       active: true,
       created_by: adminId,

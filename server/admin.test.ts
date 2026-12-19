@@ -266,6 +266,7 @@ test('Dynamic Effect Registry, Card Creation validation, Pack Config & Battle En
           def: 4,
           hp: 13,
           effectId: 'eff-crimson-surge',
+          adminOverride: false,
         }),
       });
       assert.equal(badMythicNoPenalty.status, 400);
@@ -281,9 +282,39 @@ test('Dynamic Effect Registry, Card Creation validation, Pack Config & Battle En
           atk: 9,
           def: 9,
           hp: 18,
+          adminOverride: false,
         }),
       });
       assert.equal(badBudget.status, 400);
+
+      // Admin override (default) allows bypassing player caps and broadcasts NEW_CARD mailbox notice
+      const adminOverrideRes = await fetch(`${baseUrl}/api/admin/cards`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          id: 'card-admin-titan',
+          name: 'Admin Override Titan',
+          classType: 'WARRIOR',
+          rarity: 'MYTHIC',
+          starTier: 4,
+          atk: 12,
+          def: 5,
+          hp: 25,
+          effectId: 'eff-crimson-surge',
+          maxSupply: 100,
+          adminOverride: true,
+        }),
+      });
+      assert.equal(adminOverrideRes.status, 201);
+      const overrideMail = await store.readOnly((db) => {
+        const pid = db.telegramIndex[String(NORMAL_TG_ID)];
+        return pid ? (db.player_mailboxes[pid] ?? []) : [];
+      });
+      assert.ok(
+        overrideMail.some(
+          (m) => m.category === 'NEW_CARD' && m.cardPreview?.name === 'Admin Override Titan' && m.cardPreview?.maxSupply === 100,
+        ),
+      );
 
       // 4. Create valid Legendary Card bound to eff-crimson-surge + high packWeight
       const createCardRes = await fetch(`${baseUrl}/api/admin/cards`, {
@@ -521,19 +552,29 @@ test('Telegram Bot Webhook: enforces admin/private-group auth, executes guided w
       const customEffEnd = await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '{"hpDrain":2}' });
       assert.ok(customEffEnd.json.replies?.[0]?.text.includes('Effect Registered!'));
 
-      // 6. Guided 8-step /createcard wizard
+      // 6. Guided single-field /createcard wizard (rejects space-separated "12 5 25")
       await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '/createcard' });
       await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: 'Obsidian Seraph' });
       await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: 'MAGE' });
       await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: 'MYTHIC' });
       await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '4' });
-      await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '5 4 13' });
-      await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: 'seraph #7C3AED' });
+      const badCombo = await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '12 5 25' });
+      assert.ok(badCombo.json.replies?.[0]?.text.includes('SINGLE positive integer'));
+      await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '12' });
+      await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '5' });
+      await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '25' });
+      await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: 'seraph' });
+      await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '#7C3AED' });
       await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: 'eff-heal_core' });
-      const cardDone = await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', {
-        text: '15 4 25 true Expose -1 DEF',
-      });
-      assert.ok(cardDone.json.replies?.[0]?.text.includes('Card Registered!'));
+      await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '15' });
+      await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '4' });
+      await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '25' });
+      await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: 'yes' });
+      await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: 'Expose -1 DEF' });
+      const cardPreview = await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { text: '100' });
+      assert.ok(cardPreview.json.replies?.[0]?.text.includes('CREATE CARD · REVIEW SUMMARY'));
+      const cardDone = await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', { callbackData: 'cw:ok' });
+      assert.ok(cardDone.json.replies?.[0]?.text.includes('Card Registered & Broadcast!'));
 
       // 7. Gift resources & check zero ledger drift
       const giftRes = await sendBot(ADMIN_TG_ID, ADMIN_TG_ID, 'private', {
@@ -839,21 +880,29 @@ test('Admin Bot Overhaul: button-driven Card Wizard, live inventory sync, Player
       const mailJson = (await mailRes.json()) as { notifications: Array<{ id: string; read: boolean }>; unreadCount: number };
       assert.ok(mailJson.unreadCount >= 2);
 
-      // 4. Button-driven 8-Step Create Card Wizard (cw:*)
+      // 4. Button-driven single-field Create Card Wizard (cw:*)
       await sendCb('menu:createcard');
       await sendCb('cw:nm:2');
       await sendCb('cw:cl:WARRIOR');
       await sendCb('cw:rr:MYTHIC');
       await sendCb('cw:st:4');
-      await sendCb('cw:sp:mid');
+      await sendCb('cw:atk:12');
+      await sendCb('cw:def:5');
+      await sendCb('cw:hp:25');
       await sendCb('cw:ak:0');
+      await sendCb('cw:co:auto');
       await sendCb('cw:ek:none');
-      const confirmPrompt = await sendCb('cw:ws:lim50');
+      await sendCb('cw:pw:12');
+      await sendCb('cw:mu:5');
+      await sendCb('cw:bv:25');
+      await sendCb('cw:se:true');
+      await sendCb('cw:mp:Expose -1 DEF');
+      const confirmPrompt = await sendCb('cw:ms:100');
       assertAllCallbacksUnder64B(confirmPrompt.replies);
-      assert.ok(confirmPrompt.replies?.[0]?.text.includes('CREATE CARD · CONFIRMATION SUMMARY'));
+      assert.ok(confirmPrompt.replies?.[0]?.text.includes('CREATE CARD · REVIEW SUMMARY'));
 
       const wizardConfirm = await sendCb('cw:ok');
-      assert.ok(wizardConfirm.replies?.[0]?.text.includes('Card Registered!'));
+      assert.ok(wizardConfirm.replies?.[0]?.text.includes('Card Registered & Broadcast!'));
 
       // 5. Edit card stats -> verify existing player card instance syncs cleanly
       const regSyncRes = await fetch(`${baseUrl}/api/admin/cards`, {

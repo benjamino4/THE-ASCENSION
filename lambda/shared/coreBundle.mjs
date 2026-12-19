@@ -125,16 +125,38 @@ var ALL_CARD_ART_MOTIF_KEYS = [
   "paper-bag-phantom",
   "inverted-cat",
   "spiral-eye-mask",
-  "cracked-statue"
+  "cracked-statue",
+  "velvet-moth-oracle",
+  "neon-ronin-cat",
+  "gumball-golem",
+  "cassette-wraith",
+  "mossback-knight",
+  "obsidian-swan",
+  "pixel-jester",
+  "lunar-ramen-chef",
+  "rust-heart-automaton",
+  "candy-cane-viper",
+  "clockwork-owl",
+  "glitch-axolotl",
+  "paper-crane-shogun",
+  "mushroom-duelist",
+  "spiked-coral-brute",
+  "frost-lantern-yeti",
+  "magma-snail-tank",
+  "mirror-face-twin",
+  "void-balloon-pup",
+  "chrome-talon-falcon"
 ];
+var LIVING_CARD_ART_SUBSCRIPTION_DAYS = 30;
 var STORE_CATALOG = [
   {
     id: "living-card-art",
-    title: "Living Card Art Pack",
-    subtitle: "Animates card eyes, expressions, orbs & shadow smoke.",
-    badge: "PREMIUM",
+    title: "Living Card Art Pass",
+    subtitle: "30-day monthly pass: animates card art & visible to opponents in Arena.",
+    badge: "MONTHLY",
     category: "ART",
     defaultStars: 150,
+    subscriptionDays: LIVING_CARD_ART_SUBSCRIPTION_DAYS,
     cosmeticOnly: true
   },
   {
@@ -248,182 +270,7 @@ var SKILL_ICON_MOTIFS = [
   { key: "nerf-chain", label: "Iron Shackle", effectType: "STANCE_NERF" },
   { key: "nerf-crack", label: "Shatter Sigil", effectType: "STANCE_NERF" }
 ];
-var DEFAULT_DYNAMIC_SKILLS = [
-  {
-    skill_id: "emerald-chalice",
-    name: "Emerald Chalice",
-    type: "NORMAL",
-    effect_type: "HEALING",
-    icon_key: "heal-chalice",
-    category: "oracle",
-    rarity: "RARE",
-    shortDesc: "Restore +3 temp HP to 2 allies & +1 Core HP.",
-    target_count: 2,
-    target_scope: "ALL",
-    heal_per_card: 3,
-    core_heal: 1,
-    duration: "DUEL",
-    trigger_phase: "PHASE_2_FLEX",
-    frequency: "ONCE_PER_DUEL",
-    cooldown_seconds: 0,
-    unlock_source: { kind: "RANK", refId: "E" },
-    active: true,
-    maxLevel: 5,
-    baseCost: 30
-  },
-  {
-    skill_id: "iron-surge",
-    name: "Iron Surge",
-    type: "NORMAL",
-    effect_type: "BOOSTER",
-    icon_key: "boost-chevron",
-    category: "combat",
-    rarity: "RARE",
-    shortDesc: "Boost 2 allies +2 ATK for this phase.",
-    target_count: 2,
-    target_scope: "ALL",
-    stat_type: "ATK",
-    boost_amount: 2,
-    duration: "PHASE",
-    trigger_phase: "PHASE_2_FLEX",
-    frequency: "ONCE_PER_PHASE",
-    cooldown_seconds: 0,
-    unlock_source: { kind: "RANK", refId: "E" },
-    active: true,
-    maxLevel: 5,
-    baseCost: 30
-  },
-  {
-    skill_id: "bastion-anvil",
-    name: "Bastion Anvil",
-    type: "NORMAL",
-    effect_type: "BOOSTER",
-    icon_key: "boost-anvil",
-    category: "utility",
-    rarity: "COMMON",
-    shortDesc: "Fortify Sentinel with +3 DEF this phase.",
-    target_count: 1,
-    target_scope: "SENTINEL",
-    stat_type: "DEF",
-    boost_amount: 3,
-    duration: "PHASE",
-    trigger_phase: "PHASE_2_FLEX",
-    frequency: "ONCE_PER_PHASE",
-    cooldown_seconds: 0,
-    unlock_source: { kind: "RANK", refId: "E" },
-    active: true,
-    maxLevel: 5,
-    baseCost: 25
-  },
-  {
-    skill_id: "astral-swap",
-    name: "Astral Swap",
-    type: "SPECIAL",
-    effect_type: "STANCE_SWAP",
-    icon_key: "swap-twin-arrows",
-    category: "shadow",
-    rarity: "LEGENDARY",
-    shortDesc: "Stance I: Swap 1 enemy card with your slot card. 2h CD.",
-    target_count: 1,
-    target_scope: "ALL",
-    duration: "DUEL",
-    trigger_phase: "PHASE_2_FLEX",
-    frequency: "ONCE_PER_PHASE",
-    cooldown_seconds: 7200,
-    unlock_source: { kind: "SCENARIO", refId: "crimson-gate" },
-    active: true,
-    maxLevel: 5,
-    baseCost: 50
-  },
-  {
-    skill_id: "shatter-curse",
-    name: "Shatter Curse",
-    type: "SPECIAL",
-    effect_type: "STANCE_NERF",
-    icon_key: "nerf-shard",
-    category: "combat",
-    rarity: "MYTHIC",
-    shortDesc: "Stance II: Reduce 1 enemy DEF by 2 for this phase.",
-    target_count: 1,
-    target_scope: "ALL",
-    stat_type: "DEF",
-    reduction_amount: 2,
-    duration: "PHASE",
-    trigger_phase: "PHASE_2_FLEX",
-    frequency: "ONCE_PER_PHASE",
-    cooldown_seconds: 1800,
-    unlock_source: { kind: "QUEST", refId: "q-crimson-trial" },
-    active: true,
-    maxLevel: 5,
-    baseCost: 40
-  },
-  {
-    skill_id: "lotus-sanctum",
-    name: "Lotus Sanctum",
-    type: "NORMAL",
-    effect_type: "HEALING",
-    icon_key: "heal-bloom",
-    category: "oracle",
-    rarity: "MYTHIC",
-    shortDesc: "Restore +4 temp HP to 1 Warrior & +2 Core HP.",
-    target_count: 1,
-    target_scope: "WARRIOR",
-    heal_per_card: 4,
-    core_heal: 2,
-    duration: "DUEL",
-    trigger_phase: "POST_CLASH",
-    frequency: "ONCE_PER_DUEL",
-    cooldown_seconds: 0,
-    unlock_source: { kind: "RANK", refId: "D" },
-    active: true,
-    maxLevel: 5,
-    baseCost: 35
-  },
-  {
-    skill_id: "warlord-banner",
-    name: "Warlord Banner",
-    type: "NORMAL",
-    effect_type: "BOOSTER",
-    icon_key: "boost-banner",
-    category: "combat",
-    rarity: "MYTHIC",
-    shortDesc: "Boost 3 allies +1 ATK for the entire duel.",
-    target_count: 3,
-    target_scope: "ALL",
-    stat_type: "ATK",
-    boost_amount: 1,
-    duration: "DUEL",
-    trigger_phase: "PHASE_1_AUTO_CLASH",
-    frequency: "ONCE_PER_DUEL",
-    cooldown_seconds: 0,
-    unlock_source: { kind: "RANK", refId: "D" },
-    active: true,
-    maxLevel: 5,
-    baseCost: 35
-  },
-  {
-    skill_id: "ruin-meteor",
-    name: "Ruin Meteor",
-    type: "NORMAL",
-    effect_type: "STANCE_NERF",
-    icon_key: "nerf-meteor",
-    category: "shadow",
-    rarity: "MYTHIC",
-    shortDesc: "Stance II: Reduce 1 enemy ATK by 3 this phase.",
-    target_count: 1,
-    target_scope: "ALL",
-    stat_type: "ATK",
-    reduction_amount: 3,
-    duration: "PHASE",
-    trigger_phase: "PHASE_2_FLEX",
-    frequency: "ONCE_PER_PHASE",
-    cooldown_seconds: 900,
-    unlock_source: { kind: "RANK", refId: "D" },
-    active: true,
-    maxLevel: 5,
-    baseCost: 40
-  }
-];
+var DEFAULT_DYNAMIC_SKILLS = [];
 function getSkillEffectSummary(skill) {
   if (skill.effect_type === "HEALING") {
     const h = skill.heal_per_card ?? 0;
@@ -578,39 +425,15 @@ var INITIAL_PLAYER_STATE = {
   deckSlots: ["c1", "c2", "c3", null, null],
   unlockedFoils: ["none"],
   equippedFoil: "none",
-  equippedSkillIds: ["emerald-chalice", "iron-surge"],
-  skillLevels: {
-    "shadow-affinity": 1,
-    "prophets-eye": 1,
-    "blade-resonance": 1,
-    "aegis-ward": 1,
-    "chain-weaver": 1,
-    "sovereigns-echo": 1,
-    "collectors-focus": 1,
-    gatebreaker: 1,
-    "emerald-chalice": 1,
-    "iron-surge": 1,
-    "astral-swap": 1,
-    "shatter-curse": 1
-  },
-  ownedSkillIds: [
-    "shadow-affinity",
-    "prophets-eye",
-    "blade-resonance",
-    "aegis-ward",
-    "chain-weaver",
-    "sovereigns-echo",
-    "collectors-focus",
-    "gatebreaker",
-    "emerald-chalice",
-    "iron-surge",
-    "astral-swap",
-    "shatter-curse"
-  ],
+  equippedSkillIds: [],
+  skillLevels: {},
+  ownedSkillIds: [],
   skillCooldowns: {},
   rankSkillChoices: {},
+  dynamicSkills: [],
   packOpenCount: 0,
   livingCardArt: false,
+  livingCardArtExpiresAt: null,
   storeUnlocks: [],
   storeGiftedItems: [],
   eliteAuraUnlocked: false,
@@ -1573,28 +1396,36 @@ function getDuplicateBaseCores(rarity, cfg) {
 function pickCardFromPoolByRarity(rarity, pickSeed, pool = PACK_CARD_POOL, weightOverrides = {}) {
   const candidates = pool.filter((c) => c.rarity === rarity);
   const source = candidates.length > 0 ? candidates : pool.length > 0 ? pool : PACK_CARD_POOL;
-  const weighted = source.map((c) => ({
-    card: c,
-    weight: Math.max(1, Math.round(weightOverrides[c.id] ?? c.packWeight ?? 10))
-  }));
-  const totalWeight = weighted.reduce((acc, w) => acc + w.weight, 0);
+  const weighted = source.map((c) => {
+    const rawW = weightOverrides[c.id] ?? c.packWeight ?? 10;
+    return {
+      card: c,
+      weight: Math.max(0, Math.round(rawW))
+    };
+  });
+  const eligible = weighted.filter((w) => w.weight > 0);
+  const poolToRoll = eligible.length > 0 ? eligible : weighted.map((w) => ({ ...w, weight: 1 }));
+  const totalWeight = poolToRoll.reduce((acc, w) => acc + w.weight, 0);
   if (totalWeight <= 0) return source[0];
   let roll = Math.floor(seededUnit(pickSeed) * totalWeight);
-  for (const item of weighted) {
+  for (const item of poolToRoll) {
     if (roll < item.weight) return item.card;
     roll -= item.weight;
   }
-  return source[Math.abs(pickSeed) % source.length];
+  return poolToRoll[Math.abs(pickSeed) % poolToRoll.length].card;
 }
 function unsealObsidianPack(state, opts) {
   const cfg = opts?.packConfig;
   const cost = opts?.cost ?? cfg?.packPrice ?? 40;
   if (state.cores < cost) {
-    return { nextState: state, opened: null, error: `Need ${cost} Cores to unseal pack.` };
+    return { nextState: state, opened: null, error: `Not enough Cores \u2014 need ${cost}` };
   }
-  const supplyFiltered = opts?.cardPool && opts.cardPool.length >= 2 ? opts.cardPool.filter(
-    (c) => typeof c.maxSupply !== "number" || c.maxSupply <= 0 || (c.mintedCount ?? 0) < c.maxSupply
-  ) : PACK_CARD_POOL;
+  const isSupplyAvailable = (c) => {
+    if (typeof c.maxSupply !== "number" || c.maxSupply <= 0) return true;
+    const current = typeof c.existingCount === "number" ? c.existingCount : c.mintedCount ?? 0;
+    return current < c.maxSupply;
+  };
+  const supplyFiltered = opts?.cardPool && opts.cardPool.length >= 2 ? opts.cardPool.filter(isSupplyAvailable) : PACK_CARD_POOL.filter(isSupplyAvailable);
   const activePool = supplyFiltered.length >= 2 ? supplyFiltered : PACK_CARD_POOL;
   const packIdx = state.packOpenCount ?? 0;
   const hasSeed = typeof opts?.seed === "number";
@@ -1660,6 +1491,8 @@ function unsealObsidianPack(state, opts) {
         duplicateCores: dupCores
       };
     }
+    const nextSerial = (template.mintedCount ?? 0) + 1;
+    const nextExisting = typeof template.existingCount === "number" ? template.existingCount + 1 : nextSerial;
     const newCard = {
       ...scaled,
       id: `${template.id}-${packIdx + 1}-${idx + 1}`,
@@ -1668,6 +1501,9 @@ function unsealObsidianPack(state, opts) {
       baseDef: scaled.def,
       baseHp: scaled.hp,
       starTier: rolledStarTier,
+      serialNumber: nextSerial,
+      existingCount: nextExisting,
+      maxSupply: template.maxSupply ?? null,
       equipped: false
     };
     workingDeck = [...workingDeck, newCard];
@@ -1696,24 +1532,43 @@ function unsealObsidianPack(state, opts) {
     }
   };
 }
+function isLivingCardArtActive(state, nowMs = Date.now()) {
+  const expiresAt = state.livingCardArtExpiresAt;
+  if (expiresAt) {
+    const expMs = Date.parse(expiresAt);
+    if (Number.isFinite(expMs)) {
+      return expMs > nowMs;
+    }
+  }
+  return Boolean(state.livingCardArt);
+}
 function isStoreItemOwned(state, itemId) {
+  if (itemId === "living-card-art") return isLivingCardArtActive(state);
   const unlocks = new Set(state.storeUnlocks ?? []);
   if (unlocks.has(itemId)) return true;
-  if (itemId === "living-card-art") return Boolean(state.livingCardArt);
   if (itemId === "elite-aura") return Boolean(state.eliteAuraUnlocked);
   if (itemId === "extra-emotes") return Boolean(state.emotePackUnlocked);
   if (itemId === "founder-bundle") return Boolean(state.founderBundleUnlocked);
   return false;
 }
-function applyStoreUnlockToState(state, itemId) {
+function applyStoreUnlockToState(state, itemId, opts) {
+  const nowMs = opts?.nowMs ?? Date.now();
+  const subDays = opts?.subscriptionDays ?? LIVING_CARD_ART_SUBSCRIPTION_DAYS;
+  const extendLivingArt = () => {
+    const existingMs = state.livingCardArtExpiresAt ? Date.parse(state.livingCardArtExpiresAt) : NaN;
+    const baseMs = Number.isFinite(existingMs) && existingMs > nowMs ? existingMs : nowMs;
+    return new Date(baseMs + subDays * 24 * 60 * 60 * 1e3).toISOString();
+  };
   const unlocks = new Set(state.storeUnlocks ?? []);
   unlocks.add(itemId);
-  let livingCardArt = Boolean(state.livingCardArt);
+  let livingCardArt = isLivingCardArtActive(state, nowMs);
+  let livingCardArtExpiresAt = state.livingCardArtExpiresAt ?? null;
   let eliteAuraUnlocked = Boolean(state.eliteAuraUnlocked);
   let emotePackUnlocked = Boolean(state.emotePackUnlocked);
   let founderBundleUnlocked = Boolean(state.founderBundleUnlocked);
   if (itemId === "living-card-art") {
     livingCardArt = true;
+    livingCardArtExpiresAt = extendLivingArt();
   } else if (itemId === "elite-aura") {
     eliteAuraUnlocked = true;
   } else if (itemId === "extra-emotes") {
@@ -1721,6 +1576,7 @@ function applyStoreUnlockToState(state, itemId) {
   } else if (itemId === "founder-bundle") {
     founderBundleUnlocked = true;
     livingCardArt = true;
+    livingCardArtExpiresAt = extendLivingArt();
     eliteAuraUnlocked = true;
     emotePackUnlocked = true;
     unlocks.add("living-card-art");
@@ -1730,6 +1586,7 @@ function applyStoreUnlockToState(state, itemId) {
   return {
     ...state,
     livingCardArt,
+    livingCardArtExpiresAt,
     eliteAuraUnlocked,
     emotePackUnlocked,
     founderBundleUnlocked,
@@ -2210,6 +2067,9 @@ function hydrateCard(raw, ownerSide = "PLAYER", liquidHpScale = 1) {
     artMotifKey: raw.artMotifKey,
     visualColor: raw.visualColor,
     shadowExtractable: raw.shadowExtractable,
+    serialNumber: raw.serialNumber,
+    existingCount: raw.existingCount,
+    maxSupply: raw.maxSupply,
     statusTags: raw.penaltyTag ? [raw.penaltyTag] : [],
     defeated: currentHp <= 0,
     ownerSide,
@@ -2388,6 +2248,8 @@ function createInitialColiseumState(deck, opts) {
     perfectFitSentinelDef: pfSentinel,
     perfectFitMageSpecial: pfMage,
     awakeningHpThreshold,
+    playerLivingArt: Boolean(opts?.playerLivingArt),
+    opponentLivingArt: Boolean(opts?.opponentLivingArt),
     phase: is2v2 ? "PRE_MATCH" : "PLANNING",
     playerName,
     playerRank,
@@ -4063,7 +3925,9 @@ function createBattleStateFromPlayer(opts) {
     activeScenario: opts.activeScenario,
     maxTurns: opts.maxTurns,
     unlimitedTurns: opts.unlimitedTurns,
-    balanceConfig: opts.balanceConfig
+    balanceConfig: opts.balanceConfig,
+    playerLivingArt: opts.playerLivingArt,
+    opponentLivingArt: opts.opponentLivingArt
   });
 }
 function resolveSeededPreMatchLeader(state, seed, nonce, opts) {
@@ -4859,6 +4723,7 @@ function validateAndBuildEffect(raw, existingRegistry) {
   if (rawParams.cardHeal === void 0 && (rawParams.cardHpDelta !== void 0 || rawParams.hpDelta !== void 0)) {
     rawParams.cardHeal = rawParams.cardHpDelta ?? rawParams.hpDelta;
   }
+  const adminOverride = Boolean(raw.adminOverride);
   const validatedParams = {};
   for (const [k, bound] of Object.entries(EFFECT_BOUNDS)) {
     const val = rawParams[k];
@@ -4866,29 +4731,34 @@ function validateAndBuildEffect(raw, existingRegistry) {
     if (typeof val !== "number" || !Number.isFinite(val) || !Number.isInteger(val)) {
       return { ok: false, error: `Effect parameter '${k}' must be an integer.` };
     }
-    if (val < bound.min || val > bound.max) {
+    if (!adminOverride && (val < bound.min || val > bound.max)) {
       return {
         ok: false,
         error: `Effect parameter '${k}'=${val} violates fairness bounds [${bound.min}..${bound.max}] (prevents infinite scaling / Turn-1 KO / uncapped DEF).`
       };
     }
+    if (adminOverride && val < 0) {
+      return { ok: false, error: `Effect parameter '${k}' must be a non-negative integer.` };
+    }
     if (val > 0) {
       validatedParams[k] = val;
     }
   }
-  const totalDefWall = (validatedParams.defBoost ?? 0) + (validatedParams.shield ?? 0);
-  if (totalDefWall > 6) {
-    return {
-      ok: false,
-      error: `Combined defBoost + shield (${totalDefWall}) exceeds fairness cap of 6 (prevents uncapped DEF wall).`
-    };
-  }
-  const totalBurst = (validatedParams.atkBoost ?? 0) + (validatedParams.hpDrain ?? 0) + (validatedParams.chainBonus ?? 0) + (validatedParams.onDeathAtkShard ?? 0);
-  if (totalBurst > 6) {
-    return {
-      ok: false,
-      error: `Combined offensive burst (${totalBurst}) exceeds fairness cap of 6 (prevents Turn-1 instant KO).`
-    };
+  if (!adminOverride) {
+    const totalDefWall = (validatedParams.defBoost ?? 0) + (validatedParams.shield ?? 0);
+    if (totalDefWall > 6) {
+      return {
+        ok: false,
+        error: `Combined defBoost + shield (${totalDefWall}) exceeds fairness cap of 6 (prevents uncapped DEF wall).`
+      };
+    }
+    const totalBurst = (validatedParams.atkBoost ?? 0) + (validatedParams.hpDrain ?? 0) + (validatedParams.chainBonus ?? 0) + (validatedParams.onDeathAtkShard ?? 0);
+    if (totalBurst > 6) {
+      return {
+        ok: false,
+        error: `Combined offensive burst (${totalBurst}) exceeds fairness cap of 6 (prevents Turn-1 instant KO).`
+      };
+    }
   }
   if (Object.keys(validatedParams).length === 0) {
     return { ok: false, error: "Effect must include at least one positive numeric parameter." };
@@ -4942,25 +4812,32 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
     return { ok: false, error: "Star tier must be an integer between 0 and 5." };
   }
   const starTier = starTierRaw;
+  const adminOverride = Boolean(raw.adminOverride);
   const atk = Number(raw.atk);
   const def = Number(raw.def);
   const hp = Number(raw.hp ?? raw.cardHp);
-  if (!Number.isInteger(atk) || !Number.isInteger(def) || !Number.isInteger(hp) || atk < 1 || def < 1 || hp < 6) {
-    return { ok: false, error: "ATK (>=1), DEF (>=1), and Card HP (>=6) must be valid integers." };
-  }
-  const budget = CARD_STAT_BUDGETS[rarity][starTier];
-  const totalStats = atk + def + hp;
-  if (atk > budget.maxAtk || def > budget.maxDef || hp > budget.maxHp) {
+  const minHp = adminOverride ? 1 : 6;
+  if (!Number.isInteger(atk) || !Number.isInteger(def) || !Number.isInteger(hp) || atk < 1 || def < 1 || hp < minHp) {
     return {
       ok: false,
-      error: `Stats exceed ${rarity} ${starTier}\u2605 caps (max ATK ${budget.maxAtk}, DEF ${budget.maxDef}, HP ${budget.maxHp}).`
+      error: `ATK (>=1), DEF (>=1), and Card HP (>=${minHp}) must be valid integers.`
     };
   }
-  if (totalStats < budget.minTotal || totalStats > budget.maxTotal) {
-    return {
-      ok: false,
-      error: `Total stat budget (${totalStats}) outside ${rarity} ${starTier}\u2605 allowed range [${budget.minTotal}..${budget.maxTotal}].`
-    };
+  if (!adminOverride) {
+    const budget = CARD_STAT_BUDGETS[rarity][starTier];
+    const totalStats = atk + def + hp;
+    if (atk > budget.maxAtk || def > budget.maxDef || hp > budget.maxHp) {
+      return {
+        ok: false,
+        error: `Stats exceed ${rarity} ${starTier}\u2605 caps (max ATK ${budget.maxAtk}, DEF ${budget.maxDef}, HP ${budget.maxHp}).`
+      };
+    }
+    if (totalStats < budget.minTotal || totalStats > budget.maxTotal) {
+      return {
+        ok: false,
+        error: `Total stat budget (${totalStats}) outside ${rarity} ${starTier}\u2605 allowed range [${budget.minTotal}..${budget.maxTotal}].`
+      };
+    }
   }
   let effectId;
   if (typeof raw.effectId === "string" && raw.effectId.trim().length > 0 && raw.effectId.trim().toLowerCase() !== "none") {
@@ -4974,8 +4851,8 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
     }
     effectId = candidateId;
   }
-  const mythicPenalty = typeof raw.mythicPenalty === "string" && raw.mythicPenalty.trim().length > 0 ? raw.mythicPenalty.trim().slice(0, 64) : void 0;
-  if (rarity === "MYTHIC" && effectId && !mythicPenalty) {
+  const mythicPenalty = typeof raw.mythicPenalty === "string" && raw.mythicPenalty.trim().length > 0 && raw.mythicPenalty.trim().toLowerCase() !== "none" ? raw.mythicPenalty.trim().slice(0, 64) : void 0;
+  if (!adminOverride && rarity === "MYTHIC" && effectId && !mythicPenalty) {
     return {
       ok: false,
       error: 'MYTHIC cards with an attached effect require a mythicPenalty (e.g. "Recoil -1 Core" or "Expose -1 DEF").'
@@ -4984,27 +4861,40 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
   const validSpecials = ["Heal", "Shield", "Double Attack", "Steal", "Pierce", "Drain"];
   const special = typeof raw.special === "string" && validSpecials.includes(raw.special) ? raw.special : classToDefaultSpecial(classType);
   const packWeight = raw.packWeight !== void 0 ? Number(raw.packWeight) : 10;
-  if (!Number.isFinite(packWeight) || packWeight < 1 || packWeight > 100) {
-    return { ok: false, error: "packWeight must be between 1 and 100." };
+  if (!Number.isFinite(packWeight) || packWeight < (adminOverride ? 0 : 1) || !adminOverride && packWeight > 100) {
+    return {
+      ok: false,
+      error: adminOverride ? "packWeight must be a non-negative number (>= 0)." : "packWeight must be between 1 and 100."
+    };
   }
   const maxUpgradeCap = raw.maxUpgradeCap !== void 0 ? Number(raw.maxUpgradeCap) : rarity === "SHADOW" ? 0 : 5;
-  if (!Number.isInteger(maxUpgradeCap) || maxUpgradeCap < 0 || maxUpgradeCap > 5) {
-    return { ok: false, error: "maxUpgradeCap must be an integer between 0 and 5." };
+  if (!Number.isInteger(maxUpgradeCap) || maxUpgradeCap < 0 || !adminOverride && maxUpgradeCap > 5) {
+    return {
+      ok: false,
+      error: adminOverride ? "maxUpgradeCap must be an integer >= 0." : "maxUpgradeCap must be an integer between 0 and 5."
+    };
   }
   const burnValue = raw.burnValue !== void 0 ? Number(raw.burnValue) : rarity === "LEGENDARY" ? 30 : rarity === "MYTHIC" ? 25 : rarity === "RARE" ? 20 : 15;
-  if (!Number.isInteger(burnValue) || burnValue < 5 || burnValue > 100) {
-    return { ok: false, error: "burnValue must be an integer between 5 and 100." };
+  if (!Number.isInteger(burnValue) || burnValue < (adminOverride ? 0 : 5) || !adminOverride && burnValue > 100) {
+    return {
+      ok: false,
+      error: adminOverride ? "burnValue must be an integer >= 0." : "burnValue must be an integer between 5 and 100."
+    };
   }
   const shadowExtractable = raw.shadowExtractable !== void 0 ? Boolean(raw.shadowExtractable) : rarity !== "SHADOW";
   let maxSupply = null;
   if (raw.maxSupply !== void 0 && raw.maxSupply !== null && raw.maxSupply !== "" && String(raw.maxSupply).toLowerCase() !== "unlimited") {
     const parsedSupply = Number(raw.maxSupply);
-    if (!Number.isInteger(parsedSupply) || parsedSupply < 1 || parsedSupply > 1e5) {
-      return { ok: false, error: "maxSupply must be null/unlimited or an integer between 1 and 100000." };
+    if (!Number.isInteger(parsedSupply) || parsedSupply < 1 || !adminOverride && parsedSupply > 1e5) {
+      return {
+        ok: false,
+        error: adminOverride ? "maxSupply must be null/unlimited or an integer >= 1." : "maxSupply must be null/unlimited or an integer between 1 and 100000."
+      };
     }
     maxSupply = parsedSupply;
   }
   const mintedCount = raw.mintedCount !== void 0 && Number.isInteger(Number(raw.mintedCount)) ? Math.max(0, Number(raw.mintedCount)) : 0;
+  const existingCount = raw.existingCount !== void 0 && Number.isInteger(Number(raw.existingCount)) ? Math.max(0, Number(raw.existingCount)) : mintedCount;
   const rawMotif = typeof raw.artMotifKey === "string" && raw.artMotifKey.trim() ? raw.artMotifKey.trim().toLowerCase().slice(0, 48) : "";
   const artMotifKey = ALL_CARD_ART_MOTIF_KEYS.includes(rawMotif) ? rawMotif : rawMotif || name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   const visualColor = typeof raw.visualColor === "string" && /^#[0-9a-fA-F]{6}$/.test(raw.visualColor.trim()) ? raw.visualColor.trim() : classType === "WARRIOR" ? "#DC2626" : classType === "SENTINEL" ? "#0284C7" : classType === "SHADOW" ? "#71717A" : "#7C3AED";
@@ -5040,6 +4930,7 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
       burnValue,
       maxSupply,
       mintedCount,
+      existingCount,
       shadowExtractable,
       active: true,
       created_by: adminId,
@@ -5280,16 +5171,7 @@ function getAiRankProfile(rank) {
   return AI_RANK_PROFILES[normalized] ?? AI_RANK_PROFILES.B;
 }
 function createDefaultSkillRegistry() {
-  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
-  const out = {};
-  for (const s of DEFAULT_DYNAMIC_SKILLS) {
-    out[s.skill_id] = {
-      ...structuredClone(s),
-      created_at: s.created_at ?? nowIso,
-      updated_at: s.updated_at ?? nowIso
-    };
-  }
-  return out;
+  return {};
 }
 function createDefaultBotsRegistry(globalCards) {
   const active = Object.values(globalCards).filter((c) => c.active);
@@ -5373,8 +5255,36 @@ function hydrateDbDefaults(db) {
   if (!db.bots_registry || typeof db.bots_registry !== "object" || Object.keys(db.bots_registry).length === 0) {
     db.bots_registry = createDefaultBotsRegistry(db.global_cards ?? {});
   }
-  if (!db.skill_registry || typeof db.skill_registry !== "object" || Object.keys(db.skill_registry).length === 0) {
-    db.skill_registry = createDefaultSkillRegistry();
+  if (!db.skill_registry || typeof db.skill_registry !== "object") {
+    db.skill_registry = {};
+  }
+  const activeSkillIds = new Set(Object.keys(db.skill_registry));
+  for (const p of Object.values(db.players)) {
+    if (Array.isArray(p.equipped_skill_ids)) {
+      p.equipped_skill_ids = p.equipped_skill_ids.filter((id) => activeSkillIds.has(id));
+    }
+    if (Array.isArray(p.owned_skill_ids)) {
+      p.owned_skill_ids = p.owned_skill_ids.filter((id) => activeSkillIds.has(id));
+    }
+    if (p.rank_skill_choices && typeof p.rank_skill_choices === "object") {
+      for (const [rankKey, skId] of Object.entries(p.rank_skill_choices)) {
+        if (!activeSkillIds.has(skId)) {
+          delete p.rank_skill_choices[rankKey];
+        }
+      }
+    }
+    if (p.skill_levels && typeof p.skill_levels === "object") {
+      for (const skId of Object.keys(p.skill_levels)) {
+        if (!activeSkillIds.has(skId)) {
+          delete p.skill_levels[skId];
+        }
+      }
+    }
+  }
+  for (const gc of Object.values(db.global_cards)) {
+    if (typeof gc.existingCount !== "number" || !Number.isFinite(gc.existingCount)) {
+      gc.existingCount = typeof gc.mintedCount === "number" && Number.isFinite(gc.mintedCount) ? Math.max(0, gc.mintedCount) : 0;
+    }
   }
   ensureStoreConfig(db);
   db.game_config = {
@@ -5408,6 +5318,7 @@ function pushPlayerMailboxNotification(db, playerId, notif) {
     title: notif.title,
     message: notif.message,
     ...notif.details ? { details: notif.details } : {},
+    ...notif.cardPreview ? { cardPreview: notif.cardPreview } : {},
     created_at: notif.created_at ?? (/* @__PURE__ */ new Date()).toISOString(),
     read: notif.read ?? false
   };
@@ -5552,7 +5463,10 @@ function shadowCardToInventoryRecord(playerId, card) {
     visual_color: card.visualColor,
     max_upgrade_cap: card.maxUpgradeCap,
     burn_value: card.burnValue,
-    shadow_extractable: card.shadowExtractable
+    shadow_extractable: card.shadowExtractable,
+    serial_number: card.serialNumber,
+    existing_count: card.existingCount,
+    max_supply: card.maxSupply
   };
 }
 function inventoryRecordToShadowCard(rec) {
@@ -5591,6 +5505,9 @@ function inventoryRecordToShadowCard(rec) {
     maxUpgradeCap: rec.max_upgrade_cap,
     burnValue: rec.burn_value,
     shadowExtractable: rec.shadow_extractable,
+    serialNumber: rec.serial_number,
+    existingCount: rec.existing_count,
+    maxSupply: rec.max_supply,
     equipped: Boolean(rec.equipped)
   };
 }
@@ -5811,6 +5728,7 @@ function createInitialPlayerInDb(db, params) {
     rank_skill_choices: {},
     pack_open_count: INITIAL_PLAYER_STATE.packOpenCount,
     living_card_art: false,
+    living_card_art_expires_at: null,
     unlocked_living_art: false,
     store_unlocks: [],
     store_gifted_items: [],
@@ -5876,10 +5794,16 @@ function getPlayerCombinedDeck(db, playerId) {
   const normal = (db.cards_inventory[playerId] ?? []).map(inventoryRecordToShadowCard);
   const player = db.players[playerId];
   const equippedSet = new Set((player?.deck_slots ?? []).filter((id) => id !== null));
-  const combined = [...shadows, ...normal].map((c) => ({
-    ...c,
-    equipped: equippedSet.has(c.id)
-  }));
+  const combined = [...shadows, ...normal].map((c) => {
+    const sourceId = c.sourceCardId ?? c.id;
+    const gc = db.global_cards?.[sourceId];
+    return {
+      ...c,
+      maxSupply: gc ? gc.maxSupply ?? null : c.maxSupply ?? null,
+      existingCount: gc ? Math.max(0, gc.existingCount ?? gc.mintedCount ?? 0) : c.existingCount,
+      equipped: equippedSet.has(c.id)
+    };
+  });
   return combined;
 }
 function syncPlayerFromClientDeckMutation(db, playerId, nextState) {
@@ -5992,14 +5916,18 @@ function toClientPlayerState(db, playerId) {
     deckSlots,
     unlockedFoils: Array.isArray(p.unlocked_foils) ? [...p.unlocked_foils] : ["none"],
     equippedFoil: p.equipped_foil ?? "none",
-    equippedSkillIds: Array.isArray(p.equipped_skill_ids) ? [...p.equipped_skill_ids] : [...INITIAL_PLAYER_STATE.equippedSkillIds],
-    skillLevels: p.skill_levels && typeof p.skill_levels === "object" ? { ...p.skill_levels } : { ...INITIAL_PLAYER_STATE.skillLevels },
-    ownedSkillIds: Array.isArray(p.owned_skill_ids) ? [...p.owned_skill_ids] : [...INITIAL_PLAYER_STATE.ownedSkillIds ?? []],
+    equippedSkillIds: Array.isArray(p.equipped_skill_ids) ? p.equipped_skill_ids.filter((id) => Boolean(db.skill_registry?.[id])) : [],
+    skillLevels: p.skill_levels && typeof p.skill_levels === "object" ? { ...p.skill_levels } : {},
+    ownedSkillIds: Array.isArray(p.owned_skill_ids) ? p.owned_skill_ids.filter((id) => Boolean(db.skill_registry?.[id])) : [],
     skillCooldowns: p.skill_cooldowns && typeof p.skill_cooldowns === "object" ? { ...p.skill_cooldowns } : {},
     rankSkillChoices: p.rank_skill_choices && typeof p.rank_skill_choices === "object" ? { ...p.rank_skill_choices } : {},
-    dynamicSkills: Object.values(db.skill_registry ?? createDefaultSkillRegistry()).filter((s) => s.active !== false),
+    dynamicSkills: Object.values(db.skill_registry ?? {}).filter((s) => s.active !== false),
     packOpenCount: p.pack_open_count ?? 0,
-    livingCardArt: Boolean(p.living_card_art || p.unlocked_living_art),
+    livingCardArt: isLivingCardArtActive({
+      livingCardArt: Boolean(p.living_card_art || p.unlocked_living_art),
+      livingCardArtExpiresAt: p.living_card_art_expires_at ?? null
+    }),
+    livingCardArtExpiresAt: p.living_card_art_expires_at ?? null,
     storeUnlocks: Array.isArray(p.store_unlocks) ? [...p.store_unlocks] : [],
     storeGiftedItems: Array.isArray(p.store_gifted_items) ? [...p.store_gifted_items] : [],
     eliteAuraUnlocked: Boolean(p.elite_aura_unlocked),
@@ -6079,6 +6007,11 @@ function buildPlayerStoreCatalog(db, playerId) {
     const effectiveStars = Math.max(0, Math.round(rawStars));
     const isGiftedFree = !owned && effectiveStars === 0;
     const isPriceless = !owned && effectiveStars === 0 && !isFreeGranted;
+    const isLivingSub = item.id === "living-card-art";
+    const livingActive = isLivingSub ? isLivingCardArtActive({
+      livingCardArt: Boolean(player?.living_card_art || player?.unlocked_living_art),
+      livingCardArtExpiresAt: player?.living_card_art_expires_at ?? null
+    }) : owned;
     return {
       ...item,
       title: ov?.title ?? item.title,
@@ -6087,8 +6020,12 @@ function buildPlayerStoreCatalog(db, playerId) {
       effectiveStars,
       isGiftedFree,
       isPriceless,
-      gifted: isFreeGranted && owned ? true : isFreeGranted,
-      owned
+      gifted: isFreeGranted && livingActive ? true : isFreeGranted,
+      owned: isLivingSub ? livingActive : owned,
+      ...isLivingSub ? {
+        expiresAt: player?.living_card_art_expires_at ?? null,
+        subscriptionActive: livingActive
+      } : {}
     };
   });
   const customItems = (cfg.customItems ?? []).filter((item) => item.active !== false && !disabled.has(item.id)).map((item) => {
@@ -6124,6 +6061,7 @@ function applyStoreUnlockToPlayerRecord(db, playerId, itemId, opts) {
   const current = toClientPlayerState(db, playerId);
   const next = applyStoreUnlockToState(current, itemId);
   p.living_card_art = Boolean(next.livingCardArt);
+  p.living_card_art_expires_at = next.livingCardArtExpiresAt ?? null;
   p.unlocked_living_art = Boolean(next.livingCardArt);
   p.elite_aura_unlocked = Boolean(next.eliteAuraUnlocked);
   p.emote_pack_unlocked = Boolean(next.emotePackUnlocked);
@@ -6230,6 +6168,29 @@ function persistBattleCardStates(db, playerId, duel, battleId) {
       }
     };
   });
+  if (destroyedSet.size > 0 && db.global_cards) {
+    const decrementedIds = /* @__PURE__ */ new Set();
+    const decrementGlobal = (sourceId) => {
+      if (!sourceId || !db.global_cards[sourceId]) return;
+      const gc = db.global_cards[sourceId];
+      const cur = typeof gc.existingCount === "number" ? gc.existingCount : gc.mintedCount ?? 0;
+      gc.existingCount = Math.max(0, cur - 1);
+      gc.updated_at = nowIso;
+    };
+    for (const rec of existingInv) {
+      if (destroyedSet.has(rec.card_id) && !decrementedIds.has(rec.card_id)) {
+        decrementedIds.add(rec.card_id);
+        decrementGlobal(rec.source_card_id ?? rec.card_id);
+      }
+    }
+    for (const shd of existingShadows) {
+      const cid = shd.monochrome_copy_data.id;
+      if (destroyedSet.has(cid) && !decrementedIds.has(cid)) {
+        decrementedIds.add(cid);
+        decrementGlobal(shd.original_card_id ?? shd.monochrome_copy_data.sourceCardId ?? cid);
+      }
+    }
+  }
   if (destroyedSet.size > 0 && Array.isArray(player.deck_slots)) {
     player.deck_slots = player.deck_slots.map(
       (slotId) => slotId && destroyedSet.has(slotId) ? null : slotId
@@ -6384,7 +6345,11 @@ function adminCreateEffect(db, actor, rawPayload) {
   };
 }
 function adminCreateCard(db, actor, rawPayload) {
-  const res = validateAndBuildCard(rawPayload, db.effect_registry, actor.adminId);
+  const effectivePayload = {
+    ...rawPayload,
+    adminOverride: rawPayload.adminOverride !== false
+  };
+  const res = validateAndBuildCard(effectivePayload, db.effect_registry, actor.adminId);
   if (!res.ok) {
     appendAdminAuditLog(db, {
       admin_id: actor.adminId,
@@ -6410,12 +6375,43 @@ function adminCreateCard(db, actor, rawPayload) {
     });
     return { ok: false, status: 409, error: err };
   }
+  res.card.existingCount = res.card.existingCount ?? 0;
   db.global_cards[res.card.id] = res.card;
+  const attachedEff = res.card.effectId ? db.effect_registry[res.card.effectId] : void 0;
+  const supplyLabel = res.card.maxSupply ? `0 / ${res.card.maxSupply}` : "Unlimited";
+  let notifiedPlayers = 0;
+  for (const player of Object.values(db.players)) {
+    pushPlayerMailboxNotification(db, player.player_id, {
+      category: "NEW_CARD",
+      title: `New Card: ${res.card.name}`,
+      message: `${res.card.rarity} ${res.card.classType} (${res.card.starTier}\u2605) added to Summon Packs! ATK ${res.card.atk} \xB7 DEF ${res.card.def} \xB7 HP ${res.card.hp}.`,
+      details: `Supply: ${supplyLabel}${attachedEff ? ` \xB7 Effect: ${attachedEff.name}` : ""}`,
+      cardPreview: {
+        id: res.card.id,
+        name: res.card.name,
+        classType: res.card.classType,
+        rarity: res.card.rarity,
+        starTier: res.card.starTier,
+        atk: res.card.atk,
+        def: res.card.def,
+        hp: res.card.hp ?? 10,
+        special: res.card.special,
+        effectName: attachedEff?.name,
+        effectSummary: attachedEff?.description_template,
+        artMotifKey: res.card.artMotifKey,
+        visualColor: res.card.visualColor,
+        mythicPenalty: res.card.mythicPenalty,
+        existingCount: res.card.existingCount ?? 0,
+        maxSupply: res.card.maxSupply ?? null
+      }
+    });
+    notifiedPlayers += 1;
+  }
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: "CREATE_CARD",
     target: res.card.id,
-    payload: rawPayload,
+    payload: { ...rawPayload, notifiedPlayers },
     ip: actor.ip,
     result: "SUCCESS"
   });
@@ -6424,7 +6420,8 @@ function adminCreateCard(db, actor, rawPayload) {
     status: 201,
     data: {
       card: res.card,
-      totalCards: Object.keys(db.global_cards).length
+      totalCards: Object.keys(db.global_cards).length,
+      notifiedPlayers
     }
   };
 }
@@ -6462,7 +6459,9 @@ function adminEditCard(db, actor, cardId, updates) {
     mintedCount: updates.mintedCount !== void 0 ? updates.mintedCount : existing.mintedCount,
     shadowExtractable: updates.shadowExtractable ?? existing.shadowExtractable,
     artMotifKey: updates.artMotifKey ?? existing.artMotifKey,
-    visualColor: updates.visualColor ?? existing.visualColor
+    visualColor: updates.visualColor ?? existing.visualColor,
+    existingCount: updates.existingCount !== void 0 ? updates.existingCount : existing.existingCount,
+    adminOverride: updates.adminOverride !== false
   };
   const validated = validateAndBuildCard(mergedPayload, db.effect_registry, actor.adminId);
   if (!validated.ok) {
@@ -6751,10 +6750,19 @@ function adminGiftPlayer(db, actor, payload) {
       });
       return { ok: false, status: 404, error: err };
     }
+    const curExisting = typeof template.existingCount === "number" ? template.existingCount : template.mintedCount ?? 0;
+    const nextSerial = (template.mintedCount ?? 0) + 1;
+    const nextExisting = curExisting + 1;
+    template.mintedCount = nextSerial;
+    template.existingCount = nextExisting;
+    template.updated_at = (/* @__PURE__ */ new Date()).toISOString();
     const newCard = {
       ...template,
       id: `${template.id}-gift-${crypto4.randomBytes(3).toString("hex")}`,
       sourceCardId: template.id,
+      serialNumber: nextSerial,
+      existingCount: nextExisting,
+      maxSupply: template.maxSupply ?? null,
       equipped: false
     };
     const inv = db.cards_inventory[player.player_id] ?? [];
@@ -6762,6 +6770,7 @@ function adminGiftPlayer(db, actor, payload) {
     db.cards_inventory[player.player_id] = inv;
     granted.cardId = newCard.id;
     granted.cardName = newCard.name;
+    granted.serialNumber = nextSerial;
   }
   if (payload.shadowCardId) {
     const template = db.global_cards[payload.shadowCardId];
@@ -7854,9 +7863,6 @@ var VALID_ICON_KEYS = new Set(SKILL_ICON_MOTIFS.map((m) => m.key));
 function ensureSkillRegistry(db) {
   if (!db.skill_registry || typeof db.skill_registry !== "object") {
     db.skill_registry = {};
-    for (const s of DEFAULT_DYNAMIC_SKILLS) {
-      db.skill_registry[s.skill_id] = { ...s };
-    }
   }
   return db.skill_registry;
 }
@@ -9102,7 +9108,12 @@ function createMatchedPvpBattle(db, ownerPlayerId, opponentPlayerId, mode, fromS
     activeScenario,
     unlimitedTurns: true,
     maxTurns: 999,
-    balanceConfig: db.game_config
+    balanceConfig: db.game_config,
+    playerLivingArt: Boolean(clientPlayer.livingCardArt),
+    opponentLivingArt: isLivingCardArtActive({
+      livingCardArt: Boolean(opp.living_card_art || opp.unlocked_living_art),
+      livingCardArtExpiresAt: opp.living_card_art_expires_at ?? null
+    })
   });
   const battleId = `btl-pvp-${crypto6.randomBytes(8).toString("hex")}`;
   const seed = crypto6.randomBytes(16).toString("hex");
@@ -9353,7 +9364,9 @@ function botFallbackServerMatchmaking(db, playerId, opts = {}) {
     activeScenario,
     unlimitedTurns: true,
     maxTurns: 999,
-    balanceConfig: db.game_config
+    balanceConfig: db.game_config,
+    playerLivingArt: Boolean(clientPlayer.livingCardArt),
+    opponentLivingArt: false
   });
   const battleId = `btl-bot-${crypto6.randomBytes(8).toString("hex")}`;
   const seed = crypto6.randomBytes(16).toString("hex");
@@ -9931,15 +9944,23 @@ function formatAntiCheatLogsPage(db, page = 1, severity) {
   };
 }
 function buildCreateCardPreviewText(draft) {
+  const rarity = String(draft.rarity ?? "COMMON");
+  const stars = Math.max(0, Math.min(5, Number(draft.starTier ?? 0)));
+  const b = CARD_STAT_BUDGETS[rarity]?.[stars] ?? CARD_STAT_BUDGETS.COMMON[0];
+  const atk = Number(draft.atk ?? 0);
+  const def = Number(draft.def ?? 0);
+  const hp = Number(draft.hp ?? 0);
+  const overCap = atk > b.maxAtk || def > b.maxDef || hp > b.maxHp || atk + def + hp > b.maxTotal;
   return [
-    `CREATE CARD \xB7 CONFIRMATION SUMMARY`,
+    `CREATE CARD \xB7 REVIEW SUMMARY`,
     `Name: ${String(draft.name ?? "Unnamed")}`,
-    `Class: ${String(draft.classType ?? "WARRIOR")} \xB7 Rarity: ${String(draft.rarity ?? "COMMON")} \xB7 Stars: ${String(draft.starTier ?? 0)}\u2605`,
-    `Stats: ATK ${String(draft.atk ?? "?")} / DEF ${String(draft.def ?? "?")} / HP ${String(draft.hp ?? "?")}`,
-    `Art Motif: ${String(draft.artMotifKey ?? "auto")}`,
+    `Class: ${String(draft.classType ?? "WARRIOR")} \xB7 Rarity: ${rarity} \xB7 Stars: ${stars}\u2605`,
+    `Stats: ATK ${atk} / DEF ${def} / HP ${hp}${overCap ? " \u26A1 (Admin Override)" : ""}`,
+    `Art Motif: ${String(draft.artMotifKey ?? "auto")} \xB7 Color: ${String(draft.visualColor ?? "Auto")}`,
     `Effect: ${String(draft.effectId ?? "None")}`,
-    `Pack Weight: ${String(draft.packWeight ?? 10)} \xB7 Supply: ${draft.maxSupply ? String(draft.maxSupply) : "Unlimited"}`,
-    draft.mythicPenalty ? `Mythic Penalty: ${String(draft.mythicPenalty)}` : null
+    `Pack Weight: ${String(draft.packWeight ?? 10)} \xB7 Max Upgrade: ${String(draft.maxUpgradeCap ?? 5)} \xB7 Burn Value: ${String(draft.burnValue ?? 15)}`,
+    `Shadow Extractable: ${draft.shadowExtractable === false ? "No" : "Yes"} \xB7 Supply: ${draft.maxSupply ? String(draft.maxSupply) : "Unlimited"}`,
+    draft.mythicPenalty ? `Mythic Penalty: ${String(draft.mythicPenalty)}` : `Mythic Penalty: None`
   ].filter(Boolean).join("\n");
 }
 function isAuthorizedAdminChat(chat, senderId) {
@@ -10421,14 +10442,124 @@ ${detail.text}`,
         );
         return;
       }
-      if (data === "menu:createcard") {
-        setWizard("createcard", 1, {});
+      const sendMotifPage = (pageNum) => {
+        const perPage = 6;
+        const totalPages = Math.max(1, Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perPage));
+        const safeP = Math.min(totalPages, Math.max(1, pageNum));
+        const slice = ALL_CARD_ART_MOTIF_KEYS.slice((safeP - 1) * perPage, safeP * perPage);
+        const rows = [];
+        for (let i = 0; i < slice.length; i += 2) {
+          const idxA = (safeP - 1) * perPage + i;
+          const r = [btn(slice[i], `cw:ak:${idxA}`)];
+          if (slice[i + 1]) r.push(btn(slice[i + 1], `cw:ak:${idxA + 1}`));
+          rows.push(r);
+        }
+        rows.push([btn("\u2728 Auto Match", "cw:ak:auto")]);
         reply(
-          `CREATE CARD (Step 1/8) \xB7 Enter new Card Name (2\u201348 chars), or tap a quick template name:`,
+          `CREATE CARD (Step 8/16) \xB7 Choose Drawn Art Motif (Page ${safeP}/${totalPages}):`,
+          withNav(rows, { back: "menu:createcard", page: safeP, totalPages, pagePrefix: "cw:ap:" })
+        );
+      };
+      const sendColorStep = () => {
+        reply(
+          `CREATE CARD (Step 9/16) \xB7 Choose accent color hex or send "#RRGGBB":`,
           withNav(
             [
-              [btn("Fridge Paladin", "cw:nm:0"), btn("Teapot Pyromancer", "cw:nm:1")],
-              [btn("Rubber Duck Reaper", "cw:nm:2")]
+              [btn("Crimson #DC2626", "cw:co:#DC2626"), btn("Cobalt #0284C7", "cw:co:#0284C7")],
+              [btn("Violet #7C3AED", "cw:co:#7C3AED"), btn("Gold #F59E0B", "cw:co:#F59E0B")],
+              [btn("Emerald #10B981", "cw:co:#10B981"), btn("\u2728 Auto Color", "cw:co:auto")]
+            ],
+            { back: "menu:createcard" }
+          )
+        );
+      };
+      const sendEffectPage = (pageNum) => {
+        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+        const perPage = 6;
+        const totalPages = Math.max(1, Math.ceil(effs.length / perPage));
+        const safeP = Math.min(totalPages, Math.max(1, pageNum));
+        const slice = effs.slice((safeP - 1) * perPage, safeP * perPage);
+        const rows = slice.map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ek:${(safeP - 1) * perPage + i}`)]);
+        rows.push([btn("None (No Effect)", "cw:ek:none")]);
+        reply(
+          `CREATE CARD (Step 10/16) \xB7 Choose Effect (Page ${safeP}/${totalPages}):`,
+          withNav(rows, { back: "menu:createcard", page: safeP, totalPages, pagePrefix: "cw:ep:" })
+        );
+      };
+      const sendPackWeightStep = () => {
+        reply(
+          `CREATE CARD (Step 11/16) \xB7 Enter Pack Weight (single integer >= 0; 0 = excluded from packs):`,
+          withNav(
+            [[btn("0", "cw:pw:0"), btn("5", "cw:pw:5"), btn("12", "cw:pw:12"), btn("25", "cw:pw:25")]],
+            { back: "menu:createcard" }
+          )
+        );
+      };
+      const sendMaxUpgradeStep = () => {
+        reply(
+          `CREATE CARD (Step 12/16) \xB7 Enter Max Upgrade Cap (single integer >= 0):`,
+          withNav(
+            [[btn("0", "cw:mu:0"), btn("3", "cw:mu:3"), btn("5", "cw:mu:5"), btn("10", "cw:mu:10")]],
+            { back: "menu:createcard" }
+          )
+        );
+      };
+      const sendBurnValueStep = () => {
+        reply(
+          `CREATE CARD (Step 13/16) \xB7 Enter Burn Value in Cores (single integer >= 0):`,
+          withNav(
+            [[btn("10", "cw:bv:10"), btn("20", "cw:bv:20"), btn("30", "cw:bv:30"), btn("50", "cw:bv:50")]],
+            { back: "menu:createcard" }
+          )
+        );
+      };
+      const sendShadowStep = () => {
+        reply(
+          `CREATE CARD (Step 14/16) \xB7 Shadow Extractable?`,
+          withNav(
+            [[btn("\u2705 Yes", "cw:se:true"), btn("\u274C No", "cw:se:false")]],
+            { back: "menu:createcard" }
+          )
+        );
+      };
+      const sendPenaltyStep = () => {
+        reply(
+          `CREATE CARD (Step 15/16) \xB7 Mythic Penalty (send text or tap None / preset):`,
+          withNav(
+            [
+              [btn("None", "cw:mp:none"), btn("Recoil -1 Core", "cw:mp:Recoil -1 Core")],
+              [btn("Expose -1 DEF", "cw:mp:Expose -1 DEF"), btn("Burn -1 HP", "cw:mp:Burn -1 HP")]
+            ],
+            { back: "menu:createcard" }
+          )
+        );
+      };
+      const sendSupplyStep = () => {
+        reply(
+          `CREATE CARD (Step 16/16) \xB7 Max Supply N (single integer >= 1, or Unlimited):`,
+          withNav(
+            [
+              [btn("25", "cw:ms:25"), btn("100", "cw:ms:100"), btn("1000", "cw:ms:1000")],
+              [btn("\u221E Unlimited", "cw:ms:unlimited")]
+            ],
+            { back: "menu:createcard" }
+          )
+        );
+      };
+      const sendReviewStep = () => {
+        reply(
+          buildCreateCardPreviewText(wiz2.draft),
+          withNav([[btn("\u2705 Confirm Create Card", "cw:ok"), btn("\u274C Cancel", "menu:cards:1")]], { back: "menu:createcard" })
+        );
+      };
+      if (data === "menu:createcard") {
+        setWizard("createcard", 1, { adminOverride: true });
+        reply(
+          `CREATE CARD (Step 1/16) \xB7 Enter new Card Name (2\u201348 chars), or tap a quick name:`,
+          withNav(
+            [
+              [btn("Obsidian Moth", "cw:nm:0"), btn("Neon Ronin Cat", "cw:nm:1")],
+              [btn("Clockwork Owl", "cw:nm:2")]
             ],
             { back: "menu:cards:1" }
           )
@@ -10436,11 +10567,11 @@ ${detail.text}`,
         return;
       }
       if (data.startsWith("cw:nm:") && wiz2?.flow === "createcard") {
-        const samples = ["Fridge Paladin", "Teapot Pyromancer", "Rubber Duck Reaper"];
+        const samples = ["Obsidian Moth", "Neon Ronin Cat", "Clockwork Owl"];
         wiz2.draft.name = samples[Number(data.slice("cw:nm:".length))] ?? "Abyssal Vessel";
         wiz2.step = 2;
         reply(
-          `CREATE CARD (Step 2/8) \xB7 Name: ${String(wiz2.draft.name)}
+          `CREATE CARD (Step 2/16) \xB7 Name: ${String(wiz2.draft.name)}
 Choose Class:`,
           withNav(
             [[btn("\u2694\uFE0F WARRIOR", "cw:cl:WARRIOR"), btn("\u{1F6E1}\uFE0F SENTINEL", "cw:cl:SENTINEL")], [btn("\u2728 MAGE", "cw:cl:MAGE"), btn("\u{1F311} SHADOW", "cw:cl:SHADOW")]],
@@ -10453,7 +10584,7 @@ Choose Class:`,
         wiz2.draft.classType = data.slice("cw:cl:".length);
         wiz2.step = 3;
         reply(
-          `CREATE CARD (Step 3/8) \xB7 Class: ${String(wiz2.draft.classType)}
+          `CREATE CARD (Step 3/16) \xB7 Class: ${String(wiz2.draft.classType)}
 Choose Rarity:`,
           withNav(
             [
@@ -10470,7 +10601,7 @@ Choose Rarity:`,
         wiz2.draft.rarity = data.slice("cw:rr:".length);
         wiz2.step = 4;
         reply(
-          `CREATE CARD (Step 4/8) \xB7 Rarity: ${String(wiz2.draft.rarity)}
+          `CREATE CARD (Step 4/16) \xB7 Rarity: ${String(wiz2.draft.rarity)}
 Choose Star Tier (0\u2605\u20135\u2605):`,
           withNav(
             [
@@ -10486,63 +10617,50 @@ Choose Star Tier (0\u2605\u20135\u2605):`,
         const stars = Number(data.slice("cw:st:".length));
         wiz2.draft.starTier = stars;
         wiz2.step = 5;
-        const rarity = String(wiz2.draft.rarity ?? "COMMON");
-        const b = CARD_STAT_BUDGETS[rarity]?.[stars] ?? CARD_STAT_BUDGETS.COMMON[0];
         reply(
-          `CREATE CARD (Step 5/8) \xB7 ${rarity} ${stars}\u2605
-Budget: Total ${b.minTotal}..${b.maxTotal} (Max ${b.maxAtk}/${b.maxDef}/${b.maxHp})
-Tap a preset or type "ATK DEF HP":`,
+          `CREATE CARD (Step 5/16) \xB7 Enter ATK (single integer >= 1, no admin cap):`,
           withNav(
-            [[btn("Low", "cw:sp:low"), btn("Balanced", "cw:sp:mid"), btn("Max", "cw:sp:high")]],
+            [[btn("4", "cw:atk:4"), btn("6", "cw:atk:6"), btn("9", "cw:atk:9"), btn("12", "cw:atk:12")]],
             { back: "menu:createcard" }
           )
         );
         return;
       }
-      if (data.startsWith("cw:sp:") && wiz2?.flow === "createcard") {
-        const rarity = String(wiz2.draft.rarity ?? "COMMON");
-        const stars = Number(wiz2.draft.starTier ?? 0);
-        const b = CARD_STAT_BUDGETS[rarity]?.[stars] ?? CARD_STAT_BUDGETS.COMMON[0];
-        const tier = data.slice("cw:sp:".length);
-        const atk = tier === "low" ? Math.max(2, b.maxAtk - 2) : tier === "high" ? b.maxAtk : Math.max(2, b.maxAtk - 1);
-        const def = tier === "low" ? Math.max(2, b.maxDef - 2) : tier === "high" ? b.maxDef : Math.max(2, b.maxDef - 1);
-        const hp = Math.min(b.maxHp, Math.max(6, (tier === "high" ? b.maxTotal : Math.round((b.minTotal + b.maxTotal) / 2)) - atk - def));
-        wiz2.draft.atk = atk;
-        wiz2.draft.def = def;
-        wiz2.draft.hp = hp;
+      if (data.startsWith("cw:atk:") && wiz2?.flow === "createcard") {
+        wiz2.draft.atk = Math.max(1, Math.round(Number(data.slice("cw:atk:".length)) || 1));
         wiz2.step = 6;
-        const slice = ALL_CARD_ART_MOTIF_KEYS.slice(0, 6);
-        const rows = [];
-        for (let i = 0; i < slice.length; i += 2) {
-          const r = [btn(slice[i], `cw:ak:${i}`)];
-          if (slice[i + 1]) r.push(btn(slice[i + 1], `cw:ak:${i + 1}`));
-          rows.push(r);
-        }
-        rows.push([btn("\u2728 Auto Match", "cw:ak:auto")]);
         reply(
-          `CREATE CARD (Step 6/8) \xB7 Stats ${atk}/${def}/${hp}
-Choose Drawn Art Motif:`,
-          withNav(rows, { back: "menu:createcard", page: 1, totalPages: Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / 6), pagePrefix: "cw:ap:" })
+          `CREATE CARD (Step 6/16) \xB7 ATK = ${String(wiz2.draft.atk)}
+Enter DEF (single integer >= 1, no admin cap):`,
+          withNav(
+            [[btn("2", "cw:def:2"), btn("4", "cw:def:4"), btn("6", "cw:def:6"), btn("10", "cw:def:10")]],
+            { back: "menu:createcard" }
+          )
         );
+        return;
+      }
+      if (data.startsWith("cw:def:") && wiz2?.flow === "createcard") {
+        wiz2.draft.def = Math.max(1, Math.round(Number(data.slice("cw:def:".length)) || 1));
+        wiz2.step = 7;
+        reply(
+          `CREATE CARD (Step 7/16) \xB7 DEF = ${String(wiz2.draft.def)}
+Enter Card HP (single integer >= 1, no admin cap):`,
+          withNav(
+            [[btn("10", "cw:hp:10"), btn("14", "cw:hp:14"), btn("20", "cw:hp:20"), btn("30", "cw:hp:30")]],
+            { back: "menu:createcard" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("cw:hp:") && wiz2?.flow === "createcard") {
+        wiz2.draft.hp = Math.max(1, Math.round(Number(data.slice("cw:hp:".length)) || 10));
+        wiz2.step = 8;
+        sendMotifPage(1);
         return;
       }
       if (data.startsWith("cw:ap:") && wiz2?.flow === "createcard") {
         const pageNum = Math.max(1, Number(data.slice("cw:ap:".length)) || 1);
-        const perPage = 6;
-        const totalPages = Math.max(1, Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perPage));
-        const safeP = Math.min(totalPages, pageNum);
-        const slice = ALL_CARD_ART_MOTIF_KEYS.slice((safeP - 1) * perPage, safeP * perPage);
-        const rows = [];
-        for (let i = 0; i < slice.length; i += 2) {
-          const r = [btn(slice[i], `cw:ak:${(safeP - 1) * perPage + i}`)];
-          if (slice[i + 1]) r.push(btn(slice[i + 1], `cw:ak:${(safeP - 1) * perPage + i + 1}`));
-          rows.push(r);
-        }
-        rows.push([btn("\u2728 Auto Match", "cw:ak:auto")]);
-        reply(
-          `CREATE CARD (Step 6/8) \xB7 Choose Drawn Art Motif (Page ${safeP}/${totalPages}):`,
-          withNav(rows, { back: "menu:createcard", page: safeP, totalPages, pagePrefix: "cw:ap:" })
-        );
+        sendMotifPage(pageNum);
         return;
       }
       if (data.startsWith("cw:ak:") && wiz2?.flow === "createcard") {
@@ -10551,30 +10669,20 @@ Choose Drawn Art Motif:`,
           const motif = ALL_CARD_ART_MOTIF_KEYS[Number(key)];
           if (motif) wiz2.draft.artMotifKey = motif;
         }
-        wiz2.step = 7;
-        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
-        const slice = effs.slice(0, 6);
-        const rows = slice.map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ek:${i}`)]);
-        rows.push([btn("None (No Effect)", "cw:ek:none")]);
-        reply(
-          `CREATE CARD (Step 7/8) \xB7 Choose Effect:`,
-          withNav(rows, { back: "menu:createcard", page: 1, totalPages: Math.max(1, Math.ceil(effs.length / 6)), pagePrefix: "cw:ep:" })
-        );
+        wiz2.step = 9;
+        sendColorStep();
+        return;
+      }
+      if (data.startsWith("cw:co:") && wiz2?.flow === "createcard") {
+        const col = data.slice("cw:co:".length);
+        if (col !== "auto") wiz2.draft.visualColor = col;
+        wiz2.step = 10;
+        sendEffectPage(1);
         return;
       }
       if (data.startsWith("cw:ep:") && wiz2?.flow === "createcard") {
         const pageNum = Math.max(1, Number(data.slice("cw:ep:".length)) || 1);
-        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
-        const perPage = 6;
-        const totalPages = Math.max(1, Math.ceil(effs.length / perPage));
-        const safeP = Math.min(totalPages, pageNum);
-        const slice = effs.slice((safeP - 1) * perPage, safeP * perPage);
-        const rows = slice.map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ek:${(safeP - 1) * perPage + i}`)]);
-        rows.push([btn("None (No Effect)", "cw:ek:none")]);
-        reply(
-          `CREATE CARD (Step 7/8) \xB7 Choose Effect (Page ${safeP}/${totalPages}):`,
-          withNav(rows, { back: "menu:createcard", page: safeP, totalPages, pagePrefix: "cw:ep:" })
-        );
+        sendEffectPage(pageNum);
         return;
       }
       if (data.startsWith("cw:ek:") && wiz2?.flow === "createcard") {
@@ -10586,35 +10694,54 @@ Choose Drawn Art Motif:`,
           const eff = effs[Number(sel)];
           if (eff) wiz2.draft.effectId = eff.effect_id;
         }
-        if (wiz2.draft.rarity === "MYTHIC" && wiz2.draft.effectId && !wiz2.draft.mythicPenalty) {
-          wiz2.draft.mythicPenalty = "Recoil -1 Core";
-        }
-        wiz2.step = 8;
-        reply(
-          `CREATE CARD (Step 8/8) \xB7 Choose Pack Weight & Supply Cap:`,
-          withNav(
-            [
-              [btn("Standard (Wt 12, \u221E)", "cw:ws:std"), btn("Rare Drop (Wt 5, \u221E)", "cw:ws:rare")],
-              [btn("Limited 50 (Wt 8)", "cw:ws:lim50"), btn("Limited 25 (Wt 4)", "cw:ws:lim25")]
-            ],
-            { back: "menu:createcard" }
-          )
-        );
+        wiz2.step = 11;
+        sendPackWeightStep();
         return;
       }
-      if (data.startsWith("cw:ws:") && wiz2?.flow === "createcard") {
-        const preset = data.slice("cw:ws:".length);
-        wiz2.draft.packWeight = preset === "rare" ? 5 : preset === "lim50" ? 8 : preset === "lim25" ? 4 : 12;
-        wiz2.draft.maxSupply = preset === "lim50" ? 50 : preset === "lim25" ? 25 : null;
-        wiz2.step = 9;
-        reply(
-          buildCreateCardPreviewText(wiz2.draft),
-          withNav([[btn("\u2705 Confirm Create Card", "cw:ok")]], { back: "menu:createcard" })
-        );
+      if (data.startsWith("cw:pw:") && wiz2?.flow === "createcard") {
+        wiz2.draft.packWeight = Math.max(0, Math.round(Number(data.slice("cw:pw:".length)) || 0));
+        wiz2.step = 12;
+        sendMaxUpgradeStep();
+        return;
+      }
+      if (data.startsWith("cw:mu:") && wiz2?.flow === "createcard") {
+        wiz2.draft.maxUpgradeCap = Math.max(0, Math.round(Number(data.slice("cw:mu:".length)) || 0));
+        wiz2.step = 13;
+        sendBurnValueStep();
+        return;
+      }
+      if (data.startsWith("cw:bv:") && wiz2?.flow === "createcard") {
+        wiz2.draft.burnValue = Math.max(0, Math.round(Number(data.slice("cw:bv:".length)) || 0));
+        wiz2.step = 14;
+        sendShadowStep();
+        return;
+      }
+      if (data.startsWith("cw:se:") && wiz2?.flow === "createcard") {
+        wiz2.draft.shadowExtractable = data.slice("cw:se:".length) === "true";
+        wiz2.step = 15;
+        sendPenaltyStep();
+        return;
+      }
+      if (data.startsWith("cw:mp:") && wiz2?.flow === "createcard") {
+        const pen = data.slice("cw:mp:".length);
+        if (pen === "none") {
+          delete wiz2.draft.mythicPenalty;
+        } else {
+          wiz2.draft.mythicPenalty = pen;
+        }
+        wiz2.step = 16;
+        sendSupplyStep();
+        return;
+      }
+      if (data.startsWith("cw:ms:") && wiz2?.flow === "createcard") {
+        const rawSup = data.slice("cw:ms:".length);
+        wiz2.draft.maxSupply = rawSup === "unlimited" ? null : Math.max(1, Math.round(Number(rawSup) || 1));
+        wiz2.step = 17;
+        sendReviewStep();
         return;
       }
       if (data === "cw:ok" && wiz2?.flow === "createcard") {
-        const res = adminCreateCard(db, actor, wiz2.draft);
+        const res = adminCreateCard(db, actor, { ...wiz2.draft, adminOverride: true });
         clearWizard();
         if (!res.ok) {
           reply(`Card creation rejected: ${res.error}`, buildAdminMainMenu());
@@ -10622,12 +10749,13 @@ Choose Drawn Art Motif:`,
         }
         const c = res.data.card;
         reply(
-          `Card Registered!
+          `\u2705 Card Registered & Broadcast!
 ID: ${c.id}
 Name: ${c.name} (${c.rarity} ${c.starTier}\u2605)
 Stats: ATK ${c.atk} DEF ${c.def} HP ${c.hp}
-Motif: ${c.artMotifKey} \xB7 Supply: ${c.maxSupply ?? "\u221E"}
+Motif: ${c.artMotifKey} \xB7 Supply: ${c.maxSupply ? `0 / ${c.maxSupply}` : "\u221E"}
 Effect: ${c.effectId ?? "None"}
+Notified Players: ${res.data.notifiedPlayers}
 Global Pool Count: ${res.data.totalCards}`,
           buildAdminMainMenu()
         );
@@ -12891,23 +13019,39 @@ Total Effects: ${res.data.totalEffects}` : `Effect rejected: ${res.error}`
       }
     }
     if (wiz.flow === "createcard") {
+      const parseSingleInt = (raw, minVal) => {
+        if (!/^-?\d+$/.test(raw.trim())) return null;
+        const n = Number(raw.trim());
+        if (!Number.isInteger(n) || n < minVal) return null;
+        return n;
+      };
       if (wiz.step === 1) {
+        if (trimmed.length < 2 || trimmed.length > 48) {
+          reply("Card name must be 2\u201348 characters. Please enter again:");
+          return;
+        }
         wiz.draft.name = trimmed;
         wiz.step = 2;
         reply(
-          "CREATE CARD (Step 2/8) \xB7 Choose Class: WARRIOR, SENTINEL, MAGE, or SHADOW",
+          `CREATE CARD (Step 2/16) \xB7 Name: ${trimmed}
+Choose Class:`,
           withNav(
             [[btn("\u2694\uFE0F WARRIOR", "cw:cl:WARRIOR"), btn("\u{1F6E1}\uFE0F SENTINEL", "cw:cl:SENTINEL")], [btn("\u2728 MAGE", "cw:cl:MAGE"), btn("\u{1F311} SHADOW", "cw:cl:SHADOW")]],
-            { back: "menu:cards:1" }
+            { back: "menu:createcard" }
           )
         );
         return;
       }
       if (wiz.step === 2) {
-        wiz.draft.classType = trimmed.toUpperCase();
+        const cls = trimmed.toUpperCase();
+        if (!["WARRIOR", "SENTINEL", "MAGE", "SHADOW"].includes(cls)) {
+          reply("Please pick a class button (WARRIOR, SENTINEL, MAGE, or SHADOW):");
+          return;
+        }
+        wiz.draft.classType = cls;
         wiz.step = 3;
         reply(
-          "CREATE CARD (Step 3/8) \xB7 Choose Rarity: COMMON, RARE, MYTHIC, LEGENDARY, or SHADOW",
+          `CREATE CARD (Step 3/16) \xB7 Choose Rarity:`,
           withNav(
             [[btn("COMMON", "cw:rr:COMMON"), btn("RARE", "cw:rr:RARE")], [btn("MYTHIC", "cw:rr:MYTHIC"), btn("LEGENDARY", "cw:rr:LEGENDARY")], [btn("SHADOW", "cw:rr:SHADOW")]],
             { back: "menu:createcard" }
@@ -12916,84 +13060,238 @@ Total Effects: ${res.data.totalEffects}` : `Effect rejected: ${res.error}`
         return;
       }
       if (wiz.step === 3) {
-        wiz.draft.rarity = trimmed.toUpperCase();
+        const rar = trimmed.toUpperCase();
+        if (!["COMMON", "RARE", "MYTHIC", "LEGENDARY", "SHADOW"].includes(rar)) {
+          reply("Please pick a rarity button (COMMON, RARE, MYTHIC, LEGENDARY, SHADOW):");
+          return;
+        }
+        wiz.draft.rarity = rar;
         wiz.step = 4;
         reply(
-          "CREATE CARD (Step 4/8) \xB7 Enter Star Tier (0 to 5):",
+          `CREATE CARD (Step 4/16) \xB7 Choose Star Tier (0\u2605 to 5\u2605):`,
           withNav([[btn("0\u2605", "cw:st:0"), btn("1\u2605", "cw:st:1"), btn("2\u2605", "cw:st:2")], [btn("3\u2605", "cw:st:3"), btn("4\u2605", "cw:st:4"), btn("5\u2605", "cw:st:5")]], { back: "menu:createcard" })
         );
         return;
       }
       if (wiz.step === 4) {
-        wiz.draft.starTier = Number(trimmed);
+        const st = parseSingleInt(trimmed, 0);
+        if (st === null || st > 5) {
+          reply("Star tier must be a single integer from 0 to 5:");
+          return;
+        }
+        wiz.draft.starTier = st;
         wiz.step = 5;
         reply(
-          'CREATE CARD (Step 5/8) \xB7 Enter ATK DEF HP (space-separated, e.g. "6 4 13"):',
-          withNav([[btn("Low", "cw:sp:low"), btn("Balanced", "cw:sp:mid"), btn("Max", "cw:sp:high")]], { back: "menu:createcard" })
+          "CREATE CARD (Step 5/16) \xB7 Enter ATK (single integer >= 1, no admin cap):",
+          withNav([[btn("4", "cw:atk:4"), btn("6", "cw:atk:6"), btn("9", "cw:atk:9"), btn("12", "cw:atk:12")]], { back: "menu:createcard" })
         );
         return;
       }
       if (wiz.step === 5) {
-        const [a, d, h] = trimmed.split(/\s+/).map(Number);
-        wiz.draft.atk = a;
-        wiz.draft.def = d;
-        wiz.draft.hp = h;
+        const atk = parseSingleInt(trimmed, 1);
+        if (atk === null) {
+          reply('Please send a SINGLE positive integer for ATK (e.g. "12"). Do not combine ATK/DEF/HP in one message.');
+          return;
+        }
+        wiz.draft.atk = atk;
         wiz.step = 6;
         reply(
-          `CREATE CARD (Step 6/8) \xB7 Enter art motif & #hex color (e.g. "hoodie-void-kid #7C3AED" or "auto").
-Motifs: ${ALL_CARD_ART_MOTIF_KEYS.slice(0, 12).join(", ")} (+18 more)`
+          `CREATE CARD (Step 6/16) \xB7 ATK = ${atk}
+Enter DEF (single integer >= 1, no admin cap):`,
+          withNav([[btn("2", "cw:def:2"), btn("4", "cw:def:4"), btn("6", "cw:def:6"), btn("10", "cw:def:10")]], { back: "menu:createcard" })
         );
         return;
       }
       if (wiz.step === 6) {
-        if (trimmed.toLowerCase() !== "auto") {
-          const [motif, color] = trimmed.split(/\s+/);
-          if (motif) wiz.draft.artMotifKey = motif;
-          if (color) wiz.draft.visualColor = color;
+        const def = parseSingleInt(trimmed, 1);
+        if (def === null) {
+          reply('Please send a SINGLE positive integer for DEF (e.g. "5").');
+          return;
         }
+        wiz.draft.def = def;
         wiz.step = 7;
-        const effList = Object.values(db.effect_registry).filter((e) => e.enabled).slice(0, 8).map((e) => e.effect_id).join(", ");
-        reply(`CREATE CARD (Step 7/8) \xB7 Enter effect_id from Effect Registry (or "none").
-Available: ${effList}`);
+        reply(
+          `CREATE CARD (Step 7/16) \xB7 DEF = ${def}
+Enter Card HP (single integer >= 1, no admin cap):`,
+          withNav([[btn("10", "cw:hp:10"), btn("14", "cw:hp:14"), btn("20", "cw:hp:20"), btn("30", "cw:hp:30")]], { back: "menu:createcard" })
+        );
         return;
       }
       if (wiz.step === 7) {
-        if (trimmed.toLowerCase() !== "none") {
-          wiz.draft.effectId = trimmed;
+        const hp = parseSingleInt(trimmed, 1);
+        if (hp === null) {
+          reply('Please send a SINGLE positive integer for Card HP (e.g. "25").');
+          return;
         }
+        wiz.draft.hp = hp;
         wiz.step = 8;
+        const perPage = 6;
+        const slice = ALL_CARD_ART_MOTIF_KEYS.slice(0, perPage);
+        const rows = [];
+        for (let i = 0; i < slice.length; i += 2) {
+          const r = [btn(slice[i], `cw:ak:${i}`)];
+          if (slice[i + 1]) r.push(btn(slice[i + 1], `cw:ak:${i + 1}`));
+          rows.push(r);
+        }
+        rows.push([btn("\u2728 Auto Match", "cw:ak:auto")]);
         reply(
-          'CREATE CARD (Step 8/8) \xB7 Enter packWeight maxUpgradeCap burnValue shadowExtractable [mythicPenalty] [supply=N] (e.g. "12 5 25 true" or "12 5 25 true Recoil -1 Core"):'
+          `CREATE CARD (Step 8/16) \xB7 HP = ${hp}
+Choose Drawn Art Motif (Page 1/${Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perPage)}):`,
+          withNav(rows, { back: "menu:createcard", page: 1, totalPages: Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perPage), pagePrefix: "cw:ap:" })
         );
         return;
       }
       if (wiz.step === 8) {
-        const parts = trimmed.split(/\s+/);
-        if (parts[0]) wiz.draft.packWeight = Number(parts[0]);
-        if (parts[1]) wiz.draft.maxUpgradeCap = Number(parts[1]);
-        if (parts[2]) wiz.draft.burnValue = Number(parts[2]);
-        if (parts[3]) wiz.draft.shadowExtractable = parts[3] === "true";
-        const remaining = parts.slice(4);
-        const penaltyTokens = [];
-        for (const tok of remaining) {
-          if (tok.startsWith("supply=")) {
-            const val = tok.slice("supply=".length);
-            wiz.draft.maxSupply = val === "unlimited" ? null : Number(val);
-          } else {
-            penaltyTokens.push(tok);
-          }
+        if (trimmed.toLowerCase() !== "auto") {
+          wiz.draft.artMotifKey = trimmed.toLowerCase();
         }
-        if (penaltyTokens.length > 0) wiz.draft.mythicPenalty = penaltyTokens.join(" ");
-        const res = adminCreateCard(db, actor, wiz.draft);
-        clearWizard();
+        wiz.step = 9;
         reply(
-          res.ok ? `Card Registered!
-ID: ${res.data.card.id}
-Name: ${res.data.card.name} (${res.data.card.rarity} ${res.data.card.starTier}\u2605)
-Stats: ATK ${res.data.card.atk} DEF ${res.data.card.def} HP ${res.data.card.hp}
-Motif: ${res.data.card.artMotifKey} \xB7 Supply: ${res.data.card.maxSupply ?? "\u221E"}
-Effect: ${res.data.card.effectId ?? "None"}
-Global Pool Count: ${res.data.totalCards}` : `Card validation failed: ${res.error}`
+          'CREATE CARD (Step 9/16) \xB7 Choose accent color hex or send "#RRGGBB" (or "auto"):',
+          withNav(
+            [
+              [btn("Crimson #DC2626", "cw:co:#DC2626"), btn("Cobalt #0284C7", "cw:co:#0284C7")],
+              [btn("Violet #7C3AED", "cw:co:#7C3AED"), btn("Gold #F59E0B", "cw:co:#F59E0B")],
+              [btn("Emerald #10B981", "cw:co:#10B981"), btn("\u2728 Auto Color", "cw:co:auto")]
+            ],
+            { back: "menu:createcard" }
+          )
+        );
+        return;
+      }
+      if (wiz.step === 9) {
+        if (trimmed.toLowerCase() !== "auto") {
+          if (!/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+            reply('Please send a valid #RRGGBB hex color (e.g. "#7C3AED") or tap Auto Color:');
+            return;
+          }
+          wiz.draft.visualColor = trimmed;
+        }
+        wiz.step = 10;
+        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+        const rows = effs.slice(0, 6).map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ek:${i}`)]);
+        rows.push([btn("None (No Effect)", "cw:ek:none")]);
+        reply(
+          "CREATE CARD (Step 10/16) \xB7 Choose Effect:",
+          withNav(rows, { back: "menu:createcard", page: 1, totalPages: Math.max(1, Math.ceil(effs.length / 6)), pagePrefix: "cw:ep:" })
+        );
+        return;
+      }
+      if (wiz.step === 10) {
+        if (trimmed.toLowerCase() === "none") {
+          delete wiz.draft.effectId;
+        } else {
+          wiz.draft.effectId = trimmed;
+        }
+        wiz.step = 11;
+        reply(
+          "CREATE CARD (Step 11/16) \xB7 Enter Pack Weight (single integer >= 0; 0 = excluded from packs):",
+          withNav([[btn("0", "cw:pw:0"), btn("5", "cw:pw:5"), btn("12", "cw:pw:12"), btn("25", "cw:pw:25")]], { back: "menu:createcard" })
+        );
+        return;
+      }
+      if (wiz.step === 11) {
+        const pw = parseSingleInt(trimmed, 0);
+        if (pw === null) {
+          reply('Please send a SINGLE integer >= 0 for Pack Weight (e.g. "12").');
+          return;
+        }
+        wiz.draft.packWeight = pw;
+        wiz.step = 12;
+        reply(
+          "CREATE CARD (Step 12/16) \xB7 Enter Max Upgrade Cap (single integer >= 0):",
+          withNav([[btn("0", "cw:mu:0"), btn("3", "cw:mu:3"), btn("5", "cw:mu:5"), btn("10", "cw:mu:10")]], { back: "menu:createcard" })
+        );
+        return;
+      }
+      if (wiz.step === 12) {
+        const mu = parseSingleInt(trimmed, 0);
+        if (mu === null) {
+          reply('Please send a SINGLE integer >= 0 for Max Upgrade Cap (e.g. "5").');
+          return;
+        }
+        wiz.draft.maxUpgradeCap = mu;
+        wiz.step = 13;
+        reply(
+          "CREATE CARD (Step 13/16) \xB7 Enter Burn Value in Cores (single integer >= 0):",
+          withNav([[btn("10", "cw:bv:10"), btn("20", "cw:bv:20"), btn("30", "cw:bv:30"), btn("50", "cw:bv:50")]], { back: "menu:createcard" })
+        );
+        return;
+      }
+      if (wiz.step === 13) {
+        const bv = parseSingleInt(trimmed, 0);
+        if (bv === null) {
+          reply('Please send a SINGLE integer >= 0 for Burn Value (e.g. "25").');
+          return;
+        }
+        wiz.draft.burnValue = bv;
+        wiz.step = 14;
+        reply(
+          "CREATE CARD (Step 14/16) \xB7 Shadow Extractable?",
+          withNav([[btn("\u2705 Yes", "cw:se:true"), btn("\u274C No", "cw:se:false")]], { back: "menu:createcard" })
+        );
+        return;
+      }
+      if (wiz.step === 14) {
+        const low = trimmed.toLowerCase();
+        if (low !== "yes" && low !== "no" && low !== "true" && low !== "false") {
+          reply('Please tap Yes or No (or reply "yes" / "no").');
+          return;
+        }
+        wiz.draft.shadowExtractable = low === "yes" || low === "true";
+        wiz.step = 15;
+        reply(
+          "CREATE CARD (Step 15/16) \xB7 Mythic Penalty (send text or tap None / preset):",
+          withNav(
+            [
+              [btn("None", "cw:mp:none"), btn("Recoil -1 Core", "cw:mp:Recoil -1 Core")],
+              [btn("Expose -1 DEF", "cw:mp:Expose -1 DEF"), btn("Burn -1 HP", "cw:mp:Burn -1 HP")]
+            ],
+            { back: "menu:createcard" }
+          )
+        );
+        return;
+      }
+      if (wiz.step === 15) {
+        if (trimmed.toLowerCase() === "none") {
+          delete wiz.draft.mythicPenalty;
+        } else {
+          wiz.draft.mythicPenalty = trimmed.slice(0, 64);
+        }
+        wiz.step = 16;
+        reply(
+          'CREATE CARD (Step 16/16) \xB7 Max Supply N (single integer >= 1, or "unlimited"):',
+          withNav([[btn("25", "cw:ms:25"), btn("100", "cw:ms:100"), btn("1000", "cw:ms:1000")], [btn("\u221E Unlimited", "cw:ms:unlimited")]], { back: "menu:createcard" })
+        );
+        return;
+      }
+      if (wiz.step === 16) {
+        if (trimmed.toLowerCase() === "unlimited" || trimmed.toLowerCase() === "none" || trimmed === "\u221E") {
+          wiz.draft.maxSupply = null;
+        } else {
+          const ms = parseSingleInt(trimmed, 1);
+          if (ms === null) {
+            reply('Please send a SINGLE positive integer >= 1 for Max Supply (e.g. "100") or "unlimited".');
+            return;
+          }
+          wiz.draft.maxSupply = ms;
+        }
+        wiz.step = 17;
+        reply(
+          buildCreateCardPreviewText(wiz.draft),
+          withNav([[btn("\u2705 Confirm Create Card", "cw:ok"), btn("\u274C Cancel", "menu:cards:1")]], { back: "menu:createcard" })
+        );
+        return;
+      }
+      if (wiz.step === 17) {
+        if (trimmed.toLowerCase() === "cancel") {
+          clearWizard();
+          reply("Card creation cancelled.", buildAdminMainMenu());
+          return;
+        }
+        reply(
+          'Please tap "\u2705 Confirm Create Card" or "\u274C Cancel" below.',
+          withNav([[btn("\u2705 Confirm Create Card", "cw:ok"), btn("\u274C Cancel", "menu:cards:1")]], { back: "menu:createcard" })
         );
         return;
       }

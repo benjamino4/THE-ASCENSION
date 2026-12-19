@@ -6,6 +6,7 @@ import {
 } from '../src/gameCore.ts';
 import {
   getRankOrderIndex,
+  isLivingCardArtActive,
   type ArenaMode,
   type MatchmakingOpponentInfo,
 } from '../src/gameState.ts';
@@ -125,6 +126,11 @@ function createMatchedPvpBattle(
     unlimitedTurns: true,
     maxTurns: 999,
     balanceConfig: db.game_config,
+    playerLivingArt: Boolean(clientPlayer.livingCardArt),
+    opponentLivingArt: isLivingCardArtActive({
+      livingCardArt: Boolean(opp.living_card_art || opp.unlocked_living_art),
+      livingCardArtExpiresAt: opp.living_card_art_expires_at ?? null,
+    }),
   });
 
   const battleId = `btl-pvp-${crypto.randomBytes(8).toString('hex')}`;
@@ -433,6 +439,8 @@ export function botFallbackServerMatchmaking(
     unlimitedTurns: true,
     maxTurns: 999,
     balanceConfig: db.game_config,
+    playerLivingArt: Boolean(clientPlayer.livingCardArt),
+    opponentLivingArt: false,
   });
 
   const battleId = `btl-bot-${crypto.randomBytes(8).toString('hex')}`;

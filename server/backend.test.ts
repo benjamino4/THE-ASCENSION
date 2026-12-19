@@ -314,11 +314,39 @@ test('End-to-end API routes enforce Telegram HMAC auth, anti-cheat checksum/outc
       assert.equal(burnJson.updatedCard.upgradeLevel, 1);
     }
 
-    // 6. Skill equip/upgrade & Leaderboard fetch
+    // 6. Skill equip/upgrade (admin-created skill) & Leaderboard fetch
+    await store.runTransaction((db) => {
+      const pid = db.telegramIndex['55001122']!;
+      const p = db.players[pid]!;
+      db.skill_registry = db.skill_registry ?? {};
+      db.skill_registry['admin-test-skill'] = {
+        skill_id: 'admin-test-skill',
+        name: 'Admin Test Skill',
+        type: 'NORMAL',
+        effect_type: 'BOOSTER',
+        icon_key: 'boost-chevron',
+        category: 'combat',
+        rarity: 'RARE',
+        shortDesc: '+1 ATK to 1 card',
+        target_count: 1,
+        target_scope: 'ALL',
+        stat_type: 'ATK',
+        boost_amount: 1,
+        duration: 'PHASE',
+        trigger_phase: 'PHASE_1_AUTO_CLASH',
+        frequency: 'ONCE_PER_DUEL',
+        cooldown_seconds: 0,
+        unlock_source: { kind: 'ADMIN_GIFT' },
+        active: true,
+        maxLevel: 3,
+        baseCost: 20,
+      };
+      p.owned_skill_ids = Array.from(new Set([...(p.owned_skill_ids ?? []), 'admin-test-skill']));
+    });
     const skillRes = await fetch(`${baseUrl}/api/skills/equip`, {
       method: 'POST',
       headers: authHeaders,
-      body: JSON.stringify({ action: 'upgrade', skillId: 'shadow-affinity' }),
+      body: JSON.stringify({ action: 'upgrade', skillId: 'admin-test-skill' }),
     });
     assert.equal(skillRes.status, 200);
 
@@ -1087,169 +1115,111 @@ test('Passive Skill backend APIs: catalog, cooldown persistence on activate, per
       Authorization: `Bearer ${sessionToken}`,
     };
 
-    // Grant astral-swap ownership for testing
+    // 0. Default skill_registry starts EMPTY (no built-in passive skills)
+    const emptyCatRes = await fetch(`${baseUrl}/api/skills/catalog`, { headers });
+    assert.equal(emptyCatRes.status, 200);
+    const emptyCatJson = (await emptyCatRes.json()) as { skills: Array<{ skill_id: string }> };
+    assert.equal(emptyCatJson.skills.length, 0);
+
+    // Seed admin-created skills into db.skill_registry and grant ownership for testing
     await store.runTransaction((db) => {
+      db.skill_registry = db.skill_registry ?? {};
+      db.skill_registry['emerald-chalice'] = {
+        skill_id: 'emerald-chalice',
+        name: 'Emerald Chalice',
+        type: 'NORMAL',
+        effect_type: 'HEALING',
+        icon_key: 'heal-chalice',
+        category: 'oracle',
+        rarity: 'COMMON',
+        shortDesc: 'Restore +2 HP to 1 ally',
+        target_count: 1,
+        target_scope: 'ALL',
+        heal_per_card: 2,
+        duration: 'PHASE',
+        trigger_phase: 'PHASE_1_AUTO_CLASH',
+        frequency: 'ONCE_PER_DUEL',
+        cooldown_seconds: 0,
+        unlock_source: { kind: 'RANK', refId: 'E' },
+        active: true,
+        maxLevel: 3,
+        baseCost: 20,
+      };
+      db.skill_registry['iron-surge'] = {
+        skill_id: 'iron-surge',
+        name: 'Iron Surge',
+        type: 'NORMAL',
+        effect_type: 'BOOSTER',
+        icon_key: 'boost-chevron',
+        category: 'combat',
+        rarity: 'COMMON',
+        shortDesc: '+1 DEF to 1 ally',
+        target_count: 1,
+        target_scope: 'ALL',
+        stat_type: 'DEF',
+        boost_amount: 1,
+        duration: 'PHASE',
+        trigger_phase: 'PHASE_1_AUTO_CLASH',
+        frequency: 'ONCE_PER_DUEL',
+        cooldown_seconds: 0,
+        unlock_source: { kind: 'RANK', refId: 'E' },
+        active: true,
+        maxLevel: 3,
+        baseCost: 20,
+      };
+      db.skill_registry['astral-swap'] = {
+        skill_id: 'astral-swap',
+        name: 'Astral Swap',
+        type: 'SPECIAL',
+        effect_type: 'STANCE_SWAP',
+        icon_key: 'swap-twin-arrows',
+        category: 'shadow',
+        rarity: 'LEGENDARY',
+        shortDesc: 'Swap 1 ally with 1 enemy slot',
+        target_count: 1,
+        target_scope: 'ALL',
+        duration: 'DUEL',
+        trigger_phase: 'PHASE_1_AUTO_CLASH',
+        frequency: 'ONCE_PER_DUEL',
+        cooldown_seconds: 7200,
+        unlock_source: { kind: 'ADMIN_GIFT', refId: 'admin-event' },
+        active: true,
+        maxLevel: 1,
+        baseCost: 50,
+      };
+      db.skill_registry['shatter-curse'] = {
+        skill_id: 'shatter-curse',
+        name: 'Shatter Curse',
+        type: 'SPECIAL',
+        effect_type: 'STANCE_NERF',
+        icon_key: 'nerf-shard',
+        category: 'combat',
+        rarity: 'MYTHIC',
+        shortDesc: '-2 DEF to 1 enemy',
+        target_count: 1,
+        target_scope: 'ALL',
+        stat_type: 'DEF',
+        reduction_amount: 2,
+        duration: 'PHASE',
+        trigger_phase: 'PHASE_1_AUTO_CLASH',
+        frequency: 'ONCE_PER_DUEL',
+        cooldown_seconds: 0,
+        unlock_source: { kind: 'QUEST', refId: 'quest-dawn-1' },
+        active: true,
+        maxLevel: 3,
+        baseCost: 40,
+      };
       const pid = db.telegramIndex['778899']!;
       const p = db.players[pid]!;
-      p.owned_skill_ids = Array.from(new Set([...(p.owned_skill_ids ?? []), 'astral-swap']));
+      p.owned_skill_ids = Array.from(new Set([...(p.owned_skill_ids ?? []), 'emerald-chalice', 'astral-swap']));
       p.equipped_skill_ids = ['emerald-chalice', 'astral-swap'];
     });
 
-    // 1. Catalog endpoint lists seeded dynamic skills
+    // 1. Catalog endpoint lists admin-created dynamic skills
     const catRes = await fetch(`${baseUrl}/api/skills/catalog`, { headers });
     assert.equal(catRes.status, 200);
     const catJson = (await catRes.json()) as { skills: Array<{ skill_id: string }> };
-    assert.ok(catJson.skills.length >= 8);
-    assert.ok(catJson.skills.some((s) => s.skill_id === 'astral-swap'));
-
-    // 2. Activate STANCE_SWAP starts 2h cooldown and persists across GET /api/player/me
-    const dummyDuel = {
-      playerSlots: {
-        WARRIOR: { id: 'p1', name: 'P1', role: 'WARRIOR', atk: 5, def: 3, currentHp: 8, maxHp: 8, rarity: 'COMMON', power: 5, special: 'Pierce' },
-        SENTINEL: null,
-        MAGE: null,
-      },
-      playerHand: [],
-      opponentSlots: {
-        WARRIOR: { id: 'e1', name: 'E1', role: 'WARRIOR', atk: 4, def: 4, currentHp: 7, maxHp: 7, rarity: 'COMMON', power: 4, special: 'Shield' },
-        SENTINEL: null,
-        MAGE: null,
-      },
-      opponentPool: [],
-      playerHp: 20,
-      playerMaxHp: 20,
-      opponentHp: 20,
-      opponentMaxHp: 20,
-      combatLog: ['Ready'],
-      usedSkillIdsDuel: [],
-      usedSkillIdsPhase: [],
-      tempStatBuffs: [],
-    };
-    const actRes = await fetch(`${baseUrl}/api/skills/activate`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        skillId: 'astral-swap',
-        duel: dummyDuel,
-        playerSlotRole: 'WARRIOR',
-        enemySlotRole: 'WARRIOR',
-      }),
-    });
-    assert.equal(actRes.status, 200);
-    const actJson = (await actRes.json()) as {
-      ok: boolean;
-      cooldownStartedSec: number;
-      cooldownUntilMs: number | null;
-      duel: { playerSlots: { WARRIOR: { id: string } }; opponentSlots: { WARRIOR: { id: string } } };
-    };
-    assert.equal(actJson.ok, true);
-    assert.equal(actJson.cooldownStartedSec, 7200);
-    assert.ok(actJson.cooldownUntilMs && actJson.cooldownUntilMs > Date.now() + 7000 * 1000);
-    assert.equal(actJson.duel.playerSlots.WARRIOR.id, 'e1');
-    assert.equal(actJson.duel.opponentSlots.WARRIOR.id, 'p1');
-
-    // Reload -> cooldown persisted
-    const meRes = await fetch(`${baseUrl}/api/player/me`, { headers });
-    const meJson = (await meRes.json()) as { player: { skillCooldowns?: Record<string, number> } };
-    assert.ok((meJson.player.skillCooldowns?.['astral-swap'] ?? 0) > Date.now() + 7000 * 1000);
-
-    // Immediate re-activation blocked by cooldown
-    const reActRes = await fetch(`${baseUrl}/api/skills/activate`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        skillId: 'astral-swap',
-        duel: dummyDuel,
-        playerSlotRole: 'WARRIOR',
-        enemySlotRole: 'WARRIOR',
-      }),
-    });
-    assert.equal(reActRes.status, 400);
-
-    // 3. Permanent Rank 1-of-3 Skill Choice picker
-    const pick1 = await fetch(`${baseUrl}/api/skills/pick-rank`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ rank: 'E', skillId: 'emerald-chalice' }),
-    });
-    assert.equal(pick1.status, 200);
-    const pick1Json = (await pick1.json()) as { player: { rankSkillChoices?: Record<string, string> } };
-    assert.equal(pick1Json.player.rankSkillChoices?.E, 'emerald-chalice');
-
-    const pick2 = await fetch(`${baseUrl}/api/skills/pick-rank`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ rank: 'E', skillId: 'iron-surge' }),
-    });
-    assert.equal(pick2.status, 409);
-
-    // 4. Special Skill reward claim unlocks ownership and posts Mailbox notification
-    await store.runTransaction((db) => {
-      const pid = db.telegramIndex['778899']!;
-      const p = db.players[pid]!;
-      p.owned_skill_ids = (p.owned_skill_ids ?? []).filter((id) => id !== 'shatter-curse');
-    });
-    const claimRes = await fetch(`${baseUrl}/api/skills/claim-reward`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ skillId: 'shatter-curse', sourceId: 'quest-dawn-1' }),
-    });
-    assert.equal(claimRes.status, 200);
-    const claimJson = (await claimRes.json()) as { player: { ownedSkillIds?: string[] } };
-    assert.ok(claimJson.player.ownedSkillIds?.includes('shatter-curse'));
-
-    const hasMail = await store.readOnly((db) => {
-      const pid = db.telegramIndex['778899']!;
-      return (db.player_mailboxes[pid] ?? []).some(
-        (m) => m.title.includes('Special Skill Unlocked') && m.message.includes('Shatter Curse'),
-      );
-    });
-    assert.equal(hasMail, true);
-  } finally {
-    if (prevToken === undefined) {
-      delete process.env.TELEGRAM_BOT_TOKEN;
-    } else {
-      process.env.TELEGRAM_BOT_TOKEN = prevToken;
-    }
-    await close();
-  }
-});
-
-
-test('Passive Skill backend APIs: catalog, cooldown persistence on activate, permanent rank pick, and special reward mailbox claim', async () => {
-  const prevToken = process.env.TELEGRAM_BOT_TOKEN;
-  process.env.TELEGRAM_BOT_TOKEN = TEST_BOT_TOKEN;
-  const { baseUrl, close, store } = await startTestServer();
-  try {
-    const initData = makeSignedInitData(778899, 'skill_tester');
-    const authRes = await fetch(`${baseUrl}/api/auth/telegram`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': initData,
-      },
-      body: JSON.stringify({}),
-    });
-    assert.equal(authRes.status, 200);
-    const { sessionToken } = (await authRes.json()) as { sessionToken: string };
-    const headers = {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${sessionToken}`,
-    };
-
-    // Grant astral-swap ownership for testing
-    await store.runTransaction((db) => {
-      const pid = db.telegramIndex['778899']!;
-      const p = db.players[pid]!;
-      p.owned_skill_ids = Array.from(new Set([...(p.owned_skill_ids ?? []), 'astral-swap']));
-      p.equipped_skill_ids = ['emerald-chalice', 'astral-swap'];
-    });
-
-    // 1. Catalog endpoint lists seeded dynamic skills
-    const catRes = await fetch(`${baseUrl}/api/skills/catalog`, { headers });
-    assert.equal(catRes.status, 200);
-    const catJson = (await catRes.json()) as { skills: Array<{ skill_id: string }> };
-    assert.ok(catJson.skills.length >= 8);
+    assert.equal(catJson.skills.length, 4);
     assert.ok(catJson.skills.some((s) => s.skill_id === 'astral-swap'));
 
     // 2. Activate STANCE_SWAP starts 2h cooldown and persists across GET /api/player/me
@@ -1524,6 +1494,134 @@ test('matchmaking prefers real players for first 10s then auto-matches equal-ran
       assert.match(notice, /No real opponents nearby.*equal-rank Gate Bot/i);
     }
   });
+});
+
+test('Pack opening atomically deducts 40 Cores (including Admin-gifted Cores), rejects insufficient balance, and tracks card supply', async () => {
+  const prevToken = process.env.TELEGRAM_BOT_TOKEN;
+  process.env.TELEGRAM_BOT_TOKEN = TEST_BOT_TOKEN;
+  const { baseUrl, close, store } = await startTestServer();
+  const { adminGiftPlayer } = await import('./adminService.ts');
+  try {
+    const authRes = await fetch(`${baseUrl}/api/auth/telegram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': makeSignedInitData(445566, 'PackTester'),
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(authRes.status, 200);
+    const { sessionToken } = (await authRes.json()) as { sessionToken: string };
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sessionToken}`,
+    };
+
+    // Set player cores to 50 and test standard pack open deducts 40 -> 10
+    await store.runTransaction((db) => {
+      const pid = db.telegramIndex['445566']!;
+      db.players[pid]!.cores = 50;
+    });
+
+    const open1 = await fetch(`${baseUrl}/api/packs/open`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ packId: 'obsidian-rune-pack' }),
+    });
+    assert.equal(open1.status, 200);
+    const open1Json = (await open1.json()) as {
+      player: { cores: number; packOpenCount: number; deck: Array<{ id: string; sourceCardId?: string; serialNumber?: number }> };
+    };
+    assert.equal(open1Json.player.cores, 10);
+    assert.equal(open1Json.player.packOpenCount, 1);
+
+    // Reload persists deduction
+    const me1 = (await (await fetch(`${baseUrl}/api/player/me`, { headers })).json()) as { player: { cores: number } };
+    assert.equal(me1.player.cores, 10);
+
+    // Insufficient cores (10 < 40) rejected with 400 + exact message
+    const openLow = await fetch(`${baseUrl}/api/packs/open`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ packId: 'obsidian-rune-pack' }),
+    });
+    assert.equal(openLow.status, 400);
+    const lowJson = (await openLow.json()) as { error: string };
+    assert.match(lowJson.error, /Not enough Cores — need 40/);
+
+    // Admin gifts 40 Cores into player.cores; player can spend them and drop back to 10
+    await store.runTransaction((db) => {
+      adminGiftPlayer(
+        db,
+        { adminId: 'admin-test', ip: '127.0.0.1', source: 'api' },
+        {
+          telegramId: '445566',
+          cores: 40,
+          reason: 'pack-test-gift',
+        },
+      );
+    });
+
+    const meGifted = (await (await fetch(`${baseUrl}/api/player/me`, { headers })).json()) as { player: { cores: number } };
+    assert.equal(meGifted.player.cores, 50);
+
+    const open2 = await fetch(`${baseUrl}/api/packs/open`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ packId: 'obsidian-rune-pack' }),
+    });
+    assert.equal(open2.status, 200);
+    const open2Json = (await open2.json()) as {
+      opened: { cards: Array<{ isDuplicate: boolean; duplicateCores: number }> };
+      player: { cores: number; deck: Array<{ id: string; sourceCardId?: string }> };
+    };
+    const dupCores = open2Json.opened.cards.reduce((sum, c) => sum + (c.isDuplicate ? c.duplicateCores : 0), 0);
+    assert.equal(open2Json.player.cores, 50 - 40 + dupCores);
+
+    // Verify exact -40 PACK_OPEN ledger entry was recorded for both pack openings
+    const packDebits = await store.readOnly((db) => {
+      const pid = db.telegramIndex['445566']!;
+      return db.ledger.filter((l) => l.player_id === pid && l.reason.startsWith('PACK_OPEN') && l.delta_amount < 0);
+    });
+    assert.equal(packDebits.length, 2);
+    assert.equal(packDebits[0]?.delta_amount, -40);
+    assert.equal(packDebits[1]?.delta_amount, -40 + dupCores);
+
+    // Verify supply existingCount increments on mint and decrements on burn
+    const burnCandidate = await store.readOnly((db) => {
+      const pid = db.telegramIndex['445566']!;
+      const inv = db.cards_inventory[pid] ?? [];
+      const nonShadow = inv.filter((c) => c.rarity !== 'SHADOW' && c.source_card_id && db.global_cards[c.source_card_id]);
+      if (nonShadow.length < 2) return null;
+      const target = nonShadow[0]!;
+      const fodder = nonShadow[1]!;
+      const gc = db.global_cards[fodder.source_card_id!]!;
+      return {
+        targetId: target.card_id,
+        fodderId: fodder.card_id,
+        sourceId: gc.id,
+        existingBefore: gc.existingCount ?? 0,
+      };
+    });
+    if (burnCandidate) {
+      assert.ok(burnCandidate.existingBefore >= 1);
+      const burnRes = await fetch(`${baseUrl}/api/cards/burn`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ targetCardId: burnCandidate.targetId, fodderCardId: burnCandidate.fodderId }),
+      });
+      assert.equal(burnRes.status, 200);
+      const existingAfter = await store.readOnly((db) => db.global_cards[burnCandidate.sourceId]?.existingCount ?? -1);
+      assert.equal(existingAfter, Math.max(0, burnCandidate.existingBefore - 1));
+    }
+  } finally {
+    if (prevToken === undefined) {
+      delete process.env.TELEGRAM_BOT_TOKEN;
+    } else {
+      process.env.TELEGRAM_BOT_TOKEN = prevToken;
+    }
+    await close();
+  }
 });
 
 

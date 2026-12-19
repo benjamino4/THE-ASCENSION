@@ -27,6 +27,7 @@ import {
   type DynamicSkillDef,
   type GlobalGameConfig,
   type LeaderboardEntry,
+  isLivingCardArtActive,
   type MailboxNotification,
   type MatchmakingOpponentInfo,
   type PlayerRank,
@@ -85,6 +86,7 @@ export interface PlayerRecord extends PlayerRecordForScan {
   skill_cooldowns?: Record<string, number>;
   rank_skill_choices?: Record<string, string>;
   living_card_art?: boolean;
+  living_card_art_expires_at?: string | null;
   unlocked_living_art?: boolean;
   store_unlocks?: string[];
   store_gifted_items?: string[];
@@ -381,16 +383,7 @@ export interface DatabaseState {
 }
 
 export function createDefaultSkillRegistry(): Record<string, DynamicSkillDef> {
-  const nowIso = new Date().toISOString();
-  const out: Record<string, DynamicSkillDef> = {};
-  for (const s of DEFAULT_DYNAMIC_SKILLS) {
-    out[s.skill_id] = {
-      ...structuredClone(s),
-      created_at: s.created_at ?? nowIso,
-      updated_at: s.updated_at ?? nowIso,
-    };
-  }
-  return out;
+  return {};
 }
 
 export function createDefaultBotsRegistry(
@@ -499,8 +492,38 @@ export function hydrateDbDefaults(db: DatabaseState): DatabaseState {
   if (!db.bots_registry || typeof db.bots_registry !== 'object' || Object.keys(db.bots_registry).length === 0) {
     db.bots_registry = createDefaultBotsRegistry(db.global_cards ?? {});
   }
-  if (!db.skill_registry || typeof db.skill_registry !== 'object' || Object.keys(db.skill_registry).length === 0) {
-    db.skill_registry = createDefaultSkillRegistry();
+  if (!db.skill_registry || typeof db.skill_registry !== 'object') {
+    db.skill_registry = {};
+  }
+  // Safely strip any orphaned/removed default skill IDs from player records
+  const activeSkillIds = new Set(Object.keys(db.skill_registry));
+  for (const p of Object.values(db.players)) {
+    if (Array.isArray(p.equipped_skill_ids)) {
+      p.equipped_skill_ids = p.equipped_skill_ids.filter((id) => activeSkillIds.has(id));
+    }
+    if (Array.isArray(p.owned_skill_ids)) {
+      p.owned_skill_ids = p.owned_skill_ids.filter((id) => activeSkillIds.has(id));
+    }
+    if (p.rank_skill_choices && typeof p.rank_skill_choices === 'object') {
+      for (const [rankKey, skId] of Object.entries(p.rank_skill_choices)) {
+        if (!activeSkillIds.has(skId)) {
+          delete p.rank_skill_choices[rankKey];
+        }
+      }
+    }
+    if (p.skill_levels && typeof p.skill_levels === 'object') {
+      for (const skId of Object.keys(p.skill_levels)) {
+        if (!activeSkillIds.has(skId)) {
+          delete p.skill_levels[skId];
+        }
+      }
+    }
+  }
+  // Ensure global_cards track existingCount (defaulting to mintedCount if unset)
+  for (const gc of Object.values(db.global_cards)) {
+    if (typeof gc.existingCount !== 'number' || !Number.isFinite(gc.existingCount)) {
+      gc.existingCount = typeof gc.mintedCount === 'number' && Number.isFinite(gc.mintedCount) ? Math.max(0, gc.mintedCount) : 0;
+    }
   }
   ensureStoreConfig(db);
   db.game_config = {
@@ -548,6 +571,7 @@ export function pushPlayerMailboxNotification(
     title: notif.title,
     message: notif.message,
     ...(notif.details ? { details: notif.details } : {}),
+    ...(notif.cardPreview ? { cardPreview: notif.cardPreview } : {}),
     created_at: notif.created_at ?? new Date().toISOString(),
     read: notif.read ?? false,
   };
@@ -703,6 +727,9 @@ export function shadowCardToInventoryRecord(playerId: string, card: ShadowCard):
     max_upgrade_cap: card.maxUpgradeCap,
     burn_value: card.burnValue,
     shadow_extractable: card.shadowExtractable,
+    serial_number: card.serialNumber,
+    existing_count: card.existingCount,
+    max_supply: card.maxSupply,
   };
 }
 
@@ -748,6 +775,9 @@ export function inventoryRecordToShadowCard(rec: CardInventoryRecord): ShadowCar
     maxUpgradeCap: rec.max_upgrade_cap,
     burnValue: rec.burn_value,
     shadowExtractable: rec.shadow_extractable,
+    serialNumber: rec.serial_number,
+    existingCount: rec.existing_count,
+    maxSupply: rec.max_supply,
     equipped: Boolean(rec.equipped),
   };
 }
@@ -1028,6 +1058,7 @@ export function createInitialPlayerInDb(
     rank_skill_choices: {},
     pack_open_count: INITIAL_PLAYER_STATE.packOpenCount,
     living_card_art: false,
+    living_card_art_expires_at: null,
     unlocked_living_art: false,
     store_unlocks: [],
     store_gifted_items: [],
@@ -1103,10 +1134,16 @@ export function getPlayerCombinedDeck(db: DatabaseState, playerId: string): Shad
   const player = db.players[playerId];
   const equippedSet = new Set((player?.deck_slots ?? []).filter((id): id is string => id !== null));
 
-  const combined = [...shadows, ...normal].map((c) => ({
-    ...c,
-    equipped: equippedSet.has(c.id),
-  }));
+  const combined = [...shadows, ...normal].map((c) => {
+    const sourceId = c.sourceCardId ?? c.id;
+    const gc = db.global_cards?.[sourceId];
+    return {
+      ...c,
+      maxSupply: gc ? (gc.maxSupply ?? null) : (c.maxSupply ?? null),
+      existingCount: gc ? Math.max(0, gc.existingCount ?? gc.mintedCount ?? 0) : c.existingCount,
+      equipped: equippedSet.has(c.id),
+    };
+  });
   return combined;
 }
 
@@ -1232,14 +1269,22 @@ export function toClientPlayerState(db: DatabaseState, playerId: string): Player
     deckSlots,
     unlockedFoils: Array.isArray(p.unlocked_foils) ? [...p.unlocked_foils] : ['none'],
     equippedFoil: p.equipped_foil ?? 'none',
-    equippedSkillIds: Array.isArray(p.equipped_skill_ids) ? [...p.equipped_skill_ids] : [...INITIAL_PLAYER_STATE.equippedSkillIds],
-    skillLevels: p.skill_levels && typeof p.skill_levels === 'object' ? { ...p.skill_levels } : { ...INITIAL_PLAYER_STATE.skillLevels },
-    ownedSkillIds: Array.isArray(p.owned_skill_ids) ? [...p.owned_skill_ids] : [...(INITIAL_PLAYER_STATE.ownedSkillIds ?? [])],
+    equippedSkillIds: Array.isArray(p.equipped_skill_ids)
+      ? p.equipped_skill_ids.filter((id) => Boolean(db.skill_registry?.[id]))
+      : [],
+    skillLevels: p.skill_levels && typeof p.skill_levels === 'object' ? { ...p.skill_levels } : {},
+    ownedSkillIds: Array.isArray(p.owned_skill_ids)
+      ? p.owned_skill_ids.filter((id) => Boolean(db.skill_registry?.[id]))
+      : [],
     skillCooldowns: p.skill_cooldowns && typeof p.skill_cooldowns === 'object' ? { ...p.skill_cooldowns } : {},
     rankSkillChoices: p.rank_skill_choices && typeof p.rank_skill_choices === 'object' ? { ...p.rank_skill_choices } : {},
-    dynamicSkills: Object.values(db.skill_registry ?? createDefaultSkillRegistry()).filter((s) => s.active !== false),
+    dynamicSkills: Object.values(db.skill_registry ?? {}).filter((s) => s.active !== false),
     packOpenCount: p.pack_open_count ?? 0,
-    livingCardArt: Boolean(p.living_card_art || p.unlocked_living_art),
+    livingCardArt: isLivingCardArtActive({
+      livingCardArt: Boolean(p.living_card_art || p.unlocked_living_art),
+      livingCardArtExpiresAt: p.living_card_art_expires_at ?? null,
+    }),
+    livingCardArtExpiresAt: p.living_card_art_expires_at ?? null,
     storeUnlocks: Array.isArray(p.store_unlocks) ? [...p.store_unlocks] : [],
     storeGiftedItems: Array.isArray(p.store_gifted_items) ? [...p.store_gifted_items] : [],
     eliteAuraUnlocked: Boolean(p.elite_aura_unlocked),
@@ -1351,6 +1396,13 @@ export function buildPlayerStoreCatalog(
     const effectiveStars = Math.max(0, Math.round(rawStars));
     const isGiftedFree = !owned && effectiveStars === 0;
     const isPriceless = !owned && effectiveStars === 0 && !isFreeGranted;
+    const isLivingSub = item.id === 'living-card-art';
+    const livingActive = isLivingSub
+      ? isLivingCardArtActive({
+          livingCardArt: Boolean(player?.living_card_art || player?.unlocked_living_art),
+          livingCardArtExpiresAt: player?.living_card_art_expires_at ?? null,
+        })
+      : owned;
     return {
       ...item,
       title: ov?.title ?? item.title,
@@ -1359,8 +1411,14 @@ export function buildPlayerStoreCatalog(
       effectiveStars,
       isGiftedFree,
       isPriceless,
-      gifted: isFreeGranted && owned ? true : isFreeGranted,
-      owned,
+      gifted: isFreeGranted && livingActive ? true : isFreeGranted,
+      owned: isLivingSub ? livingActive : owned,
+      ...(isLivingSub
+        ? {
+            expiresAt: player?.living_card_art_expires_at ?? null,
+            subscriptionActive: livingActive,
+          }
+        : {}),
     };
   });
 
@@ -1414,6 +1472,7 @@ export function applyStoreUnlockToPlayerRecord(
   const current = toClientPlayerState(db, playerId);
   const next = applyStoreUnlockToState(current, itemId);
   p.living_card_art = Boolean(next.livingCardArt);
+  p.living_card_art_expires_at = next.livingCardArtExpiresAt ?? null;
   p.unlocked_living_art = Boolean(next.livingCardArt);
   p.elite_aura_unlocked = Boolean(next.eliteAuraUnlocked);
   p.emote_pack_unlocked = Boolean(next.emotePackUnlocked);
@@ -1552,6 +1611,31 @@ export function persistBattleCardStates(
         },
       };
     });
+
+  // Decrement global card supply existingCount atomically for every destroyed card
+  if (destroyedSet.size > 0 && db.global_cards) {
+    const decrementedIds = new Set<string>();
+    const decrementGlobal = (sourceId: string | undefined) => {
+      if (!sourceId || !db.global_cards[sourceId]) return;
+      const gc = db.global_cards[sourceId]!;
+      const cur = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
+      gc.existingCount = Math.max(0, cur - 1);
+      gc.updated_at = nowIso;
+    };
+    for (const rec of existingInv) {
+      if (destroyedSet.has(rec.card_id) && !decrementedIds.has(rec.card_id)) {
+        decrementedIds.add(rec.card_id);
+        decrementGlobal(rec.source_card_id ?? rec.card_id);
+      }
+    }
+    for (const shd of existingShadows) {
+      const cid = shd.monochrome_copy_data.id;
+      if (destroyedSet.has(cid) && !decrementedIds.has(cid)) {
+        decrementedIds.add(cid);
+        decrementGlobal(shd.original_card_id ?? shd.monochrome_copy_data.sourceCardId ?? cid);
+      }
+    }
+  }
 
   // Clear any destroyed card IDs from player deck_slots (slot becomes empty)
   if (destroyedSet.size > 0 && Array.isArray(player.deck_slots)) {

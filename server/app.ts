@@ -344,6 +344,9 @@ function applyLedgerSyncedState(
   if (nextState.skillCooldowns) player.skill_cooldowns = { ...nextState.skillCooldowns };
   if (nextState.rankSkillChoices) player.rank_skill_choices = { ...nextState.rankSkillChoices };
   player.pack_open_count = nextState.packOpenCount;
+  if (nextState.livingCardArtExpiresAt !== undefined) {
+    player.living_card_art_expires_at = nextState.livingCardArtExpiresAt;
+  }
   player.updated_at = new Date().toISOString();
 
   syncPlayerFromClientDeckMutation(db, player.player_id, nextState);
@@ -849,6 +852,8 @@ export function createServerApp(store = new ServerStore()): express.Express {
         opponentRankLabel: matchedBot ? `${matchedBot.rank}-RANK BOT · ${matchedBot.difficulty}` : undefined,
         activeScenario: activeScenarioModifier,
         balanceConfig: db.game_config,
+        playerLivingArt: Boolean(clientPlayer.livingCardArt),
+        opponentLivingArt: false,
       });
 
       const battleId = `btl-${crypto.randomBytes(8).toString('hex')}`;
@@ -1416,6 +1421,8 @@ export function createServerApp(store = new ServerStore()): express.Express {
         fromScenario,
         customOpponentPool: buildDynamicOpponentPool(db),
         activeScenario: activeScenarioModifier,
+        playerLivingArt: Boolean(clientPlayer.livingCardArt),
+        opponentLivingArt: false,
       });
 
       const lobbyId = `lob-${crypto.randomBytes(6).toString('hex')}`;
@@ -1644,7 +1651,16 @@ export function createServerApp(store = new ServerStore()): express.Express {
       // Use server CSPRNG seed after showcase packs (or always when admin customized pack/card pool)
       const serverSeed = crypto.randomInt(10_000, 9_999_999);
       const activeCardPool = Object.values(db.global_cards).filter((c) => c.active);
-      const effectivePackPrice = db.game_config?.packPrice ?? db.pack_config.packPrice;
+      const effectivePackPrice = Math.max(0, Math.round(db.game_config?.packPrice ?? db.pack_config.packPrice ?? 40));
+
+      // Strict authoritative Core balance verification before opening pack
+      if (player.cores < effectivePackPrice) {
+        return {
+          status: 400 as const,
+          error: `Not enough Cores — need ${effectivePackPrice}`,
+        };
+      }
+
       const hasCustomPackOrCards =
         effectivePackPrice !== 40 ||
         Object.keys(db.pack_config.cardWeightOverrides).length > 0 ||
@@ -1658,13 +1674,31 @@ export function createServerApp(store = new ServerStore()): express.Express {
         cardPool: activeCardPool,
       });
       if (!packRes.opened) {
-        return { status: 400 as const, error: packRes.error ?? 'Insufficient Cores to open pack.' };
+        return {
+          status: 400 as const,
+          error: packRes.error ?? `Not enough Cores — need ${effectivePackPrice}`,
+        };
       }
 
+      // Atomically increment mintedCount & existingCount and assign serial/supply to new drops
       for (const drop of packRes.opened.cards) {
         if (!drop.isDuplicate && drop.card.sourceCardId && db.global_cards[drop.card.sourceCardId]) {
           const gc = db.global_cards[drop.card.sourceCardId]!;
-          gc.mintedCount = (gc.mintedCount ?? 0) + 1;
+          const prevExisting = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
+          const nextSerial = (gc.mintedCount ?? 0) + 1;
+          const nextExisting = prevExisting + 1;
+          gc.mintedCount = nextSerial;
+          gc.existingCount = nextExisting;
+          gc.updated_at = new Date().toISOString();
+          drop.card.serialNumber = nextSerial;
+          drop.card.existingCount = nextExisting;
+          drop.card.maxSupply = gc.maxSupply ?? null;
+          const stateCard = packRes.nextState.deck.find((c) => c.id === drop.card.id);
+          if (stateCard) {
+            stateCard.serialNumber = nextSerial;
+            stateCard.existingCount = nextExisting;
+            stateCard.maxSupply = gc.maxSupply ?? null;
+          }
         }
       }
 
@@ -1750,8 +1784,19 @@ export function createServerApp(store = new ServerStore()): express.Express {
 
       applyLedgerSyncedState(db, player, multiRes.nextState, 'CARD_BURN_UPGRADE');
 
-      // Double-enforce permanent destruction of burned fuel IDs across inventory, shadows, and deck slots
+      // Decrement global card supply existingCount atomically for permanently burned fuel cards
       const burnedSet = new Set(multiRes.burnedCards.map((bc) => bc.id));
+      const nowBurnIso = new Date().toISOString();
+      for (const bc of multiRes.burnedCards) {
+        const srcId = bc.sourceCardId ?? bc.id;
+        const gc = db.global_cards[srcId];
+        if (gc) {
+          const cur = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
+          gc.existingCount = Math.max(0, cur - 1);
+          gc.updated_at = nowBurnIso;
+        }
+      }
+      // Double-enforce permanent destruction of burned fuel IDs across inventory, shadows, and deck slots
       db.cards_inventory[playerId] = (db.cards_inventory[playerId] ?? []).filter(
         (r) => !burnedSet.has(r.card_id),
       );
@@ -2255,7 +2300,8 @@ export function createServerApp(store = new ServerStore()): express.Express {
       const item = catalog.find((it) => it.id === itemId);
       if (!item) return { status: 400 as const, error: 'Unknown Store item.' };
 
-      if (item.owned) {
+      const allowRenew = item.id === 'living-card-art' && Boolean(req.body?.renew);
+      if (item.owned && !allowRenew) {
         return {
           status: 200 as const,
           alreadyOwned: true,

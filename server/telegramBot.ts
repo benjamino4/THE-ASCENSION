@@ -773,15 +773,23 @@ function formatAntiCheatLogsPage(db: DatabaseState, page = 1, severity?: string)
 }
 
 function buildCreateCardPreviewText(draft: Record<string, unknown>): string {
+  const rarity = String(draft.rarity ?? 'COMMON') as CardRarity;
+  const stars = Math.max(0, Math.min(5, Number(draft.starTier ?? 0))) as CardStarTier;
+  const b = CARD_STAT_BUDGETS[rarity]?.[stars] ?? CARD_STAT_BUDGETS.COMMON[0];
+  const atk = Number(draft.atk ?? 0);
+  const def = Number(draft.def ?? 0);
+  const hp = Number(draft.hp ?? 0);
+  const overCap = atk > b.maxAtk || def > b.maxDef || hp > b.maxHp || atk + def + hp > b.maxTotal;
   return [
-    `CREATE CARD · CONFIRMATION SUMMARY`,
+    `CREATE CARD · REVIEW SUMMARY`,
     `Name: ${String(draft.name ?? 'Unnamed')}`,
-    `Class: ${String(draft.classType ?? 'WARRIOR')} · Rarity: ${String(draft.rarity ?? 'COMMON')} · Stars: ${String(draft.starTier ?? 0)}★`,
-    `Stats: ATK ${String(draft.atk ?? '?')} / DEF ${String(draft.def ?? '?')} / HP ${String(draft.hp ?? '?')}`,
-    `Art Motif: ${String(draft.artMotifKey ?? 'auto')}`,
+    `Class: ${String(draft.classType ?? 'WARRIOR')} · Rarity: ${rarity} · Stars: ${stars}★`,
+    `Stats: ATK ${atk} / DEF ${def} / HP ${hp}${overCap ? ' ⚡ (Admin Override)' : ''}`,
+    `Art Motif: ${String(draft.artMotifKey ?? 'auto')} · Color: ${String(draft.visualColor ?? 'Auto')}`,
     `Effect: ${String(draft.effectId ?? 'None')}`,
-    `Pack Weight: ${String(draft.packWeight ?? 10)} · Supply: ${draft.maxSupply ? String(draft.maxSupply) : 'Unlimited'}`,
-    draft.mythicPenalty ? `Mythic Penalty: ${String(draft.mythicPenalty)}` : null,
+    `Pack Weight: ${String(draft.packWeight ?? 10)} · Max Upgrade: ${String(draft.maxUpgradeCap ?? 5)} · Burn Value: ${String(draft.burnValue ?? 15)}`,
+    `Shadow Extractable: ${draft.shadowExtractable === false ? 'No' : 'Yes'} · Supply: ${draft.maxSupply ? String(draft.maxSupply) : 'Unlimited'}`,
+    draft.mythicPenalty ? `Mythic Penalty: ${String(draft.mythicPenalty)}` : `Mythic Penalty: None`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -1321,15 +1329,135 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
 
-      // ---- CREATE CARD WIZARD (BUTTON-DRIVEN + TEXT COMPATIBLE) ----
-      if (data === 'menu:createcard') {
-        setWizard('createcard', 1, {});
+      // ---- CREATE CARD WIZARD (SINGLE-FIELD STEPS · INLINE BUTTONS · NO LIMITS) ----
+      const sendMotifPage = (pageNum: number) => {
+        const perPage = 6;
+        const totalPages = Math.max(1, Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perPage));
+        const safeP = Math.min(totalPages, Math.max(1, pageNum));
+        const slice = ALL_CARD_ART_MOTIF_KEYS.slice((safeP - 1) * perPage, safeP * perPage);
+        const rows: TelegramInlineButton[][] = [];
+        for (let i = 0; i < slice.length; i += 2) {
+          const idxA = (safeP - 1) * perPage + i;
+          const r = [btn(slice[i]!, `cw:ak:${idxA}`)];
+          if (slice[i + 1]) r.push(btn(slice[i + 1]!, `cw:ak:${idxA + 1}`));
+          rows.push(r);
+        }
+        rows.push([btn('✨ Auto Match', 'cw:ak:auto')]);
         reply(
-          `CREATE CARD (Step 1/8) · Enter new Card Name (2–48 chars), or tap a quick template name:`,
+          `CREATE CARD (Step 8/16) · Choose Drawn Art Motif (Page ${safeP}/${totalPages}):`,
+          withNav(rows, { back: 'menu:createcard', page: safeP, totalPages, pagePrefix: 'cw:ap:' }),
+        );
+      };
+
+      const sendColorStep = () => {
+        reply(
+          `CREATE CARD (Step 9/16) · Choose accent color hex or send "#RRGGBB":`,
           withNav(
             [
-              [btn('Fridge Paladin', 'cw:nm:0'), btn('Teapot Pyromancer', 'cw:nm:1')],
-              [btn('Rubber Duck Reaper', 'cw:nm:2')],
+              [btn('Crimson #DC2626', 'cw:co:#DC2626'), btn('Cobalt #0284C7', 'cw:co:#0284C7')],
+              [btn('Violet #7C3AED', 'cw:co:#7C3AED'), btn('Gold #F59E0B', 'cw:co:#F59E0B')],
+              [btn('Emerald #10B981', 'cw:co:#10B981'), btn('✨ Auto Color', 'cw:co:auto')],
+            ],
+            { back: 'menu:createcard' },
+          ),
+        );
+      };
+
+      const sendEffectPage = (pageNum: number) => {
+        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+        const perPage = 6;
+        const totalPages = Math.max(1, Math.ceil(effs.length / perPage));
+        const safeP = Math.min(totalPages, Math.max(1, pageNum));
+        const slice = effs.slice((safeP - 1) * perPage, safeP * perPage);
+        const rows = slice.map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ek:${(safeP - 1) * perPage + i}`)]);
+        rows.push([btn('None (No Effect)', 'cw:ek:none')]);
+        reply(
+          `CREATE CARD (Step 10/16) · Choose Effect (Page ${safeP}/${totalPages}):`,
+          withNav(rows, { back: 'menu:createcard', page: safeP, totalPages, pagePrefix: 'cw:ep:' }),
+        );
+      };
+
+      const sendPackWeightStep = () => {
+        reply(
+          `CREATE CARD (Step 11/16) · Enter Pack Weight (single integer >= 0; 0 = excluded from packs):`,
+          withNav(
+            [[btn('0', 'cw:pw:0'), btn('5', 'cw:pw:5'), btn('12', 'cw:pw:12'), btn('25', 'cw:pw:25')]],
+            { back: 'menu:createcard' },
+          ),
+        );
+      };
+
+      const sendMaxUpgradeStep = () => {
+        reply(
+          `CREATE CARD (Step 12/16) · Enter Max Upgrade Cap (single integer >= 0):`,
+          withNav(
+            [[btn('0', 'cw:mu:0'), btn('3', 'cw:mu:3'), btn('5', 'cw:mu:5'), btn('10', 'cw:mu:10')]],
+            { back: 'menu:createcard' },
+          ),
+        );
+      };
+
+      const sendBurnValueStep = () => {
+        reply(
+          `CREATE CARD (Step 13/16) · Enter Burn Value in Cores (single integer >= 0):`,
+          withNav(
+            [[btn('10', 'cw:bv:10'), btn('20', 'cw:bv:20'), btn('30', 'cw:bv:30'), btn('50', 'cw:bv:50')]],
+            { back: 'menu:createcard' },
+          ),
+        );
+      };
+
+      const sendShadowStep = () => {
+        reply(
+          `CREATE CARD (Step 14/16) · Shadow Extractable?`,
+          withNav(
+            [[btn('✅ Yes', 'cw:se:true'), btn('❌ No', 'cw:se:false')]],
+            { back: 'menu:createcard' },
+          ),
+        );
+      };
+
+      const sendPenaltyStep = () => {
+        reply(
+          `CREATE CARD (Step 15/16) · Mythic Penalty (send text or tap None / preset):`,
+          withNav(
+            [
+              [btn('None', 'cw:mp:none'), btn('Recoil -1 Core', 'cw:mp:Recoil -1 Core')],
+              [btn('Expose -1 DEF', 'cw:mp:Expose -1 DEF'), btn('Burn -1 HP', 'cw:mp:Burn -1 HP')],
+            ],
+            { back: 'menu:createcard' },
+          ),
+        );
+      };
+
+      const sendSupplyStep = () => {
+        reply(
+          `CREATE CARD (Step 16/16) · Max Supply N (single integer >= 1, or Unlimited):`,
+          withNav(
+            [
+              [btn('25', 'cw:ms:25'), btn('100', 'cw:ms:100'), btn('1000', 'cw:ms:1000')],
+              [btn('∞ Unlimited', 'cw:ms:unlimited')],
+            ],
+            { back: 'menu:createcard' },
+          ),
+        );
+      };
+
+      const sendReviewStep = () => {
+        reply(
+          buildCreateCardPreviewText(wiz!.draft),
+          withNav([[btn('✅ Confirm Create Card', 'cw:ok'), btn('❌ Cancel', 'menu:cards:1')]], { back: 'menu:createcard' }),
+        );
+      };
+
+      if (data === 'menu:createcard') {
+        setWizard('createcard', 1, { adminOverride: true });
+        reply(
+          `CREATE CARD (Step 1/16) · Enter new Card Name (2–48 chars), or tap a quick name:`,
+          withNav(
+            [
+              [btn('Obsidian Moth', 'cw:nm:0'), btn('Neon Ronin Cat', 'cw:nm:1')],
+              [btn('Clockwork Owl', 'cw:nm:2')],
             ],
             { back: 'menu:cards:1' },
           ),
@@ -1337,11 +1465,11 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
       if (data.startsWith('cw:nm:') && wiz?.flow === 'createcard') {
-        const samples = ['Fridge Paladin', 'Teapot Pyromancer', 'Rubber Duck Reaper'];
+        const samples = ['Obsidian Moth', 'Neon Ronin Cat', 'Clockwork Owl'];
         wiz.draft.name = samples[Number(data.slice('cw:nm:'.length))] ?? 'Abyssal Vessel';
         wiz.step = 2;
         reply(
-          `CREATE CARD (Step 2/8) · Name: ${String(wiz.draft.name)}\nChoose Class:`,
+          `CREATE CARD (Step 2/16) · Name: ${String(wiz.draft.name)}\nChoose Class:`,
           withNav(
             [[btn('⚔️ WARRIOR', 'cw:cl:WARRIOR'), btn('🛡️ SENTINEL', 'cw:cl:SENTINEL')], [btn('✨ MAGE', 'cw:cl:MAGE'), btn('🌑 SHADOW', 'cw:cl:SHADOW')]],
             { back: 'menu:createcard' },
@@ -1353,7 +1481,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         wiz.draft.classType = data.slice('cw:cl:'.length);
         wiz.step = 3;
         reply(
-          `CREATE CARD (Step 3/8) · Class: ${String(wiz.draft.classType)}\nChoose Rarity:`,
+          `CREATE CARD (Step 3/16) · Class: ${String(wiz.draft.classType)}\nChoose Rarity:`,
           withNav(
             [
               [btn('COMMON', 'cw:rr:COMMON'), btn('RARE', 'cw:rr:RARE')],
@@ -1369,7 +1497,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         wiz.draft.rarity = data.slice('cw:rr:'.length);
         wiz.step = 4;
         reply(
-          `CREATE CARD (Step 4/8) · Rarity: ${String(wiz.draft.rarity)}\nChoose Star Tier (0★–5★):`,
+          `CREATE CARD (Step 4/16) · Rarity: ${String(wiz.draft.rarity)}\nChoose Star Tier (0★–5★):`,
           withNav(
             [
               [btn('0★', 'cw:st:0'), btn('1★', 'cw:st:1'), btn('2★', 'cw:st:2')],
@@ -1384,60 +1512,48 @@ export async function handleTelegramWebhookUpdate(opts: {
         const stars = Number(data.slice('cw:st:'.length)) as CardStarTier;
         wiz.draft.starTier = stars;
         wiz.step = 5;
-        const rarity = (String(wiz.draft.rarity ?? 'COMMON') as CardRarity);
-        const b = CARD_STAT_BUDGETS[rarity]?.[stars] ?? CARD_STAT_BUDGETS.COMMON[0];
         reply(
-          `CREATE CARD (Step 5/8) · ${rarity} ${stars}★\nBudget: Total ${b.minTotal}..${b.maxTotal} (Max ${b.maxAtk}/${b.maxDef}/${b.maxHp})\nTap a preset or type "ATK DEF HP":`,
+          `CREATE CARD (Step 5/16) · Enter ATK (single integer >= 1, no admin cap):`,
           withNav(
-            [[btn('Low', 'cw:sp:low'), btn('Balanced', 'cw:sp:mid'), btn('Max', 'cw:sp:high')]],
+            [[btn('4', 'cw:atk:4'), btn('6', 'cw:atk:6'), btn('9', 'cw:atk:9'), btn('12', 'cw:atk:12')]],
             { back: 'menu:createcard' },
           ),
         );
         return;
       }
-      if (data.startsWith('cw:sp:') && wiz?.flow === 'createcard') {
-        const rarity = String(wiz.draft.rarity ?? 'COMMON') as CardRarity;
-        const stars = Number(wiz.draft.starTier ?? 0) as CardStarTier;
-        const b = CARD_STAT_BUDGETS[rarity]?.[stars] ?? CARD_STAT_BUDGETS.COMMON[0];
-        const tier = data.slice('cw:sp:'.length);
-        const atk = tier === 'low' ? Math.max(2, b.maxAtk - 2) : tier === 'high' ? b.maxAtk : Math.max(2, b.maxAtk - 1);
-        const def = tier === 'low' ? Math.max(2, b.maxDef - 2) : tier === 'high' ? b.maxDef : Math.max(2, b.maxDef - 1);
-        const hp = Math.min(b.maxHp, Math.max(6, (tier === 'high' ? b.maxTotal : Math.round((b.minTotal + b.maxTotal) / 2)) - atk - def));
-        wiz.draft.atk = atk;
-        wiz.draft.def = def;
-        wiz.draft.hp = hp;
+      if (data.startsWith('cw:atk:') && wiz?.flow === 'createcard') {
+        wiz.draft.atk = Math.max(1, Math.round(Number(data.slice('cw:atk:'.length)) || 1));
         wiz.step = 6;
-        const slice = ALL_CARD_ART_MOTIF_KEYS.slice(0, 6);
-        const rows: TelegramInlineButton[][] = [];
-        for (let i = 0; i < slice.length; i += 2) {
-          const r = [btn(slice[i]!, `cw:ak:${i}`)];
-          if (slice[i + 1]) r.push(btn(slice[i + 1]!, `cw:ak:${i + 1}`));
-          rows.push(r);
-        }
-        rows.push([btn('✨ Auto Match', 'cw:ak:auto')]);
         reply(
-          `CREATE CARD (Step 6/8) · Stats ${atk}/${def}/${hp}\nChoose Drawn Art Motif:`,
-          withNav(rows, { back: 'menu:createcard', page: 1, totalPages: Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / 6), pagePrefix: 'cw:ap:' }),
+          `CREATE CARD (Step 6/16) · ATK = ${String(wiz.draft.atk)}\nEnter DEF (single integer >= 1, no admin cap):`,
+          withNav(
+            [[btn('2', 'cw:def:2'), btn('4', 'cw:def:4'), btn('6', 'cw:def:6'), btn('10', 'cw:def:10')]],
+            { back: 'menu:createcard' },
+          ),
         );
+        return;
+      }
+      if (data.startsWith('cw:def:') && wiz?.flow === 'createcard') {
+        wiz.draft.def = Math.max(1, Math.round(Number(data.slice('cw:def:'.length)) || 1));
+        wiz.step = 7;
+        reply(
+          `CREATE CARD (Step 7/16) · DEF = ${String(wiz.draft.def)}\nEnter Card HP (single integer >= 1, no admin cap):`,
+          withNav(
+            [[btn('10', 'cw:hp:10'), btn('14', 'cw:hp:14'), btn('20', 'cw:hp:20'), btn('30', 'cw:hp:30')]],
+            { back: 'menu:createcard' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('cw:hp:') && wiz?.flow === 'createcard') {
+        wiz.draft.hp = Math.max(1, Math.round(Number(data.slice('cw:hp:'.length)) || 10));
+        wiz.step = 8;
+        sendMotifPage(1);
         return;
       }
       if (data.startsWith('cw:ap:') && wiz?.flow === 'createcard') {
         const pageNum = Math.max(1, Number(data.slice('cw:ap:'.length)) || 1);
-        const perPage = 6;
-        const totalPages = Math.max(1, Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perPage));
-        const safeP = Math.min(totalPages, pageNum);
-        const slice = ALL_CARD_ART_MOTIF_KEYS.slice((safeP - 1) * perPage, safeP * perPage);
-        const rows: TelegramInlineButton[][] = [];
-        for (let i = 0; i < slice.length; i += 2) {
-          const r = [btn(slice[i]!, `cw:ak:${(safeP - 1) * perPage + i}`)];
-          if (slice[i + 1]) r.push(btn(slice[i + 1]!, `cw:ak:${(safeP - 1) * perPage + i + 1}`));
-          rows.push(r);
-        }
-        rows.push([btn('✨ Auto Match', 'cw:ak:auto')]);
-        reply(
-          `CREATE CARD (Step 6/8) · Choose Drawn Art Motif (Page ${safeP}/${totalPages}):`,
-          withNav(rows, { back: 'menu:createcard', page: safeP, totalPages, pagePrefix: 'cw:ap:' }),
-        );
+        sendMotifPage(pageNum);
         return;
       }
       if (data.startsWith('cw:ak:') && wiz?.flow === 'createcard') {
@@ -1446,30 +1562,20 @@ export async function handleTelegramWebhookUpdate(opts: {
           const motif = ALL_CARD_ART_MOTIF_KEYS[Number(key)];
           if (motif) wiz.draft.artMotifKey = motif;
         }
-        wiz.step = 7;
-        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
-        const slice = effs.slice(0, 6);
-        const rows = slice.map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ek:${i}`)]);
-        rows.push([btn('None (No Effect)', 'cw:ek:none')]);
-        reply(
-          `CREATE CARD (Step 7/8) · Choose Effect:`,
-          withNav(rows, { back: 'menu:createcard', page: 1, totalPages: Math.max(1, Math.ceil(effs.length / 6)), pagePrefix: 'cw:ep:' }),
-        );
+        wiz.step = 9;
+        sendColorStep();
+        return;
+      }
+      if (data.startsWith('cw:co:') && wiz?.flow === 'createcard') {
+        const col = data.slice('cw:co:'.length);
+        if (col !== 'auto') wiz.draft.visualColor = col;
+        wiz.step = 10;
+        sendEffectPage(1);
         return;
       }
       if (data.startsWith('cw:ep:') && wiz?.flow === 'createcard') {
         const pageNum = Math.max(1, Number(data.slice('cw:ep:'.length)) || 1);
-        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
-        const perPage = 6;
-        const totalPages = Math.max(1, Math.ceil(effs.length / perPage));
-        const safeP = Math.min(totalPages, pageNum);
-        const slice = effs.slice((safeP - 1) * perPage, safeP * perPage);
-        const rows = slice.map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ek:${(safeP - 1) * perPage + i}`)]);
-        rows.push([btn('None (No Effect)', 'cw:ek:none')]);
-        reply(
-          `CREATE CARD (Step 7/8) · Choose Effect (Page ${safeP}/${totalPages}):`,
-          withNav(rows, { back: 'menu:createcard', page: safeP, totalPages, pagePrefix: 'cw:ep:' }),
-        );
+        sendEffectPage(pageNum);
         return;
       }
       if (data.startsWith('cw:ek:') && wiz?.flow === 'createcard') {
@@ -1481,35 +1587,54 @@ export async function handleTelegramWebhookUpdate(opts: {
           const eff = effs[Number(sel)];
           if (eff) wiz.draft.effectId = eff.effect_id;
         }
-        if (wiz.draft.rarity === 'MYTHIC' && wiz.draft.effectId && !wiz.draft.mythicPenalty) {
-          wiz.draft.mythicPenalty = 'Recoil -1 Core';
-        }
-        wiz.step = 8;
-        reply(
-          `CREATE CARD (Step 8/8) · Choose Pack Weight & Supply Cap:`,
-          withNav(
-            [
-              [btn('Standard (Wt 12, ∞)', 'cw:ws:std'), btn('Rare Drop (Wt 5, ∞)', 'cw:ws:rare')],
-              [btn('Limited 50 (Wt 8)', 'cw:ws:lim50'), btn('Limited 25 (Wt 4)', 'cw:ws:lim25')],
-            ],
-            { back: 'menu:createcard' },
-          ),
-        );
+        wiz.step = 11;
+        sendPackWeightStep();
         return;
       }
-      if (data.startsWith('cw:ws:') && wiz?.flow === 'createcard') {
-        const preset = data.slice('cw:ws:'.length);
-        wiz.draft.packWeight = preset === 'rare' ? 5 : preset === 'lim50' ? 8 : preset === 'lim25' ? 4 : 12;
-        wiz.draft.maxSupply = preset === 'lim50' ? 50 : preset === 'lim25' ? 25 : null;
-        wiz.step = 9;
-        reply(
-          buildCreateCardPreviewText(wiz.draft),
-          withNav([[btn('✅ Confirm Create Card', 'cw:ok')]], { back: 'menu:createcard' }),
-        );
+      if (data.startsWith('cw:pw:') && wiz?.flow === 'createcard') {
+        wiz.draft.packWeight = Math.max(0, Math.round(Number(data.slice('cw:pw:'.length)) || 0));
+        wiz.step = 12;
+        sendMaxUpgradeStep();
+        return;
+      }
+      if (data.startsWith('cw:mu:') && wiz?.flow === 'createcard') {
+        wiz.draft.maxUpgradeCap = Math.max(0, Math.round(Number(data.slice('cw:mu:'.length)) || 0));
+        wiz.step = 13;
+        sendBurnValueStep();
+        return;
+      }
+      if (data.startsWith('cw:bv:') && wiz?.flow === 'createcard') {
+        wiz.draft.burnValue = Math.max(0, Math.round(Number(data.slice('cw:bv:'.length)) || 0));
+        wiz.step = 14;
+        sendShadowStep();
+        return;
+      }
+      if (data.startsWith('cw:se:') && wiz?.flow === 'createcard') {
+        wiz.draft.shadowExtractable = data.slice('cw:se:'.length) === 'true';
+        wiz.step = 15;
+        sendPenaltyStep();
+        return;
+      }
+      if (data.startsWith('cw:mp:') && wiz?.flow === 'createcard') {
+        const pen = data.slice('cw:mp:'.length);
+        if (pen === 'none') {
+          delete wiz.draft.mythicPenalty;
+        } else {
+          wiz.draft.mythicPenalty = pen;
+        }
+        wiz.step = 16;
+        sendSupplyStep();
+        return;
+      }
+      if (data.startsWith('cw:ms:') && wiz?.flow === 'createcard') {
+        const rawSup = data.slice('cw:ms:'.length);
+        wiz.draft.maxSupply = rawSup === 'unlimited' ? null : Math.max(1, Math.round(Number(rawSup) || 1));
+        wiz.step = 17;
+        sendReviewStep();
         return;
       }
       if (data === 'cw:ok' && wiz?.flow === 'createcard') {
-        const res = adminCreateCard(db, actor, wiz.draft);
+        const res = adminCreateCard(db, actor, { ...wiz.draft, adminOverride: true });
         clearWizard();
         if (!res.ok) {
           reply(`Card creation rejected: ${res.error}`, buildAdminMainMenu());
@@ -1517,7 +1642,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         }
         const c = res.data!.card;
         reply(
-          `Card Registered!\nID: ${c.id}\nName: ${c.name} (${c.rarity} ${c.starTier}★)\nStats: ATK ${c.atk} DEF ${c.def} HP ${c.hp}\nMotif: ${c.artMotifKey} · Supply: ${c.maxSupply ?? '∞'}\nEffect: ${c.effectId ?? 'None'}\nGlobal Pool Count: ${res.data!.totalCards}`,
+          `✅ Card Registered & Broadcast!\nID: ${c.id}\nName: ${c.name} (${c.rarity} ${c.starTier}★)\nStats: ATK ${c.atk} DEF ${c.def} HP ${c.hp}\nMotif: ${c.artMotifKey} · Supply: ${c.maxSupply ? `0 / ${c.maxSupply}` : '∞'}\nEffect: ${c.effectId ?? 'None'}\nNotified Players: ${res.data!.notifiedPlayers}\nGlobal Pool Count: ${res.data!.totalCards}`,
           buildAdminMainMenu(),
         );
         return;
@@ -3758,23 +3883,38 @@ export async function handleTelegramWebhookUpdate(opts: {
     }
 
     if (wiz.flow === 'createcard') {
+      const parseSingleInt = (raw: string, minVal: number): number | null => {
+        if (!/^-?\d+$/.test(raw.trim())) return null;
+        const n = Number(raw.trim());
+        if (!Number.isInteger(n) || n < minVal) return null;
+        return n;
+      };
       if (wiz.step === 1) {
+        if (trimmed.length < 2 || trimmed.length > 48) {
+          reply('Card name must be 2–48 characters. Please enter again:');
+          return;
+        }
         wiz.draft.name = trimmed;
         wiz.step = 2;
         reply(
-          'CREATE CARD (Step 2/8) · Choose Class: WARRIOR, SENTINEL, MAGE, or SHADOW',
+          `CREATE CARD (Step 2/16) · Name: ${trimmed}\nChoose Class:`,
           withNav(
             [[btn('⚔️ WARRIOR', 'cw:cl:WARRIOR'), btn('🛡️ SENTINEL', 'cw:cl:SENTINEL')], [btn('✨ MAGE', 'cw:cl:MAGE'), btn('🌑 SHADOW', 'cw:cl:SHADOW')]],
-            { back: 'menu:cards:1' },
+            { back: 'menu:createcard' },
           ),
         );
         return;
       }
       if (wiz.step === 2) {
-        wiz.draft.classType = trimmed.toUpperCase();
+        const cls = trimmed.toUpperCase();
+        if (!['WARRIOR', 'SENTINEL', 'MAGE', 'SHADOW'].includes(cls)) {
+          reply('Please pick a class button (WARRIOR, SENTINEL, MAGE, or SHADOW):');
+          return;
+        }
+        wiz.draft.classType = cls;
         wiz.step = 3;
         reply(
-          'CREATE CARD (Step 3/8) · Choose Rarity: COMMON, RARE, MYTHIC, LEGENDARY, or SHADOW',
+          `CREATE CARD (Step 3/16) · Choose Rarity:`,
           withNav(
             [[btn('COMMON', 'cw:rr:COMMON'), btn('RARE', 'cw:rr:RARE')], [btn('MYTHIC', 'cw:rr:MYTHIC'), btn('LEGENDARY', 'cw:rr:LEGENDARY')], [btn('SHADOW', 'cw:rr:SHADOW')]],
             { back: 'menu:createcard' },
@@ -3783,82 +3923,235 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
       if (wiz.step === 3) {
-        wiz.draft.rarity = trimmed.toUpperCase();
+        const rar = trimmed.toUpperCase();
+        if (!['COMMON', 'RARE', 'MYTHIC', 'LEGENDARY', 'SHADOW'].includes(rar)) {
+          reply('Please pick a rarity button (COMMON, RARE, MYTHIC, LEGENDARY, SHADOW):');
+          return;
+        }
+        wiz.draft.rarity = rar;
         wiz.step = 4;
         reply(
-          'CREATE CARD (Step 4/8) · Enter Star Tier (0 to 5):',
+          `CREATE CARD (Step 4/16) · Choose Star Tier (0★ to 5★):`,
           withNav([[btn('0★', 'cw:st:0'), btn('1★', 'cw:st:1'), btn('2★', 'cw:st:2')], [btn('3★', 'cw:st:3'), btn('4★', 'cw:st:4'), btn('5★', 'cw:st:5')]], { back: 'menu:createcard' }),
         );
         return;
       }
       if (wiz.step === 4) {
-        wiz.draft.starTier = Number(trimmed);
+        const st = parseSingleInt(trimmed, 0);
+        if (st === null || st > 5) {
+          reply('Star tier must be a single integer from 0 to 5:');
+          return;
+        }
+        wiz.draft.starTier = st;
         wiz.step = 5;
         reply(
-          'CREATE CARD (Step 5/8) · Enter ATK DEF HP (space-separated, e.g. "6 4 13"):',
-          withNav([[btn('Low', 'cw:sp:low'), btn('Balanced', 'cw:sp:mid'), btn('Max', 'cw:sp:high')]], { back: 'menu:createcard' }),
+          'CREATE CARD (Step 5/16) · Enter ATK (single integer >= 1, no admin cap):',
+          withNav([[btn('4', 'cw:atk:4'), btn('6', 'cw:atk:6'), btn('9', 'cw:atk:9'), btn('12', 'cw:atk:12')]], { back: 'menu:createcard' }),
         );
         return;
       }
       if (wiz.step === 5) {
-        const [a, d, h] = trimmed.split(/\s+/).map(Number);
-        wiz.draft.atk = a;
-        wiz.draft.def = d;
-        wiz.draft.hp = h;
+        const atk = parseSingleInt(trimmed, 1);
+        if (atk === null) {
+          reply('Please send a SINGLE positive integer for ATK (e.g. "12"). Do not combine ATK/DEF/HP in one message.');
+          return;
+        }
+        wiz.draft.atk = atk;
         wiz.step = 6;
         reply(
-          `CREATE CARD (Step 6/8) · Enter art motif & #hex color (e.g. "hoodie-void-kid #7C3AED" or "auto").\nMotifs: ${ALL_CARD_ART_MOTIF_KEYS.slice(0, 12).join(', ')} (+18 more)`,
+          `CREATE CARD (Step 6/16) · ATK = ${atk}\nEnter DEF (single integer >= 1, no admin cap):`,
+          withNav([[btn('2', 'cw:def:2'), btn('4', 'cw:def:4'), btn('6', 'cw:def:6'), btn('10', 'cw:def:10')]], { back: 'menu:createcard' }),
         );
         return;
       }
       if (wiz.step === 6) {
-        if (trimmed.toLowerCase() !== 'auto') {
-          const [motif, color] = trimmed.split(/\s+/);
-          if (motif) wiz.draft.artMotifKey = motif;
-          if (color) wiz.draft.visualColor = color;
+        const def = parseSingleInt(trimmed, 1);
+        if (def === null) {
+          reply('Please send a SINGLE positive integer for DEF (e.g. "5").');
+          return;
         }
+        wiz.draft.def = def;
         wiz.step = 7;
-        const effList = Object.values(db.effect_registry)
-          .filter((e) => e.enabled)
-          .slice(0, 8)
-          .map((e) => e.effect_id)
-          .join(', ');
-        reply(`CREATE CARD (Step 7/8) · Enter effect_id from Effect Registry (or "none").\nAvailable: ${effList}`);
+        reply(
+          `CREATE CARD (Step 7/16) · DEF = ${def}\nEnter Card HP (single integer >= 1, no admin cap):`,
+          withNav([[btn('10', 'cw:hp:10'), btn('14', 'cw:hp:14'), btn('20', 'cw:hp:20'), btn('30', 'cw:hp:30')]], { back: 'menu:createcard' }),
+        );
         return;
       }
       if (wiz.step === 7) {
-        if (trimmed.toLowerCase() !== 'none') {
-          wiz.draft.effectId = trimmed;
+        const hp = parseSingleInt(trimmed, 1);
+        if (hp === null) {
+          reply('Please send a SINGLE positive integer for Card HP (e.g. "25").');
+          return;
         }
+        wiz.draft.hp = hp;
         wiz.step = 8;
+        const perPage = 6;
+        const slice = ALL_CARD_ART_MOTIF_KEYS.slice(0, perPage);
+        const rows: TelegramInlineButton[][] = [];
+        for (let i = 0; i < slice.length; i += 2) {
+          const r = [btn(slice[i]!, `cw:ak:${i}`)];
+          if (slice[i + 1]) r.push(btn(slice[i + 1]!, `cw:ak:${i + 1}`));
+          rows.push(r);
+        }
+        rows.push([btn('✨ Auto Match', 'cw:ak:auto')]);
         reply(
-          'CREATE CARD (Step 8/8) · Enter packWeight maxUpgradeCap burnValue shadowExtractable [mythicPenalty] [supply=N] (e.g. "12 5 25 true" or "12 5 25 true Recoil -1 Core"):',
+          `CREATE CARD (Step 8/16) · HP = ${hp}\nChoose Drawn Art Motif (Page 1/${Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perPage)}):`,
+          withNav(rows, { back: 'menu:createcard', page: 1, totalPages: Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perPage), pagePrefix: 'cw:ap:' }),
         );
         return;
       }
       if (wiz.step === 8) {
-        const parts = trimmed.split(/\s+/);
-        if (parts[0]) wiz.draft.packWeight = Number(parts[0]);
-        if (parts[1]) wiz.draft.maxUpgradeCap = Number(parts[1]);
-        if (parts[2]) wiz.draft.burnValue = Number(parts[2]);
-        if (parts[3]) wiz.draft.shadowExtractable = parts[3] === 'true';
-        const remaining = parts.slice(4);
-        const penaltyTokens: string[] = [];
-        for (const tok of remaining) {
-          if (tok.startsWith('supply=')) {
-            const val = tok.slice('supply='.length);
-            wiz.draft.maxSupply = val === 'unlimited' ? null : Number(val);
-          } else {
-            penaltyTokens.push(tok);
-          }
+        if (trimmed.toLowerCase() !== 'auto') {
+          wiz.draft.artMotifKey = trimmed.toLowerCase();
         }
-        if (penaltyTokens.length > 0) wiz.draft.mythicPenalty = penaltyTokens.join(' ');
-        const res = adminCreateCard(db, actor, wiz.draft);
-        clearWizard();
+        wiz.step = 9;
         reply(
-          res.ok
-            ? `Card Registered!\nID: ${res.data!.card.id}\nName: ${res.data!.card.name} (${res.data!.card.rarity} ${res.data!.card.starTier}★)\nStats: ATK ${res.data!.card.atk} DEF ${res.data!.card.def} HP ${res.data!.card.hp}\nMotif: ${res.data!.card.artMotifKey} · Supply: ${res.data!.card.maxSupply ?? '∞'}\nEffect: ${res.data!.card.effectId ?? 'None'}\nGlobal Pool Count: ${res.data!.totalCards}`
-            : `Card validation failed: ${res.error}`,
+          'CREATE CARD (Step 9/16) · Choose accent color hex or send "#RRGGBB" (or "auto"):',
+          withNav(
+            [
+              [btn('Crimson #DC2626', 'cw:co:#DC2626'), btn('Cobalt #0284C7', 'cw:co:#0284C7')],
+              [btn('Violet #7C3AED', 'cw:co:#7C3AED'), btn('Gold #F59E0B', 'cw:co:#F59E0B')],
+              [btn('Emerald #10B981', 'cw:co:#10B981'), btn('✨ Auto Color', 'cw:co:auto')],
+            ],
+            { back: 'menu:createcard' },
+          ),
+        );
+        return;
+      }
+      if (wiz.step === 9) {
+        if (trimmed.toLowerCase() !== 'auto') {
+          if (!/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+            reply('Please send a valid #RRGGBB hex color (e.g. "#7C3AED") or tap Auto Color:');
+            return;
+          }
+          wiz.draft.visualColor = trimmed;
+        }
+        wiz.step = 10;
+        const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+        const rows = effs.slice(0, 6).map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ek:${i}`)]);
+        rows.push([btn('None (No Effect)', 'cw:ek:none')]);
+        reply(
+          'CREATE CARD (Step 10/16) · Choose Effect:',
+          withNav(rows, { back: 'menu:createcard', page: 1, totalPages: Math.max(1, Math.ceil(effs.length / 6)), pagePrefix: 'cw:ep:' }),
+        );
+        return;
+      }
+      if (wiz.step === 10) {
+        if (trimmed.toLowerCase() === 'none') {
+          delete wiz.draft.effectId;
+        } else {
+          wiz.draft.effectId = trimmed;
+        }
+        wiz.step = 11;
+        reply(
+          'CREATE CARD (Step 11/16) · Enter Pack Weight (single integer >= 0; 0 = excluded from packs):',
+          withNav([[btn('0', 'cw:pw:0'), btn('5', 'cw:pw:5'), btn('12', 'cw:pw:12'), btn('25', 'cw:pw:25')]], { back: 'menu:createcard' }),
+        );
+        return;
+      }
+      if (wiz.step === 11) {
+        const pw = parseSingleInt(trimmed, 0);
+        if (pw === null) {
+          reply('Please send a SINGLE integer >= 0 for Pack Weight (e.g. "12").');
+          return;
+        }
+        wiz.draft.packWeight = pw;
+        wiz.step = 12;
+        reply(
+          'CREATE CARD (Step 12/16) · Enter Max Upgrade Cap (single integer >= 0):',
+          withNav([[btn('0', 'cw:mu:0'), btn('3', 'cw:mu:3'), btn('5', 'cw:mu:5'), btn('10', 'cw:mu:10')]], { back: 'menu:createcard' }),
+        );
+        return;
+      }
+      if (wiz.step === 12) {
+        const mu = parseSingleInt(trimmed, 0);
+        if (mu === null) {
+          reply('Please send a SINGLE integer >= 0 for Max Upgrade Cap (e.g. "5").');
+          return;
+        }
+        wiz.draft.maxUpgradeCap = mu;
+        wiz.step = 13;
+        reply(
+          'CREATE CARD (Step 13/16) · Enter Burn Value in Cores (single integer >= 0):',
+          withNav([[btn('10', 'cw:bv:10'), btn('20', 'cw:bv:20'), btn('30', 'cw:bv:30'), btn('50', 'cw:bv:50')]], { back: 'menu:createcard' }),
+        );
+        return;
+      }
+      if (wiz.step === 13) {
+        const bv = parseSingleInt(trimmed, 0);
+        if (bv === null) {
+          reply('Please send a SINGLE integer >= 0 for Burn Value (e.g. "25").');
+          return;
+        }
+        wiz.draft.burnValue = bv;
+        wiz.step = 14;
+        reply(
+          'CREATE CARD (Step 14/16) · Shadow Extractable?',
+          withNav([[btn('✅ Yes', 'cw:se:true'), btn('❌ No', 'cw:se:false')]], { back: 'menu:createcard' }),
+        );
+        return;
+      }
+      if (wiz.step === 14) {
+        const low = trimmed.toLowerCase();
+        if (low !== 'yes' && low !== 'no' && low !== 'true' && low !== 'false') {
+          reply('Please tap Yes or No (or reply "yes" / "no").');
+          return;
+        }
+        wiz.draft.shadowExtractable = low === 'yes' || low === 'true';
+        wiz.step = 15;
+        reply(
+          'CREATE CARD (Step 15/16) · Mythic Penalty (send text or tap None / preset):',
+          withNav(
+            [
+              [btn('None', 'cw:mp:none'), btn('Recoil -1 Core', 'cw:mp:Recoil -1 Core')],
+              [btn('Expose -1 DEF', 'cw:mp:Expose -1 DEF'), btn('Burn -1 HP', 'cw:mp:Burn -1 HP')],
+            ],
+            { back: 'menu:createcard' },
+          ),
+        );
+        return;
+      }
+      if (wiz.step === 15) {
+        if (trimmed.toLowerCase() === 'none') {
+          delete wiz.draft.mythicPenalty;
+        } else {
+          wiz.draft.mythicPenalty = trimmed.slice(0, 64);
+        }
+        wiz.step = 16;
+        reply(
+          'CREATE CARD (Step 16/16) · Max Supply N (single integer >= 1, or "unlimited"):',
+          withNav([[btn('25', 'cw:ms:25'), btn('100', 'cw:ms:100'), btn('1000', 'cw:ms:1000')], [btn('∞ Unlimited', 'cw:ms:unlimited')]], { back: 'menu:createcard' }),
+        );
+        return;
+      }
+      if (wiz.step === 16) {
+        if (trimmed.toLowerCase() === 'unlimited' || trimmed.toLowerCase() === 'none' || trimmed === '∞') {
+          wiz.draft.maxSupply = null;
+        } else {
+          const ms = parseSingleInt(trimmed, 1);
+          if (ms === null) {
+            reply('Please send a SINGLE positive integer >= 1 for Max Supply (e.g. "100") or "unlimited".');
+            return;
+          }
+          wiz.draft.maxSupply = ms;
+        }
+        wiz.step = 17;
+        reply(
+          buildCreateCardPreviewText(wiz.draft),
+          withNav([[btn('✅ Confirm Create Card', 'cw:ok'), btn('❌ Cancel', 'menu:cards:1')]], { back: 'menu:createcard' }),
+        );
+        return;
+      }
+      if (wiz.step === 17) {
+        if (trimmed.toLowerCase() === 'cancel') {
+          clearWizard();
+          reply('Card creation cancelled.', buildAdminMainMenu());
+          return;
+        }
+        reply(
+          'Please tap "✅ Confirm Create Card" or "❌ Cancel" below.',
+          withNav([[btn('✅ Confirm Create Card', 'cw:ok'), btn('❌ Cancel', 'menu:cards:1')]], { back: 'menu:createcard' }),
         );
         return;
       }
