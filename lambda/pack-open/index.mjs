@@ -3,6 +3,7 @@ import {
   appendLedgerEntry,
   createInitialPlayerInDb,
   getTelegramBotToken,
+  hydrateDbDefaults,
   runAnomalyScan,
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
@@ -12,10 +13,10 @@ import {
   verifySessionToken,
 } from '../shared/coreBundle.mjs';
 import { createLambdaStore } from '../shared/dynamoStore.mjs';
-import { getClientIp, getHeader, jsonResponse, parseEventBody } from '../shared/http.mjs';
+import { getClientIp, getHeader, jsonResponse, parseEventBody, withErrorBoundary } from '../shared/http.mjs';
 
 export function createPackOpenHandler(store = createLambdaStore()) {
-  return async (event) => {
+  return withErrorBoundary('pack-open', async (event) => {
     const parsed = parseEventBody(event);
     if (!parsed.ok) {
       return jsonResponse(400, { error: parsed.error });
@@ -62,6 +63,7 @@ export function createPackOpenHandler(store = createLambdaStore()) {
     }
 
     const outcome = await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
       const existingPid = db.telegramIndex[telegramId];
       const player = existingPid
         ? db.players[existingPid]
@@ -83,11 +85,11 @@ export function createPackOpenHandler(store = createLambdaStore()) {
       const clientPlayer = toClientPlayerState(db, player.player_id);
       const serverSeed = crypto.randomInt(10_000, 9_999_999);
       const activeCardPool = Object.values(db.global_cards).filter((c) => c.active);
-      const effectivePackPrice = db.game_config?.packPrice ?? db.pack_config.packPrice;
+      const effectivePackPrice = db.game_config?.packPrice ?? db.pack_config?.packPrice ?? 40;
       const hasCustomPackOrCards =
         effectivePackPrice !== 40 ||
-        Object.keys(db.pack_config.cardWeightOverrides).length > 0 ||
-        Boolean(db.pack_config.updatedAt) ||
+        Object.keys(db.pack_config?.cardWeightOverrides ?? {}).length > 0 ||
+        Boolean(db.pack_config?.updatedAt) ||
         activeCardPool.some((c) => c.created_by !== 'SYSTEM');
 
       const packRes = unsealObsidianPack(clientPlayer, {
@@ -112,7 +114,9 @@ export function createPackOpenHandler(store = createLambdaStore()) {
       player.cores = packRes.nextState.cores;
       player.pack_open_count = packRes.nextState.packOpenCount;
       player.equipped_foil = 'none';
-      player.deck_slots = [...packRes.nextState.deckSlots];
+      player.deck_slots = Array.isArray(packRes.nextState.deckSlots)
+        ? [...packRes.nextState.deckSlots]
+        : [null, null, null, null, null];
       player.updated_at = new Date().toISOString();
 
       syncPlayerFromClientDeckMutation(db, player.player_id, packRes.nextState);
@@ -160,7 +164,7 @@ export function createPackOpenHandler(store = createLambdaStore()) {
     });
 
     return jsonResponse(outcome.status, outcome.error ? { error: outcome.error } : outcome);
-  };
+  });
 }
 
 export const handler = createPackOpenHandler();

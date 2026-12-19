@@ -5243,6 +5243,52 @@ function createDefaultBotsRegistry(globalCards) {
   return registry;
 }
 function hydrateDbDefaults(db) {
+  if (!db.players || typeof db.players !== "object") db.players = {};
+  if (!db.telegramIndex || typeof db.telegramIndex !== "object") db.telegramIndex = {};
+  if (!db.cards_inventory || typeof db.cards_inventory !== "object") db.cards_inventory = {};
+  if (!db.shadow_cards || typeof db.shadow_cards !== "object") db.shadow_cards = {};
+  if (!db.battles || typeof db.battles !== "object") db.battles = {};
+  if (!Array.isArray(db.ledger)) db.ledger = [];
+  if (!Array.isArray(db.graveyard)) db.graveyard = [];
+  if (!db.leaderboard_season || typeof db.leaderboard_season !== "object") db.leaderboard_season = {};
+  if (!Array.isArray(db.anticheat_logs)) db.anticheat_logs = [];
+  if (!Array.isArray(db.packs_openings)) db.packs_openings = [];
+  if (!db.lobbies_2v2 || typeof db.lobbies_2v2 !== "object") db.lobbies_2v2 = {};
+  if (!db.global_cards || typeof db.global_cards !== "object" || Object.keys(db.global_cards).length === 0) {
+    db.global_cards = createDefaultGlobalCards();
+  }
+  if (!db.effect_registry || typeof db.effect_registry !== "object" || Object.keys(db.effect_registry).length === 0) {
+    db.effect_registry = createDefaultEffectRegistry();
+  }
+  const defaultPack = structuredClone(DEFAULT_PACK_CONFIG);
+  db.pack_config = {
+    ...defaultPack,
+    ...db.pack_config ?? {},
+    rarityWeights: {
+      ...defaultPack.rarityWeights,
+      ...db.pack_config?.rarityWeights ?? {}
+    },
+    cardWeightOverrides: {
+      ...db.pack_config?.cardWeightOverrides ?? {}
+    }
+  };
+  if (!db.scenarios || typeof db.scenarios !== "object" || Object.keys(db.scenarios).length === 0) {
+    db.scenarios = createDefaultScenarios();
+  }
+  if (!Array.isArray(db.scenario_participation)) db.scenario_participation = [];
+  if (!db.season_config || typeof db.season_config !== "object") {
+    db.season_config = {
+      season_id: 1,
+      season_day: INITIAL_PLAYER_STATE.seasonDay,
+      season_total_days: SEASON_LENGTH_DAYS,
+      season_new_gods_ascended: INITIAL_PLAYER_STATE.seasonNewGodsAscended,
+      updated_at: (/* @__PURE__ */ new Date()).toISOString()
+    };
+  }
+  if (!Array.isArray(db.archived_leaderboards)) db.archived_leaderboards = [];
+  if (!Array.isArray(db.admin_audit_logs)) db.admin_audit_logs = [];
+  if (!Array.isArray(db.db_backups)) db.db_backups = [];
+  if (!db.bot_sessions || typeof db.bot_sessions !== "object") db.bot_sessions = {};
   if (!db.matchmaking_queue || typeof db.matchmaking_queue !== "object") {
     db.matchmaking_queue = {};
   }
@@ -5435,26 +5481,31 @@ function shadowCardToInventoryRecord(playerId, card) {
   };
 }
 function inventoryRecordToShadowCard(rec) {
-  const maxHp = typeof rec.max_hp === "number" && Number.isFinite(rec.max_hp) && rec.max_hp > 0 ? Math.round(rec.max_hp) : Math.min(18, Math.max(5, Math.round(rec.stats.hp - 3)));
+  const rawStats = rec.stats && typeof rec.stats === "object" ? rec.stats : {};
+  const atk = typeof rawStats.atk === "number" && Number.isFinite(rawStats.atk) ? rawStats.atk : 4;
+  const def = typeof rawStats.def === "number" && Number.isFinite(rawStats.def) ? rawStats.def : 2;
+  const hp = typeof rawStats.hp === "number" && Number.isFinite(rawStats.hp) ? rawStats.hp : 10;
+  const maxHp = typeof rec.max_hp === "number" && Number.isFinite(rec.max_hp) && rec.max_hp > 0 ? Math.round(rec.max_hp) : Math.min(18, Math.max(5, Math.round(hp - 3)));
   const currentHp = typeof rec.current_hp === "number" && Number.isFinite(rec.current_hp) ? Math.max(0, Math.min(maxHp, Math.round(rec.current_hp))) : maxHp;
+  const rarity = rec.rarity ?? "COMMON";
   return {
     id: rec.card_id,
-    name: rec.name,
-    rarity: rec.rarity,
-    cost: rec.rarity === "SHADOW" ? 4 : rec.rarity === "LEGENDARY" ? 4 : rec.rarity === "MYTHIC" ? 3 : 2,
-    power: `ATK ${rec.stats.atk}`,
-    atk: rec.stats.atk,
-    def: rec.stats.def,
-    hp: rec.stats.hp,
+    name: rec.name || "Unknown Card",
+    rarity,
+    cost: rarity === "SHADOW" ? 4 : rarity === "LEGENDARY" ? 4 : rarity === "MYTHIC" ? 3 : 2,
+    power: `ATK ${atk}`,
+    atk,
+    def,
+    hp,
     currentHp,
     maxHp,
-    baseAtk: rec.stats.baseAtk,
-    baseDef: rec.stats.baseDef,
-    baseHp: rec.stats.baseHp,
-    special: rec.special,
+    baseAtk: typeof rawStats.baseAtk === "number" && Number.isFinite(rawStats.baseAtk) ? rawStats.baseAtk : atk,
+    baseDef: typeof rawStats.baseDef === "number" && Number.isFinite(rawStats.baseDef) ? rawStats.baseDef : def,
+    baseHp: typeof rawStats.baseHp === "number" && Number.isFinite(rawStats.baseHp) ? rawStats.baseHp : hp,
+    special: rec.special ?? "Strike",
     penaltyTag: rec.penalty_tag,
     mythicPenalty: rec.mythic_penalty,
-    upgradeLevel: rec.level,
+    upgradeLevel: typeof rec.level === "number" && Number.isFinite(rec.level) ? rec.level : 0,
     sourceCardId: rec.source_card_id,
     artSourceName: rec.art_source_name,
     classType: rec.class,
@@ -5465,7 +5516,7 @@ function inventoryRecordToShadowCard(rec) {
     maxUpgradeCap: rec.max_upgrade_cap,
     burnValue: rec.burn_value,
     shadowExtractable: rec.shadow_extractable,
-    equipped: rec.equipped
+    equipped: Boolean(rec.equipped)
   };
 }
 var ServerStore = class {
@@ -5789,18 +5840,21 @@ function syncPlayerFromClientDeckMutation(db, playerId, nextState) {
       const existingInv = (db.cards_inventory[playerId] ?? []).find((r) => r.card_id === card.id);
       const rec = shadowCardToInventoryRecord(playerId, card);
       if (existingInv) {
-        rec.burned_from = [...existingInv.burned_from];
-        rec.mastery = existingInv.mastery;
+        rec.burned_from = Array.isArray(existingInv.burned_from) ? [...existingInv.burned_from] : [];
+        rec.mastery = typeof existingInv.mastery === "number" ? existingInv.mastery : 0;
       }
       nextInventory.push(rec);
     }
   }
+  if (!db.shadow_cards || typeof db.shadow_cards !== "object") db.shadow_cards = {};
+  if (!db.cards_inventory || typeof db.cards_inventory !== "object") db.cards_inventory = {};
   db.shadow_cards[playerId] = nextShadows;
   db.cards_inventory[playerId] = nextInventory;
-  const validIds = new Set(nextState.deck.map((c) => c.id));
+  const validIds = new Set((Array.isArray(nextState.deck) ? nextState.deck : []).map((c) => c.id));
+  const rawSlots = Array.isArray(nextState.deckSlots) ? nextState.deckSlots : [];
   const seenSlotIds = /* @__PURE__ */ new Set();
   player.deck_slots = Array.from({ length: 5 }, (_, i) => {
-    const id = nextState.deckSlots[i] ?? null;
+    const id = rawSlots[i] ?? null;
     if (!id || !validIds.has(id) || seenSlotIds.has(id)) return null;
     seenSlotIds.add(id);
     return id;
@@ -5812,56 +5866,57 @@ function toClientPlayerState(db, playerId) {
   if (!p) return INITIAL_PLAYER_STATE;
   const deck = getPlayerCombinedDeck(db, playerId);
   const deckIds = new Set(deck.map((c) => c.id));
+  const rawDeckSlots = Array.isArray(p.deck_slots) ? p.deck_slots : [];
   const seenSlotIds = /* @__PURE__ */ new Set();
   const deckSlots = Array.from({ length: 5 }, (_, i) => {
-    const id = p.deck_slots[i] ?? null;
+    const id = rawDeckSlots[i] ?? null;
     if (!id || !deckIds.has(id) || seenSlotIds.has(id)) return null;
     seenSlotIds.add(id);
     return id;
   });
   return {
-    username: p.username,
-    rank: p.rank,
-    ladderRank: getEstimatedLadderRank(p.rp, p.rank),
-    rp: p.rp,
-    wins: p.wins,
-    losses: p.losses,
-    peakRank: p.peak_rank,
-    peakRp: p.peak_rp,
-    seasonNumber: p.season_id,
-    seasonDay: p.season_day,
-    seasonTotalDays: p.season_total_days,
-    seasonNewGodsAscended: p.season_new_gods_ascended,
-    ascensionStatus: p.ascension_status,
+    username: p.username || "@Hunter",
+    rank: p.rank || "E",
+    ladderRank: getEstimatedLadderRank(p.rp ?? 0, p.rank || "E"),
+    rp: typeof p.rp === "number" && Number.isFinite(p.rp) ? p.rp : 0,
+    wins: typeof p.wins === "number" && Number.isFinite(p.wins) ? p.wins : 0,
+    losses: typeof p.losses === "number" && Number.isFinite(p.losses) ? p.losses : 0,
+    peakRank: p.peak_rank || p.rank || "E",
+    peakRp: typeof p.peak_rp === "number" && Number.isFinite(p.peak_rp) ? p.peak_rp : p.rp ?? 0,
+    seasonNumber: p.season_id ?? 1,
+    seasonDay: p.season_day ?? INITIAL_PLAYER_STATE.seasonDay,
+    seasonTotalDays: p.season_total_days ?? SEASON_LENGTH_DAYS,
+    seasonNewGodsAscended: p.season_new_gods_ascended ?? 0,
+    ascensionStatus: p.ascension_status ?? "MORTAL",
     godTier: p.divine_rank,
     lastRankTransition: p.last_rank_transition,
-    atk: p.atk,
-    def: p.def,
-    cores: p.cores,
-    streak: p.streak,
-    watchers: p.watchers,
-    scenarioDay: p.scenario_day,
-    scenarioTotalDays: p.scenario_total_days,
-    scenarioTitle: p.scenario_title,
-    hiddenRuleRevealed: p.hidden_rule_revealed,
-    hiddenRuleText: p.hidden_rule_text,
-    lastDuelResult: p.last_duel_result,
-    scanlinesEnabled: p.scanlines_enabled,
-    particlesEnabled: p.particles_enabled,
+    atk: p.atk ?? INITIAL_PLAYER_STATE.atk,
+    def: p.def ?? INITIAL_PLAYER_STATE.def,
+    cores: typeof p.cores === "number" && Number.isFinite(p.cores) ? p.cores : INITIAL_PLAYER_STATE.cores,
+    streak: p.streak ?? 0,
+    watchers: p.watchers ?? INITIAL_PLAYER_STATE.watchers,
+    scenarioDay: p.scenario_day ?? 1,
+    scenarioTotalDays: p.scenario_total_days ?? INITIAL_PLAYER_STATE.scenarioTotalDays,
+    scenarioTitle: p.scenario_title ?? INITIAL_PLAYER_STATE.scenarioTitle,
+    hiddenRuleRevealed: Boolean(p.hidden_rule_revealed),
+    hiddenRuleText: p.hidden_rule_text ?? INITIAL_PLAYER_STATE.hiddenRuleText,
+    lastDuelResult: p.last_duel_result ?? null,
+    scanlinesEnabled: p.scanlines_enabled !== false,
+    particlesEnabled: p.particles_enabled !== false,
     deck,
     deckSlots,
-    unlockedFoils: [...p.unlocked_foils],
-    equippedFoil: p.equipped_foil,
-    equippedSkillIds: [...p.equipped_skill_ids],
-    skillLevels: { ...p.skill_levels },
-    ownedSkillIds: [...p.owned_skill_ids ?? INITIAL_PLAYER_STATE.ownedSkillIds ?? []],
-    skillCooldowns: { ...p.skill_cooldowns ?? {} },
-    rankSkillChoices: { ...p.rank_skill_choices ?? {} },
+    unlockedFoils: Array.isArray(p.unlocked_foils) ? [...p.unlocked_foils] : ["none"],
+    equippedFoil: p.equipped_foil ?? "none",
+    equippedSkillIds: Array.isArray(p.equipped_skill_ids) ? [...p.equipped_skill_ids] : [...INITIAL_PLAYER_STATE.equippedSkillIds],
+    skillLevels: p.skill_levels && typeof p.skill_levels === "object" ? { ...p.skill_levels } : { ...INITIAL_PLAYER_STATE.skillLevels },
+    ownedSkillIds: Array.isArray(p.owned_skill_ids) ? [...p.owned_skill_ids] : [...INITIAL_PLAYER_STATE.ownedSkillIds ?? []],
+    skillCooldowns: p.skill_cooldowns && typeof p.skill_cooldowns === "object" ? { ...p.skill_cooldowns } : {},
+    rankSkillChoices: p.rank_skill_choices && typeof p.rank_skill_choices === "object" ? { ...p.rank_skill_choices } : {},
     dynamicSkills: Object.values(db.skill_registry ?? createDefaultSkillRegistry()).filter((s) => s.active !== false),
-    packOpenCount: p.pack_open_count,
+    packOpenCount: p.pack_open_count ?? 0,
     livingCardArt: Boolean(p.living_card_art || p.unlocked_living_art),
-    storeUnlocks: [...p.store_unlocks ?? []],
-    storeGiftedItems: [...p.store_gifted_items ?? []],
+    storeUnlocks: Array.isArray(p.store_unlocks) ? [...p.store_unlocks] : [],
+    storeGiftedItems: Array.isArray(p.store_gifted_items) ? [...p.store_gifted_items] : [],
     eliteAuraUnlocked: Boolean(p.elite_aura_unlocked),
     emotePackUnlocked: Boolean(p.emote_pack_unlocked),
     founderBundleUnlocked: Boolean(p.founder_bundle_unlocked)
@@ -5994,8 +6049,8 @@ function applyStoreUnlockToPlayerRecord(db, playerId, itemId, opts) {
     giftedSet.add(itemId);
     p.store_gifted_items = Array.from(giftedSet);
   }
-  p.unlocked_foils = [...next.unlockedFoils];
-  p.equipped_foil = next.equippedFoil;
+  p.unlocked_foils = Array.isArray(next.unlockedFoils) ? [...next.unlockedFoils] : ["none"];
+  p.equipped_foil = next.equippedFoil ?? "none";
   p.updated_at = (/* @__PURE__ */ new Date()).toISOString();
   return toClientPlayerState(db, playerId);
 }
@@ -6024,6 +6079,7 @@ function buildServerSRankLeaderboard(db, playerId) {
   };
 }
 function persistBattleCardStates(db, playerId, duel, battleId) {
+  hydrateDbDefaults(db);
   const player = db.players[playerId];
   if (!player) return { destroyedIds: [], updatedSurvivors: 0 };
   const destroyedSet = new Set(duel.playerGraveyard.map((g) => g.card.id));
@@ -9790,16 +9846,21 @@ async function sendTelegramApiReply(botToken, reply, callbackQueryId) {
   const base = `https://api.telegram.org/bot${botToken}`;
   if (callbackQueryId) {
     try {
-      await fetch(`${base}/answerCallbackQuery`, {
+      const cbRes = await fetch(`${base}/answerCallbackQuery`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ callback_query_id: callbackQueryId })
       });
-    } catch {
+      if (!cbRes.ok) {
+        const bodyText = await cbRes.text().catch(() => "");
+        console.error(JSON.stringify({ level: "ERROR", source: "telegram-bot", op: "answerCallbackQuery", status: cbRes.status, detail: bodyText.slice(0, 300) }));
+      }
+    } catch (err) {
+      console.error(JSON.stringify({ level: "ERROR", source: "telegram-bot", op: "answerCallbackQuery", message: err instanceof Error ? err.message : String(err) }));
     }
   }
   try {
-    await fetch(`${base}/sendMessage`, {
+    const sendRes = await fetch(`${base}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -9808,7 +9869,12 @@ async function sendTelegramApiReply(botToken, reply, callbackQueryId) {
         ...reply.replyMarkup ? { reply_markup: reply.replyMarkup } : {}
       })
     });
-  } catch {
+    if (!sendRes.ok) {
+      const bodyText = await sendRes.text().catch(() => "");
+      console.error(JSON.stringify({ level: "ERROR", source: "telegram-bot", op: "sendMessage", chatId: reply.chatId, status: sendRes.status, detail: bodyText.slice(0, 300) }));
+    }
+  } catch (err) {
+    console.error(JSON.stringify({ level: "ERROR", source: "telegram-bot", op: "sendMessage", chatId: reply.chatId, message: err instanceof Error ? err.message : String(err) }));
   }
 }
 async function handleTelegramWebhookUpdate(opts) {
@@ -9910,19 +9976,24 @@ async function handleTelegramWebhookUpdate(opts) {
   }
   const authCheck = isAuthorizedAdminChat(chat, senderId);
   if (!authCheck.allowed) {
-    await store.runTransaction((db) => {
-      db.anticheat_logs.push(
-        createAntiCheatLog({
-          player_id: db.telegramIndex[senderId] ?? `unknown-${senderId}`,
-          telegram_id: senderId,
-          ip,
-          device_fingerprint: "telegram-bot-webhook",
-          event_type: "UNAUTHORIZED_ADMIN_BOT_COMMAND",
-          severity: "HIGH",
-          details: `Rejected bot input in chat ${chatId} (${chat?.type ?? "unknown"}): ${authCheck.reason}`
-        })
-      );
-    });
+    try {
+      await store.runTransaction((db) => {
+        hydrateDbDefaults(db);
+        db.anticheat_logs.push(
+          createAntiCheatLog({
+            player_id: db.telegramIndex[senderId] ?? `unknown-${senderId}`,
+            telegram_id: senderId,
+            ip,
+            device_fingerprint: "telegram-bot-webhook",
+            event_type: "UNAUTHORIZED_ADMIN_BOT_COMMAND",
+            severity: "HIGH",
+            details: `Rejected bot input in chat ${chatId} (${chat?.type ?? "unknown"}): ${authCheck.reason}`
+          })
+        );
+      });
+    } catch (err) {
+      console.error(JSON.stringify({ level: "ERROR", source: "telegram-bot", op: "logUnauthorized", message: err instanceof Error ? err.message : String(err) }));
+    }
     return { ok: true, handled: false, ignoredReason: authCheck.reason, replies: [] };
   }
   const actor = {
@@ -13066,11 +13137,23 @@ Audit logs preserved.` : `Full DB reset aborted: ${res.error}`
       }
     }
   });
-  if (opts.sendToTelegramApi && replies.length > 0) {
+  if (opts.sendToTelegramApi) {
     const token = getTelegramBotToken();
     if (token) {
-      for (const r of replies) {
-        await sendTelegramApiReply(token, r, callbackQuery?.id);
+      if (replies.length > 0) {
+        for (const r of replies) {
+          await sendTelegramApiReply(token, r, callbackQuery?.id);
+        }
+      } else if (callbackQuery?.id) {
+        try {
+          await fetch(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ callback_query_id: callbackQuery.id })
+          });
+        } catch (err) {
+          console.error(JSON.stringify({ level: "ERROR", source: "telegram-bot", op: "answerCallbackQuery-empty", message: err instanceof Error ? err.message : String(err) }));
+        }
       }
     }
   }

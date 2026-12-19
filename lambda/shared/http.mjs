@@ -76,3 +76,48 @@ export function jsonResponse(statusCode, payload, extraHeaders = {}) {
     body: JSON.stringify(payload),
   };
 }
+
+export function sanitizeErrorDetail(value) {
+  const raw = typeof value === 'string' ? value : value instanceof Error ? value.message : String(value ?? 'Unknown error');
+  return raw
+    .replace(/bot\d+:[A-Za-z0-9_-]{10,}/g, 'bot<REDACTED>')
+    .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1<REDACTED>')
+    .slice(0, 400);
+}
+
+export function logLambdaError(handlerName, err, extra = {}) {
+  const payload = {
+    level: 'ERROR',
+    handler: handlerName,
+    name: err instanceof Error ? err.name : typeof err,
+    message: sanitizeErrorDetail(err),
+    stack: err instanceof Error ? err.stack : undefined,
+    ...extra,
+  };
+  console.error(JSON.stringify(payload));
+}
+
+export function withErrorBoundary(handlerName, fn) {
+  return async (event, context) => {
+    try {
+      return await fn(event, context);
+    } catch (err) {
+      const requestId =
+        context?.awsRequestId ||
+        event?.requestContext?.requestId ||
+        undefined;
+      logLambdaError(handlerName, err, { requestId });
+      const rawStatus = Number(err?.statusCode);
+      const statusCode =
+        Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus <= 599
+          ? rawStatus
+          : 500;
+      return jsonResponse(statusCode, {
+        error: `Internal error in ${handlerName}`,
+        detail: sanitizeErrorDetail(err),
+        ...(requestId ? { requestId } : {}),
+      });
+    }
+  };
+}
+

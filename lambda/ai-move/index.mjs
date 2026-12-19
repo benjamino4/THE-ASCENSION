@@ -4,13 +4,14 @@ import {
   buildAiOpponentPoolForRank,
   createInitialColiseumState,
   getAiRankProfile,
+  hydrateDbDefaults,
   selectAiFormationWithProfile,
 } from '../shared/coreBundle.mjs';
 import { createLambdaStore } from '../shared/dynamoStore.mjs';
-import { jsonResponse, parseEventBody } from '../shared/http.mjs';
+import { jsonResponse, parseEventBody, withErrorBoundary } from '../shared/http.mjs';
 
 export function createAiMoveHandler(store = createLambdaStore()) {
-  return async (event) => {
+  return withErrorBoundary('ai-move', async (event) => {
     const parsed = parseEventBody(event);
     if (!parsed.ok) {
       return jsonResponse(400, { error: parsed.error });
@@ -21,6 +22,7 @@ export function createAiMoveHandler(store = createLambdaStore()) {
     const nonce = typeof body.nonce === 'string' && body.nonce.length >= 4 ? body.nonce : crypto.randomBytes(4).toString('hex');
 
     const result = await store.readOnly((db) => {
+      hydrateDbDefaults(db);
       const profile = getAiRankProfile(rank);
       let duelState = body.duelState;
 
@@ -65,7 +67,7 @@ export function createAiMoveHandler(store = createLambdaStore()) {
     });
 
     return jsonResponse(200, result);
-  };
+  });
 }
 
 export const handler = createAiMoveHandler();

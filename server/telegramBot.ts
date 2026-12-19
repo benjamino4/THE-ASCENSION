@@ -818,17 +818,21 @@ async function sendTelegramApiReply(
   const base = `https://api.telegram.org/bot${botToken}`;
   if (callbackQueryId) {
     try {
-      await fetch(`${base}/answerCallbackQuery`, {
+      const cbRes = await fetch(`${base}/answerCallbackQuery`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ callback_query_id: callbackQueryId }),
       });
-    } catch {
-      // ignore outbound network issues in offline/sandbox runs
+      if (!cbRes.ok) {
+        const bodyText = await cbRes.text().catch(() => '');
+        console.error(JSON.stringify({ level: 'ERROR', source: 'telegram-bot', op: 'answerCallbackQuery', status: cbRes.status, detail: bodyText.slice(0, 300) }));
+      }
+    } catch (err) {
+      console.error(JSON.stringify({ level: 'ERROR', source: 'telegram-bot', op: 'answerCallbackQuery', message: err instanceof Error ? err.message : String(err) }));
     }
   }
   try {
-    await fetch(`${base}/sendMessage`, {
+    const sendRes = await fetch(`${base}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -837,8 +841,12 @@ async function sendTelegramApiReply(
         ...(reply.replyMarkup ? { reply_markup: reply.replyMarkup } : {}),
       }),
     });
-  } catch {
-    // ignore outbound network issues
+    if (!sendRes.ok) {
+      const bodyText = await sendRes.text().catch(() => '');
+      console.error(JSON.stringify({ level: 'ERROR', source: 'telegram-bot', op: 'sendMessage', chatId: reply.chatId, status: sendRes.status, detail: bodyText.slice(0, 300) }));
+    }
+  } catch (err) {
+    console.error(JSON.stringify({ level: 'ERROR', source: 'telegram-bot', op: 'sendMessage', chatId: reply.chatId, message: err instanceof Error ? err.message : String(err) }));
   }
 }
 
@@ -986,8 +994,10 @@ export async function handleTelegramWebhookUpdate(opts: {
 
   const authCheck = isAuthorizedAdminChat(chat, senderId);
   if (!authCheck.allowed) {
-    await store.runTransaction((db) => {
-      db.anticheat_logs.push(
+    try {
+      await store.runTransaction((db) => {
+        hydrateDbDefaults(db);
+        db.anticheat_logs.push(
         createAntiCheatLog({
           player_id: db.telegramIndex[senderId] ?? `unknown-${senderId}`,
           telegram_id: senderId,
@@ -999,6 +1009,9 @@ export async function handleTelegramWebhookUpdate(opts: {
         }),
       );
     });
+    } catch (err) {
+      console.error(JSON.stringify({ level: 'ERROR', source: 'telegram-bot', op: 'logUnauthorized', message: err instanceof Error ? err.message : String(err) }));
+    }
     return { ok: true, handled: false, ignoredReason: authCheck.reason, replies: [] };
   }
 
@@ -4116,11 +4129,23 @@ export async function handleTelegramWebhookUpdate(opts: {
     }
   });
 
-  if (opts.sendToTelegramApi && replies.length > 0) {
+  if (opts.sendToTelegramApi) {
     const token = getTelegramBotToken();
     if (token) {
-      for (const r of replies) {
-        await sendTelegramApiReply(token, r, callbackQuery?.id);
+      if (replies.length > 0) {
+        for (const r of replies) {
+          await sendTelegramApiReply(token, r, callbackQuery?.id);
+        }
+      } else if (callbackQuery?.id) {
+        try {
+          await fetch(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ callback_query_id: callbackQuery.id }),
+          });
+        } catch (err) {
+          console.error(JSON.stringify({ level: 'ERROR', source: 'telegram-bot', op: 'answerCallbackQuery-empty', message: err instanceof Error ? err.message : String(err) }));
+        }
       }
     }
   }

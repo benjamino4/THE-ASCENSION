@@ -43,6 +43,42 @@ jobs:
         working-directory: .
         run: npm ci && npm run build:lambdas
 
+      - name: Verify Lambda coreBundle exports
+        working-directory: .
+        run: |
+          node -e "
+          import('fs').then(async fs => {
+            const bundle = await import('./lambda/shared/coreBundle.mjs');
+            const exportsSet = new Set(Object.keys(bundle));
+            const files = [
+              'lambda/admin-bot/index.mjs',
+              'lambda/ai-move/index.mjs',
+              'lambda/battle-engine/index.mjs',
+              'lambda/nightly-learning/index.mjs',
+              'lambda/pack-open/index.mjs',
+              'lambda/store/index.mjs',
+              'lambda/shared/dynamoStore.mjs',
+            ];
+            let missing = 0;
+            for (const f of files) {
+              const src = fs.readFileSync(f, 'utf8');
+              const re = /import\s*\{([\s\S]*?)\}\s*from\s*'\.\.?\/shared\/coreBundle\.mjs'/g;
+              let m;
+              while ((m = re.exec(src))) {
+                const names = m[1].split(',').map(s => s.trim().split(/\s+as\s+/)[0].trim()).filter(Boolean);
+                for (const n of names) {
+                  if (!exportsSet.has(n)) {
+                    console.error('MISSING EXPORT:', f, n);
+                    missing++;
+                  }
+                }
+              }
+            }
+            if (missing > 0) process.exit(1);
+            console.log('Verified all coreBundle exports:', exportsSet.size);
+          });
+          "
+
       - name: Install Lambda dependencies
         run: npm install --omit=dev
 
@@ -64,3 +100,11 @@ jobs:
               "AdminGroupChatId=${{ secrets.ADMIN_GROUP_CHAT_ID }}" \
               "TelegramWebhookSecret=${{ secrets.TELEGRAM_WEBHOOK_SECRET }}" \
               "SessionSecret=${{ secrets.SESSION_SECRET }}"
+
+      - name: Print deployed stack outputs
+        run: |
+          aws cloudformation describe-stacks \
+            --stack-name the-ascended-backend \
+            --region "${{ secrets.AWS_REGION }}" \
+            --query "Stacks[0].Outputs" \
+            --output table

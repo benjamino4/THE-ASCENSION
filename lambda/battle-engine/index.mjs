@@ -45,7 +45,7 @@ import {
   verifySessionToken,
 } from '../shared/coreBundle.mjs';
 import { createLambdaStore } from '../shared/dynamoStore.mjs';
-import { getClientIp, getHeader, jsonResponse, parseEventBody } from '../shared/http.mjs';
+import { getClientIp, getHeader, jsonResponse, parseEventBody, withErrorBoundary } from '../shared/http.mjs';
 
 function buildDynamicOpponentPool(db) {
   const active = Object.values(db.global_cards).filter((c) => c.active);
@@ -151,7 +151,7 @@ function applyLedgerSyncedPlayer(db, player, nextState, reason, battleId) {
   player.ascension_status = nextState.ascensionStatus;
   player.divine_rank = nextState.godTier;
   player.last_duel_result = nextState.lastDuelResult;
-  player.deck_slots = [...nextState.deckSlots];
+  player.deck_slots = Array.isArray(nextState.deckSlots) ? [...nextState.deckSlots] : [null, null, null, null, null];
   player.updated_at = new Date().toISOString();
 
   syncPlayerFromClientDeckMutation(db, player.player_id, nextState);
@@ -165,7 +165,7 @@ function applyLedgerSyncedPlayer(db, player, nextState, reason, battleId) {
 }
 
 export function createBattleEngineHandler(store = createLambdaStore()) {
-  return async (event) => {
+  return withErrorBoundary('battle-engine', async (event) => {
     const parsed = parseEventBody(event);
     if (!parsed.ok) {
       return jsonResponse(400, { error: parsed.error });
@@ -502,6 +502,9 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
         });
         if (sim.error) return { status: 400, error: sim.error };
 
+        if (!Array.isArray(battle.used_outcome_hashes)) {
+          battle.used_outcome_hashes = [];
+        }
         battle.used_outcome_hashes.push(sim.outcomeHash);
         battle.resolved_state = sim.clashedState;
         battle.duel_state = sim.finalState;
@@ -777,9 +780,11 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
         db.shadow_cards[playerId] = (db.shadow_cards[playerId] ?? []).filter(
           (s) => !burnedSet.has(s.monochrome_copy_data.id),
         );
+        if (!Array.isArray(player.deck_slots)) player.deck_slots = [null, null, null, null, null];
         player.deck_slots = player.deck_slots.map((id) => (id && burnedSet.has(id) ? null : id));
         const invTarget = (db.cards_inventory[playerId] ?? []).find((r) => r.card_id === targetCardId);
         if (invTarget) {
+          if (!Array.isArray(invTarget.burned_from)) invTarget.burned_from = [];
           const existingBurned = new Set(invTarget.burned_from);
           for (const bc of multiRes.burnedCards) {
             if (!existingBurned.has(bc.id)) {
@@ -810,7 +815,7 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
     }
 
     return jsonResponse(400, { error: `Unknown battle-engine action '${action}'.` });
-  };
+  });
 }
 
 export const handler = createBattleEngineHandler();

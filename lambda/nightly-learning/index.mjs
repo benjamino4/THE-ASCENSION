@@ -5,14 +5,15 @@ import {
   buildAiOpponentPoolForRank,
   createBattleStateFromPlayer,
   getNativeRoleSlot,
+  hydrateDbDefaults,
   selectAiFormationWithProfile,
   simulateDeterministicTurn,
 } from '../shared/coreBundle.mjs';
 import { createLambdaStore } from '../shared/dynamoStore.mjs';
-import { jsonResponse, parseEventBody } from '../shared/http.mjs';
+import { jsonResponse, parseEventBody, withErrorBoundary } from '../shared/http.mjs';
 
 export function createNightlyLearningHandler(store = createLambdaStore()) {
-  return async (event) => {
+  return withErrorBoundary('nightly-learning', async (event) => {
     const parsed = parseEventBody(event);
     if (!parsed.ok) {
       return jsonResponse(400, { error: parsed.error });
@@ -28,6 +29,7 @@ export function createNightlyLearningHandler(store = createLambdaStore()) {
         : crypto.randomBytes(6).toString('hex');
 
     const snapshot = await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
       const allActiveCards = Object.values(db.global_cards).filter((c) => c.active);
       const ranks = Object.keys(AI_RANK_PROFILES);
 
@@ -193,7 +195,7 @@ export function createNightlyLearningHandler(store = createLambdaStore()) {
     });
 
     return jsonResponse(200, snapshot);
-  };
+  });
 }
 
 export const handler = createNightlyLearningHandler();

@@ -31,6 +31,7 @@ Globals:
         - "Content-Type"
         - "Authorization"
         - "X-Telegram-Init-Data"
+        - "X-Device-Fingerprint"
       AllowMethods:
         - "POST"
         - "GET"
@@ -42,6 +43,7 @@ Globals:
     CodeUri: .
     Environment:
       Variables:
+        NODE_ENV: production
         DYNAMODB_TABLE_NAME: !Ref AscendedTable
         TELEGRAM_BOT_TOKEN: !Ref TelegramBotToken
         ADMIN_TELEGRAM_IDS: !Ref AdminTelegramIds

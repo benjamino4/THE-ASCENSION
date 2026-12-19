@@ -5,12 +5,13 @@ import {
   createInitialPlayerInDb,
   ensureStoreConfig,
   getTelegramBotToken,
+  hydrateDbDefaults,
   toClientPlayerState,
   validateTelegramInitData,
   verifySessionToken,
 } from '../shared/coreBundle.mjs';
 import { createLambdaStore } from '../shared/dynamoStore.mjs';
-import { getClientIp, getHeader, jsonResponse, parseEventBody } from '../shared/http.mjs';
+import { getClientIp, getHeader, jsonResponse, logLambdaError, parseEventBody, withErrorBoundary } from '../shared/http.mjs';
 
 function resolvePathAndMethod(event, body) {
   const rawMethod =
@@ -87,7 +88,7 @@ async function resolveCallerIdentity(event, body, store) {
 }
 
 export function createStoreHandler(store = createLambdaStore()) {
-  return async (event) => {
+  return withErrorBoundary('store', async (event) => {
     const hasBody = event?.body !== undefined && event?.body !== null && String(event.body).trim() !== '';
     const parsed = hasBody ? parseEventBody(event) : { ok: true, data: {} };
     if (!parsed.ok) {
@@ -220,8 +221,9 @@ export function createStoreHandler(store = createLambdaStore()) {
               currency: 'XTR',
             });
           }
-        } catch {
-          // Fallback to preview checkout token when Telegram API cannot be reached
+          logLambdaError('store:createInvoiceLink', new Error(`Telegram API status ${tgRes.status}: ${tgJson.description ?? 'unexpected response'}`), { itemId: tx.item.id });
+        } catch (err) {
+          logLambdaError('store:createInvoiceLink', err, { itemId: tx.item.id });
         }
       }
 
@@ -336,7 +338,7 @@ export function createStoreHandler(store = createLambdaStore()) {
     }
 
     return jsonResponse(400, { error: `Unknown store action '${action}'.` });
-  };
+  });
 }
 
 export const handler = createStoreHandler();

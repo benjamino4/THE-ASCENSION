@@ -51,18 +51,34 @@ import {
   getTelegramBotToken,
   getTelegramWebhookSecret,
   handleTelegramWebhookUpdate,
+  hydrateDbDefaults,
   isAdminTelegramId,
   validateTelegramInitData,
 } from '../shared/coreBundle.mjs';
 import { createLambdaStore } from '../shared/dynamoStore.mjs';
-import { getClientIp, getHeader, jsonResponse, parseEventBody } from '../shared/http.mjs';
+import {
+  getClientIp,
+  getHeader,
+  jsonResponse,
+  logLambdaError,
+  parseEventBody,
+  sanitizeErrorDetail,
+  withErrorBoundary,
+} from '../shared/http.mjs';
 
 function isWebhookPayload(body) {
-  return Boolean(body && (body.message || body.callback_query || typeof body.update_id === 'number'));
+  return Boolean(
+    body &&
+      (body.message ||
+        body.edited_message ||
+        body.callback_query ||
+        body.pre_checkout_query ||
+        typeof body.update_id === 'number'),
+  );
 }
 
 export function createAdminBotHandler(store = createLambdaStore()) {
-  return async (event) => {
+  return withErrorBoundary('admin-bot', async (event) => {
     const parsed = parseEventBody(event);
     if (!parsed.ok) {
       return jsonResponse(400, { error: parsed.error });
@@ -78,21 +94,28 @@ export function createAdminBotHandler(store = createLambdaStore()) {
         const a = Buffer.from(provided, 'utf8');
         const b = Buffer.from(expectedSecret, 'utf8');
         if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-          await store.runTransaction((db) => {
-            db.anticheat_logs.push(
-              createAntiCheatLog({
-                player_id: 'webhook-unauthenticated',
-                telegram_id: 'webhook',
-                ip,
-                device_fingerprint: 'lambda-telegram-webhook',
-                event_type: 'INVALID_WEBHOOK_SECRET',
-                severity: 'HIGH',
-                details: 'Rejected Lambda webhook call with invalid or missing X-Telegram-Bot-Api-Secret-Token',
-              }),
-            );
-          });
+          try {
+            await store.runTransaction((db) => {
+              hydrateDbDefaults(db);
+              db.anticheat_logs.push(
+                createAntiCheatLog({
+                  player_id: 'webhook-unauthenticated',
+                  telegram_id: 'webhook',
+                  ip,
+                  device_fingerprint: 'lambda-telegram-webhook',
+                  event_type: 'INVALID_WEBHOOK_SECRET',
+                  severity: 'HIGH',
+                  details: 'Rejected Lambda webhook call with invalid or missing X-Telegram-Bot-Api-Secret-Token',
+                }),
+              );
+            });
+          } catch (auditErr) {
+            logLambdaError('admin-bot:webhook-secret-audit', auditErr);
+          }
           return jsonResponse(403, { error: 'Forbidden: Invalid webhook secret.' });
         }
+      } else if (process.env.NODE_ENV !== 'test') {
+        console.warn(JSON.stringify({ level: 'WARN', handler: 'admin-bot', message: 'TELEGRAM_WEBHOOK_SECRET is unset or shorter than 8 chars' }));
       }
 
       const sendLive =
@@ -100,13 +123,46 @@ export function createAdminBotHandler(store = createLambdaStore()) {
         body.__dryRun !== true &&
         Boolean(getTelegramBotToken());
 
-      const result = await handleTelegramWebhookUpdate({
-        store,
-        update: body,
-        ip,
-        sendToTelegramApi: sendLive,
-      });
-      return jsonResponse(200, result);
+      const normalizedUpdate =
+        body.edited_message && !body.message
+          ? { ...body, message: body.edited_message }
+          : body;
+
+      try {
+        const result = await handleTelegramWebhookUpdate({
+          store,
+          update: normalizedUpdate,
+          ip,
+          sendToTelegramApi: sendLive,
+        });
+        return jsonResponse(200, result);
+      } catch (err) {
+        logLambdaError('admin-bot:webhook', err, {
+          updateId: typeof body.update_id === 'number' ? body.update_id : undefined,
+          hasMessage: Boolean(normalizedUpdate.message),
+          hasCallbackQuery: Boolean(normalizedUpdate.callback_query),
+        });
+        const detail = sanitizeErrorDetail(err);
+        const chatId =
+          normalizedUpdate.callback_query?.message?.chat?.id ??
+          normalizedUpdate.message?.chat?.id;
+        const botToken = getTelegramBotToken();
+        if (sendLive && botToken && chatId !== undefined) {
+          try {
+            await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                chat_id: String(chatId),
+                text: `Admin Bot error: ${detail.slice(0, 300)}`,
+              }),
+            });
+          } catch (replyErr) {
+            logLambdaError('admin-bot:webhook-error-reply', replyErr);
+          }
+        }
+        return jsonResponse(500, { ok: false, error: 'Admin bot webhook failed', detail });
+      }
     }
 
     // 2. Direct Secured Admin API Invocation (HMAC-SHA256 initData + ADMIN_TELEGRAM_IDS check)
@@ -118,38 +174,48 @@ export function createAdminBotHandler(store = createLambdaStore()) {
       (typeof body.initData === 'string' ? body.initData.trim() : null);
 
     if (!botToken || !rawInitData) {
-      await store.runTransaction((db) => {
-        db.anticheat_logs.push(
-          createAntiCheatLog({
-            player_id: 'unauth-unknown',
-            telegram_id: 'unknown',
-            ip,
-            device_fingerprint: 'lambda-admin-api',
-            event_type: 'UNAUTHORIZED_ADMIN_API_ACCESS',
-            severity: 'HIGH',
-            details: !botToken ? 'TELEGRAM_BOT_TOKEN unset' : 'Missing Telegram initData',
-          }),
-        );
-      });
+      try {
+        await store.runTransaction((db) => {
+          hydrateDbDefaults(db);
+          db.anticheat_logs.push(
+            createAntiCheatLog({
+              player_id: 'unauth-unknown',
+              telegram_id: 'unknown',
+              ip,
+              device_fingerprint: 'lambda-admin-api',
+              event_type: 'UNAUTHORIZED_ADMIN_API_ACCESS',
+              severity: 'HIGH',
+              details: !botToken ? 'TELEGRAM_BOT_TOKEN unset' : 'Missing Telegram initData',
+            }),
+          );
+        });
+      } catch (auditErr) {
+        logLambdaError('admin-bot:unauth-audit', auditErr);
+      }
       return jsonResponse(403, { error: 'Forbidden: Admin verification required.' });
     }
 
     const verified = validateTelegramInitData(rawInitData, botToken);
     if (!verified.ok || !isAdminTelegramId(verified.data.telegramId)) {
       const tgId = verified.ok ? verified.data.telegramId : 'invalid-hmac';
-      await store.runTransaction((db) => {
-        db.anticheat_logs.push(
-          createAntiCheatLog({
-            player_id: db.telegramIndex[tgId] ?? `unauth-${tgId}`,
-            telegram_id: tgId,
-            ip,
-            device_fingerprint: 'lambda-admin-api',
-            event_type: 'UNAUTHORIZED_ADMIN_API_ACCESS',
-            severity: 'HIGH',
-            details: verified.ok ? 'telegram_id not in ADMIN_TELEGRAM_IDS' : verified.reason,
-          }),
-        );
-      });
+      try {
+        await store.runTransaction((db) => {
+          hydrateDbDefaults(db);
+          db.anticheat_logs.push(
+            createAntiCheatLog({
+              player_id: db.telegramIndex[tgId] ?? `unauth-${tgId}`,
+              telegram_id: tgId,
+              ip,
+              device_fingerprint: 'lambda-admin-api',
+              event_type: 'UNAUTHORIZED_ADMIN_API_ACCESS',
+              severity: 'HIGH',
+              details: verified.ok ? 'telegram_id not in ADMIN_TELEGRAM_IDS' : verified.reason,
+            }),
+          );
+        });
+      } catch (auditErr) {
+        logLambdaError('admin-bot:unauth-audit', auditErr);
+      }
       return jsonResponse(403, { error: 'Forbidden: Admin verification required.' });
     }
 
@@ -455,7 +521,7 @@ export function createAdminBotHandler(store = createLambdaStore()) {
     }
 
     return jsonResponse(400, { error: `Unknown admin action '${action}'.` });
-  };
+  });
 }
 
 export const handler = createAdminBotHandler();
