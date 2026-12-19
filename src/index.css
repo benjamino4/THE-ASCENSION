@@ -3881,4 +3881,176 @@
   animation: cardRevealFlip 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* ===================================================================== */
+/* AAA OBSIDIAN MULTI-REALM MATERIAL SYSTEM & 2GB RAM PERF GOVERNANCE    */
+/* Pure 2D gradients + transforms ONLY. ZERO blur, ZERO backdrop-filter. */
+/* ===================================================================== */
+:root {
+  --realm-obsidian: #08080D;
+  --realm-emerald: #10B981;
+  --realm-cyan: #00F0FF;
+  --realm-violet: #8B5CF6;
+  --realm-magenta: #C026D3;
+  --realm-gold: #FFB703;
+  --realm-amber: #F59E0B;
+  --realm-crimson: #E11D48;
+  --realm-ruby: #FF2A5F;
+}
+
+/* Pause ALL CSS animations whenever tab / WebView is hidden */
+html[data-tab-hidden="true"] *,
+html[data-tab-hidden="true"] *::before,
+html[data-tab-hidden="true"] *::after {
+  animation-play-state: paused !important;
+}
+
+/* Heavy obsidian matte base + multi-realm corner blooms (ZERO blur filter) */
+.obsidian-multi-realm-bg {
+  background-color: #08080D;
+  background-image:
+    radial-gradient(ellipse 68% 42% at 6% 8%, rgba(245, 158, 11, 0.16) 0%, rgba(16, 185, 129, 0.08) 42%, transparent 74%),
+    radial-gradient(ellipse 72% 48% at 0% 54%, rgba(16, 185, 129, 0.24) 0%, rgba(0, 240, 255, 0.11) 40%, transparent 74%),
+    radial-gradient(ellipse 66% 50% at 50% 42%, rgba(139, 92, 246, 0.30) 0%, rgba(192, 38, 211, 0.16) 44%, transparent 76%),
+    radial-gradient(ellipse 70% 48% at 100% 56%, rgba(225, 29, 72, 0.25) 0%, rgba(255, 42, 95, 0.10) 42%, transparent 74%),
+    radial-gradient(ellipse 84% 38% at 50% 100%, rgba(192, 38, 211, 0.14) 0%, rgba(8, 8, 13, 0.96) 72%);
+}
+
+/* Split-stage Clash Reveal battlefield backdrop (no thin vertical line) */
+.clash-split-stage-bg {
+  background-color: #08080D;
+  background-image:
+    radial-gradient(ellipse 68% 54% at 14% 46%, rgba(16, 185, 129, 0.34) 0%, rgba(0, 240, 255, 0.16) 42%, transparent 76%),
+    radial-gradient(ellipse 68% 54% at 86% 46%, rgba(225, 29, 72, 0.36) 0%, rgba(245, 158, 11, 0.16) 42%, transparent 76%),
+    radial-gradient(ellipse 52% 42% at 50% 45%, rgba(255, 183, 3, 0.34) 0%, rgba(139, 92, 246, 0.32) 38%, rgba(192, 38, 211, 0.14) 58%, transparent 78%),
+    linear-gradient(125deg, rgba(6, 28, 30, 0.94) 0%, rgba(14, 10, 26, 0.96) 44%, rgba(36, 10, 24, 0.94) 100%);
+}
+
+/* Heavy beveled sculpted liquid-glass panel (zero backdrop-filter, zero blur) */
+.sculpted-glass-panel {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.02) 18%, rgba(8, 8, 15, 0.92) 100%),
+    linear-gradient(135deg, rgba(22, 18, 38, 0.96) 0%, rgba(10, 10, 18, 0.98) 100%);
+  border: 1.5px solid rgba(253, 230, 138, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.72),
+    0 6px 0 rgba(3, 3, 8, 0.9);
+}
+
+/* Deeply recessed beveled socket well (replaces all dashed/wireframe empty slots) */
+.sculpted-socket-well {
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 20%, rgba(139, 92, 246, 0.14) 0%, rgba(8, 8, 14, 0.98) 76%),
+    linear-gradient(180deg, #05050A 0%, #0E0B1A 55%, #161128 100%);
+  border: 1.5px solid rgba(245, 198, 109, 0.26);
+  box-shadow:
+    inset 0 3px 0 rgba(0, 0, 0, 0.92),
+    inset 0 -1px 0 rgba(253, 230, 138, 0.16),
+    0 3px 0 rgba(3, 3, 8, 0.85);
+}
+
+/* Golden beveled ingot primary action button */
+.sculpted-gold-ingot {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 28%),
+    linear-gradient(180deg, #FDE047 0%, #F59E0B 48%, #B45309 100%);
+  border: 1.5px solid #FEF08A;
+  color: #160A02;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -2px 0 rgba(120, 53, 15, 0.85),
+    0 4px 0 rgba(69, 26, 3, 0.96);
+}
+.sculpted-gold-ingot:active:not(:disabled) {
+  transform: translateY(2px) scale(0.975);
+}
+
+/* Single-wrapper Astral Gate animations (strict transform/opacity only) */
+@keyframes gateShardSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes globeBreathe {
+  0%, 100% { transform: scale(0.975); opacity: 0.94; }
+  50% { transform: scale(1.03); opacity: 1; }
+}
+@keyframes gateRipplePulse {
+  0% { transform: scale(0.32); opacity: 0.88; }
+  75% { opacity: 0.34; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+@keyframes badgeSafeOrbit {
+  0%   { transform: translate3d(0px, 68px, 0) scale(1); opacity: 1; }
+  25%  { transform: translate3d(76px, 8px, 0) scale(0.88); opacity: 0.9; }
+  50%  { transform: translate3d(0px, -62px, 0) scale(0.76); opacity: 0.62; }
+  75%  { transform: translate3d(-76px, 8px, 0) scale(0.88); opacity: 0.9; }
+  100% { transform: translate3d(0px, 68px, 0) scale(1); opacity: 1; }
+}
+@keyframes clashSwordSlamL {
+  0% { transform: translate3d(-22px, -10px, 0) rotate(-26deg) scale(0.92); opacity: 0.4; }
+  55% { transform: translate3d(2px, 1px, 0) rotate(3deg) scale(1.04); opacity: 1; }
+  100% { transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1); opacity: 1; }
+}
+@keyframes clashSwordSlamR {
+  0% { transform: translate3d(22px, -10px, 0) rotate(26deg) scale(0.92); opacity: 0.4; }
+  55% { transform: translate3d(-2px, 1px, 0) rotate(-3deg) scale(1.04); opacity: 1; }
+  100% { transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1); opacity: 1; }
+}
+
+.animate-gate-shard-spin {
+  will-change: transform;
+  animation: gateShardSpin 28s linear infinite;
+}
+.animate-globe-breathe {
+  will-change: transform, opacity;
+  animation: globeBreathe 3.2s ease-in-out infinite;
+}
+.animate-gate-ripple-1 {
+  will-change: transform, opacity;
+  animation: gateRipplePulse 1.5s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+.animate-gate-ripple-2 {
+  will-change: transform, opacity;
+  animation: gateRipplePulse 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.5s infinite;
+}
+.animate-badge-safe-orbit {
+  will-change: transform, opacity;
+  animation: badgeSafeOrbit 9s linear infinite;
+}
+.animate-clash-sword-l {
+  will-change: transform, opacity;
+  animation: clashSwordSlamL 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.animate-clash-sword-r {
+  will-change: transform, opacity;
+  animation: clashSwordSlamR 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* LITE FX MODE (auto on <=2GB RAM / <=4 cores / old Android WebView, or manual toggle) */
+html[data-perf-mode="lite"] * {
+  will-change: auto !important;
+}
+html[data-perf-mode="lite"] .animate-gate-shard-spin,
+html[data-perf-mode="lite"] .animate-globe-breathe,
+html[data-perf-mode="lite"] .animate-gate-ripple-2,
+html[data-perf-mode="lite"] .animate-badge-safe-orbit,
+html[data-perf-mode="lite"] .animate-sword-left-idle,
+html[data-perf-mode="lite"] .animate-sword-right-idle,
+html[data-perf-mode="lite"] .sw-echo-ring-1,
+html[data-perf-mode="lite"] .sw-echo-ring-2,
+html[data-perf-mode="lite"] .lca-pupil,
+html[data-perf-mode="lite"] .lca-prop,
+html[data-perf-mode="lite"] .lca-twitch,
+html[data-perf-mode="lite"] .lca-mouth-a,
+html[data-perf-mode="lite"] .animate-lobby-orbit,
+html[data-perf-mode="lite"] .animate-sigil-spin,
+html[data-perf-mode="lite"] .animate-sigil-spin-reverse {
+  animation: none !important;
+}
+html[data-perf-mode="lite"] .animate-badge-safe-orbit {
+  transform: translate3d(0px, 68px, 0) !important;
+  opacity: 1 !important;
+}
+
+
 

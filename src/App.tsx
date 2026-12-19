@@ -14,6 +14,11 @@ import {
   type TelegramWebApp,
 } from './gameState';
 import {
+  applyPerfModeAttributes,
+  installTabVisibilityPause,
+  loadStoredPerformanceMode,
+} from './perfMode';
+import {
   MISSING_API_BASE_ERROR,
   authenticateSession,
   fetchPlayerMailbox,
@@ -62,11 +67,14 @@ const LOCAL_DECK_STORAGE_KEY = 'ascended_local_deck_v1';
 
 function loadInitialPlayerState(): PlayerState {
   if (typeof window === 'undefined') return INITIAL_PLAYER_STATE;
+  const storedPerfMode = loadStoredPerformanceMode();
   try {
     const raw = window.localStorage.getItem(LOCAL_DECK_STORAGE_KEY);
-    if (!raw) return INITIAL_PLAYER_STATE;
+    if (!raw) return { ...INITIAL_PLAYER_STATE, performanceMode: storedPerfMode };
     const parsed = JSON.parse(raw) as { deck?: PlayerState['deck']; deckSlots?: PlayerState['deckSlots'] };
-    if (!Array.isArray(parsed.deck) || parsed.deck.length === 0) return INITIAL_PLAYER_STATE;
+    if (!Array.isArray(parsed.deck) || parsed.deck.length === 0) {
+      return { ...INITIAL_PLAYER_STATE, performanceMode: storedPerfMode };
+    }
     const mergedDeck = parsed.deck;
     const validIds = new Set(mergedDeck.map((c) => c.id));
     const seen = new Set<string>();
@@ -78,11 +86,12 @@ function loadInitialPlayerState(): PlayerState {
     });
     return {
       ...INITIAL_PLAYER_STATE,
+      performanceMode: storedPerfMode,
       deck: mergedDeck,
       deckSlots: safeSlots,
     };
   } catch {
-    return INITIAL_PLAYER_STATE;
+    return { ...INITIAL_PLAYER_STATE, performanceMode: storedPerfMode };
   }
 }
 
@@ -287,6 +296,14 @@ export default function App() {
     } catch {
       // Optimistic state already updated
     }
+  }, []);
+
+  useEffect(() => {
+    applyPerfModeAttributes(player.performanceMode ?? 'auto');
+  }, [player.performanceMode]);
+
+  useEffect(() => {
+    return installTabVisibilityPause();
   }, []);
 
   useEffect(() => {

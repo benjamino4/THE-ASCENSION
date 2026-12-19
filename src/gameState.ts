@@ -969,6 +969,7 @@ export interface PlayerState {
   lastDuelResult: string | null;
   scanlinesEnabled: boolean;
   particlesEnabled: boolean;
+  performanceMode?: 'auto' | 'lite' | 'full';
   deck: ShadowCard[];
   deckSlots: (string | null)[];
   unlockedFoils: CardFoilId[];
@@ -1165,6 +1166,7 @@ export const INITIAL_PLAYER_STATE: PlayerState = {
   lastDuelResult: null,
   scanlinesEnabled: true,
   particlesEnabled: true,
+  performanceMode: 'auto',
   deck: INITIAL_DECK,
   deckSlots: ['c1', 'c2', 'c3', null, null],
   unlockedFoils: ['none'],

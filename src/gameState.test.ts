@@ -850,3 +850,40 @@ test('sanitizeTelegramPhotoUrl allows valid HTTPS URLs and rejects unsafe or mal
   assert.equal(sanitizeTelegramPhotoUrl(null), null);
   assert.equal(sanitizeTelegramPhotoUrl(`https://t.me/${'a'.repeat(520)}.jpg`), null);
 });
+
+test('perfMode detects low-end Android / 2GB RAM devices and respects manual lite/full overrides', async () => {
+  const { detectLowEndDevice, resolveIsLiteFx } = await import('./perfMode.ts');
+  assert.equal(detectLowEndDevice({ deviceMemory: 2, hardwareConcurrency: 8, userAgent: 'Android 13' }), true);
+  assert.equal(detectLowEndDevice({ deviceMemory: 4, hardwareConcurrency: 4, userAgent: 'Android 12' }), true);
+  assert.equal(detectLowEndDevice({ deviceMemory: 6, hardwareConcurrency: 8, userAgent: 'Android 8.1; Chrome/90' }), true);
+  assert.equal(detectLowEndDevice({ deviceMemory: 8, hardwareConcurrency: 8, userAgent: 'Android 14; Chrome/126' }), false);
+
+  assert.equal(resolveIsLiteFx('lite', { deviceMemory: 8, hardwareConcurrency: 8 }), true);
+  assert.equal(resolveIsLiteFx('full', { deviceMemory: 2, hardwareConcurrency: 2 }), false);
+  assert.equal(resolveIsLiteFx('auto', { deviceMemory: 2, hardwareConcurrency: 4 }), true);
+  assert.equal(resolveIsLiteFx('auto', { deviceMemory: 8, hardwareConcurrency: 8, userAgent: 'Android 14; Chrome/126' }), false);
+});
+
+test('Quick Edit Deck target-slot replacement keeps 5 unique instance IDs without wiping other slots', () => {
+  const baseCard = INITIAL_PLAYER_STATE.deck[0];
+  const cards: ShadowCard[] = Array.from({ length: 6 }, (_, i) => ({
+    ...baseCard,
+    rarity: 'COMMON',
+    id: `qe-inst-${i + 1}`,
+    name: `${baseCard.name} #${i + 1}`,
+  }));
+  const fullState = {
+    ...INITIAL_PLAYER_STATE,
+    deck: cards,
+    deckSlots: [cards[0].id, cards[1].id, cards[2].id, cards[3].id, cards[4].id],
+  };
+  const replaced = toggleDeckCardSlot(fullState, cards[5].id, 2);
+  assert.equal(replaced.nextState.deckSlots.length, 5);
+  assert.equal(replaced.nextState.deckSlots[2], cards[5].id);
+  assert.equal(replaced.nextState.deckSlots[0], cards[0].id);
+  assert.equal(replaced.nextState.deckSlots[1], cards[1].id);
+  assert.equal(replaced.nextState.deckSlots[3], cards[3].id);
+  assert.equal(replaced.nextState.deckSlots[4], cards[4].id);
+  assert.equal(new Set(replaced.nextState.deckSlots.filter(Boolean)).size, 5);
+});
+

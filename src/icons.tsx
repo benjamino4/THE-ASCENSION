@@ -1368,7 +1368,7 @@ export const TcgCardBackSvg: React.FC<{
   side?: 'player' | 'opponent' | 'pack';
   compact?: boolean;
   className?: string;
-}> = ({ side = 'pack', compact = false, className = 'w-full h-full' }) => {
+}> = React.memo(({ side = 'pack', compact = false, className = 'w-full h-full' }) => {
   const uid = useId().replace(/:/g, '');
   const isPlayer = side === 'player';
   const isOpponent = side === 'opponent';
@@ -1553,7 +1553,7 @@ export const TcgCardBackSvg: React.FC<{
       />
     </svg>
   );
-};
+});
 
 export const CardBackFoilSvg: React.FC<IconProps> = ({ className = 'w-full h-full' }) => (
   <TcgCardBackSvg side="pack" className={className} />

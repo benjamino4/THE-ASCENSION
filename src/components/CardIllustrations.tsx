@@ -262,7 +262,7 @@ export const CardVectorIllustration: React.FC<{
   artMotifKey?: string;
   livingCardArt?: boolean;
   className?: string;
-}> = ({ name, special, rarity, artMotifKey, livingCardArt = false, className = 'w-full h-full' }) => {
+}> = React.memo(({ name, special, rarity, artMotifKey, livingCardArt = false, className = 'w-full h-full' }) => {
   const motif = resolveCardMotif(name, special, rarity, artMotifKey);
   const isShadow = rarity === 'SHADOW';
   const uid = useId().replace(/:/g, '');
@@ -1410,7 +1410,7 @@ export const CardVectorIllustration: React.FC<{
       />
     </svg>
   );
-};
+});
 
 /* Compact mini crest / silhouette for Current Deck 5/5 slots & Collection rows */
 export const CardMiniCrestSvg: React.FC<{

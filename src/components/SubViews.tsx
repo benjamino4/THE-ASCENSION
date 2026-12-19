@@ -39,6 +39,12 @@ import {
   updateServerSettings,
 } from '../apiClient';
 import {
+  applyPerfModeAttributes,
+  resolveIsLiteFx,
+  saveStoredPerformanceMode,
+  type PerformanceMode,
+} from '../perfMode';
+import {
   AuraRingEmblemIcon,
   BurnAshShatterSvg,
   CardArchetypeArt,
@@ -2414,11 +2420,46 @@ const SystemDisplaySettingsWindow: React.FC<{
               // Ignore transient failure
             }
           }}
-          className="rounded-xl rpg-reliquary-tablet px-3 py-1.5 text-xs font-black text-[#67E8F9] cursor-pointer"
+          className="rounded-xl rpg-reliquary-tablet px-3 py-1.5 text-xs font-black text-[#67E8F9] cursor-pointer btn-equip-confirm"
         >
           {player.particlesEnabled ? 'ON' : 'OFF'}
         </button>
       </div>
+      {(() => {
+        const mode: PerformanceMode = player.performanceMode ?? 'auto';
+        const isLiteNow = resolveIsLiteFx(mode);
+        const nextMode: PerformanceMode =
+          mode === 'auto' ? 'lite' : mode === 'lite' ? 'full' : 'auto';
+        return (
+          <div className="flex items-center justify-between py-1">
+            <div className="flex flex-col">
+              <span className="text-sm font-semibold text-[#F8FAFC]">Performance Mode</span>
+              <span className="text-[10px] font-semibold text-[#94A3B8]">
+                {mode === 'auto'
+                  ? `Auto (${isLiteNow ? 'Lite FX active' : 'Full FX active'})`
+                  : mode === 'lite'
+                    ? 'Lite FX — max speed (2GB RAM)'
+                    : 'Full FX — maximum visual richness'}
+              </span>
+            </div>
+            <button
+              type="button"
+              data-testid="perf-mode-toggle"
+              onClick={() => {
+                saveStoredPerformanceMode(nextMode);
+                applyPerfModeAttributes(nextMode);
+                setPlayer((prev) => ({ ...prev, performanceMode: nextMode }));
+              }}
+              className="rounded-xl rpg-reliquary-tablet px-3 py-1.5 text-xs font-black cursor-pointer btn-equip-confirm"
+              style={{
+                color: nextMode === 'lite' ? '#FDE68A' : nextMode === 'full' ? '#67E8F9' : '#C4B5FD',
+              }}
+            >
+              {mode.toUpperCase()}
+            </button>
+          </div>
+        );
+      })()}
     </SystemWindow>
   );
 };

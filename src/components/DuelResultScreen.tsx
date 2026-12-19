@@ -66,18 +66,25 @@ const SculptedResultCrest: React.FC<{
         </defs>
         {/* Grounded drop shadow */}
         <ellipse cx="32" cy="59" rx="18" ry="3.5" fill="rgba(18, 4, 28, 0.72)" />
-        {/* Orbital rune ring */}
-        <ellipse
-          cx="32"
-          cy="34"
-          rx="27"
-          ry="11"
-          fill="none"
-          stroke={`url(#vc-gold-${uid})`}
-          strokeWidth="2.2"
-          strokeDasharray="10 4 3 4"
-          transform="rotate(-14 32 34)"
-        />
+        {/* Solid sculpted bronze-gold astrolabe arcs (no dashed stroke) */}
+        <g transform="rotate(-14 32 34)">
+          <path
+            d="M 6.5 34 A 25.5 10.5 0 0 1 51 27"
+            fill="none"
+            stroke={`url(#vc-gold-${uid})`}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <path
+            d="M 57.5 34 A 25.5 10.5 0 0 1 13 41"
+            fill="none"
+            stroke={`url(#vc-gold-${uid})`}
+            strokeWidth="2.1"
+            strokeLinecap="round"
+          />
+          <circle cx="52.5" cy="27.5" r="1.6" fill="#FFFBEB" />
+          <circle cx="11.5" cy="40.5" r="1.4" fill="#FDE68A" />
+        </g>
         {/* Crowned wing bevels */}
         <polygon
           points="8,24 19,18 25,28 32,8 39,28 45,18 56,24 47,42 32,56 17,42"

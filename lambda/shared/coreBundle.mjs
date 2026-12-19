@@ -573,6 +573,7 @@ var INITIAL_PLAYER_STATE = {
   lastDuelResult: null,
   scanlinesEnabled: true,
   particlesEnabled: true,
+  performanceMode: "auto",
   deck: INITIAL_DECK,
   deckSlots: ["c1", "c2", "c3", null, null],
   unlockedFoils: ["none"],
