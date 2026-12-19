@@ -838,7 +838,7 @@ test('computeClashAdvantage enforces 65/35 split by rank, wins, RP, and 50/50 wh
 });
 
 test('sanitizeTelegramPhotoUrl allows valid HTTPS URLs and rejects unsafe or malformed values', async () => {
-  const { sanitizeTelegramPhotoUrl } = await import('./gameState.ts');
+  const { sanitizeTelegramPhotoUrl, getTelegramPhotoUrl } = await import('./gameState.ts');
   assert.equal(
     sanitizeTelegramPhotoUrl('https://t.me/i/userpic/320/example.jpg'),
     'https://t.me/i/userpic/320/example.jpg',
@@ -849,6 +849,18 @@ test('sanitizeTelegramPhotoUrl allows valid HTTPS URLs and rejects unsafe or mal
   assert.equal(sanitizeTelegramPhotoUrl(''), null);
   assert.equal(sanitizeTelegramPhotoUrl(null), null);
   assert.equal(sanitizeTelegramPhotoUrl(`https://t.me/${'a'.repeat(520)}.jpg`), null);
+
+  const encodedUser = encodeURIComponent(
+    JSON.stringify({ id: 42, username: 'Joeldan', photo_url: 'https://t.me/i/userpic/320/joel.jpg' }),
+  );
+  assert.equal(
+    getTelegramPhotoUrl({
+      initData: `query_id=AA&user=${encodedUser}`,
+      ready: () => {},
+      expand: () => {},
+    }),
+    'https://t.me/i/userpic/320/joel.jpg',
+  );
 });
 
 test('perfMode detects low-end Android / 2GB RAM devices and respects manual lite/full overrides', async () => {

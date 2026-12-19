@@ -97,13 +97,13 @@ function buildLocalFallbackBot(playerRank: PlayerRank, mode: ArenaMode): Suggest
 }
 
 /**
- * Pure 2D carved circular temple floor rings (static inline SVG, zero blur, zero dashed strokes).
+ * Pure 2D carved dark temple floor rings (thick solid beveled arcs with cast shadow, zero thin wireframes).
  */
 const CarvedTempleFloorRings: React.FC<{ tone: 'gate' | 'clash'; className?: string }> = React.memo(
   ({ tone, className = '' }) => {
     const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-    const leftStop = tone === 'clash' ? '#10B981' : '#8B5CF6';
-    const rightStop = tone === 'clash' ? '#E11D48' : '#00F0FF';
+    const leftStop = tone === 'clash' ? '#10B981' : '#10B981';
+    const rightStop = tone === 'clash' ? '#E11D48' : '#E11D48';
     return (
       <svg
         viewBox="0 0 380 280"
@@ -113,26 +113,43 @@ const CarvedTempleFloorRings: React.FC<{ tone: 'gate' | 'clash'; className?: str
       >
         <defs>
           <linearGradient id={`tf-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor={leftStop} stopOpacity="0.42" />
-            <stop offset="50%" stopColor="#FFB703" stopOpacity="0.56" />
-            <stop offset="100%" stopColor={rightStop} stopOpacity="0.42" />
+            <stop offset="0%" stopColor={leftStop} stopOpacity="0.34" />
+            <stop offset="50%" stopColor="#FFB703" stopOpacity="0.42" />
+            <stop offset="100%" stopColor={rightStop} stopOpacity="0.34" />
+          </linearGradient>
+          <linearGradient id={`tf-bevel-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#FDE68A" stopOpacity="0.28" />
+            <stop offset="50%" stopColor="#7C5E3C" stopOpacity="0.20" />
+            <stop offset="100%" stopColor="#040408" stopOpacity="0.72" />
           </linearGradient>
           <radialGradient id={`tf-well-${uid}`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FFB703" stopOpacity="0.14" />
-            <stop offset="52%" stopColor="#8B5CF6" stopOpacity="0.12" />
+            <stop offset="0%" stopColor="#FFB703" stopOpacity="0.16" />
+            <stop offset="48%" stopColor="#8B5CF6" stopOpacity="0.14" />
             <stop offset="100%" stopColor="#08080D" stopOpacity="0" />
           </radialGradient>
         </defs>
         <ellipse cx="190" cy="144" rx="176" ry="118" fill={`url(#tf-well-${uid})`} />
-        <ellipse cx="190" cy="144" rx="166" ry="104" stroke={`url(#tf-rim-${uid})`} strokeWidth="2.2" />
-        <ellipse cx="190" cy="144" rx="134" ry="82" stroke="#FDE68A" strokeOpacity="0.24" strokeWidth="1.5" />
-        <ellipse cx="190" cy="144" rx="98" ry="58" stroke="#8B5CF6" strokeOpacity="0.28" strokeWidth="1.8" />
-        <ellipse cx="190" cy="144" rx="64" ry="38" stroke="#FFB703" strokeOpacity="0.32" strokeWidth="1.4" />
-        {/* Solid carved compass ticks (zero dasharray) */}
-        <line x1="190" y1="36" x2="190" y2="54" stroke="#FDE68A" strokeOpacity="0.45" strokeWidth="2" />
-        <line x1="190" y1="234" x2="190" y2="252" stroke="#FDE68A" strokeOpacity="0.45" strokeWidth="2" />
-        <line x1="20" y1="144" x2="40" y2="144" stroke={leftStop} strokeOpacity="0.55" strokeWidth="2" />
-        <line x1="340" y1="144" x2="360" y2="144" stroke={rightStop} strokeOpacity="0.55" strokeWidth="2" />
+        {/* Cast shadow under outer temple ring */}
+        <ellipse cx="190" cy="149" rx="164" ry="100" stroke="#020206" strokeOpacity="0.72" strokeWidth="10" />
+        {/* Outer thick solid beveled temple floor ring */}
+        <ellipse cx="190" cy="144" rx="164" ry="100" stroke={`url(#tf-bevel-${uid})`} strokeWidth="8" />
+        <path
+          d="M 48 112 A 164 100 0 0 1 332 112"
+          stroke={`url(#tf-rim-${uid})`}
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
+        {/* Mid thick beveled ring */}
+        <ellipse cx="190" cy="147" rx="124" ry="74" stroke="#020206" strokeOpacity="0.65" strokeWidth="8" />
+        <ellipse cx="190" cy="144" rx="124" ry="74" stroke="#8B5CF6" strokeOpacity="0.22" strokeWidth="6" />
+        {/* Inner liquid basin ring */}
+        <ellipse cx="190" cy="146" rx="82" ry="48" stroke="#020206" strokeOpacity="0.72" strokeWidth="7" />
+        <ellipse cx="190" cy="144" rx="82" ry="48" stroke="#FFB703" strokeOpacity="0.26" strokeWidth="4.5" />
+        {/* Carved stone compass wedges */}
+        <polygon points="186,40 194,40 192,54 188,54" fill="#FDE68A" fillOpacity="0.30" />
+        <polygon points="186,248 194,248 192,234 188,234" fill="#FDE68A" fillOpacity="0.26" />
+        <polygon points="22,140 40,141 40,147 22,148" fill="#10B981" fillOpacity="0.36" />
+        <polygon points="358,140 340,141 340,147 358,148" fill="#E11D48" fillOpacity="0.36" />
       </svg>
     );
   },
@@ -371,104 +388,752 @@ const CrescentProfileBadge: React.FC<{
 };
 
 /**
- * Pure 2D Sculpted Dark-Liquid Obsidian Scrying Globe with SOLID beveled bronze-gold astrolabe arcs.
- * ZERO strokeDasharray, ZERO blur, ZERO backdrop-filter.
+ * Reusable pure 2D liquid-glass highlight overlay (wet meniscus rim, upper-third gloss polygon,
+ * static caustic flare, chromatic edges, and 2 crisp specular droplets). ZERO blur/backdrop-filter.
  */
-const LiquidLobbyGlobe: React.FC<{
-  mode: ArenaMode;
-  className?: string;
-}> = React.memo(({ mode, className = 'w-[144px] h-[144px]' }) => {
+const LiquidGlassSheen: React.FC<{ accent?: 'cyan' | 'gold' | 'crimson' }> = React.memo(
+  ({ accent = 'cyan' }) => {
+    const rimTint =
+      accent === 'gold'
+        ? 'rgba(255, 183, 3, 0.34)'
+        : accent === 'crimson'
+          ? 'rgba(255, 42, 95, 0.34)'
+          : 'rgba(0, 240, 255, 0.34)';
+    const causticColor =
+      accent === 'gold' ? '#FFB703' : accent === 'crimson' ? '#FF2A5F' : '#8B5CF6';
+    return (
+      <>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 left-2 right-10 h-[3px] rounded-full"
+          style={{
+            background: `linear-gradient(90deg, rgba(255,255,255,0.72) 0%, ${rimTint} 68%, transparent 100%)`,
+          }}
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-[2px] left-1.5 right-1.5 h-[30%] rounded-t-[inherit] opacity-35"
+          style={{
+            background: 'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, transparent 100%)',
+          }}
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-2 right-4 w-20 h-6 rounded-full opacity-22"
+          style={{
+            background: `radial-gradient(ellipse, ${causticColor} 0%, transparent 72%)`,
+          }}
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-[5px] left-3 w-1.5 h-[3px] rounded-full bg-white/80"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-[7px] left-5.5 w-[3px] h-[3px] rounded-full bg-[#00F0FF]/85"
+        />
+      </>
+    );
+  },
+);
+
+/**
+ * Heavy carved stone arena floor rings (2 thick beveled stone bands with cast shadows, NO thin wireframes)
+ * plus 2 thick carved floor energy channels connecting player & opponent totems toward the center Gate Core.
+ */
+const ArenaTotemFloorRings: React.FC<{ isMatched: boolean; isBot: boolean; className?: string }> =
+  React.memo(({ isMatched, isBot, className = '' }) => {
+    const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+    const rightAccent = isMatched ? (isBot ? '#FFB703' : '#FF2A5F') : '#7C3AED';
+    return (
+      <svg
+        viewBox="0 0 380 260"
+        fill="none"
+        aria-hidden="true"
+        className={`pointer-events-none ${className}`}
+      >
+        <defs>
+          <linearGradient id={`atf-stone-a-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#67E8F9" stopOpacity="0.44" />
+            <stop offset="45%" stopColor="#524675" stopOpacity="0.34" />
+            <stop offset="100%" stopColor="#040409" stopOpacity="0.88" />
+          </linearGradient>
+          <linearGradient id={`atf-stone-b-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#00F0FF" stopOpacity="0.38" />
+            <stop offset="50%" stopColor="#FFB703" stopOpacity="0.46" />
+            <stop offset="100%" stopColor={rightAccent} stopOpacity="0.38" />
+          </linearGradient>
+          <linearGradient id={`atf-ch-l-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#00F0FF" stopOpacity="0.92" />
+            <stop offset="65%" stopColor="#10B981" stopOpacity="0.72" />
+            <stop offset="100%" stopColor="#FFB703" stopOpacity="0.95" />
+          </linearGradient>
+          <linearGradient id={`atf-ch-r-${uid}`} x1="100%" y1="0%" x2="0%" y2="0%">
+            <stop offset="0%" stopColor={rightAccent} stopOpacity={isMatched ? '0.92' : '0.42'} />
+            <stop offset="65%" stopColor={isMatched ? '#FF2A5F' : '#4C1D95'} stopOpacity="0.58" />
+            <stop offset="100%" stopColor="#FFB703" stopOpacity="0.86" />
+          </linearGradient>
+        </defs>
+
+        {/* Cast shadow under outer carved stone floor band */}
+        <ellipse cx="190" cy="176" rx="170" ry="62" stroke="#020206" strokeOpacity="0.92" strokeWidth="14" />
+        {/* Outer thick beveled dark-stone floor band */}
+        <ellipse cx="190" cy="170" rx="170" ry="62" stroke={`url(#atf-stone-a-${uid})`} strokeWidth="11" />
+        <path
+          d="M 38 148 A 170 62 0 0 1 342 148"
+          stroke="#E0F2FE"
+          strokeOpacity="0.32"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+
+        {/* Inner thick beveled dark-stone arena ring */}
+        <ellipse cx="190" cy="175" rx="118" ry="42" stroke="#020206" strokeOpacity="0.88" strokeWidth="12" />
+        <ellipse cx="190" cy="170" rx="118" ry="42" stroke={`url(#atf-stone-b-${uid})`} strokeWidth="9" />
+
+        {/* Left thick carved energy channel connecting Player Totem base -> Center Core */}
+        <polygon points="56,164 160,136 164,148 58,178" fill="#030308" />
+        <polygon
+          points="59,167 159,139 161,145 60,174"
+          fill={`url(#atf-ch-l-${uid})`}
+          fillOpacity="0.86"
+        />
+        <polygon points="94,158 124,150 126,154 95,162" fill="#FFFFFF" fillOpacity="0.65" />
+
+        {/* Right thick carved energy channel connecting Opponent Totem base -> Center Core */}
+        <polygon points="324,164 220,136 216,148 322,178" fill="#030308" />
+        <polygon
+          points="321,167 221,139 219,145 320,174"
+          fill={`url(#atf-ch-r-${uid})`}
+          fillOpacity={isMatched ? '0.9' : '0.45'}
+        />
+        <polygon points="286,158 256,150 254,154 285,162" fill="#FDE68A" fillOpacity={isMatched ? '0.72' : '0.28'} />
+
+        {/* Carved stone pedestal base sockets under Left & Right totems */}
+        <ellipse cx="64" cy="174" rx="46" ry="16" fill="#030307" stroke="#00F0FF" strokeOpacity="0.45" strokeWidth="3.5" />
+        <ellipse cx="316" cy="174" rx="46" ry="16" fill="#030307" stroke={rightAccent} strokeOpacity={isMatched ? '0.68' : '0.32'} strokeWidth="3.5" />
+      </svg>
+    );
+  });
+
+/**
+ * 2 staggered thick tapered filled-gradient elliptical ripple waves (scaleX 1.2, scaleY 0.8),
+ * expanding across the arena floor from the active player totem base (<=500ms fade then unmount).
+ */
+const TotemFloorRippleGroup: React.FC<{
+  burstKey: number;
+}> = React.memo(({ burstKey }) => {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const is2v2 = mode === '2v2';
 
   return (
-    <svg viewBox="0 0 168 168" aria-hidden="true" className={`overflow-visible ${className}`}>
-      <defs>
-        <radialGradient id={`gl-body-${uid}`} cx="34%" cy="28%" r="72%">
-          <stop offset="0%" stopColor={is2v2 ? '#00F0FF' : '#C026D3'} stopOpacity="0.88" />
-          <stop offset="28%" stopColor={is2v2 ? '#0F766E' : '#4C1D95'} />
-          <stop offset="66%" stopColor="#0E0B1E" />
-          <stop offset="100%" stopColor="#040408" />
-        </radialGradient>
-        <linearGradient id={`gl-gold-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#FFFBEB" />
-          <stop offset="28%" stopColor="#FFB703" />
-          <stop offset="72%" stopColor="#B45309" />
-          <stop offset="100%" stopColor="#451A03" />
-        </linearGradient>
-        <linearGradient id={`gl-band-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
-          <stop offset="50%" stopColor={is2v2 ? '#67E8F9' : '#FDE68A'} stopOpacity="0.34" />
-          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
-        </linearGradient>
-        <clipPath id={`gl-clip-${uid}`}>
-          <circle cx="84" cy="84" r="56" />
-        </clipPath>
-      </defs>
+    <div
+      key={burstKey}
+      aria-hidden="true"
+      className="pointer-events-none absolute left-[17%] bottom-[16px] -translate-x-1/2 flex items-center justify-center z-5"
+    >
+      <div
+        className="relative w-[176px] h-[112px] flex items-center justify-center"
+        style={{ transform: 'scaleX(1.2) scaleY(0.8)' }}
+      >
+        {[1, 2].map((ringIdx) => (
+          <svg
+            key={ringIdx}
+            viewBox="0 0 180 116"
+            className={`absolute inset-0 w-full h-full overflow-visible animate-totem-ripple-${ringIdx}`}
+          >
+            <defs>
+              <radialGradient id={`tfr-band-${uid}-${ringIdx}`} cx="50%" cy="50%" r="50%">
+                <stop offset="52%" stopColor="#ECFEFF" stopOpacity="0.96" />
+                <stop offset="70%" stopColor="#00F0FF" stopOpacity="0.82" />
+                <stop offset="86%" stopColor="#10B981" stopOpacity="0.42" />
+                <stop offset="100%" stopColor="#064E3B" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            {/* Dark bottom-right shadow lip */}
+            <path
+              d="M90,18 A72,40 0 1,0 89.9,18 Z M90,30 A58,29 0 1,1 90.1,30 Z"
+              fillRule="evenodd"
+              fill="#020307"
+              fillOpacity="0.68"
+              transform="translate(2,3)"
+            />
+            {/* Thick tapered filled-gradient elliptical annulus */}
+            <path
+              d="M90,16 A74,42 0 1,0 89.9,16 Z M90,29 A58,29 0 1,1 90.1,29 Z"
+              fillRule="evenodd"
+              fill={`url(#tfr-band-${uid}-${ringIdx})`}
+            />
+            {/* Top-left bright specular arc */}
+            <path
+              d="M28,54 A64,34 0 0,1 94,22"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeOpacity="0.82"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+            />
+            {/* 4 small solid fleck shapes */}
+            <polygon points="34,30 39,28 37,34" fill="#ECFEFF" />
+            <polygon points="146,36 151,34 148,40" fill="#67E8F9" />
+            <polygon points="28,84 33,81 31,87" fill="#34D399" />
+            <polygon points="142,88 147,85 145,91" fill="#FEF08A" />
+          </svg>
+        ))}
+      </div>
+    </div>
+  );
+});
 
-      {/* Solid grounded contact shadow */}
-      <ellipse cx="84" cy="150" rx="50" ry="9" fill="#020206" fillOpacity="0.9" />
+/**
+ * Center Arena Molten-Gold / Violet Gate Core Medallion + Thick Clockwise Liquid-Glass 10s Conduit Ring.
+ * Uses static tick runes + 1/s GPU half-clip clockwise fill + ONE core pulse wrapper + ONE rotating shard ring.
+ */
+const GateCoreConduit: React.FC<{
+  secondsLeft: number;
+  totalSeconds: number;
+  is2v2: boolean;
+  isMatched: boolean;
+}> = React.memo(({ secondsLeft, totalSeconds, is2v2, isMatched }) => {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const progress = Math.max(
+    0,
+    Math.min(1, 1 - secondsLeft / Math.max(1, totalSeconds)),
+  );
+  const deg = isMatched ? 360 : progress * 360;
+  const rightDeg = Math.min(180, deg);
+  const leftDeg = Math.max(0, deg - 180);
 
-      {/* Solid sculpted bronze-gold astrolabe arcs (NO strokeDasharray!) */}
-      <path
-        d="M16,96 A70,70 0 0 1 70,15"
-        fill="none"
-        stroke={`url(#gl-gold-${uid})`}
-        strokeWidth="4.2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M152,72 A70,70 0 0 1 98,153"
-        fill="none"
-        stroke={`url(#gl-gold-${uid})`}
-        strokeWidth="4.2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M26,46 A68,26 -18 0 1 142,122"
-        fill="none"
-        stroke={is2v2 ? '#00F0FF' : '#8B5CF6'}
-        strokeOpacity="0.58"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-      {/* Astrolabe compass nodes */}
-      <circle cx="70" cy="15" r="3.4" fill="#FEF08A" stroke="#78350F" strokeWidth="1" />
-      <circle cx="98" cy="153" r="3.4" fill="#FEF08A" stroke="#78350F" strokeWidth="1" />
-      <circle cx="16" cy="96" r="2.6" fill={is2v2 ? '#00F0FF' : '#C084FC'} />
-      <circle cx="152" cy="72" r="2.6" fill={is2v2 ? '#00F0FF' : '#C084FC'} />
+  return (
+    <div className="relative w-[96px] h-[112px] flex flex-col items-center justify-center shrink-0">
+      {/* 5 Faceted Gem/Rune Shards with Glow Trails on ONE Rotating Group */}
+      <div
+        aria-hidden="true"
+        className={`${isMatched ? '' : 'animate-totem-shard-spin'} pointer-events-none absolute top-[2px] w-[104px] h-[104px] z-10`}
+      >
+        <svg viewBox="0 0 110 110" className="w-full h-full overflow-visible">
+          <polygon points="48,9 55,4 55,9" fill="#FFB703" fillOpacity="0.45" />
+          <polygon points="55,1 59,7 55,13 51,7" fill="#FFB703" stroke="#451A03" strokeWidth="1" />
 
-      {/* Thick beveled obsidian-gold ring collar */}
-      <circle cx="84" cy="84" r="61" fill="#090713" stroke={`url(#gl-gold-${uid})`} strokeWidth="2.4" />
+          <polygon points="94,30 100,37 94,36" fill="#00F0FF" fillOpacity="0.45" />
+          <polygon points="103,38 97,44 92,39 98,33" fill="#00F0FF" stroke="#083344" strokeWidth="1" />
 
-      {/* Core liquid sphere */}
-      <circle cx="84" cy="84" r="56" fill={`url(#gl-body-${uid})`} stroke="#1E1B4B" strokeWidth="1.5" />
+          <polygon points="92,86 86,93 84,88" fill="#FF2A5F" fillOpacity="0.45" />
+          <polygon points="88,95 82,89 77,94 83,100" fill="#FF2A5F" stroke="#4C0519" strokeWidth="1" />
 
-      {/* Internal caustic liquid bands */}
-      <g clipPath={`url(#gl-clip-${uid})`}>
-        <ellipse cx="84" cy="112" rx="70" ry="20" fill={`url(#gl-band-${uid})`} />
-        <ellipse cx="78" cy="60" rx="60" ry="15" fill={is2v2 ? '#67E8F9' : '#FFB703'} fillOpacity="0.18" transform="rotate(-12 78 60)" />
-        <path d="M28 84 Q84 108 140 84" fill="none" stroke="#FDE68A" strokeOpacity="0.34" strokeWidth="1.4" />
-        <path d="M32 66 Q84 86 136 66" fill="none" stroke={is2v2 ? '#00F0FF' : '#C084FC'} strokeOpacity="0.34" strokeWidth="1.2" />
-        {/* Lower-right dark terminator */}
-        <path d="M128 40 A56 56 0 0 1 40 128 A52 52 0 0 0 128 40 Z" fill="#030208" fillOpacity="0.76" />
-        {/* Wet glass specular meniscus highlight */}
-        <path d="M40 66 A46 46 0 0 1 88 32 Q64 42 46 70 Z" fill="#FFFFFF" fillOpacity="0.48" />
-        <ellipse cx="60" cy="44" rx="10" ry="4.5" fill="#FFFFFF" fillOpacity="0.62" transform="rotate(-28 60 44)" />
-        <circle cx="48" cy="56" r="2.2" fill="#FFFFFF" fillOpacity="0.82" />
-      </g>
+          <polygon points="22,88 16,82 22,82" fill="#C026D3" fillOpacity="0.45" />
+          <polygon points="15,84 21,78 26,83 20,89" fill="#C026D3" stroke="#2E1065" strokeWidth="1" />
 
-      {/* Inner core sculpted diamond sigil */}
-      <polygon
-        points="84,65 96,84 84,103 72,84"
-        fill={is2v2 ? '#00F0FF' : '#FFB703'}
-        fillOpacity="0.24"
-        stroke={is2v2 ? '#99F6E4' : '#FEF08A'}
-        strokeWidth="1.6"
-      />
-      <polygon points="84,72 90,84 84,96 78,84" fill="#FFFFFF" fillOpacity="0.28" />
-      <circle cx="84" cy="84" r="3.8" fill="#FFFFFF" fillOpacity="0.92" />
-    </svg>
+          <polygon points="14,34 20,27 22,32" fill="#10B981" fillOpacity="0.45" />
+          <polygon points="13,34 19,40 24,35 18,29" fill="#10B981" stroke="#064E3B" strokeWidth="1" />
+        </svg>
+      </div>
+
+      {/* Liquid-Glass 10s Conduit Ring */}
+      <div
+        className="relative w-[88px] h-[88px] rounded-full flex items-center justify-center"
+        style={{
+          background: 'radial-gradient(circle at 35% 30%, #27184A 0%, #0A0816 74%, #040408 100%)',
+          border: '2px solid rgba(253, 230, 138, 0.56)',
+          boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.28), 0 6px 0 rgba(2,2,6,0.94)',
+        }}
+      >
+        {/* Recessed dark conduit trough */}
+        <div className="pointer-events-none absolute inset-[5px] rounded-full border-[7px] border-[#05040A]/90" />
+
+        {/* Clockwise molten-gold fill: right half (GPU rotate only, updated 1/s) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-[5px] overflow-hidden"
+          style={{ clipPath: 'inset(0 0 0 50%)' }}
+        >
+          <div
+            className="w-full h-full rounded-full border-[7px]"
+            style={{
+              borderColor: '#FFB703 #F59E0B transparent transparent',
+              transform: `rotate(${rightDeg - 135}deg)`,
+              transition: 'transform 0.35s linear',
+            }}
+          />
+        </div>
+
+        {/* Clockwise molten-gold fill: left half */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-[5px] overflow-hidden"
+          style={{ clipPath: 'inset(0 50% 0 0)' }}
+        >
+          <div
+            className="w-full h-full rounded-full border-[7px]"
+            style={{
+              borderColor: 'transparent transparent #FFB703 #FDE047',
+              transform: `rotate(${leftDeg - 135}deg)`,
+              transition: 'transform 0.35s linear',
+            }}
+          />
+        </div>
+
+        {/* Glowing meniscus tip + inner liquid bubbles + rune tick ring */}
+        <svg viewBox="0 0 88 88" aria-hidden="true" className="pointer-events-none absolute inset-0 w-full h-full">
+          {/* 8 rune tick marks around conduit */}
+          <rect x="42.5" y="4" width="3" height="6" rx="1" fill="#07070C" />
+          <rect x="42.5" y="78" width="3" height="6" rx="1" fill="#07070C" />
+          <rect x="4" y="42.5" width="6" height="3" rx="1" fill="#07070C" />
+          <rect x="78" y="42.5" width="6" height="3" rx="1" fill="#07070C" />
+          {/* Inner liquid bubbles + top-left wet rim */}
+          <path d="M22 24 A34 34 0 0 1 64 20" stroke="#FFFFFF" strokeOpacity="0.62" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+          <circle cx="58" cy="14" r="1.5" fill="#FFFBEB" />
+          <circle cx="72" cy="30" r="1.2" fill="#FDE047" />
+          {/* Meniscus tip marker rotating with progress */}
+          <g transform={`rotate(${deg} 44 44)`}>
+            <circle cx="44" cy="9" r="4" fill="#FFFBEB" stroke="#FFB703" strokeWidth="1.6" />
+          </g>
+        </svg>
+
+        {/* Sculpted Molten-Gold / Violet Octagonal Gate Core Medallion (ONE pulsing wrapper while searching) */}
+        <div
+          className={`${isMatched ? '' : 'animate-gate-core-pulse'} relative z-10 w-[52px] h-[52px] flex items-center justify-center`}
+        >
+          <svg viewBox="0 0 60 60" aria-hidden="true" className="w-full h-full overflow-visible">
+            <defs>
+              <linearGradient id={`gc-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#FFFBEB" />
+                <stop offset="32%" stopColor="#FFB703" />
+                <stop offset="68%" stopColor="#C026D3" />
+                <stop offset="100%" stopColor="#4C1D95" />
+              </linearGradient>
+              <radialGradient id={`gc-well-${uid}`} cx="38%" cy="32%" r="68%">
+                <stop offset="0%" stopColor={is2v2 ? '#00F0FF' : '#FFB703'} />
+                <stop offset="38%" stopColor={is2v2 ? '#0F766E' : '#7C3AED'} />
+                <stop offset="100%" stopColor="#090514" />
+              </radialGradient>
+            </defs>
+            <polygon points="20,6 40,6 54,20 54,40 40,54 20,54 6,40 6,20" fill="#020206" transform="translate(1,3)" />
+            <polygon
+              points="20,5 40,5 55,20 55,40 40,55 20,55 5,40 5,20"
+              fill={`url(#gc-well-${uid})`}
+              stroke={`url(#gc-rim-${uid})`}
+              strokeWidth="3.2"
+            />
+            {/* Carved rune notches on octagon */}
+            <polygon points="28,5 32,5 31,11 29,11" fill="#291202" />
+            <polygon points="28,55 32,55 31,49 29,49" fill="#291202" />
+            <polygon points="5,28 5,32 11,31 11,29" fill="#291202" />
+            <polygon points="55,28 55,32 49,31 49,29" fill="#291202" />
+            {/* Inner faceted gem + top-left crescent specular */}
+            <polygon points="30,17 41,30 30,43 19,30" fill="#FFFBEB" fillOpacity="0.28" stroke="#FDE68A" strokeWidth="1.6" />
+            <circle cx="30" cy="30" r="4.5" fill="#FFFFFF" />
+            <path d="M14 23 L22 12 L34 12" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+          </svg>
+        </div>
+      </div>
+
+      {/* Tabular numeric fallback countdown pill */}
+      <div
+        data-testid="gate-fallback-timer-pill"
+        className="relative z-20 -mt-2 rounded-full px-2.5 py-[2px] text-[9.5px] font-black tabular-nums text-[#FEF08A]"
+        style={{
+          background: 'linear-gradient(180deg, #271546 0%, #090612 100%)',
+          border: '1.5px solid #FFB703',
+          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.38), 0 3px 0 rgba(2,2,6,0.92)',
+        }}
+      >
+        {isMatched ? 'LOCKED' : `${secondsLeft}s`}
+      </div>
+    </div>
+  );
+});
+
+/**
+ * Left Player Carved Emerald-Cyan Totem Pillar (~60% viewport height).
+ * Static details grouped in single <g> layers; outer wrapper animates gently or leans on match.
+ */
+const PlayerTotemPillar: React.FC<{
+  name: string;
+  rank: PlayerRank;
+  rp: number;
+  wins: number;
+  losses: number;
+  avatarUrl?: string | null;
+  leaning: boolean;
+}> = React.memo(({ name, rank, rp, wins, losses, avatarUrl, leaning }) => {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const rankTitle = getRankTierInfo(rank).title;
+
+  return (
+    <div
+      data-testid="player-totem"
+      className={`relative w-[134px] h-[314px] flex flex-col items-center justify-end shrink-0 ${
+        leaning ? 'animate-totem-player-lean' : 'animate-totem-player-breathe'
+      }`}
+    >
+      {/* Solid motion trail during clash lean-in */}
+      {leaning && (
+        <svg viewBox="0 0 134 314" aria-hidden="true" className="pointer-events-none absolute inset-0 w-full h-full -z-10">
+          <polygon points="10,48 48,48 26,286 2,286" fill="#00F0FF" fillOpacity="0.22" />
+          <polygon points="18,90 54,90 36,280 12,280" fill="#10B981" fillOpacity="0.18" />
+        </svg>
+      )}
+
+      <svg viewBox="0 0 138 320" aria-hidden="true" className="w-full h-full overflow-visible">
+        <defs>
+          <linearGradient id={`pt-stone-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#125E5B" />
+            <stop offset="45%" stopColor="#093038" />
+            <stop offset="100%" stopColor="#05131B" />
+          </linearGradient>
+          <linearGradient id={`pt-bevel-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#67E8F9" />
+            <stop offset="42%" stopColor="#10B981" />
+            <stop offset="100%" stopColor="#042F2E" />
+          </linearGradient>
+          <linearGradient id={`pt-gold-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#FFFBEB" />
+            <stop offset="45%" stopColor="#FFB703" />
+            <stop offset="100%" stopColor="#78350F" />
+          </linearGradient>
+          <radialGradient id={`pt-gem-${uid}`} cx="38%" cy="32%" r="65%">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="32%" stopColor="#00F0FF" />
+            <stop offset="78%" stopColor="#10B981" />
+            <stop offset="100%" stopColor="#042F2E" />
+          </radialGradient>
+        </defs>
+
+        {/* Solid down-right cast floor shadow */}
+        <polygon points="48,292 126,286 134,306 34,312" fill="#020206" fillOpacity="0.90" />
+
+        {/* Static Grouped Totem Body + Crown + Runes */}
+        <g>
+          {/* 3 rising ember shards near crown (static inside totem breathe wrapper) */}
+          <polygon points="42,10 46,18 42,24 38,18" fill="#00F0FF" stroke="#083344" strokeWidth="1" />
+          <polygon points="94,14 98,21 94,26 90,21" fill="#FFB703" stroke="#451A03" strokeWidth="1" />
+          <polygon points="69,2 73,9 69,14 65,9" fill="#FEF08A" />
+
+          {/* Floating gold ring crown */}
+          <ellipse cx="69" cy="27" rx="30" ry="9" fill="none" stroke="#020206" strokeWidth="7" transform="translate(1,3)" />
+          <ellipse cx="69" cy="25" rx="30" ry="9" fill="none" stroke={`url(#pt-gold-${uid})`} strokeWidth="5.5" />
+          <path d="M44 21 A30 9 0 0 1 88 18" stroke="#FFFBEB" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+
+          {/* Upper Stepped Totem Crown Cap */}
+          <polygon points="28,44 110,44 102,64 36,64" fill={`url(#pt-stone-${uid})`} stroke={`url(#pt-bevel-${uid})`} strokeWidth="2.4" />
+          <polygon points="28,44 110,44 106,49 32,49" fill="#99F6E4" fillOpacity="0.52" />
+
+          {/* Main Stepped Pillar Torso */}
+          <polygon
+            points="22,64 116,64 112,188 104,228 34,228 26,188"
+            fill={`url(#pt-stone-${uid})`}
+            stroke={`url(#pt-bevel-${uid})`}
+            strokeWidth="2.6"
+          />
+          {/* Right-side dark cel-shade bounce */}
+          <polygon points="92,66 114,66 110,188 102,226 86,226" fill="#030712" fillOpacity="0.62" />
+          {/* Crisp top-left 1.8px cyan-white specular rim */}
+          <polyline points="24,186 24,66 108,66" fill="none" stroke="#E0F2FE" strokeOpacity="0.68" strokeWidth="1.8" />
+
+          {/* Thick Carved Inlaid Gold Rune Channels (never thin lines!) */}
+          <polygon points="32,76 41,76 41,116 32,126" fill="#031216" />
+          <polygon points="34,78 39,78 39,114 34,122" fill={`url(#pt-gold-${uid})`} />
+          <polygon points="97,76 106,76 106,126 97,116" fill="#031216" />
+          <polygon points="99,78 104,78 104,122 99,114" fill={`url(#pt-gold-${uid})`} />
+
+          <polygon points="34,154 44,162 44,210 35,204" fill="#031216" />
+          <polygon points="36,158 42,164 42,206 37,201" fill="#00F0FF" fillOpacity="0.88" />
+          <polygon points="104,154 94,162 94,210 103,204" fill="#031216" />
+          <polygon points="102,158 96,164 96,206 101,201" fill="#10B981" fillOpacity="0.88" />
+
+          {/* Glowing Cyan Core Crystal in Chest */}
+          <polygon points="69,144 87,168 69,192 51,168" fill="#020612" stroke={`url(#pt-gold-${uid})`} strokeWidth="3" />
+          <polygon points="69,149 82,168 69,187 56,168" fill={`url(#pt-gem-${uid})`} />
+          <polygon points="69,153 75,166 69,173 61,166" fill="#FFFFFF" fillOpacity="0.72" />
+
+          {/* Carved Stepped Pedestal Base */}
+          <polygon points="16,228 122,228 128,254 10,254" fill="#09222C" stroke={`url(#pt-bevel-${uid})`} strokeWidth="2.4" />
+          <polygon points="8,254 130,254 124,302 14,302" fill="#050D17" stroke={`url(#pt-gold-${uid})`} strokeWidth="2.2" />
+          <line x1="12" y1="256" x2="124" y2="256" stroke="#67E8F9" strokeOpacity="0.6" strokeWidth="1.5" />
+        </g>
+      </svg>
+
+      {/* Inlaid Upper Sculpted Avatar Medallion (Real Telegram Photo + Fallback Mascot) */}
+      <div
+        className="absolute top-[52px] left-1/2 -translate-x-1/2 rounded-full p-[3px]"
+        style={{
+          background: 'linear-gradient(145deg, #FFFBEB 0%, #FFB703 45%, #78350F 100%)',
+          boxShadow: '0 5px 0 rgba(2, 2, 6, 0.92)',
+        }}
+      >
+        <AvatarFrame
+          side="player"
+          photoUrl={avatarUrl}
+          sizeClass="w-[54px] h-[54px]"
+          accent="#00F0FF"
+        />
+      </div>
+
+      {/* Carved Pillar Base Nameplate + Separate Rank Crest Medallion + 2 Clean Stat Lines */}
+      <div className="absolute bottom-[19px] inset-x-2 flex flex-col items-center text-center pointer-events-none">
+        <div className="flex items-center justify-center gap-1 w-full px-1">
+          <span
+            className="shrink-0 w-[18px] h-[18px] rounded-full flex items-center justify-center"
+            style={{
+              background: 'radial-gradient(circle at 35% 30%, #451A03 0%, #120804 100%)',
+              border: '1.4px solid #FFB703',
+              boxShadow: '0 2px 0 rgba(0,0,0,0.85)',
+            }}
+          >
+            <RankCrestShield rank={rank} className="w-[13px] h-[13px]" />
+          </span>
+          <span
+            className="text-[11px] font-black text-white truncate leading-none"
+            style={{ textShadow: '0 2px 0 #020408' }}
+          >
+            {name}
+          </span>
+        </div>
+        <p className="text-[7.2px] font-extrabold text-[#CCFBF1] truncate w-full mt-1 tabular-nums leading-tight">
+          {rankTitle} • {rp} RP
+        </p>
+        <p className="text-[7.2px] font-black text-[#67E8F9] truncate w-full tabular-nums leading-tight">
+          {wins}W • {losses}L
+        </p>
+      </div>
+    </div>
+  );
+});
+
+/**
+ * Right Opponent Totem Pillar:
+ * - dormant searching: dark cracked obsidian silhouette, cold blue-violet rim, hollow unlit socket, swaying ±0.8deg.
+ * - erupt_player: erupts upward with ruby crystal flare, crimson cracks, floating crown, avatar overshoot bounce.
+ * - erupt_bot (10s fallback): reshapes into bronze-gold Gate Construct totem with stamped BOT seal medallion + equal-rank crest.
+ */
+const OpponentTotemPillar: React.FC<{
+  erupted: boolean;
+  isBot: boolean;
+  name: string;
+  rank: PlayerRank;
+  rp: number;
+  wins: number;
+  losses: number;
+}> = React.memo(({ erupted, isBot, name, rank, rp, wins, losses }) => {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const rankTitle = getRankTierInfo(rank).title;
+  const botConstruct = erupted && isBot;
+
+  const rimColor = !erupted ? '#8B5CF6' : botConstruct ? '#FFB703' : '#FF2A5F';
+  const rimHighlight = !erupted ? '#C4B5FD' : botConstruct ? '#FFFBEB' : '#FECDD3';
+  const stoneTop = !erupted ? '#1B1630' : botConstruct ? '#5A3410' : '#580D24';
+  const stoneMid = !erupted ? '#0F0C1C' : botConstruct ? '#2A1606' : '#290612';
+  const stoneBot = !erupted ? '#07060D' : botConstruct ? '#120902' : '#0E0207';
+
+  return (
+    <div
+      data-testid="opponent-totem"
+      className={`relative w-[134px] h-[314px] flex flex-col items-center justify-end shrink-0 ${
+        erupted ? 'animate-totem-opp-erupt' : 'animate-totem-opp-sway'
+      }`}
+    >
+      {/* Solid motion trail on eruption lean-in */}
+      {erupted && (
+        <svg viewBox="0 0 134 314" aria-hidden="true" className="pointer-events-none absolute inset-0 w-full h-full -z-10">
+          <polygon points="86,48 124,48 132,286 108,286" fill={botConstruct ? '#FFB703' : '#FF2A5F'} fillOpacity="0.24" />
+          <polygon points="80,90 116,90 122,280 98,280" fill={botConstruct ? '#F59E0B' : '#E11D48'} fillOpacity="0.18" />
+        </svg>
+      )}
+
+      <svg viewBox="0 0 138 320" aria-hidden="true" className="w-full h-full overflow-visible">
+        <defs>
+          <linearGradient id={`ot-stone-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={stoneTop} />
+            <stop offset="48%" stopColor={stoneMid} />
+            <stop offset="100%" stopColor={stoneBot} />
+          </linearGradient>
+          <linearGradient id={`ot-bevel-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={rimHighlight} stopOpacity={erupted ? '0.96' : '0.45'} />
+            <stop offset="46%" stopColor={rimColor} stopOpacity={erupted ? '0.92' : '0.38'} />
+            <stop offset="100%" stopColor="#09040C" />
+          </linearGradient>
+          <radialGradient id={`ot-core-${uid}`} cx="38%" cy="32%" r="65%">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="30%" stopColor={botConstruct ? '#FDE047' : '#FF2A5F'} />
+            <stop offset="76%" stopColor={botConstruct ? '#D97706' : '#9F1239'} />
+            <stop offset="100%" stopColor="#140309" />
+          </radialGradient>
+        </defs>
+
+        {/* Heavy down-right floor cast shadow */}
+        <polygon points="44,292 128,284 138,308 32,314" fill="#020206" fillOpacity="0.94" />
+
+        <g>
+          {/* Floating ring crown (dim dormant cracks vs ignited crimson/gold construct crown) */}
+          {erupted ? (
+            <>
+              <polygon points="42,10 46,18 42,24 38,18" fill={botConstruct ? '#FDE047' : '#FF2A5F'} />
+              <polygon points="94,14 98,21 94,26 90,21" fill="#FFFBEB" />
+              <ellipse cx="69" cy="27" rx="30" ry="9" fill="none" stroke="#020206" strokeWidth="7" transform="translate(1,3)" />
+              <ellipse cx="69" cy="25" rx="30" ry="9" fill="none" stroke={botConstruct ? '#FFB703' : '#FF2A5F'} strokeWidth="5.5" />
+            </>
+          ) : (
+            <>
+              {/* Dormant floating dust flecks + unlit cracked halo */}
+              <polygon points="44,20 48,24 44,28 40,24" fill="#64748B" fillOpacity="0.52" />
+              <polygon points="96,24 100,27 96,31 92,27" fill="#8B5CF6" fillOpacity="0.48" />
+              <path d="M44 30 A28 8 0 0 1 65 23" stroke="#8B5CF6" strokeOpacity="0.34" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <path d="M74 23 A28 8 0 0 1 94 30" stroke="#475569" strokeOpacity="0.34" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+            </>
+          )}
+
+          {/* Crown Stone Cap */}
+          <polygon points="28,44 110,44 102,64 36,64" fill={`url(#ot-stone-${uid})`} stroke={`url(#ot-bevel-${uid})`} strokeWidth="2.4" />
+
+          {/* Main Cracked Pillar Body */}
+          <polygon
+            points="22,64 116,64 112,188 104,228 34,228 26,188"
+            fill={`url(#ot-stone-${uid})`}
+            stroke={`url(#ot-bevel-${uid})`}
+            strokeWidth="2.6"
+          />
+          {/* Deep bottom-right cel shadow */}
+          <polygon points="92,66 114,66 110,188 102,226 84,226" fill="#020206" fillOpacity="0.68" />
+          {/* Top-left cold blue-violet or ignited specular rim */}
+          <polyline
+            points="24,186 24,66 108,66"
+            fill="none"
+            stroke={rimHighlight}
+            strokeOpacity={erupted ? '0.68' : '0.32'}
+            strokeWidth="1.6"
+          />
+
+          {/* Carved Rune Grooves / Cracks (broken unlit -> glowing crimson or bronze-gold) */}
+          <polygon points="32,76 41,76 41,116 32,126" fill="#040308" />
+          <polygon points="97,76 106,76 106,126 97,116" fill="#040308" />
+          <polygon points="34,154 44,162 44,210 35,204" fill="#040308" />
+          <polygon points="104,154 94,162 94,210 103,204" fill="#040308" />
+          {erupted && (
+            <>
+              <polygon points="34,78 39,78 39,114 34,122" fill={botConstruct ? '#FFB703' : '#FF2A5F'} />
+              <polygon points="99,78 104,78 104,122 99,114" fill={botConstruct ? '#FFB703' : '#FF2A5F'} />
+              <polygon points="36,158 42,164 42,206 37,201" fill={botConstruct ? '#FDE047' : '#FB7185'} />
+              <polygon points="102,158 96,164 96,206 101,201" fill={botConstruct ? '#F59E0B' : '#E11D48'} />
+            </>
+          )}
+
+          {/* Jagged diagonal obsidian fractures */}
+          <polygon
+            points="44,128 56,136 50,144 60,152 54,154 44,145 50,137"
+            fill={erupted ? (botConstruct ? '#FDE047' : '#FF2A5F') : '#020206'}
+            fillOpacity={erupted ? '0.9' : '0.95'}
+          />
+          <polygon
+            points="94,132 82,140 88,148 78,156 84,158 94,149 88,141"
+            fill={erupted ? (botConstruct ? '#FFB703' : '#E11D48') : '#020206'}
+            fillOpacity={erupted ? '0.9' : '0.95'}
+          />
+
+          {/* Chest Socket: Hollow Dark Unlit Void OR Flaring Ruby / Construct Amber Core */}
+          <polygon
+            points="69,144 87,168 69,192 51,168"
+            fill="#030207"
+            stroke={erupted ? (botConstruct ? '#FFB703' : '#FF2A5F') : '#3B2F5E'}
+            strokeWidth="3"
+          />
+          {erupted ? (
+            <>
+              <polygon points="69,149 82,168 69,187 56,168" fill={`url(#ot-core-${uid})`} />
+              <polygon points="69,153 75,166 69,173 61,166" fill="#FFFFFF" fillOpacity="0.72" />
+            </>
+          ) : (
+            <polygon points="69,154 78,168 69,182 60,168" fill="#0A0814" stroke="#312E81" strokeWidth="1.2" />
+          )}
+
+          {/* Stepped Pedestal Base */}
+          <polygon points="16,228 122,228 128,254 10,254" fill={stoneMid} stroke={`url(#ot-bevel-${uid})`} strokeWidth="2.4" />
+          <polygon points="8,254 130,254 124,302 14,302" fill={stoneBot} stroke={`url(#ot-bevel-${uid})`} strokeWidth="2.2" />
+        </g>
+      </svg>
+
+      {/* Upper Medallion: Dark Sealed Mystery Socket (dormant) OR Erupting Rival / BOT Construct Seal */}
+      {erupted ? (
+        <div
+          className="animate-totem-avatar-pop absolute top-[52px] left-1/2 -translate-x-1/2 rounded-full p-[3px]"
+          style={{
+            background: botConstruct
+              ? 'linear-gradient(145deg, #FFFBEB 0%, #FFB703 48%, #78350F 100%)'
+              : 'linear-gradient(145deg, #FFF1F2 0%, #FF2A5F 48%, #4C0519 100%)',
+            boxShadow: '0 5px 0 rgba(2, 2, 6, 0.92)',
+          }}
+        >
+          <AvatarFrame
+            side="opponent"
+            isBot={isBot}
+            sizeClass="w-[54px] h-[54px]"
+            accent={botConstruct ? '#FFB703' : '#FF2A5F'}
+          />
+          {botConstruct && (
+            <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded px-1.5 py-[1px] bg-[#451A03] border border-[#FFB703] text-[6.5px] font-black text-[#FEF08A] uppercase tracking-wider">
+              BOT
+            </span>
+          )}
+        </div>
+      ) : (
+        <div
+          className="absolute top-[55px] left-1/2 -translate-x-1/2 w-[54px] h-[54px] rounded-full flex items-center justify-center"
+          style={{
+            background: 'radial-gradient(circle at 38% 34%, #1C1634 0%, #07050E 78%)',
+            border: '2px solid rgba(139, 92, 246, 0.52)',
+            boxShadow: 'inset 0 3px 0 rgba(0,0,0,0.88), 0 4px 0 rgba(2,2,6,0.9)',
+          }}
+        >
+          <span className="text-[19px] font-black text-[#8B5CF6]/70 leading-none">?</span>
+        </div>
+      )}
+
+      {/* Pillar Base Nameplate */}
+      <div className="absolute bottom-[19px] inset-x-2 flex flex-col items-center text-center pointer-events-none">
+        {erupted ? (
+          <>
+            <div className="flex items-center justify-center gap-1 w-full px-1">
+              <span
+                className="shrink-0 w-[18px] h-[18px] rounded-full flex items-center justify-center"
+                style={{
+                  background: 'radial-gradient(circle at 35% 30%, #451A03 0%, #120804 100%)',
+                  border: `1.4px solid ${botConstruct ? '#FFB703' : '#FF2A5F'}`,
+                  boxShadow: '0 2px 0 rgba(0,0,0,0.85)',
+                }}
+              >
+                <RankCrestShield rank={rank} className="w-[13px] h-[13px]" />
+              </span>
+              <span
+                className="text-[11px] font-black text-white truncate leading-none"
+                style={{ textShadow: '0 2px 0 #080205' }}
+              >
+                {name}
+              </span>
+            </div>
+            <p className="text-[7.2px] font-extrabold text-[#FEF3C7] truncate w-full mt-1 tabular-nums leading-tight">
+              {botConstruct ? 'BOT • Same Rank' : `${rankTitle} • ${rp} RP`}
+            </p>
+            <p
+              className="text-[7.2px] font-black truncate w-full tabular-nums leading-tight"
+              style={{ color: botConstruct ? '#FDE047' : '#FDA4AF' }}
+            >
+              {wins}W • {losses}L
+            </p>
+          </>
+        ) : (
+          <>
+            <span className="text-[9.5px] font-black uppercase tracking-[0.12em] text-[#A78BFA]/85 leading-none">
+              DORMANT
+            </span>
+            <p className="text-[7px] font-bold text-[#94A3B8]/80 truncate w-full mt-1 leading-tight">
+              Awaiting Challenger
+            </p>
+            <p className="text-[6.8px] font-extrabold text-[#64748B] truncate w-full leading-tight">
+              Gate Sealed
+            </p>
+          </>
+        )}
+      </div>
+    </div>
   );
 });
 
@@ -668,7 +1333,6 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
 }) => {
   const [draftMode, setDraftMode] = useState<ArenaMode>(initialMode);
   const [stage, setStage] = useState<MatchmakingStage>('searching');
-  const [dotStep, setDotStep] = useState(1);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [autoBotNotice, setAutoBotNotice] = useState<string | null>(null);
   const [suggestedBot, setSuggestedBot] = useState<SuggestedBotPreview>(() =>
@@ -683,7 +1347,10 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   const [carouselIdx, setCarouselIdx] = useState<number>(0);
   const [pendingReplaceCard, setPendingReplaceCard] = useState<ShadowCard | null>(null);
   const [deckNotice, setDeckNotice] = useState<string | null>(null);
+  const [dotStep, setDotStep] = useState<number>(3);
   const [shockwaveKey, setShockwaveKey] = useState<number>(0);
+  const [gateRippleBurstKey, setGateRippleBurstKey] = useState<number>(1);
+  const [gateRippleActive, setGateRippleActive] = useState<boolean>(true);
 
   const stageRef = useRef<MatchmakingStage>('searching');
   stageRef.current = stage;
@@ -808,7 +1475,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     const revealTimer = window.setTimeout(() => {
       setStage('vs_reveal');
       setShockwaveKey((k) => k + 1);
-    }, 360);
+    }, 640);
     transitionTimersRef.current.push(revealTimer);
   };
 
@@ -865,7 +1532,6 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     autoFallbackTriggeredRef.current = false;
     setStage('searching');
     setElapsedMs(0);
-    setDotStep(1);
     setAutoBotNotice(null);
     setResolvedMatch(null);
     setDeckEditorOpen(false);
@@ -897,16 +1563,23 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
 
     void joinMatchmaking({ mode: draftMode, fromScenario }).then(handleQueueResponse).catch(() => {});
 
+    const fallbackTimer = window.setTimeout(() => {
+      if (!active || stageRef.current !== 'searching') return;
+      if (!autoFallbackTriggeredRef.current) {
+        void performAutoBotFallback();
+      }
+    }, botFallbackTimeoutMs);
+
     const tickInterval = window.setInterval(() => {
       if (!active || stageRef.current !== 'searching') return;
       const now = Date.now();
       const waited = now - startedAt;
       setElapsedMs(waited);
-      setDotStep((prev) => (prev % 3) + 1);
+      setDotStep((d) => (d >= 3 ? 1 : d + 1));
       if (now - searchWindowStartRef.current >= botFallbackTimeoutMs && !autoFallbackTriggeredRef.current) {
         void performAutoBotFallback();
       }
-    }, 350);
+    }, 1000);
 
     const pollInterval = window.setInterval(() => {
       if (!active || stageRef.current !== 'searching') return;
@@ -915,6 +1588,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
 
     return () => {
       active = false;
+      window.clearTimeout(fallbackTimer);
       window.clearInterval(tickInterval);
       window.clearInterval(pollInterval);
       clearTransitionTimers();
@@ -924,6 +1598,29 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftMode, fromScenario, botFallbackTimeoutMs]);
+
+  // Trigger short finite 2-ring elliptical floor ripple every ~1.4s (<=500ms fade, then unmount)
+  useEffect(() => {
+    if (stage !== 'searching') {
+      setGateRippleActive(false);
+      return;
+    }
+    let unmountTimer: number | null = null;
+    const fireWave = () => {
+      setGateRippleBurstKey((k) => k + 1);
+      setGateRippleActive(true);
+      if (unmountTimer !== null) window.clearTimeout(unmountTimer);
+      unmountTimer = window.setTimeout(() => {
+        setGateRippleActive(false);
+      }, 900);
+    };
+    fireWave();
+    const pulseTimer = window.setInterval(fireWave, 1400);
+    return () => {
+      window.clearInterval(pulseTimer);
+      if (unmountTimer !== null) window.clearTimeout(unmountTimer);
+    };
+  }, [stage, draftMode]);
 
   useEffect(() => {
     if (stage !== 'vs_reveal') return;
@@ -1032,7 +1729,6 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
 
   const matchPhaseAttr =
     stage === 'vs_reveal' || stage === 'entering' ? 'found' : 'searching';
-  const ellipsis = dotStep === 1 ? '.' : dotStep === 2 ? '..' : '...';
   const fallbackRemainingSec = Math.max(0, Math.ceil((botFallbackTimeoutMs - elapsedMs) / 1000));
   const timerColor =
     clashSecondsLeft <= 5 ? '#FF2A5F' : clashSecondsLeft <= 10 ? '#FFB703' : '#00F0FF';
@@ -1050,7 +1746,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       data-match-phase={matchPhaseAttr}
       data-match-stage={stage}
       className={`rpg-contain absolute inset-0 bottom-[58px] z-40 h-[calc(100dvh-58px)] flex flex-col justify-between overflow-hidden select-none px-3 pt-2.5 pb-2.5 ${
-        matchPhaseAttr === 'found' ? 'clash-split-stage-bg' : 'obsidian-multi-realm-bg'
+        matchPhaseAttr === 'found' ? 'clash-split-stage-bg' : 'astral-gate-realm-bg'
       }`}
     >
       {/* Static Volumetric Light Wedges behind Clash Reveal (NO thin vertical line!) */}
@@ -1068,13 +1764,14 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
         </svg>
       )}
 
-      {/* TOP SCULPTED HEADER PLATE */}
-      <div className="relative z-20 flex items-center justify-between gap-2 sculpted-glass-panel rounded-2xl px-3 py-2">
+      {/* TOP SCULPTED HEADER PLATE + SCULPTED OCTAGONAL CLOSE MEDALLION */}
+      <div className="relative z-20 flex items-center justify-between gap-2 sculpted-glass-panel rounded-2xl px-3 py-2 overflow-hidden">
+        <LiquidGlassSheen accent="gold" />
         <div className="flex flex-col min-w-0">
-          <span className="rpg-engraved-title text-[15.5px] font-black tracking-[0.14em] uppercase text-[#FEF3C7] leading-none">
+          <span className="rpg-engraved-title text-[16px] font-black tracking-[0.15em] uppercase text-[#FEF3C7] leading-none">
             {matchPhaseAttr === 'found' ? 'CLASH REVEAL' : 'ASTRAL GATE'}
           </span>
-          <span className="text-[9px] font-bold text-[#CBD5E1] tracking-wide mt-0.5 tabular-nums truncate">
+          <span className="text-[9.5px] font-bold text-[#CBD5E1] tracking-wide mt-0.5 tabular-nums truncate">
             {matchPhaseAttr === 'found'
               ? `${is2v2 ? '2v2 Twin Vessel' : '1v1 Arena'} • Season ${seasonNumber} • Day ${seasonDay}/${seasonTotalDays}`
               : `Searching ${formatSearchClock(elapsedMs)} • Season ${seasonNumber} • Day ${seasonDay}/${seasonTotalDays}`}
@@ -1085,9 +1782,23 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
           type="button"
           onClick={handleCancelAll}
           aria-label="Close Matchmaking"
-          className="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer btn-close-rune shrink-0 bg-[#1B132C] border border-[#FDE68A]/35"
+          className="relative w-9 h-9 flex items-center justify-center cursor-pointer btn-close-rune shrink-0"
+          style={{
+            clipPath: 'polygon(29% 3%, 71% 3%, 97% 29%, 97% 71%, 71% 97%, 29% 97%, 3% 71%, 3% 29%)',
+            background:
+              'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, transparent 28%), linear-gradient(145deg, #2D1F4B 0%, #110B1F 100%)',
+            boxShadow: 'inset 0 1px 0 rgba(253, 230, 138, 0.5)',
+          }}
         >
-          <CloseRuneIcon className="w-5.5 h-5.5" />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[1.5px]"
+            style={{
+              clipPath: 'polygon(29% 3%, 71% 3%, 97% 29%, 97% 71%, 71% 97%, 29% 97%, 3% 71%, 3% 29%)',
+              border: '1.5px solid rgba(255, 183, 3, 0.72)',
+            }}
+          />
+          <CloseRuneIcon className="relative z-10 w-5 h-5" />
         </button>
       </div>
 
@@ -1103,99 +1814,87 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
         </div>
       )}
 
-      {/* CENTER STAGE: ASTRAL GATE (SEARCHING / RIPPLE BURST) */}
+      {/* CENTER STAGE: DUELING TOTEMS RISE (SEARCHING / OPPONENT ERUPTION) */}
       {(stage === 'searching' || stage === 'ripple_burst') && (
-        <div className="relative z-10 flex-1 flex flex-col items-center justify-center min-h-0">
-          {/* Temple floor rings anchored cleanly underneath */}
-          <CarvedTempleFloorRings
-            tone="gate"
-            className="absolute w-[364px] h-[260px] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
-          />
-
-          {/* Interactive Globe + Max 2 Staggered Tapered Ripples + Safe Non-Clipping Orbit Badge */}
-          <div
-            className={`relative w-[348px] h-[288px] flex items-center justify-center ${
-              stage === 'ripple_burst' ? 'animate-lobby-dissolve' : ''
-            }`}
-          >
-            {/* Staggered thick tapered elliptical ripples */}
-            <div
-              aria-hidden="true"
-              className="animate-gate-ripple-1 pointer-events-none absolute w-[240px] h-[126px] rounded-full"
-              style={{
-                border: `4px solid ${is2v2 ? '#00F0FF' : '#8B5CF6'}`,
-                boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.45)',
-              }}
-            />
-            <div
-              aria-hidden="true"
-              className="animate-gate-ripple-2 pointer-events-none absolute w-[240px] h-[126px] rounded-full"
-              style={{
-                border: `3.5px solid #FFB703`,
-                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35)',
-              }}
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-between py-1 min-h-0">
+          {/* Dueling Totems Arena Floor & Two Facing Pillars */}
+          <div className="relative flex-1 w-full max-w-[366px] flex items-end justify-between px-0.5 pb-1 min-h-0">
+            {/* Heavy Carved Stone Arena Floor Rings + Connecting Energy Channels */}
+            <ArenaTotemFloorRings
+              isMatched={stage === 'ripple_burst'}
+              isBot={activeOpp.type === 'BOT'}
+              className="absolute left-1/2 -translate-x-1/2 bottom-[-6px] w-[374px] h-[252px] z-0"
             />
 
-            {/* 6 Floating Rune Shards on ONE slow rotating wrapper */}
-            <div
-              aria-hidden="true"
-              className="animate-gate-shard-spin pointer-events-none absolute w-[216px] h-[216px]"
-            >
-              <svg viewBox="0 0 216 216" className="w-full h-full overflow-visible">
-                <polygon points="108,4 114,16 108,24 102,16" fill="#FFB703" stroke="#451A03" strokeWidth="1" />
-                <polygon points="198,58 190,68 182,62 190,52" fill="#00F0FF" stroke="#083344" strokeWidth="1" />
-                <polygon points="198,158 190,148 182,154 190,164" fill="#FF2A5F" stroke="#4C0519" strokeWidth="1" />
-                <polygon points="108,212 102,200 108,192 114,200" fill="#C026D3" stroke="#2E1065" strokeWidth="1" />
-                <polygon points="18,158 26,148 34,154 26,164" fill="#10B981" stroke="#064E3B" strokeWidth="1" />
-                <polygon points="18,58 26,68 34,62 26,52" fill="#FDE68A" stroke="#78350F" strokeWidth="1" />
-              </svg>
-            </div>
+            {/* Realistic Floor Ripple Pulses from Player Totem Base (max 2 rings, unmounts cleanly) */}
+            {stage === 'searching' && gateRippleActive && (
+              <TotemFloorRippleGroup burstKey={gateRippleBurstKey} />
+            )}
 
-            {/* Central Dark-Liquid Obsidian Globe (ONE breathing wrapper) */}
-            <div className="animate-globe-breathe relative z-10">
-              <LiquidLobbyGlobe mode={draftMode} className="w-[144px] h-[144px]" />
-            </div>
-
-            {/* Revolving Player Crescent Badge — strictly clamped inside 390px viewport! */}
-            <div className="animate-badge-safe-orbit pointer-events-none absolute z-20 flex items-center justify-center">
-              <CrescentProfileBadge
-                side="player"
+            {/* LEFT: Active Carved Emerald-Cyan Player Totem */}
+            <div className="relative z-15 flex items-end justify-center">
+              <PlayerTotemPillar
                 name={player.username}
                 rank={player.rank}
                 rp={player.rp}
                 wins={player.wins}
                 losses={player.losses}
                 avatarUrl={playerPhotoUrl}
-                compact
-                showReflection
+                leaning={stage === 'ripple_burst'}
               />
             </div>
 
-            {/* Match-found shockwave burst */}
+            {/* CENTER: Sculpted Molten-Gold/Violet Gate Core + 10s Conduit Fill Ring */}
+            <div className="relative z-20 self-center -mx-3 mb-4 flex items-center justify-center">
+              <GateCoreConduit
+                secondsLeft={fallbackRemainingSec}
+                totalSeconds={Math.max(1, Math.ceil(botFallbackTimeoutMs / 1000))}
+                is2v2={is2v2}
+                isMatched={stage === 'ripple_burst'}
+              />
+            </div>
+
+            {/* RIGHT: Dormant Cracked Obsidian Opponent Totem → Erupts on Real Player or 10s Bot Construct */}
+            <div className="relative z-15 flex items-end justify-center">
+              <OpponentTotemPillar
+                erupted={stage === 'ripple_burst'}
+                isBot={activeOpp.type === 'BOT'}
+                name={activeOpp.name}
+                rank={activeOpp.rank}
+                rp={activeOpp.rp}
+                wins={activeOpp.wins}
+                losses={activeOpp.losses}
+              />
+            </div>
+
+            {/* Match Found: Single Grouped Shockwave Eruption spanning Opponent Base & Center Core (4 SVG layers + 2 totems = 6 max) */}
             {stage === 'ripple_burst' && (
-              <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
+              <div className="pointer-events-none absolute right-[2%] bottom-[14px] z-30 flex items-center justify-center">
                 <ShockwaveBurst
-                  variant="clash"
-                  triggerKey={`globe-burst-${shockwaveKey}`}
-                  className="w-[310px] h-[220px]"
+                  variant={activeOpp.type === 'BOT' ? 'victory' : 'clash'}
+                  triggerKey={`opp-erupt-${shockwaveKey}`}
+                  className="w-[260px] h-[184px]"
                 />
               </div>
             )}
           </div>
 
-          {/* Sculpted Liquid-Glass Status Capsule */}
-          <div className="mt-2 sculpted-glass-panel rounded-2xl px-4 py-2 flex flex-col items-center text-center gap-1 max-w-[348px] w-full">
-            <p className="text-[12.5px] font-black text-[#FEF3C7] tracking-wide">
+          {/* Heavy Liquid-Glass Status Capsule */}
+          <div className="relative mt-1 sculpted-glass-panel rounded-2xl px-4 py-2 flex flex-col items-center text-center gap-0.5 max-w-[358px] w-full overflow-hidden shrink-0">
+            <LiquidGlassSheen accent={stage === 'ripple_burst' ? 'gold' : 'cyan'} />
+            <p className="relative z-10 text-[12px] font-black text-[#FEF3C7] tracking-wide">
               {stage === 'ripple_burst'
-                ? 'Gate Synchronized — Opponent Locked!'
-                : `Searching the Gate for an opponent${ellipsis}`}
+                ? activeOpp.type === 'BOT'
+                  ? `Gate Construct Awakened — ${activeOpp.name}!`
+                  : `Challenger Erupted — ${activeOpp.name}!`
+                : `Searching the Gate for an opponent${'.'.repeat(dotStep)}`}
             </p>
-            <p className="text-[9.5px] font-bold text-[#94A3B8] tabular-nums">
+            <p className="relative z-10 text-[9.5px] font-bold text-[#94A3B8] tabular-nums">
               {stage === 'ripple_burst'
-                ? 'Opening Clash Arena...'
+                ? 'Totems locking in — entering Clash Reveal...'
                 : fallbackRemainingSec > 0
-                  ? `Real players preferred • Equal-rank Gate Bot in ${fallbackRemainingSec}s`
-                  : `Matching equal-rank Gate Bot (${suggestedBot.name})...`}
+                  ? `Real players preferred • Equal-rank Gate Bot fallback in ${fallbackRemainingSec}s`
+                  : `Awakening equal-rank Gate Bot (${suggestedBot.name})...`}
             </p>
           </div>
         </div>
@@ -1381,30 +2080,36 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       <div className="relative z-20 flex flex-col gap-2">
         {matchPhaseAttr === 'searching' ? (
           <>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 data-testid="mode-1v1-btn"
                 onClick={() => setDraftMode('1v1')}
-                className={`rounded-2xl h-12 px-2 flex flex-col items-center justify-center cursor-pointer btn-orb-tap ${
-                  draftMode === '1v1'
-                    ? 'sculpted-glass-panel text-[#FEF3C7]'
-                    : 'bg-[#0C0916] border border-white/15 text-[#94A3B8]'
-                }`}
+                className="relative overflow-hidden rounded-2xl h-[52px] px-2.5 flex flex-col items-center justify-center cursor-pointer btn-orb-tap"
                 style={
                   draftMode === '1v1'
                     ? {
                         background:
-                          'linear-gradient(180deg, rgba(255,255,255,0.16) 0%, transparent 26%), linear-gradient(180deg, #5B21B6 0%, #240D4A 100%)',
-                        borderColor: '#FFB703',
+                          'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.03) 28%, transparent 60%), linear-gradient(180deg, #5B21B6 0%, #2B1055 58%, #140826 100%)',
+                        border: '2px solid #FFB703',
+                        color: '#FEF3C7',
+                        boxShadow:
+                          'inset 0 1px 0 rgba(255,251,235,0.58), inset 0 -2px 0 rgba(45,12,72,0.9), 0 5px 0 rgba(4,3,10,0.95)',
                       }
-                    : undefined
+                    : {
+                        background:
+                          'linear-gradient(180deg, rgba(255,255,255,0.08) 0%, transparent 28%), linear-gradient(180deg, #131122 0%, #090810 100%)',
+                        border: '1.5px solid rgba(255,255,255,0.16)',
+                        color: '#94A3B8',
+                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 4px 0 rgba(3,3,8,0.9)',
+                      }
                 }
               >
-                <span className="text-[11px] font-black tracking-wider uppercase leading-none">
+                <LiquidGlassSheen accent="gold" />
+                <span className="relative z-10 text-[11px] font-black tracking-[0.11em] uppercase leading-none">
                   1V1 ARENA
                 </span>
-                <span className="text-[8px] font-bold opacity-90 mt-0.5 tabular-nums leading-none">
+                <span className="relative z-10 text-[8.5px] font-extrabold opacity-92 mt-1 tabular-nums leading-none">
                   Solo • Win +{base1v1WinRp} RP
                 </span>
               </button>
@@ -1413,25 +2118,31 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                 type="button"
                 data-testid="mode-2v2-btn"
                 onClick={() => setDraftMode('2v2')}
-                className={`rounded-2xl h-12 px-2 flex flex-col items-center justify-center cursor-pointer btn-orb-tap ${
-                  draftMode === '2v2'
-                    ? 'sculpted-glass-panel text-[#CCFBF1]'
-                    : 'bg-[#0C0916] border border-white/15 text-[#94A3B8]'
-                }`}
+                className="relative overflow-hidden rounded-2xl h-[52px] px-2.5 flex flex-col items-center justify-center cursor-pointer btn-orb-tap"
                 style={
                   draftMode === '2v2'
                     ? {
                         background:
-                          'linear-gradient(180deg, rgba(255,255,255,0.16) 0%, transparent 26%), linear-gradient(180deg, #0F766E 0%, #062E2B 100%)',
-                        borderColor: '#00F0FF',
+                          'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.03) 28%, transparent 60%), linear-gradient(180deg, #0F766E 0%, #073B37 58%, #031B19 100%)',
+                        border: '2px solid #00F0FF',
+                        color: '#CCFBF1',
+                        boxShadow:
+                          'inset 0 1px 0 rgba(204,251,241,0.58), inset 0 -2px 0 rgba(4,47,46,0.9), 0 5px 0 rgba(4,3,10,0.95)',
                       }
-                    : undefined
+                    : {
+                        background:
+                          'linear-gradient(180deg, rgba(255,255,255,0.08) 0%, transparent 28%), linear-gradient(180deg, #131122 0%, #090810 100%)',
+                        border: '1.5px solid rgba(255,255,255,0.16)',
+                        color: '#94A3B8',
+                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 4px 0 rgba(3,3,8,0.9)',
+                      }
                 }
               >
-                <span className="text-[11px] font-black tracking-wider uppercase leading-none">
+                <LiquidGlassSheen accent="cyan" />
+                <span className="relative z-10 text-[11px] font-black tracking-[0.11em] uppercase leading-none">
                   2V2 TWIN VESSEL
                 </span>
-                <span className="text-[8px] font-bold opacity-90 mt-0.5 tabular-nums leading-none">
+                <span className="relative z-10 text-[8.5px] font-extrabold opacity-92 mt-1 tabular-nums leading-none">
                   Duo • Win +{base2v2WinRp} RP
                 </span>
               </button>
@@ -1441,15 +2152,10 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
               type="button"
               data-testid="cancel-matchmaking-btn"
               onClick={handleCancelAll}
-              className="h-10.5 rounded-full text-[11px] font-black uppercase tracking-[0.18em] text-[#FECDD3] cursor-pointer btn-primary-sculpted"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(255,255,255,0.18) 0%, transparent 28%), linear-gradient(180deg, #881337 0%, #300712 100%)',
-                border: '1.5px solid rgba(255, 42, 95, 0.72)',
-                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 4px 0 #140206',
-              }}
+              className="btn-cancel-crimson h-11 rounded-full text-[11.5px] font-black uppercase tracking-[0.18em] text-[#FFE4E6] cursor-pointer"
             >
-              CANCEL
+              <LiquidGlassSheen accent="crimson" />
+              <span className="relative z-10">CANCEL</span>
             </button>
           </>
         ) : (

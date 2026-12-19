@@ -3915,6 +3915,16 @@ html[data-tab-hidden="true"] *::after {
     radial-gradient(ellipse 84% 38% at 50% 100%, rgba(192, 38, 211, 0.14) 0%, rgba(8, 8, 13, 0.96) 72%);
 }
 
+/* Astral Gate crisp separated 3-realm stage (#07070C anchor, electric cyan-emerald / royal violet+gold / crimson-ruby) */
+.astral-gate-realm-bg {
+  background-color: #07070C;
+  background-image:
+    radial-gradient(ellipse 38% 44% at 50% 42%, rgba(255, 183, 3, 0.30) 0%, rgba(192, 38, 211, 0.28) 38%, rgba(124, 58, 237, 0.22) 64%, transparent 86%),
+    radial-gradient(ellipse 46% 62% at 13% 46%, rgba(0, 240, 255, 0.24) 0%, rgba(16, 185, 129, 0.30) 36%, rgba(6, 78, 59, 0.28) 64%, transparent 84%),
+    radial-gradient(ellipse 46% 62% at 87% 46%, rgba(255, 42, 95, 0.24) 0%, rgba(225, 29, 72, 0.30) 36%, rgba(76, 5, 25, 0.30) 64%, transparent 84%),
+    linear-gradient(180deg, #07070C 0%, #090813 54%, #06060A 100%);
+}
+
 /* Split-stage Clash Reveal battlefield backdrop (no thin vertical line) */
 .clash-split-stage-bg {
   background-color: #08080D;
@@ -3928,13 +3938,13 @@ html[data-tab-hidden="true"] *::after {
 /* Heavy beveled sculpted liquid-glass panel (zero backdrop-filter, zero blur) */
 .sculpted-glass-panel {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.02) 18%, rgba(8, 8, 15, 0.92) 100%),
-    linear-gradient(135deg, rgba(22, 18, 38, 0.96) 0%, rgba(10, 10, 18, 0.98) 100%);
-  border: 1.5px solid rgba(253, 230, 138, 0.28);
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 24%, rgba(8, 8, 15, 0.94) 100%),
+    linear-gradient(135deg, rgba(26, 20, 48, 0.98) 0%, rgba(9, 9, 17, 0.99) 100%);
+  border: 1.5px solid rgba(253, 230, 138, 0.38);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.26),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.72),
-    0 6px 0 rgba(3, 3, 8, 0.9);
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.80),
+    0 5px 0 rgba(3, 3, 8, 0.92);
 }
 
 /* Deeply recessed beveled socket well (replaces all dashed/wireframe empty slots) */
@@ -3965,26 +3975,75 @@ html[data-tab-hidden="true"] *::after {
   transform: translateY(2px) scale(0.975);
 }
 
-/* Single-wrapper Astral Gate animations (strict transform/opacity only) */
-@keyframes gateShardSpin {
+/* Sculpted crimson/obsidian cancel pill with top-left highlight & rim flash */
+.btn-cancel-crimson {
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.03) 26%, transparent 55%),
+    linear-gradient(180deg, #881337 0%, #4C0519 52%, #1C040A 100%);
+  border: 1.5px solid rgba(255, 42, 95, 0.84);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 228, 230, 0.52),
+    inset 0 -2px 0 rgba(20, 2, 8, 0.92),
+    0 5px 0 rgba(6, 2, 4, 0.96);
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
+}
+.btn-cancel-crimson::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px solid #FFF1F2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+.btn-cancel-crimson:active:not(:disabled) {
+  transform: translateY(2px) scale(0.97);
+}
+.btn-cancel-crimson:active:not(:disabled)::after {
+  opacity: 0.78;
+}
+
+/* Single-wrapper Dueling Totems animations (strict transform/opacity only, max 6 active elements) */
+@keyframes totemPlayerBreathe {
+  0%, 100% { transform: translate3d(0, 2px, 0) scale(1); }
+  50% { transform: translate3d(0, -3px, 0) scale(1.01); }
+}
+@keyframes totemOppSway {
+  0%, 100% { transform: rotate(-0.8deg) translate3d(0, 1px, 0); }
+  50% { transform: rotate(0.8deg) translate3d(0, -1px, 0); }
+}
+@keyframes totemOppErupt {
+  0% { transform: translate3d(10px, 34px, 0) scale(0.88) rotate(3deg); opacity: 0.45; }
+  48% { transform: translate3d(-6px, -6px, 0) scale(1.04) rotate(-4.5deg); opacity: 1; }
+  76% { transform: translate3d(-12px, 1px, 0) scale(1.01) rotate(-5.5deg); opacity: 1; }
+  100% { transform: translate3d(-14px, 0px, 0) scale(1) rotate(-5deg); opacity: 1; }
+}
+@keyframes totemPlayerLean {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  45% { transform: translate3d(10px, -4px, 0) rotate(4.2deg) scale(1.03); }
+  100% { transform: translate3d(14px, 0px, 0) rotate(5deg) scale(1.01); }
+}
+@keyframes gateCorePulse {
+  0%, 100% { transform: scale(0.96); opacity: 0.88; }
+  50% { transform: scale(1.04); opacity: 1; }
+}
+@keyframes totemShardSpin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
-@keyframes globeBreathe {
-  0%, 100% { transform: scale(0.975); opacity: 0.94; }
-  50% { transform: scale(1.03); opacity: 1; }
+@keyframes totemFloorRipple {
+  0% { transform: scale3d(0.24, 0.22, 1); opacity: 0; }
+  18% { transform: scale3d(0.54, 0.48, 1); opacity: 0.94; }
+  52% { transform: scale3d(1.18, 1.02, 1); opacity: 0.72; }
+  100% { transform: scale3d(1.62, 1.38, 1); opacity: 0; }
 }
-@keyframes gateRipplePulse {
-  0% { transform: scale(0.32); opacity: 0.88; }
-  75% { opacity: 0.34; }
-  100% { transform: scale(1.55); opacity: 0; }
-}
-@keyframes badgeSafeOrbit {
-  0%   { transform: translate3d(0px, 68px, 0) scale(1); opacity: 1; }
-  25%  { transform: translate3d(76px, 8px, 0) scale(0.88); opacity: 0.9; }
-  50%  { transform: translate3d(0px, -62px, 0) scale(0.76); opacity: 0.62; }
-  75%  { transform: translate3d(-76px, 8px, 0) scale(0.88); opacity: 0.9; }
-  100% { transform: translate3d(0px, 68px, 0) scale(1); opacity: 1; }
+@keyframes totemAvatarPop {
+  0% { transform: scale(0.42); opacity: 0; }
+  62% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
 }
 @keyframes clashSwordSlamL {
   0% { transform: translate3d(-22px, -10px, 0) rotate(-26deg) scale(0.92); opacity: 0.4; }
@@ -3997,25 +4056,44 @@ html[data-tab-hidden="true"] *::after {
   100% { transform: translate3d(0px, 0px, 0) rotate(0deg) scale(1); opacity: 1; }
 }
 
-.animate-gate-shard-spin {
+.animate-totem-player-breathe {
   will-change: transform;
-  animation: gateShardSpin 28s linear infinite;
+  animation: totemPlayerBreathe 3.2s ease-in-out infinite;
 }
-.animate-globe-breathe {
-  will-change: transform, opacity;
-  animation: globeBreathe 3.2s ease-in-out infinite;
+.animate-totem-opp-sway {
+  will-change: transform;
+  transform-origin: bottom center;
+  animation: totemOppSway 4.2s ease-in-out infinite;
 }
-.animate-gate-ripple-1 {
+.animate-totem-opp-erupt {
   will-change: transform, opacity;
-  animation: gateRipplePulse 1.5s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  transform-origin: bottom center;
+  animation: totemOppErupt 440ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
-.animate-gate-ripple-2 {
-  will-change: transform, opacity;
-  animation: gateRipplePulse 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.5s infinite;
+.animate-totem-player-lean {
+  will-change: transform;
+  transform-origin: bottom center;
+  animation: totemPlayerLean 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
-.animate-badge-safe-orbit {
+.animate-gate-core-pulse {
   will-change: transform, opacity;
-  animation: badgeSafeOrbit 9s linear infinite;
+  animation: gateCorePulse 2.4s ease-in-out infinite;
+}
+.animate-totem-shard-spin {
+  will-change: transform;
+  animation: totemShardSpin 22s linear infinite;
+}
+.animate-totem-ripple-1 {
+  will-change: transform, opacity;
+  animation: totemFloorRipple 740ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-totem-ripple-2 {
+  will-change: transform, opacity;
+  animation: totemFloorRipple 740ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+}
+.animate-totem-avatar-pop {
+  will-change: transform, opacity;
+  animation: totemAvatarPop 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .animate-clash-sword-l {
   will-change: transform, opacity;
@@ -4030,10 +4108,15 @@ html[data-tab-hidden="true"] *::after {
 html[data-perf-mode="lite"] * {
   will-change: auto !important;
 }
-html[data-perf-mode="lite"] .animate-gate-shard-spin,
-html[data-perf-mode="lite"] .animate-globe-breathe,
-html[data-perf-mode="lite"] .animate-gate-ripple-2,
-html[data-perf-mode="lite"] .animate-badge-safe-orbit,
+html[data-perf-mode="lite"] .animate-totem-player-breathe,
+html[data-perf-mode="lite"] .animate-totem-opp-sway,
+html[data-perf-mode="lite"] .animate-gate-core-pulse,
+html[data-perf-mode="lite"] .animate-totem-shard-spin,
+html[data-perf-mode="lite"] .animate-totem-ripple-2,
+html[data-perf-mode="lite"] .animate-totem-avatar-pop,
+html[data-perf-mode="lite"] .sw-secondary-ring,
+html[data-perf-mode="lite"] .sw-shards-out,
+html[data-perf-mode="lite"] .sw-shards-rise,
 html[data-perf-mode="lite"] .animate-sword-left-idle,
 html[data-perf-mode="lite"] .animate-sword-right-idle,
 html[data-perf-mode="lite"] .sw-echo-ring-1,
@@ -4047,10 +4130,14 @@ html[data-perf-mode="lite"] .animate-sigil-spin,
 html[data-perf-mode="lite"] .animate-sigil-spin-reverse {
   animation: none !important;
 }
-html[data-perf-mode="lite"] .animate-badge-safe-orbit {
-  transform: translate3d(0px, 68px, 0) !important;
-  opacity: 1 !important;
+html[data-perf-mode="lite"] .animate-totem-ripple-2,
+html[data-perf-mode="lite"] .sw-secondary-ring,
+html[data-perf-mode="lite"] .sw-shards-out,
+html[data-perf-mode="lite"] .sw-shards-rise {
+  display: none !important;
 }
+
+
 
 
 

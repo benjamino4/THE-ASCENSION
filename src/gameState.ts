@@ -1356,7 +1356,22 @@ export function getTelegramPhotoUrl(tg?: TelegramWebApp): string | null {
     (typeof window !== 'undefined'
       ? (window as unknown as { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp
       : undefined);
-  return sanitizeTelegramPhotoUrl(winTg?.initDataUnsafe?.user?.photo_url);
+  const unsafeUrl = sanitizeTelegramPhotoUrl(winTg?.initDataUnsafe?.user?.photo_url);
+  if (unsafeUrl) return unsafeUrl;
+  if (typeof winTg?.initData === 'string' && winTg.initData.length > 0) {
+    try {
+      const params = new URLSearchParams(winTg.initData);
+      const userRaw = params.get('user');
+      if (userRaw) {
+        const parsed = JSON.parse(userRaw) as { photo_url?: unknown };
+        const initUrl = sanitizeTelegramPhotoUrl(parsed?.photo_url);
+        if (initUrl) return initUrl;
+      }
+    } catch {
+      // Ignore malformed initData strings
+    }
+  }
+  return null;
 }
 
 export function initTelegramMiniApp(tg?: TelegramWebApp): string | null {
