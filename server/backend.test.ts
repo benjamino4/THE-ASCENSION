@@ -1485,5 +1485,47 @@ test('Deck slots stay equipped across mailbox/reload and atomic burn removes equ
   }
 });
 
+test('matchmaking prefers real players for first 10s then auto-matches equal-rank Gate Bot at 10s', async () => {
+  const { joinServerMatchmaking, pollServerMatchmaking, AUTO_BOT_FALLBACK_MS } = await import(
+    './matchmaking.ts'
+  );
+  const { createInitialPlayerInDb } = await import('./store.ts');
+  assert.equal(AUTO_BOT_FALLBACK_MS, 10_000);
+
+  const store = new ServerStore(null);
+  await store.runTransaction((db) => {
+    const t0 = 1_700_000_000_000;
+    const p1 = createInitialPlayerInDb(db, {
+      telegramId: '992201',
+      username: '@SoloHunter',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'fp-test-992201',
+      accountAgeDaysEstimate: 90,
+    });
+    const join = joinServerMatchmaking(db, p1.player_id, { mode: '1v1', nowMs: t0 });
+    assert.equal(join.ok, true);
+    assert.equal(join.matchStatus, 'WAITING');
+
+    // Before 10s (at 6s), still WAITING for real players
+    const poll6s = pollServerMatchmaking(db, p1.player_id, t0 + 6_000);
+    assert.equal(poll6s.ok, true);
+    assert.equal(poll6s.matchStatus, 'WAITING');
+    assert.equal('autoBotFallbackInMs' in poll6s ? poll6s.autoBotFallbackInMs : -1, 4_000);
+
+    // At 10s with no real player available, auto-match equal-rank Gate Bot with clear notice
+    const poll10s = pollServerMatchmaking(db, p1.player_id, t0 + 10_000);
+    assert.equal(poll10s.ok, true);
+    assert.equal(poll10s.matchStatus, 'MATCHED');
+    if (poll10s.matchStatus === 'MATCHED') {
+      assert.equal(poll10s.opponent?.type, 'BOT');
+      assert.equal(poll10s.opponent?.rank, p1.rank);
+      assert.equal('autoMatchedBot' in poll10s ? poll10s.autoMatchedBot : false, true);
+      const notice = 'notice' in poll10s ? poll10s.notice ?? '' : '';
+      assert.match(notice, /No real opponents nearby.*equal-rank Gate Bot/i);
+    }
+  });
+});
+
+
 
 

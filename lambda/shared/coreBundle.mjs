@@ -8917,6 +8917,10 @@ import crypto6 from "node:crypto";
 var QUEUE_STALE_MS = 35e3;
 var QUEUE_MATCHED_TTL_MS = 12e4;
 var RANK_WIDEN_AFTER_MS = 1e4;
+var AUTO_BOT_FALLBACK_MS = 1e4;
+function buildAutoBotFallbackNotice(botName) {
+  return `No real opponents nearby \u2014 matching you with an equal-rank Gate Bot (${botName} \u2022 Same Rank).`;
+}
 function toSuggestedBotInfo(bot) {
   if (!bot) return null;
   return {
@@ -9182,8 +9186,24 @@ function pollServerMatchmaking(db, playerId, nowMs = Date.now()) {
       duel: matched.duel,
       opponent: matched.opponent,
       waitedMs,
-      suggestedBot
+      suggestedBot,
+      autoMatchedBot: false
     };
+  }
+  if (waitedMs >= AUTO_BOT_FALLBACK_MS) {
+    const autoBot = botFallbackServerMatchmaking(db, playerId, {
+      mode: entry.mode,
+      fromScenario: entry.from_scenario
+    });
+    if (autoBot.ok) {
+      return {
+        ...autoBot,
+        waitedMs,
+        suggestedBot,
+        autoMatchedBot: true,
+        notice: buildAutoBotFallbackNotice(autoBot.opponent.name)
+      };
+    }
   }
   return {
     ok: true,
@@ -9191,6 +9211,7 @@ function pollServerMatchmaking(db, playerId, nowMs = Date.now()) {
     matchStatus: "WAITING",
     queueId: entry.queue_id,
     waitedMs,
+    autoBotFallbackInMs: Math.max(0, AUTO_BOT_FALLBACK_MS - waitedMs),
     queueDepth: Object.values(q).filter((e) => !e.matched_battle_id && e.mode === entry.mode).length,
     suggestedBot
   };

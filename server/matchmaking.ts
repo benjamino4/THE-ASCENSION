@@ -25,6 +25,11 @@ import {
 export const QUEUE_STALE_MS = 35_000;
 export const QUEUE_MATCHED_TTL_MS = 120_000;
 export const RANK_WIDEN_AFTER_MS = 10_000;
+export const AUTO_BOT_FALLBACK_MS = 10_000;
+
+export function buildAutoBotFallbackNotice(botName: string): string {
+  return `No real opponents nearby — matching you with an equal-rank Gate Bot (${botName} • Same Rank).`;
+}
 
 export function toSuggestedBotInfo(bot: BotProfileRecord | null): MatchmakingOpponentInfo | null {
   if (!bot) return null;
@@ -345,7 +350,26 @@ export function pollServerMatchmaking(
       opponent: matched.opponent,
       waitedMs,
       suggestedBot,
+      autoMatchedBot: false,
     };
+  }
+
+  // Real players are always preferred during the first 10 seconds.
+  // Once 10s elapses without a real opponent, auto-match an equal-rank Gate Bot.
+  if (waitedMs >= AUTO_BOT_FALLBACK_MS) {
+    const autoBot = botFallbackServerMatchmaking(db, playerId, {
+      mode: entry.mode,
+      fromScenario: entry.from_scenario,
+    });
+    if (autoBot.ok) {
+      return {
+        ...autoBot,
+        waitedMs,
+        suggestedBot,
+        autoMatchedBot: true,
+        notice: buildAutoBotFallbackNotice(autoBot.opponent.name),
+      };
+    }
   }
 
   return {
@@ -354,6 +378,7 @@ export function pollServerMatchmaking(
     matchStatus: 'WAITING' as const,
     queueId: entry.queue_id,
     waitedMs,
+    autoBotFallbackInMs: Math.max(0, AUTO_BOT_FALLBACK_MS - waitedMs),
     queueDepth: Object.values(q).filter((e) => !e.matched_battle_id && e.mode === entry.mode).length,
     suggestedBot,
   };

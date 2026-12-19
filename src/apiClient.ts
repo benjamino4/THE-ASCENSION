@@ -1496,6 +1496,9 @@ export interface MatchmakingResponse {
   ok?: boolean;
   matchStatus: 'MATCHED' | 'WAITING' | 'CANCELLED' | 'OFFLINE';
   waitedMs?: number;
+  autoBotFallbackInMs?: number;
+  autoMatchedBot?: boolean;
+  notice?: string;
   queueSize?: number;
   battleId?: string;
   seed?: string;

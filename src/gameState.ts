@@ -187,6 +187,37 @@ export interface MatchmakingOpponentInfo {
   difficulty?: 'EASY' | 'MEDIUM' | 'HARD' | 'ELITE';
 }
 
+export interface ClashAdvantageResult {
+  side: 'player' | 'opponent' | 'even';
+  playerPct: number;
+  opponentPct: number;
+  reason: string;
+}
+
+export function computeClashAdvantage(
+  player: { rank: PlayerRank; wins: number; rp: number },
+  opponent: { rank: PlayerRank; wins: number; rp: number },
+): ClashAdvantageResult {
+  const pRank = getRankOrderIndex(player.rank);
+  const oRank = getRankOrderIndex(opponent.rank);
+  if (pRank !== oRank) {
+    return pRank > oRank
+      ? { side: 'player', playerPct: 65, opponentPct: 35, reason: `${player.rank}-Rank Edge` }
+      : { side: 'opponent', playerPct: 35, opponentPct: 65, reason: `${opponent.rank}-Rank Edge` };
+  }
+  if (player.wins !== opponent.wins) {
+    return player.wins > opponent.wins
+      ? { side: 'player', playerPct: 65, opponentPct: 35, reason: `${player.wins}W vs ${opponent.wins}W` }
+      : { side: 'opponent', playerPct: 35, opponentPct: 65, reason: `${opponent.wins}W vs ${player.wins}W` };
+  }
+  if (player.rp !== opponent.rp) {
+    return player.rp > opponent.rp
+      ? { side: 'player', playerPct: 65, opponentPct: 35, reason: `${player.rp} RP Lead` }
+      : { side: 'opponent', playerPct: 35, opponentPct: 65, reason: `${opponent.rp} RP Lead` };
+  }
+  return { side: 'even', playerPct: 50, opponentPct: 50, reason: 'Evenly Matched' };
+}
+
 export type ActiveWindow =
   | null
   | { type: 'scenario' }

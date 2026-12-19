@@ -3302,3 +3302,465 @@
   animation: skillArcSweep 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* ======================================================================
+   PART 1-3: SOLID 2D SHOCKWAVES, LIQUID-IN-GLASS, VICTORY/DEFEAT & LOBBY
+   Strictly transform & opacity ONLY. Zero blur, zero backdrop-filter.
+   ====================================================================== */
+
+@keyframes swPrimaryExpand {
+  0% {
+    transform: scale(0.25);
+    opacity: 0.98;
+  }
+  34% {
+    transform: scale(1.18);
+    opacity: 0.96;
+  }
+  100% {
+    transform: scale(1.62);
+    opacity: 0;
+  }
+}
+
+@keyframes swPrimaryGentle {
+  0% {
+    transform: scale(0.32);
+    opacity: 0.88;
+  }
+  45% {
+    transform: scale(1.06);
+    opacity: 0.78;
+  }
+  100% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+}
+
+@keyframes swSecondaryExpand {
+  0%, 10% {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+  26% {
+    transform: scale(0.68);
+    opacity: 0.74;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+@keyframes swCoreBurst {
+  0% {
+    transform: scale(0.35) rotate(-8deg);
+    opacity: 1;
+  }
+  28% {
+    transform: scale(1.16) rotate(4deg);
+    opacity: 0.98;
+  }
+  100% {
+    transform: scale(0.86) rotate(10deg);
+    opacity: 0;
+  }
+}
+
+@keyframes swShardsOut {
+  0% {
+    transform: scale(0.38) translate3d(0, 0, 0);
+    opacity: 0.98;
+  }
+  65% {
+    opacity: 0.86;
+  }
+  100% {
+    transform: scale(1.26) translate3d(0, 12px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes swShardsRise {
+  0% {
+    transform: scale(0.4) translate3d(0, 6px, 0);
+    opacity: 0.96;
+  }
+  65% {
+    opacity: 0.88;
+  }
+  100% {
+    transform: scale(1.18) translate3d(0, -18px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes swEchoRingA {
+  0% {
+    transform: scale(0.56);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.32);
+    opacity: 0;
+  }
+}
+
+@keyframes swEchoRingB {
+  0% {
+    transform: scale(0.52);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.56;
+  }
+  100% {
+    transform: scale(1.36);
+    opacity: 0;
+  }
+}
+
+@keyframes swSurfaceSheen {
+  0% {
+    transform: translate3d(-120px, 0, 0);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.85;
+  }
+  70% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(240px, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes liqCausticDriftA {
+  0%, 100% {
+    transform: translate3d(-10px, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(14px, -4px, 0) scale(1.08);
+  }
+}
+
+@keyframes liqCausticDriftB {
+  0%, 100% {
+    transform: translate3d(12px, 0, 0) scale(1.04);
+  }
+  50% {
+    transform: translate3d(-14px, 4px, 0) scale(0.94);
+  }
+}
+
+@keyframes resultCrestSlam {
+  0% {
+    transform: translate3d(0, -24px, 0) scale(0.62);
+    opacity: 0;
+  }
+  58% {
+    transform: translate3d(0, 3px, 0) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes resultCrestSink {
+  0% {
+    transform: translate3d(0, -14px, 0) scale(1.06);
+    opacity: 0;
+  }
+  65% {
+    transform: translate3d(0, 4px, 0) scale(0.97);
+    opacity: 0.94;
+  }
+  100% {
+    transform: translate3d(0, 2px, 0) scale(1);
+    opacity: 0.96;
+  }
+}
+
+@keyframes pointIncreasePop {
+  0% {
+    transform: scale(0.75) translate3d(0, 5px, 0);
+    opacity: 0.4;
+  }
+  55% {
+    transform: scale(1.22) translate3d(0, -3px, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes lobbyGlobePulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes lobbyArcOrbit {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes lobbyArcCounterOrbit {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes lobbyGlobeDissolve {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  45% {
+    transform: scale(1.38);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.95);
+    opacity: 0;
+  }
+}
+
+@keyframes clashArcPressLeft {
+  0% {
+    transform: translate3d(-110px, 0, 0) scale(0.88);
+    opacity: 0;
+  }
+  68% {
+    transform: translate3d(6px, 0, 0) scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes clashArcPressRight {
+  0% {
+    transform: translate3d(110px, 0, 0) scale(0.88);
+    opacity: 0;
+  }
+  68% {
+    transform: translate3d(-6px, 0, 0) scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes clashVsOvershoot {
+  0% {
+    transform: scale(2.1) rotate(-14deg);
+    opacity: 0;
+  }
+  56% {
+    transform: scale(0.92) rotate(3deg);
+    opacity: 1;
+  }
+  80% {
+    transform: scale(1.08) rotate(-1deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.sw-primary-ring {
+  will-change: transform, opacity;
+  animation: swPrimaryExpand 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.sw-primary-gentle {
+  will-change: transform, opacity;
+  animation: swPrimaryGentle 820ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sw-secondary-ring {
+  will-change: transform, opacity;
+  animation: swSecondaryExpand 680ms cubic-bezier(0.16, 1, 0.3, 1) 60ms forwards;
+}
+
+.sw-core-burst {
+  will-change: transform, opacity;
+  animation: swCoreBurst 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.sw-shards-out {
+  will-change: transform, opacity;
+  animation: swShardsOut 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.sw-shards-rise {
+  will-change: transform, opacity;
+  animation: swShardsRise 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.sw-echo-ring-a {
+  will-change: transform, opacity;
+  animation: swEchoRingA 3.4s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+
+.sw-echo-ring-b {
+  will-change: transform, opacity;
+  animation: swEchoRingB 3.4s cubic-bezier(0.2, 0.7, 0.3, 1) -1.7s infinite;
+}
+
+.sw-surface-sheen {
+  will-change: transform, opacity;
+  animation: swSurfaceSheen 4.8s ease-in-out infinite;
+}
+
+.liq-caustic-a {
+  will-change: transform;
+  animation: liqCausticDriftA 7.5s ease-in-out infinite;
+}
+
+.liq-caustic-b {
+  will-change: transform;
+  animation: liqCausticDriftB 9s ease-in-out infinite;
+}
+
+.animate-crest-slam {
+  will-change: transform, opacity;
+  animation: resultCrestSlam 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-crest-sink {
+  will-change: transform, opacity;
+  animation: resultCrestSink 780ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-point-pop {
+  will-change: transform, opacity;
+  animation: pointIncreasePop 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-lobby-globe {
+  will-change: transform;
+  animation: lobbyGlobePulse 2.8s ease-in-out infinite;
+}
+
+.animate-lobby-orbit {
+  will-change: transform;
+  animation: lobbyArcOrbit 18s linear infinite;
+}
+
+.animate-lobby-orbit-counter {
+  will-change: transform;
+  animation: lobbyArcCounterOrbit 18s linear infinite;
+}
+
+.animate-lobby-dissolve {
+  will-change: transform, opacity;
+  animation: lobbyGlobeDissolve 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-clash-arc-left {
+  will-change: transform, opacity;
+  animation: clashArcPressLeft 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-clash-arc-right {
+  will-change: transform, opacity;
+  animation: clashArcPressRight 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-clash-vs-slam {
+  will-change: transform, opacity;
+  animation: clashVsOvershoot 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Pure 2D Liquid-in-Glass Panel (ZERO blur, ZERO backdrop-filter) */
+.liq-glass-panel {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 52% at 14% 8%, rgba(255, 250, 235, 0.14), transparent 62%),
+    radial-gradient(ellipse 68% 64% at 88% 92%, rgba(124, 58, 237, 0.16), transparent 68%),
+    linear-gradient(168deg, rgba(24, 16, 38, 0.88) 0%, rgba(11, 9, 22, 0.92) 56%, rgba(6, 5, 14, 0.96) 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.34);
+  border-left: 1px solid rgba(103, 232, 249, 0.24);
+  border-right: 1px solid rgba(244, 114, 182, 0.22);
+  border-bottom: 1.5px solid rgba(2, 1, 8, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -2px 6px rgba(2, 1, 8, 0.72),
+    0 5px 12px rgba(2, 1, 8, 0.56);
+}
+
+.liq-glass-victory {
+  background:
+    radial-gradient(ellipse 82% 54% at 14% 8%, rgba(254, 240, 138, 0.18), transparent 64%),
+    radial-gradient(ellipse 64% 64% at 88% 92%, rgba(244, 114, 182, 0.16), transparent 68%),
+    linear-gradient(168deg, rgba(34, 14, 44, 0.86) 0%, rgba(17, 8, 28, 0.92) 58%, rgba(8, 4, 16, 0.96) 100%);
+  border-top: 1px solid rgba(254, 249, 195, 0.48);
+  border-left: 1px solid rgba(253, 224, 71, 0.28);
+  border-right: 1px solid rgba(244, 114, 182, 0.26);
+}
+
+.liq-glass-defeat {
+  background:
+    radial-gradient(ellipse 82% 54% at 14% 8%, rgba(148, 163, 184, 0.14), transparent 64%),
+    radial-gradient(ellipse 64% 64% at 88% 92%, rgba(159, 18, 57, 0.18), transparent 68%),
+    linear-gradient(168deg, rgba(16, 17, 34, 0.9) 0%, rgba(10, 10, 22, 0.94) 58%, rgba(5, 5, 13, 0.98) 100%);
+  border-top: 1px solid rgba(203, 213, 225, 0.26);
+  border-left: 1px solid rgba(99, 102, 241, 0.22);
+  border-right: 1px solid rgba(225, 29, 72, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw-primary-ring,
+  .sw-primary-gentle,
+  .sw-secondary-ring,
+  .sw-core-burst,
+  .sw-shards-out,
+  .sw-shards-rise,
+  .sw-echo-ring-a,
+  .sw-echo-ring-b,
+  .sw-surface-sheen,
+  .liq-caustic-a,
+  .liq-caustic-b,
+  .animate-crest-slam,
+  .animate-crest-sink,
+  .animate-point-pop,
+  .animate-lobby-globe,
+  .animate-lobby-orbit,
+  .animate-lobby-orbit-counter,
+  .animate-lobby-dissolve,
+  .animate-clash-arc-left,
+  .animate-clash-arc-right,
+  .animate-clash-vs-slam {
+    animation: none;
+  }
+}
+
+

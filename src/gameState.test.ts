@@ -28,6 +28,7 @@ import {
   calculateRpChange,
   canBurnCardToUpgrade,
   completeFinalTrial,
+  computeClashAdvantage,
   declineAscension,
   dismissRankTransition,
   equipPassiveSkill,
@@ -801,4 +802,39 @@ test('5-card equipped deck persists across 10s+ timer ticks, 20x carousel swipes
   assert.deepEqual(getNormalizedDeckSlots(hydrated), ['inst-1', 'inst-2', 'inst-3', 'inst-4', 'inst-5']);
   assert.equal(getActiveDockTab({ type: 'deck' }), 'base');
 });
+
+test('computeClashAdvantage enforces 65/35 split by rank, wins, RP, and 50/50 when evenly matched', () => {
+  const rankEdge = computeClashAdvantage(
+    { rank: 'B', wins: 10, rp: 300 },
+    { rank: 'E', wins: 25, rp: 450 },
+  );
+  assert.equal(rankEdge.side, 'player');
+  assert.equal(rankEdge.playerPct, 65);
+  assert.equal(rankEdge.opponentPct, 35);
+
+  const oppWinsEdge = computeClashAdvantage(
+    { rank: 'E', wins: 8, rp: 200 },
+    { rank: 'E', wins: 19, rp: 180 },
+  );
+  assert.equal(oppWinsEdge.side, 'opponent');
+  assert.equal(oppWinsEdge.playerPct, 35);
+  assert.equal(oppWinsEdge.opponentPct, 65);
+
+  const rpEdge = computeClashAdvantage(
+    { rank: 'D', wins: 12, rp: 610 },
+    { rank: 'D', wins: 12, rp: 540 },
+  );
+  assert.equal(rpEdge.side, 'player');
+  assert.equal(rpEdge.playerPct, 65);
+  assert.equal(rpEdge.opponentPct, 35);
+
+  const even = computeClashAdvantage(
+    { rank: 'E', wins: 10, rp: 300 },
+    { rank: 'E', wins: 10, rp: 300 },
+  );
+  assert.equal(even.side, 'even');
+  assert.equal(even.playerPct, 50);
+  assert.equal(even.opponentPct, 50);
+});
+
 

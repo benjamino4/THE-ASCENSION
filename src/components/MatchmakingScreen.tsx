@@ -1,21 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   calculateRpChange,
+  computeClashAdvantage,
+  getNormalizedDeckSlots,
   getRankTierInfo,
+  toggleDeckCardSlot,
   type ActiveWindow,
   type ArenaMode,
   type MatchmakingOpponentInfo,
   type PlayerRank,
   type PlayerState,
+  type ShadowCard,
 } from '../gameState';
 import {
   acceptMatchmakingBotFallback,
   cancelMatchmaking,
   joinMatchmaking,
   pollMatchmaking,
+  updateServerDeckSlot,
   type SuggestedBotPreview,
 } from '../apiClient';
 import { CloseRuneIcon, RankCrestShield, VexBossCrestSvg } from '../icons';
+import { CardVectorIllustration } from './CardIllustrations';
+import { ShockwaveBurst, SurfaceRippleEcho } from './ShockwaveFx';
 
 interface MatchmakingScreenProps {
   player: PlayerState;
@@ -23,6 +30,7 @@ interface MatchmakingScreenProps {
   initialMode?: ArenaMode;
   fromScenario?: boolean;
   botFallbackTimeoutMs?: number;
+  countdownSeconds?: number;
   onOpenWindow: (win: ActiveWindow) => void;
   onClose: () => void;
 }
@@ -33,29 +41,14 @@ interface ResolvedMatchPayload {
   nonce?: string;
   duel?: unknown;
   opponent: MatchmakingOpponentInfo;
+  autoMatchedBot?: boolean;
+  notice?: string;
 }
 
 type MatchmakingStage = 'searching' | 'ripple_burst' | 'vs_reveal' | 'entering';
 
-const BASIN_RUNES = [
-  { x: 160, y: 18, d: 'M-4 -4 L0 -8 L4 -4 M0 -8 L0 5 M-3 1 L3 1' },
-  { x: 256, y: 40, d: 'M-3 -5 L3 5 M3 -5 L-3 5 M0 -6 L0 6' },
-  { x: 300, y: 126, d: 'M-4 -4 L2 0 L-4 4 M2 -5 L2 5' },
-  { x: 256, y: 214, d: 'M-4 -5 L4 -5 L-2 5 M-3 0 L3 0' },
-  { x: 160, y: 236, d: 'M0 -6 L4 0 L0 6 L-4 0 Z M0 -3 L0 3' },
-  { x: 64, y: 214, d: 'M-4 5 L0 -5 L4 5 M-3 1 L3 1' },
-  { x: 20, y: 126, d: 'M3 -5 L-3 0 L3 5 M-3 -5 L-3 5' },
-  { x: 64, y: 40, d: 'M-4 -4 L4 0 L-4 4 M-4 -5 L-4 5' },
-] as const;
-
-const BASIN_NOTCHES = Array.from({ length: 16 }, (_, idx) => {
-  const angle = (idx / 16) * Math.PI * 2;
-  const x1 = 160 + Math.cos(angle) * 134;
-  const y1 = 128 + Math.sin(angle) * 98;
-  const x2 = 160 + Math.cos(angle) * 141;
-  const y2 = 128 + Math.sin(angle) * 104;
-  return { x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1) };
-});
+const CLASH_COUNTDOWN_DEFAULT = 30;
+const AUTO_BOT_FALLBACK_DEFAULT_MS = 10_000;
 
 function formatSearchClock(elapsedMs: number): string {
   const totalSec = Math.max(0, Math.floor(elapsedMs / 1000));
@@ -64,8 +57,15 @@ function formatSearchClock(elapsedMs: number): string {
   return `${mins}:${secs}`;
 }
 
+function buildAutoFallbackNotice(botName: string): string {
+  return `No real opponents nearby — matching you with an equal-rank Gate Bot (${botName} • Same Rank).`;
+}
+
 function buildLocalFallbackBot(playerRank: PlayerRank, mode: ArenaMode): SuggestedBotPreview {
-  const rankMap: Record<PlayerRank, { name: string; difficulty: SuggestedBotPreview['difficulty']; rp: number; wins: number; losses: number }> = {
+  const rankMap: Record<
+    PlayerRank,
+    { name: string; difficulty: SuggestedBotPreview['difficulty']; rp: number; wins: number; losses: number }
+  > = {
     E: { name: mode === '2v2' ? '@EmberInitiate Duo' : '@EmberInitiate', difficulty: 'EASY', rp: 110, wins: 6, losses: 7 },
     D: { name: mode === '2v2' ? '@AshSentry Duo' : '@AshSentry', difficulty: 'EASY', rp: 165, wins: 11, losses: 9 },
     C: { name: mode === '2v2' ? '@Runewarden Duo' : '@Runewarden', difficulty: 'MEDIUM', rp: 240, wins: 16, losses: 11 },
@@ -86,11 +86,296 @@ function buildLocalFallbackBot(playerRank: PlayerRank, mode: ArenaMode): Suggest
   };
 }
 
+/**
+ * Pure 2D semi-circular sharp-edged crescent arc badge (two sharp tips).
+ * Used both while revolving around the Lobby Globe and when clashing left/right in VS Reveal.
+ */
+const CrescentProfileBadge: React.FC<{
+  side: 'player' | 'opponent';
+  name: string;
+  rank: PlayerRank;
+  rp: number;
+  wins: number;
+  losses: number;
+  isBot?: boolean;
+  difficulty?: string;
+  disadvantaged?: boolean;
+  compact?: boolean;
+  showReflection?: boolean;
+  className?: string;
+}> = ({
+  side,
+  name,
+  rank,
+  rp,
+  wins,
+  losses,
+  isBot = false,
+  difficulty,
+  disadvantaged = false,
+  compact = false,
+  showReflection = false,
+  className = '',
+}) => {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const isPlayer = side === 'player';
+  const rankTitle = getRankTierInfo(rank).title;
+  const accent = isPlayer ? '#2DD4BF' : '#FB7185';
+  const accentSoft = isPlayer ? '#67E8F9' : '#FBBF24';
+
+  const badgeInner = (
+    <div
+      className={`relative flex items-center ${compact ? 'w-[172px] h-[52px]' : 'w-[196px] h-[64px]'} ${
+        disadvantaged ? 'opacity-82 scale-[0.93]' : 'opacity-100'
+      } transition-transform`}
+    >
+      {/* Sharp-edged crescent / semi-circular arc SVG backing with two pointed tips */}
+      <svg
+        viewBox="0 0 220 74"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
+      >
+        <defs>
+          <linearGradient id={`cb-bg-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={isPlayer ? '#0A2530' : '#320B1B'} stopOpacity="0.96" />
+            <stop offset="56%" stopColor={isPlayer ? '#0B1020' : '#180B18'} stopOpacity="0.96" />
+            <stop offset="100%" stopColor="#05050A" stopOpacity="0.98" />
+          </linearGradient>
+          <linearGradient id={`cb-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor={accent} stopOpacity="0.95" />
+            <stop offset="55%" stopColor={accentSoft} stopOpacity="0.72" />
+            <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.16" />
+          </linearGradient>
+        </defs>
+        {isPlayer ? (
+          <>
+            {/* Semi-circular arc with sharp upper-right and lower-right crescent tips */}
+            <path
+              d="M2,37 Q16,4 128,4 L216,12 Q188,24 188,37 Q188,50 216,62 L128,70 Q16,70 2,37 Z"
+              fill={`url(#cb-bg-${uid})`}
+              stroke={`url(#cb-rim-${uid})`}
+              strokeWidth="1.6"
+            />
+            <path
+              d="M14,28 Q42,9 126,9 L194,14"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeOpacity="0.34"
+              strokeWidth="1.2"
+            />
+          </>
+        ) : (
+          <>
+            {/* Mirrored crescent arc with sharp upper-left and lower-left tips */}
+            <path
+              d="M218,37 Q204,4 92,4 L4,12 Q32,24 32,37 Q32,50 4,62 L92,70 Q204,70 218,37 Z"
+              fill={`url(#cb-bg-${uid})`}
+              stroke={`url(#cb-rim-${uid})`}
+              strokeWidth="1.6"
+            />
+            <path
+              d="M206,28 Q178,9 94,9 L26,14"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeOpacity="0.34"
+              strokeWidth="1.2"
+            />
+          </>
+        )}
+      </svg>
+
+      {/* Content */}
+      <div
+        className={`relative z-10 flex items-center gap-2 w-full ${
+          isPlayer ? 'pl-2.5 pr-6' : 'pl-6 pr-2.5 flex-row-reverse text-right'
+        }`}
+      >
+        <div
+          className={`shrink-0 ${compact ? 'w-8 h-8' : 'w-10 h-10'} rounded-full flex items-center justify-center border`}
+          style={{
+            background: isPlayer
+              ? 'radial-gradient(circle at 35% 30%, #164E63 0%, #070B16 78%)'
+              : 'radial-gradient(circle at 35% 30%, #7F1D1D 0%, #12060F 78%)',
+            borderColor: accent,
+          }}
+        >
+          {isPlayer || !isBot ? (
+            <RankCrestShield rank={rank} className={compact ? 'w-5 h-5' : 'w-6.5 h-6.5'} />
+          ) : (
+            <VexBossCrestSvg className={compact ? 'w-5 h-5' : 'w-6.5 h-6.5'} />
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className={`flex items-center gap-1 ${isPlayer ? '' : 'justify-end'}`}>
+            <span className={`${compact ? 'text-[10.5px]' : 'text-[11.5px]'} font-black text-white truncate leading-none`}>
+              {name}
+            </span>
+            {isBot && (
+              <span className="shrink-0 rounded px-1 py-[1px] bg-[#451A03]/95 border border-[#FBBF24]/75 text-[6.5px] font-black text-[#FDE68A] uppercase">
+                BOT
+              </span>
+            )}
+          </div>
+          <p className={`${compact ? 'text-[7.5px]' : 'text-[8px]'} font-bold text-[#CBD5E1] truncate mt-0.5 tabular-nums leading-tight`}>
+            {compact
+              ? `${rank}-Rank • ${rp} RP`
+              : `${rankTitle} • ${rp} RP`}
+          </p>
+          <p className={`${compact ? 'text-[7px]' : 'text-[7.5px]'} font-extrabold truncate leading-tight tabular-nums`} style={{ color: accentSoft }}>
+            {wins}W • {losses}L{isBot && difficulty ? ` • ${difficulty}` : ''}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className={`relative flex flex-col items-center ${className}`}>
+      {badgeInner}
+      {showReflection && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none opacity-22 -mt-1"
+          style={{ transform: 'scaleY(-0.42)' }}
+        >
+          {badgeInner}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/**
+ * Pure 2D Sculpted Dark-Liquid Lobby Globe (zero blur, zero backdrop-filter).
+ */
+const LiquidLobbyGlobe: React.FC<{
+  mode: ArenaMode;
+  className?: string;
+}> = ({ mode, className = 'w-[138px] h-[138px]' }) => {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const is2v2 = mode === '2v2';
+
+  return (
+    <svg viewBox="0 0 160 160" aria-hidden="true" className={`overflow-visible ${className}`}>
+      <defs>
+        <radialGradient id={`gl-body-${uid}`} cx="36%" cy="30%" r="70%">
+          <stop offset="0%" stopColor={is2v2 ? '#34D399' : '#6D28D9'} stopOpacity="0.9" />
+          <stop offset="28%" stopColor={is2v2 ? '#0F766E' : '#3B0764'} />
+          <stop offset="68%" stopColor="#0E0B1F" />
+          <stop offset="100%" stopColor="#040409" />
+        </radialGradient>
+        <linearGradient id={`gl-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.95" />
+          <stop offset="42%" stopColor={is2v2 ? '#2DD4BF' : '#A78BFA'} stopOpacity="0.82" />
+          <stop offset="100%" stopColor="#1E1B4B" stopOpacity="0.55" />
+        </linearGradient>
+        <linearGradient id={`gl-band-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0" />
+          <stop offset="50%" stopColor={is2v2 ? '#67E8F9' : '#FDE68A'} stopOpacity="0.32" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id={`gl-clip-${uid}`}>
+          <circle cx="80" cy="80" r="60" />
+        </clipPath>
+      </defs>
+
+      {/* Grounded contact shadow ellipse */}
+      <ellipse cx="80" cy="144" rx="48" ry="9" fill="rgba(2, 2, 8, 0.85)" />
+
+      {/* Outer bronze-violet rune ring */}
+      <circle
+        cx="80"
+        cy="80"
+        r="68"
+        fill="none"
+        stroke={`url(#gl-rim-${uid})`}
+        strokeWidth="1.6"
+        strokeDasharray="16 6 3 6"
+      />
+
+      {/* Core liquid sphere */}
+      <circle cx="80" cy="80" r="60" fill={`url(#gl-body-${uid})`} stroke={`url(#gl-rim-${uid})`} strokeWidth="2.2" />
+
+      {/* Internal caustic liquid bands clipped to sphere */}
+      <g clipPath={`url(#gl-clip-${uid})`}>
+        <ellipse cx="80" cy="108" rx="74" ry="22" fill={`url(#gl-band-${uid})`} />
+        <ellipse cx="76" cy="58" rx="64" ry="16" fill="#67E8F9" fillOpacity="0.16" transform="rotate(-12 76 58)" />
+        {/* Crisp solid latitude arcs */}
+        <path d="M22 80 Q80 104 138 80" fill="none" stroke="#FDE68A" strokeOpacity="0.32" strokeWidth="1.2" />
+        <path d="M26 62 Q80 82 134 62" fill="none" stroke="#A78BFA" strokeOpacity="0.28" strokeWidth="1" />
+        {/* Dark lower-right crescent terminator */}
+        <path d="M126 36 A60 60 0 0 1 36 126 A56 56 0 0 0 126 36 Z" fill="#030208" fillOpacity="0.72" />
+        {/* Specular wet glass crescent highlight */}
+        <path
+          d="M36 62 A50 50 0 0 1 86 27 Q62 38 42 66 Z"
+          fill="#FFFFFF"
+          fillOpacity="0.46"
+        />
+        <ellipse cx="56" cy="40" rx="10" ry="4.5" fill="#FFFFFF" fillOpacity="0.58" transform="rotate(-28 56 40)" />
+        <circle cx="43" cy="52" r="2.2" fill="#FFFFFF" fillOpacity="0.75" />
+      </g>
+
+      {/* Inner core sigil diamond */}
+      <polygon
+        points="80,62 92,80 80,98 68,80"
+        fill={is2v2 ? '#2DD4BF' : '#FDE68A'}
+        fillOpacity="0.18"
+        stroke={is2v2 ? '#99F6E4' : '#FEF08A'}
+        strokeWidth="1.2"
+      />
+      <circle cx="80" cy="80" r="3.4" fill="#FFFFFF" fillOpacity="0.88" />
+    </svg>
+  );
+};
+
+/**
+ * Pure 2D Sculpted VS Clash Emblem.
+ */
+const ClashVsEmblem: React.FC<{ className?: string }> = ({ className = 'w-16 h-16' }) => {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  return (
+    <svg viewBox="0 0 72 72" aria-hidden="true" className={className}>
+      <defs>
+        <linearGradient id={`vs-g-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FFFDF0" />
+          <stop offset="40%" stopColor="#FBBF24" />
+          <stop offset="82%" stopColor="#DC2626" />
+          <stop offset="100%" stopColor="#450A0A" />
+        </linearGradient>
+      </defs>
+      <polygon
+        points="36,3 63,20 63,52 36,69 9,52 9,20"
+        fill="#0B0514"
+        stroke={`url(#vs-g-${uid})`}
+        strokeWidth="2.6"
+      />
+      <polygon points="36,9 57,22 57,50 36,63 15,50 15,22" fill="#1C091F" stroke="#FDE68A" strokeOpacity="0.4" strokeWidth="1" />
+      <polygon points="36,12 40,36 36,60 32,36" fill="#FDE047" fillOpacity="0.22" />
+      <text
+        x="36"
+        y="43"
+        textAnchor="middle"
+        fill="#FFFBEB"
+        fontSize="22"
+        fontWeight="900"
+        letterSpacing="1"
+        style={{ fontFamily: 'var(--font-display)' }}
+      >
+        VS
+      </text>
+    </svg>
+  );
+};
+
 export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   player,
+  setPlayer,
   initialMode = '1v1',
   fromScenario,
-  botFallbackTimeoutMs = 20000,
+  botFallbackTimeoutMs = AUTO_BOT_FALLBACK_DEFAULT_MS,
+  countdownSeconds = CLASH_COUNTDOWN_DEFAULT,
   onOpenWindow,
   onClose,
 }) => {
@@ -98,25 +383,33 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   const [stage, setStage] = useState<MatchmakingStage>('searching');
   const [dotStep, setDotStep] = useState(1);
   const [elapsedMs, setElapsedMs] = useState(0);
-  const [showBotPrompt, setShowBotPrompt] = useState(false);
-  const [botPromptBusy, setBotPromptBusy] = useState(false);
+  const [autoBotNotice, setAutoBotNotice] = useState<string | null>(null);
   const [suggestedBot, setSuggestedBot] = useState<SuggestedBotPreview>(() =>
     buildLocalFallbackBot(player.rank, initialMode),
   );
   const [resolvedMatch, setResolvedMatch] = useState<ResolvedMatchPayload | null>(null);
+  const [clashSecondsLeft, setClashSecondsLeft] = useState<number>(countdownSeconds);
+  const [deckEditorOpen, setDeckEditorOpen] = useState<boolean>(false);
+  const [deckEditedDuringCountdown, setDeckEditedDuringCountdown] = useState<boolean>(false);
+  const [deckBusyId, setDeckBusyId] = useState<string | null>(null);
+  const [pendingReplaceCard, setPendingReplaceCard] = useState<ShadowCard | null>(null);
+  const [deckNotice, setDeckNotice] = useState<string | null>(null);
+  const [shockwaveKey, setShockwaveKey] = useState<number>(0);
 
   const stageRef = useRef<MatchmakingStage>('searching');
   stageRef.current = stage;
   const searchWindowStartRef = useRef<number>(Date.now());
+  const autoFallbackTriggeredRef = useRef<boolean>(false);
   const transitionTimersRef = useRef<number[]>([]);
   const manualEnterTimerRef = useRef<number | null>(null);
   const resolvedMatchRef = useRef<ResolvedMatchPayload | null>(null);
   resolvedMatchRef.current = resolvedMatch;
+  const deckEditedRef = useRef<boolean>(false);
+  deckEditedRef.current = deckEditedDuringCountdown;
+  const suggestedBotRef = useRef<SuggestedBotPreview>(suggestedBot);
+  suggestedBotRef.current = suggestedBot;
 
   const is2v2 = draftMode === '2v2';
-  const playerRankInfo = getRankTierInfo(player.rank);
-  const totalGames = Math.max(1, player.wins + player.losses);
-  const playerWinRatePct = Math.round((player.wins / totalGames) * 100);
 
   const activeOpp: MatchmakingOpponentInfo = resolvedMatch?.opponent ?? {
     type: 'BOT',
@@ -128,9 +421,15 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     losses: suggestedBot.losses,
     difficulty: suggestedBot.difficulty,
   };
-  const oppWins = activeOpp.wins;
-  const oppLosses = activeOpp.losses;
-  const oppWinRatePct = Math.round((oppWins / Math.max(1, oppWins + oppLosses)) * 100);
+
+  const advantage = useMemo(
+    () =>
+      computeClashAdvantage(
+        { rank: player.rank, wins: player.wins, rp: player.rp },
+        { rank: activeOpp.rank, wins: activeOpp.wins, rp: activeOpp.rp },
+      ),
+    [player.rank, player.wins, player.rp, activeOpp.rank, activeOpp.wins, activeOpp.rp],
+  );
 
   const winPreview = calculateRpChange({
     won: true,
@@ -138,14 +437,32 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     opponentRank: activeOpp.rank,
     winStreak: player.streak,
     is2v2,
-  });
+  }).rpDelta;
   const lossPreview = calculateRpChange({
     won: false,
     playerRank: player.rank,
     opponentRank: activeOpp.rank,
     winStreak: 0,
     is2v2,
-  });
+  }).rpDelta;
+  const base1v1WinRp = calculateRpChange({
+    won: true,
+    playerRank: player.rank,
+    opponentRank: player.rank,
+    winStreak: player.streak,
+    is2v2: false,
+  }).rpDelta;
+  const base2v2WinRp = calculateRpChange({
+    won: true,
+    playerRank: player.rank,
+    opponentRank: player.rank,
+    winStreak: player.streak,
+    is2v2: true,
+  }).rpDelta;
+
+  const normalizedDeckSlots = getNormalizedDeckSlots(player);
+  const equippedIdsSet = new Set(normalizedDeckSlots.filter((id): id is string => Boolean(id)));
+  const cardById = useMemo(() => new Map(player.deck.map((c) => [c.id, c])), [player.deck]);
 
   const clearTransitionTimers = () => {
     transitionTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -153,55 +470,114 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   };
 
   const launchColiseumWithMatch = (payload: ResolvedMatchPayload) => {
+    // If the player edited their deck during the 30s countdown, omit stale prebuilt duel snapshot
+    // so ArenaColiseum deploys with the exact latest equipped deckSlots!
+    const useServerSnapshot =
+      !deckEditedRef.current &&
+      Boolean(payload.battleId && payload.seed && payload.nonce && payload.duel);
+
     onOpenWindow({
       type: 'coliseum',
       mode: draftMode,
       fromScenario,
       botId: payload.opponent.botId,
       opponent: payload.opponent,
-      matchedBattle:
-        payload.battleId && payload.seed && payload.nonce && payload.duel
-          ? {
-              battleId: payload.battleId,
-              seed: payload.seed,
-              nonce: payload.nonce,
-              duel: payload.duel,
-            }
-          : undefined,
+      matchedBattle: useServerSnapshot
+        ? {
+            battleId: payload.battleId!,
+            seed: payload.seed!,
+            nonce: payload.nonce!,
+            duel: payload.duel!,
+          }
+        : undefined,
     });
   };
 
   const triggerMatchFoundSequence = (payload: ResolvedMatchPayload) => {
     if (stageRef.current !== 'searching') return;
     clearTransitionTimers();
-    setShowBotPrompt(false);
     setResolvedMatch(payload);
     resolvedMatchRef.current = payload;
+    if (payload.notice) {
+      setAutoBotNotice(payload.notice);
+    } else if (payload.autoMatchedBot) {
+      setAutoBotNotice(buildAutoFallbackNotice(payload.opponent.name));
+    }
+    setClashSecondsLeft(countdownSeconds);
+    setDeckEditorOpen(false);
+    setDeckEditedDuringCountdown(false);
+    setShockwaveKey((k) => k + 1);
     setStage('ripple_burst');
 
     const revealTimer = window.setTimeout(() => {
       setStage('vs_reveal');
-      const wipeTimer = window.setTimeout(() => {
-        setStage('entering');
-        const enterTimer = window.setTimeout(() => {
-          launchColiseumWithMatch(payload);
-        }, 320);
-        transitionTimersRef.current.push(enterTimer);
-      }, 2200);
-      transitionTimersRef.current.push(wipeTimer);
-    }, 280);
+      setShockwaveKey((k) => k + 1);
+    }, 360);
     transitionTimersRef.current.push(revealTimer);
   };
 
+  const performAutoBotFallback = async () => {
+    if (autoFallbackTriggeredRef.current || stageRef.current !== 'searching') return;
+    autoFallbackTriggeredRef.current = true;
+    const localBot = suggestedBotRef.current;
+    const immediateNotice = buildAutoFallbackNotice(localBot.name);
+    setAutoBotNotice(immediateNotice);
+
+    try {
+      const res = await acceptMatchmakingBotFallback({
+        mode: draftMode,
+        fromScenario,
+        botId: localBot.id,
+      });
+      if (stageRef.current !== 'searching') return;
+      if (res.matchStatus === 'MATCHED' && res.opponent) {
+        triggerMatchFoundSequence({
+          battleId: res.battleId,
+          seed: res.seed,
+          nonce: res.nonce,
+          duel: res.duel,
+          opponent: res.opponent,
+          autoMatchedBot: true,
+          notice: res.notice ?? buildAutoFallbackNotice(res.opponent.name),
+        });
+        return;
+      }
+    } catch {
+      // Offline / preview fallback directly below
+    }
+
+    if (stageRef.current !== 'searching') return;
+    triggerMatchFoundSequence({
+      opponent: {
+        type: 'BOT',
+        botId: localBot.id,
+        name: localBot.name,
+        rank: localBot.rank,
+        rp: localBot.rp,
+        wins: localBot.wins,
+        losses: localBot.losses,
+        difficulty: localBot.difficulty,
+      },
+      autoMatchedBot: true,
+      notice: immediateNotice,
+    });
+  };
+
+  // Searching queue lifecycle (prefers real players for first 10s, then auto-matches equal-rank bot)
   useEffect(() => {
     let active = true;
     clearTransitionTimers();
+    autoFallbackTriggeredRef.current = false;
     setStage('searching');
     setElapsedMs(0);
     setDotStep(1);
-    setShowBotPrompt(false);
+    setAutoBotNotice(null);
     setResolvedMatch(null);
-    setSuggestedBot(buildLocalFallbackBot(player.rank, draftMode));
+    setDeckEditorOpen(false);
+    setDeckEditedDuringCountdown(false);
+    const localBot = buildLocalFallbackBot(player.rank, draftMode);
+    setSuggestedBot(localBot);
+    suggestedBotRef.current = localBot;
     const startedAt = Date.now();
     searchWindowStartRef.current = startedAt;
 
@@ -209,6 +585,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       if (!active || stageRef.current !== 'searching') return;
       if (res.suggestedBot) {
         setSuggestedBot(res.suggestedBot);
+        suggestedBotRef.current = res.suggestedBot;
       }
       if (res.matchStatus === 'MATCHED' && res.opponent) {
         triggerMatchFoundSequence({
@@ -217,6 +594,8 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
           nonce: res.nonce,
           duel: res.duel,
           opponent: res.opponent,
+          autoMatchedBot: res.autoMatchedBot,
+          notice: res.notice,
         });
       }
     };
@@ -226,12 +605,13 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     const tickInterval = window.setInterval(() => {
       if (!active || stageRef.current !== 'searching') return;
       const now = Date.now();
-      setElapsedMs(now - startedAt);
+      const waited = now - startedAt;
+      setElapsedMs(waited);
       setDotStep((prev) => (prev % 3) + 1);
-      if (now - searchWindowStartRef.current >= botFallbackTimeoutMs) {
-        setShowBotPrompt(true);
+      if (now - searchWindowStartRef.current >= botFallbackTimeoutMs && !autoFallbackTriggeredRef.current) {
+        void performAutoBotFallback();
       }
-    }, 400);
+    }, 350);
 
     const pollInterval = window.setInterval(() => {
       if (!active || stageRef.current !== 'searching') return;
@@ -250,9 +630,40 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftMode, fromScenario, botFallbackTimeoutMs]);
 
+  // 30-second Clash Reveal countdown timer -> auto-enters Arena deploy phase at 0
+  useEffect(() => {
+    if (stage !== 'vs_reveal') return;
+    const timer = window.setInterval(() => {
+      setClashSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          if (stageRef.current === 'vs_reveal') {
+            setDeckEditorOpen(false);
+            setStage('entering');
+            const payload = resolvedMatchRef.current ?? { opponent: activeOpp };
+            manualEnterTimerRef.current = window.setTimeout(() => {
+              launchColiseumWithMatch(payload);
+            }, 300);
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage]);
+
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (deckEditorOpen) {
+          setDeckEditorOpen(false);
+          setPendingReplaceCard(null);
+          return;
+        }
         void cancelMatchmaking();
         onClose();
       }
@@ -264,50 +675,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
         window.clearTimeout(manualEnterTimerRef.current);
       }
     };
-  }, [onClose]);
-
-  const handlePlayBotFallback = async () => {
-    if (botPromptBusy || stageRef.current !== 'searching') return;
-    setBotPromptBusy(true);
-    try {
-      const res = await acceptMatchmakingBotFallback({
-        mode: draftMode,
-        fromScenario,
-        botId: suggestedBot.id,
-      });
-      if (res.matchStatus === 'MATCHED' && res.opponent) {
-        triggerMatchFoundSequence({
-          battleId: res.battleId,
-          seed: res.seed,
-          nonce: res.nonce,
-          duel: res.duel,
-          opponent: res.opponent,
-        });
-        return;
-      }
-    } catch {
-      // Offline / preview fallback below
-    } finally {
-      setBotPromptBusy(false);
-    }
-    triggerMatchFoundSequence({
-      opponent: {
-        type: 'BOT',
-        botId: suggestedBot.id,
-        name: suggestedBot.name,
-        rank: suggestedBot.rank,
-        rp: suggestedBot.rp,
-        wins: suggestedBot.wins,
-        losses: suggestedBot.losses,
-        difficulty: suggestedBot.difficulty,
-      },
-    });
-  };
-
-  const handleKeepSearching = () => {
-    searchWindowStartRef.current = Date.now();
-    setShowBotPrompt(false);
-  };
+  }, [onClose, deckEditorOpen]);
 
   const handleCancelAll = () => {
     clearTransitionTimers();
@@ -318,17 +686,64 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   const handleEnterClashNow = () => {
     if (stage === 'entering') return;
     clearTransitionTimers();
+    setDeckEditorOpen(false);
     setStage('entering');
     const payload = resolvedMatchRef.current ?? { opponent: activeOpp };
     manualEnterTimerRef.current = window.setTimeout(() => {
       launchColiseumWithMatch(payload);
-    }, 300);
+    }, 280);
+  };
+
+  const handleQuickDeckToggle = async (card: ShadowCard, preferredSlotIdx?: number) => {
+    if (!setPlayer || deckBusyId) return;
+    const currentlyEquipped = equippedIdsSet.has(card.id);
+    const equippedCount = equippedIdsSet.size;
+
+    // Never wipe full deck: prompt slot choice when trying to equip a 6th card
+    if (!currentlyEquipped && equippedCount >= 5 && preferredSlotIdx === undefined) {
+      setPendingReplaceCard(card);
+      setDeckNotice('Deck full (5/5) — replace which slot?');
+      return;
+    }
+
+    setDeckBusyId(card.id);
+    setPendingReplaceCard(null);
+    setDeckNotice(null);
+    try {
+      const res = await updateServerDeckSlot({
+        action: 'toggle',
+        cardId: card.id,
+        preferredSlotIdx,
+        currentPlayer: player,
+      });
+      setPlayer(res.player);
+      setDeckEditedDuringCountdown(true);
+      setDeckNotice(res.message || (currentlyEquipped ? `Unequipped ${card.name}` : `Equipped ${card.name}`));
+    } catch {
+      const fallback = toggleDeckCardSlot(player, card.id, preferredSlotIdx);
+      setPlayer(fallback.nextState);
+      setDeckEditedDuringCountdown(true);
+      setDeckNotice(fallback.message || (currentlyEquipped ? `Unequipped ${card.name}` : `Equipped ${card.name}`));
+    } finally {
+      setDeckBusyId(null);
+    }
   };
 
   const matchPhaseAttr =
     stage === 'vs_reveal' || stage === 'entering' ? 'found' : 'searching';
-
   const ellipsis = dotStep === 1 ? '.' : dotStep === 2 ? '..' : '...';
+  const fallbackRemainingSec = Math.max(0, Math.ceil((botFallbackTimeoutMs - elapsedMs) / 1000));
+
+  // Countdown SVG arc math (circumference of r=26 circle = 163.36)
+  const timerCircumference = 163.36;
+  const timerFraction = Math.max(0, Math.min(1, clashSecondsLeft / Math.max(1, countdownSeconds)));
+  const timerDashOffset = timerCircumference * (1 - timerFraction);
+  const timerColor =
+    clashSecondsLeft <= 5 ? '#F43F5E' : clashSecondsLeft <= 10 ? '#FBBF24' : '#2DD4BF';
+
+  const seasonNumber = player.seasonNumber ?? 1;
+  const seasonDay = player.seasonDay ?? 1;
+  const seasonTotalDays = player.seasonTotalDays ?? 90;
 
   return (
     <div
@@ -338,677 +753,339 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       data-testid="matchmaking-screen"
       data-match-phase={matchPhaseAttr}
       data-match-stage={stage}
-      className={`rpg-contain absolute inset-0 bottom-[58px] z-40 flex flex-col justify-between overflow-hidden select-none ${
-        stage === 'ripple_burst' ? 'animate-screen-liquid-wobble' : ''
-      }`}
+      className="rpg-contain absolute inset-0 bottom-[58px] z-40 h-[calc(100dvh-58px)] flex flex-col justify-between overflow-hidden select-none px-3 pt-2.5 pb-2.5"
       style={{
-        backgroundColor: '#030306',
+        backgroundColor: '#07070B',
         backgroundImage:
           matchPhaseAttr === 'found'
             ? [
-                'radial-gradient(circle at 50% 48%, transparent 42%, rgba(2, 2, 5, 0.88) 100%)',
-                'radial-gradient(ellipse 68% 72% at 14% 48%, rgba(16, 185, 129, 0.22), rgba(45, 212, 191, 0.1) 46%, transparent 74%)',
-                'radial-gradient(ellipse 68% 72% at 86% 48%, rgba(220, 38, 38, 0.24), rgba(245, 158, 11, 0.12) 46%, transparent 74%)',
-                'linear-gradient(180deg, #030306 0%, #090814 54%, #060714 100%)',
+                'radial-gradient(circle at 50% 48%, transparent 36%, rgba(2, 2, 6, 0.9) 100%)',
+                'radial-gradient(ellipse 68% 72% at 14% 46%, rgba(16, 185, 129, 0.28), rgba(45, 212, 191, 0.12) 48%, transparent 76%)',
+                'radial-gradient(ellipse 68% 72% at 86% 46%, rgba(220, 38, 38, 0.3), rgba(245, 158, 11, 0.14) 48%, transparent 76%)',
+                'linear-gradient(180deg, #07070B 0%, #0C0A18 52%, #070813 100%)',
               ].join(', ')
             : [
-                'radial-gradient(circle at 50% 48%, transparent 44%, rgba(2, 2, 5, 0.86) 100%)',
-                'radial-gradient(ellipse 66% 42% at 14% 12%, rgba(138, 75, 24, 0.26), transparent 68%)',
-                'radial-gradient(ellipse 74% 48% at 52% 48%, rgba(76, 29, 149, 0.24), transparent 72%)',
-                'radial-gradient(ellipse 84% 44% at 50% 96%, rgba(11, 14, 36, 0.85), transparent 74%)',
-                'linear-gradient(180deg, #030306 0%, #080612 52%, #0B0E24 100%)',
+                'radial-gradient(circle at 50% 48%, transparent 42%, rgba(2, 2, 6, 0.88) 100%)',
+                'radial-gradient(ellipse 68% 42% at 12% 10%, rgba(161, 88, 28, 0.28), transparent 68%)',
+                'radial-gradient(ellipse 74% 48% at 50% 48%, rgba(88, 28, 135, 0.28), transparent 72%)',
+                'radial-gradient(ellipse 84% 42% at 50% 96%, rgba(15, 23, 56, 0.78), transparent 76%)',
+                'linear-gradient(180deg, #07070B 0%, #090714 52%, #0B0E24 100%)',
               ].join(', '),
       }}
     >
       {/* TOP BAR */}
-      <header className="relative z-20 shrink-0 px-3.5 pt-2.5 pb-1 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span
-            className={`w-2.5 h-2.5 rotate-45 border ${
-              matchPhaseAttr === 'found'
-                ? 'bg-[#2DD4BF] border-[#ECFEFF]'
-                : 'bg-[#C88438] border-[#FFE08A]'
-            }`}
-            aria-hidden="true"
-          />
-          <span className="text-[11px] font-black tracking-[0.2em] text-[#FFE08A] uppercase">
-            {matchPhaseAttr === 'found' ? 'Gate Duel Locked' : 'Abyssal Scrying Pool'}
+      <div className="relative z-20 flex items-center justify-between gap-2">
+        <div className="flex flex-col min-w-0">
+          <span className="rpg-engraved-title text-[16px] font-black tracking-[0.14em] uppercase text-[#FEF3C7] leading-none">
+            {matchPhaseAttr === 'found' ? 'CLASH REVEAL' : 'ASTRAL GATE'}
+          </span>
+          <span className="text-[9px] font-bold text-[#94A3B8] tracking-wide mt-0.5 tabular-nums truncate">
+            {matchPhaseAttr === 'found'
+              ? `${is2v2 ? '2v2 Twin Vessel' : '1v1 Arena'} • Season ${seasonNumber} • Day ${seasonDay}/${seasonTotalDays}`
+              : `Searching ${formatSearchClock(elapsedMs)} • Season ${seasonNumber} • Day ${seasonDay}/${seasonTotalDays}`}
           </span>
         </div>
 
         <button
           type="button"
+          onClick={handleCancelAll}
           aria-label="Close Matchmaking"
-          onClick={() => {
-            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-              navigator.vibrate(10);
-            }
-            handleCancelAll();
-          }}
-          className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer hover:scale-105 active:scale-90 transition-transform"
+          className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-transform shrink-0"
         >
           <CloseRuneIcon className="w-6.5 h-6.5" />
         </button>
-      </header>
+      </div>
 
-      {/* STAGE 1 & RIPPLE BURST: ABYSSAL SCRYING POOL RITUAL */}
-      {(stage === 'searching' || stage === 'ripple_burst') && (
-        <section className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-3">
-          {/* Sculpted Stone Basin + Living Obsidian Pool + Floating Reflection */}
-          <div className="relative w-[320px] h-[256px] flex items-center justify-center">
-            {/* LAYER 2 & 3: CARVED STONE BASIN RIM + OBSIDIAN SCRYING POOL */}
-            <svg
-              viewBox="0 0 320 256"
-              fill="none"
-              className="pointer-events-none absolute inset-0 w-full h-full"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="basinBevelStone" x1="28" y1="22" x2="292" y2="234" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#6D5037" />
-                  <stop offset="22%" stopColor="#352942" />
-                  <stop offset="68%" stopColor="#161124" />
-                  <stop offset="100%" stopColor="#07050D" />
-                </linearGradient>
-                <linearGradient id="basinInnerRim" x1="38" y1="30" x2="282" y2="226" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#D69E5C" stopOpacity="0.58" />
-                  <stop offset="45%" stopColor="#5B447A" stopOpacity="0.34" />
-                  <stop offset="100%" stopColor="#05030A" stopOpacity="0.92" />
-                </linearGradient>
-                <radialGradient id="abyssPoolGradient" cx="48%" cy="46%" r="54%">
-                  <stop offset="0%" stopColor="#000000" />
-                  <stop offset="50%" stopColor="#0B0A1E" />
-                  <stop offset="82%" stopColor="#1A0F2E" />
-                  <stop offset="100%" stopColor="#0E091A" />
-                </radialGradient>
-                <linearGradient id="causticArcGold" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#FFE08A" stopOpacity="0" />
-                  <stop offset="45%" stopColor="#E0A24A" stopOpacity="0.28" />
-                  <stop offset="100%" stopColor="#67E8F9" stopOpacity="0" />
-                </linearGradient>
-                <linearGradient id="causticArcViolet" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#67E8F9" stopOpacity="0" />
-                  <stop offset="50%" stopColor="#7C3AED" stopOpacity="0.3" />
-                  <stop offset="100%" stopColor="#FFE08A" stopOpacity="0" />
-                </linearGradient>
-                <clipPath id="scryingPoolClip">
-                  <ellipse cx="160" cy="128" rx="131" ry="95" />
-                </clipPath>
-              </defs>
-
-              {/* Outer drop shadow of carved stone basin */}
-              <ellipse cx="163" cy="133" rx="154" ry="118" fill="#010103" />
-
-              {/* Carved Octagonal-Elliptical Stone Basin Rim */}
-              <polygon
-                points="160,6 266,28 314,128 266,228 160,250 54,228 6,128 54,28"
-                fill="#0D0A16"
-                stroke="#020105"
-                strokeWidth="3"
-              />
-              <ellipse
-                cx="160"
-                cy="128"
-                rx="149"
-                ry="112"
-                fill="url(#basinBevelStone)"
-                stroke="#C89250"
-                strokeOpacity="0.34"
-                strokeWidth="1.5"
-              />
-              <ellipse
-                cx="160"
-                cy="128"
-                rx="137"
-                ry="101"
-                fill="#07050D"
-                stroke="url(#basinInnerRim)"
-                strokeWidth="2.5"
-              />
-
-              {/* Subtle carved inner-rim notches */}
-              <g stroke="#040308" strokeWidth="1.6" strokeLinecap="round" opacity="0.88">
-                {BASIN_NOTCHES.map((n, i) => (
-                  <line key={i} x1={n.x1} y1={n.y1} x2={n.x2} y2={n.y2} />
-                ))}
-              </g>
-
-              {/* Ancient bronze-gold rune engravings inlaid in stone bezel */}
-              <g stroke="#B8843E" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" opacity="0.3">
-                {BASIN_RUNES.map((r, idx) => (
-                  <path key={idx} d={r.d} transform={`translate(${r.x}, ${r.y})`} />
-                ))}
-              </g>
-
-              {/* Obsidian Scrying Pool Surface + Submerged Caustics & Runes (Animated Element #1) */}
-              <g clipPath="url(#scryingPoolClip)">
-                <ellipse cx="160" cy="128" rx="131" ry="95" fill="url(#abyssPoolGradient)" />
-
-                <g className="animate-abyss-pool-breathe">
-                  {/* Inner water depth contour */}
-                  <ellipse
-                    cx="160"
-                    cy="128"
-                    rx="114"
-                    ry="80"
-                    fill="#070614"
-                    fillOpacity="0.55"
-                    stroke="#2E1B4B"
-                    strokeOpacity="0.35"
-                    strokeWidth="1.2"
-                  />
-                  {/* Faint submerged rune ring reflection */}
-                  <ellipse
-                    cx="160"
-                    cy="132"
-                    rx="84"
-                    ry="56"
-                    stroke="#B8843E"
-                    strokeOpacity="0.14"
-                    strokeWidth="1.2"
-                    strokeDasharray="6 10"
-                  />
-                  {/* 3 Solid curved caustic bands across the obsidian surface */}
-                  <path
-                    d="M54 96 C94 68, 152 62, 206 74"
-                    stroke="url(#causticArcGold)"
-                    strokeWidth="3.2"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M108 176 C158 188, 222 182, 266 154"
-                    stroke="url(#causticArcViolet)"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M72 142 C112 158, 174 162, 238 144"
-                    stroke="url(#causticArcGold)"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    opacity="0.72"
-                  />
-                </g>
-
-                {/* Cast shadow from upper-left carved stone lip falling into the water */}
-                <path
-                  d="M29 128 A131 95 0 0 1 291 128 A128 84 0 0 0 29 128 Z"
-                  fill="#010103"
-                  fillOpacity="0.72"
-                />
-              </g>
-            </svg>
-
-            {/* HERO EFFECT: 3 STAGGERED MULTI-GRADIENT LIQUID RIPPLES (Animated Elements #2, #3, #4) */}
-            {stage === 'searching' && (
-              <>
-                <svg
-                  viewBox="0 0 160 128"
-                  fill="none"
-                  aria-hidden="true"
-                  className="animate-abyss-ripple-1 pointer-events-none absolute w-[136px] h-[108px]"
-                >
-                  <defs>
-                    <linearGradient id="rippleArcGrad1" x1="18" y1="16" x2="142" y2="112" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="#FFF3C4" stopOpacity="0.96" />
-                      <stop offset="46%" stopColor="#67E8F9" stopOpacity="0.82" />
-                      <stop offset="100%" stopColor="#7C3AED" stopOpacity="0.72" />
-                    </linearGradient>
-                  </defs>
-                  <ellipse
-                    cx="80"
-                    cy="64"
-                    rx="62"
-                    ry="46"
-                    stroke="url(#rippleArcGrad1)"
-                    strokeWidth="4.2"
-                  />
-                  <path
-                    d="M26 52 A58 42 0 0 1 112 24"
-                    stroke="#FFFBEB"
-                    strokeOpacity="0.72"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                  />
-                </svg>
-
-                <svg
-                  viewBox="0 0 160 128"
-                  fill="none"
-                  aria-hidden="true"
-                  className="animate-abyss-ripple-2 pointer-events-none absolute w-[136px] h-[108px]"
-                >
-                  <defs>
-                    <linearGradient id="rippleArcGrad2" x1="14" y1="14" x2="146" y2="114" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="#FFE08A" stopOpacity="0.88" />
-                      <stop offset="52%" stopColor="#38BDF8" stopOpacity="0.65" />
-                      <stop offset="100%" stopColor="#4C1D95" stopOpacity="0.78" />
-                    </linearGradient>
-                  </defs>
-                  <ellipse
-                    cx="80"
-                    cy="64"
-                    rx="62"
-                    ry="46"
-                    stroke="url(#rippleArcGrad2)"
-                    strokeWidth="4"
-                  />
-                  <path
-                    d="M28 50 A58 42 0 0 1 108 24"
-                    stroke="#FFE08A"
-                    strokeOpacity="0.65"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                </svg>
-
-                <svg
-                  viewBox="0 0 160 128"
-                  fill="none"
-                  aria-hidden="true"
-                  className="animate-abyss-ripple-3 pointer-events-none absolute w-[136px] h-[108px]"
-                >
-                  <defs>
-                    <linearGradient id="rippleArcGrad3" x1="18" y1="16" x2="142" y2="112" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="#FFF3C4" stopOpacity="0.96" />
-                      <stop offset="46%" stopColor="#67E8F9" stopOpacity="0.82" />
-                      <stop offset="100%" stopColor="#7C3AED" stopOpacity="0.72" />
-                    </linearGradient>
-                  </defs>
-                  <ellipse
-                    cx="80"
-                    cy="64"
-                    rx="62"
-                    ry="46"
-                    stroke="url(#rippleArcGrad3)"
-                    strokeWidth="3.8"
-                  />
-                  <path
-                    d="M32 46 A56 40 0 0 1 116 26"
-                    stroke="#67E8F9"
-                    strokeOpacity="0.68"
-                    strokeWidth="1.9"
-                    strokeLinecap="round"
-                  />
-                </svg>
-
-                {/* SECONDARY INWARD RIM DISTURBANCE EVERY ~2.8s (Animated Element #5) */}
-                <svg
-                  viewBox="0 0 200 150"
-                  fill="none"
-                  aria-hidden="true"
-                  className="animate-abyss-inward-ripple pointer-events-none absolute w-[196px] h-[146px]"
-                >
-                  <ellipse
-                    cx="100"
-                    cy="75"
-                    rx="84"
-                    ry="61"
-                    stroke="#A78BFA"
-                    strokeOpacity="0.68"
-                    strokeWidth="2.8"
-                  />
-                  <path
-                    d="M158 42 A78 56 0 0 1 174 96"
-                    stroke="#FFE08A"
-                    strokeOpacity="0.62"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                </svg>
-
-                {/* VERTICAL RUNE SHIMMER COLUMN + TOP-RIM FLASH + DROPLET (Animated Element #6) */}
-                <svg
-                  viewBox="0 0 120 190"
-                  fill="none"
-                  aria-hidden="true"
-                  className="animate-abyss-scry-column pointer-events-none absolute w-[120px] h-[190px]"
-                >
-                  <defs>
-                    <linearGradient id="scryColumnGradLocal" x1="0" y1="16" x2="0" y2="176" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="#FFE08A" stopOpacity="0" />
-                      <stop offset="42%" stopColor="#67E8F9" stopOpacity="0.16" />
-                      <stop offset="78%" stopColor="#FFE08A" stopOpacity="0.22" />
-                      <stop offset="100%" stopColor="#7C3AED" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                  <rect x="44" y="14" width="32" height="156" rx="16" fill="url(#scryColumnGradLocal)" />
-                  <path
-                    d="M60 32 L64 40 L60 48 L56 40 Z M44 54 L76 54"
-                    stroke="#FFE08A"
-                    strokeOpacity="0.45"
-                    strokeWidth="1.2"
-                    strokeLinecap="round"
-                  />
-                  {/* Crest top-rim solid white-gold highlight flash on ripple peak */}
-                  <path
-                    d="M42 54 L60 46 L78 54"
-                    stroke="#FFFBEB"
-                    strokeOpacity="0.88"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                  />
-                  {/* Tiny vertical droplet ripple ringing beneath crest */}
-                  <ellipse
-                    cx="60"
-                    cy="154"
-                    rx="14"
-                    ry="5.5"
-                    stroke="#FFF3C4"
-                    strokeOpacity="0.8"
-                    strokeWidth="1.8"
-                  />
-                </svg>
-              </>
-            )}
-
-            {/* VIOLENT RIGHT-EDGE LIQUID SHOCKWAVE ON MATCH FOUND */}
-            {stage === 'ripple_burst' && (
-              <svg
-                viewBox="0 0 220 180"
-                fill="none"
-                aria-hidden="true"
-                className="animate-pond-found-surge pointer-events-none absolute -right-4 top-1/2 -translate-y-1/2 w-[224px] h-[178px] origin-right"
-              >
-                <ellipse cx="148" cy="90" rx="92" ry="68" stroke="#FFE08A" strokeWidth="5" />
-                <ellipse cx="148" cy="90" rx="68" ry="48" stroke="#2DD4BF" strokeWidth="3.2" />
-                <path
-                  d="M72 48 A82 60 0 0 0 72 132"
-                  stroke="#DC2626"
-                  strokeOpacity="0.85"
-                  strokeWidth="2.8"
-                  strokeLinecap="round"
-                />
-              </svg>
-            )}
-
-            {/* LAYER 4: FLOATING DUST MOTES ABOVE BASIN (Animated Element #8 - single group) */}
-            {stage === 'searching' && (
-              <svg
-                viewBox="0 0 320 256"
-                fill="none"
-                aria-hidden="true"
-                className="animate-abyss-motes pointer-events-none absolute inset-0 w-full h-full"
-              >
-                <circle cx="62" cy="112" r="2" fill="#FFE08A" opacity="0.82" />
-                <circle cx="96" cy="186" r="1.6" fill="#A78BFA" opacity="0.78" />
-                <circle cx="132" cy="66" r="1.5" fill="#E0A24A" opacity="0.72" />
-                <circle cx="204" cy="72" r="1.8" fill="#C4B5FD" opacity="0.8" />
-                <circle cx="252" cy="136" r="2.1" fill="#FFE08A" opacity="0.76" />
-                <circle cx="222" cy="196" r="1.5" fill="#8B5CF6" opacity="0.75" />
-                <circle cx="148" cy="204" r="1.4" fill="#E0A24A" opacity="0.68" />
-              </svg>
-            )}
-
-            {/* CENTER PLAYER PROFILE — FLOATING REFLECTION + INVERTED WATER SILHOUETTE (Animated Element #7) */}
-            <div className="animate-abyss-wobble relative z-10 flex flex-col items-center text-center">
-              <div className="relative flex flex-col items-center">
-                <RankCrestShield rank={player.rank} className="w-[64px] h-[74px]" />
-                {/* Inverted, vertically stretched solid liquid reflection silhouette fading into pool */}
-                <svg
-                  viewBox="0 0 64 42"
-                  fill="none"
-                  aria-hidden="true"
-                  className="pointer-events-none w-[58px] h-[34px] -mt-2 opacity-60"
-                  style={{ transform: 'scaleY(-1.18)' }}
-                >
-                  <defs>
-                    <linearGradient id="reflectionSilGradLocal" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#67E8F9" stopOpacity="0.34" />
-                      <stop offset="52%" stopColor="#8B5CF6" stopOpacity="0.16" />
-                      <stop offset="100%" stopColor="#000000" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d="M32 3 L56 12 L52 30 L32 40 L12 30 L8 12 Z"
-                    fill="url(#reflectionSilGradLocal)"
-                  />
-                </svg>
-              </div>
-
-              <span
-                className="-mt-4 text-[15.5px] font-black text-[#FFFFFF] tracking-wide leading-none"
-                style={{ textShadow: '0 2px 4px #020105' }}
-              >
-                {player.username}
-              </span>
-
-              <div className="mt-1.5 flex items-center gap-1.5">
-                <span className="rounded-full px-2.5 py-[3px] bg-[#080612] border border-[#FFE08A]/45 text-[9.5px] font-extrabold text-[#FFE2A8] tabular-nums leading-none">
-                  {playerRankInfo.title} • {player.rp.toLocaleString()} RP
-                </span>
-                <span className="rounded-full px-2 py-[3px] bg-[#080612] border border-[#A78BFA]/40 text-[9.5px] font-bold text-[#E2D9F3] tabular-nums leading-none">
-                  {player.wins}W • {player.losses}L
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Sleek Dark-Glass Status Capsule + Timer/Season Pill */}
-          <div className="mt-2.5 flex flex-col items-center gap-1.5">
-            <div
-              data-testid="matchmaking-status"
-              className="df-match-capsule rounded-full px-4 py-2 flex items-center gap-1"
-            >
-              <span className="text-[11.5px] font-bold tracking-wide text-[#F8FAFC]">
-                {stage === 'ripple_burst'
-                  ? 'Opponent signature detected!'
-                  : 'Searching the Gate for an opponent'}
-              </span>
-              {stage === 'searching' && (
-                <span
-                  aria-hidden="true"
-                  className="inline-block w-4 text-left text-[12px] font-black tracking-widest text-[#FFE08A]"
-                >
-                  {ellipsis}
-                </span>
-              )}
-            </div>
-
-            <div className="rounded-full px-3 py-1 bg-[#090714] border border-[#8B5CF6]/25 text-[10px] font-bold text-[#B8B0D0] tabular-nums">
-              Searching {formatSearchClock(elapsedMs)} • Season {player.seasonNumber} • Day{' '}
-              {player.seasonDay}/{player.seasonTotalDays}
-            </div>
-          </div>
-        </section>
+      {/* EQUAL-RANK AUTO-BOT NOTIFICATION PLAQUE */}
+      {autoBotNotice && (
+        <div
+          data-testid="auto-bot-notice"
+          className="relative z-20 mt-1 rounded-xl px-2.5 py-1.5 text-[9.5px] font-extrabold text-[#FEF3C7] leading-snug text-center liq-glass-panel"
+          style={{ borderTopColor: 'rgba(253, 224, 71, 0.5)' }}
+        >
+          {autoBotNotice}
+        </div>
       )}
 
-      {/* STAGE 2 & 3: DRAMATIC OPPONENT FOUND & VS REVEAL SPLIT */}
+      {/* CENTER STAGE: SEARCHING / RIPPLE BURST */}
+      {(stage === 'searching' || stage === 'ripple_burst') && (
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center min-h-0">
+          {/* Interactive Globe + Ripples + Revolving Player Crescent Badge */}
+          <div
+            className={`relative w-[332px] h-[296px] flex items-center justify-center ${
+              stage === 'ripple_burst' ? 'animate-lobby-dissolve' : ''
+            }`}
+          >
+            {/* Ambient multi-layer elliptical water ripple echoes (3 animated elements) */}
+            <SurfaceRippleEcho
+              tone={is2v2 ? 'emerald' : 'obsidian'}
+              className="pointer-events-none absolute w-[336px] h-[204px] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
+            />
+
+            {/* Orbiting rune stones/shards + revolving player arc badge (2 counter-balanced transforms -> badge stays upright!) */}
+            <div
+              aria-hidden="false"
+              className="animate-lobby-orbit pointer-events-none absolute w-[250px] h-[250px]"
+            >
+              {/* Small solid orbiting rune shards */}
+              <svg viewBox="0 0 250 250" className="w-full h-full overflow-visible">
+                <polygon points="125,6 131,16 125,24 119,16" fill="#FDE68A" stroke="#451A03" strokeWidth="0.8" />
+                <polygon points="242,125 232,130 226,125 232,120" fill="#67E8F9" stroke="#083344" strokeWidth="0.8" />
+                <polygon points="125,244 120,234 125,228 130,234" fill="#C084FC" stroke="#2E1065" strokeWidth="0.8" />
+                <polygon points="8,125 18,120 24,125 18,130" fill="#FB923C" stroke="#431407" strokeWidth="0.8" />
+              </svg>
+
+              {/* Player Profile mounted on orbit ring, counter-rotated so text stays level and readable */}
+              <div className="absolute -bottom-8 left-1/2 -translate-x-1/2">
+                <div className="animate-lobby-orbit-counter">
+                  <CrescentProfileBadge
+                    side="player"
+                    name={player.username}
+                    rank={player.rank}
+                    rp={player.rp}
+                    wins={player.wins}
+                    losses={player.losses}
+                    compact
+                    showReflection
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Central Dark-Liquid Pulsing Globe (1 animated element) */}
+            <div className="animate-lobby-globe relative z-10">
+              <LiquidLobbyGlobe mode={draftMode} className="w-[138px] h-[138px]" />
+            </div>
+
+            {/* Match-found violent shockwave burst erupting from the globe */}
+            {stage === 'ripple_burst' && (
+              <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
+                <ShockwaveBurst
+                  variant="clash"
+                  triggerKey={`globe-burst-${shockwaveKey}`}
+                  className="w-[310px] h-[220px]"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Status Readout */}
+          <div className="mt-4 flex flex-col items-center text-center gap-1">
+            <p className="text-[12.5px] font-black text-[#F8FAFC] tracking-wide">
+              {stage === 'ripple_burst'
+                ? 'Gate Synchronized — Opponent Locked!'
+                : `Searching the Gate for an opponent${ellipsis}`}
+            </p>
+            <p className="text-[10px] font-bold text-[#94A3B8] tabular-nums">
+              {stage === 'ripple_burst'
+                ? 'Opening Clash Arena...'
+                : fallbackRemainingSec > 0
+                  ? `Real players preferred • Equal-rank Gate Bot fallback in ${fallbackRemainingSec}s`
+                  : `Matching equal-rank Gate Bot (${suggestedBot.name})...`}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* CENTER STAGE: CLASH REVEAL (vs_reveal / entering) */}
       {(stage === 'vs_reveal' || stage === 'entering') && (
-        <section className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center px-3">
-          {/* Faint vertical clash seam splitting left emerald-cyan and right crimson-amber blooms */}
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center gap-3 min-h-0">
+          {/* Central glowing vertical clash seam */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-4 bottom-4 left-1/2 -translate-x-1/2 w-[1.5px]"
+            className="pointer-events-none absolute inset-y-4 left-1/2 -translate-x-1/2 w-[2px]"
             style={{
               background:
-                'linear-gradient(180deg, transparent 0%, rgba(255,224,138,0.45) 35%, rgba(220,38,38,0.55) 65%, transparent 100%)',
+                'linear-gradient(180deg, transparent 0%, rgba(45, 212, 191, 0.7) 26%, rgba(254, 240, 138, 0.95) 50%, rgba(244, 63, 94, 0.7) 74%, transparent 100%)',
             }}
           />
 
-          <div className="relative w-full max-w-[358px] flex items-center justify-between gap-2">
-            {/* Solid Expanding Liquid Shockwave Ring + Splash Shards between profiles */}
-            <svg
-              viewBox="0 0 200 200"
-              fill="none"
-              aria-hidden="true"
-              className="animate-clash-shockwave-ring pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[196px] h-[196px] z-0"
-            >
-              <circle cx="100" cy="100" r="72" stroke="#FFE08A" strokeWidth="4" />
-              <circle cx="100" cy="100" r="52" stroke="#2DD4BF" strokeWidth="2.4" />
-              <path
-                d="M42 48 L56 62 M158 48 L144 62 M40 152 L56 138 M160 152 L144 138"
-                stroke="#F59E0B"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
-
-            {/* LEFT PROFILE: PLAYER (Cool Emerald-Cyan) */}
-            <div
-              data-testid="vs-player-card"
-              className="animate-vs-left relative z-10 flex-1 min-w-0 rounded-2xl p-3 flex flex-col items-center text-center border-t border-l border-[#67E8F9]/65 border-r border-b-2 border-r-[#0F766E] border-b-[#020204]"
-              style={{
-                background:
-                  'radial-gradient(ellipse 84% 58% at 50% 18%, rgba(16, 185, 129, 0.24), #060B12 78%)',
-                boxShadow: '2px 4px 0 #020105',
-              }}
-            >
-              {/* Solid liquid aura ellipse behind crest */}
-              <div className="relative flex items-center justify-center">
-                <svg
-                  viewBox="0 0 80 80"
+          {/* 30-Second Sculpted Liquid-Glass Circular Countdown Timer */}
+          <div className="relative flex items-center justify-center">
+            <div className="relative w-[68px] h-[68px] rounded-full liq-glass-panel flex items-center justify-center">
+              <svg viewBox="0 0 64 64" className="w-full h-full -rotate-90" aria-hidden="true">
+                <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="4.5" />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="26"
                   fill="none"
-                  aria-hidden="true"
-                  className="pointer-events-none absolute w-[74px] h-[74px]"
-                >
-                  <ellipse cx="40" cy="42" rx="34" ry="30" fill="#10B981" fillOpacity="0.18" />
-                  <ellipse
-                    cx="40"
-                    cy="42"
-                    rx="32"
-                    ry="28"
-                    stroke="#2DD4BF"
-                    strokeOpacity="0.45"
-                    strokeWidth="1.2"
-                  />
-                </svg>
-                <RankCrestShield rank={player.rank} className="relative z-10 w-[54px] h-[62px]" />
-              </div>
-
-              <h2 className="mt-1.5 text-[14px] font-black text-[#FFFFFF] truncate w-full leading-tight">
-                {player.username}
-              </h2>
-              <span className="mt-1 rounded-full px-2 py-[2px] bg-[#052622] border border-[#2DD4BF]/70 text-[8.5px] font-black text-[#99F6E4] uppercase tracking-wider whitespace-nowrap">
-                {playerRankInfo.title}
-              </span>
-              <span className="mt-2 text-[14px] font-black text-[#67E8F9] tabular-nums leading-none">
-                {player.rp.toLocaleString()} RP
-              </span>
-              <span className="mt-1 text-[9.5px] font-bold text-[#CBD5E1] tabular-nums">
-                {player.wins}W • {player.losses}L • {playerWinRatePct}%
-              </span>
-            </div>
-
-            {/* CENTER SCULPTED MOLTEN-GOLD & CRIMSON "VS" SIGIL */}
-            <div className="animate-vs-slam relative z-20 shrink-0 flex flex-col items-center justify-center -mx-3">
-              <div
-                className="w-[56px] h-[56px] rounded-full flex items-center justify-center border-2 border-[#FFFBEB]"
-                style={{
-                  background:
-                    'linear-gradient(155deg, #FFE08A 0%, #D97706 42%, #991B1B 82%, #450A0A 100%)',
-                  boxShadow: '0 4px 0 #020105, inset 0 2px 0 rgba(255,255,255,0.78)',
-                }}
-              >
+                  stroke={timerColor}
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                  strokeDasharray={timerCircumference}
+                  strokeDashoffset={timerDashOffset}
+                  style={{ transition: 'stroke-dashoffset 0.95s linear, stroke 0.3s ease' }}
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
                 <span
-                  className="rpg-engraved-title text-[20px] font-black tracking-tight text-[#FFFFFF] leading-none"
-                  style={{ textShadow: '0 2px 0 #1A0505' }}
+                  data-testid="clash-countdown-value"
+                  className="text-[19px] font-black tabular-nums"
+                  style={{ color: timerColor }}
                 >
-                  VS
+                  {clashSecondsLeft}s
+                </span>
+                <span className="text-[6.5px] font-extrabold uppercase tracking-wider text-white/60 mt-0.5">
+                  DEPLOY
                 </span>
               </div>
             </div>
+          </div>
 
-            {/* RIGHT PROFILE: OPPONENT (Warm Crimson-Amber) */}
-            <div
-              data-testid="vs-opponent-card"
-              className="animate-vs-right relative z-10 flex-1 min-w-0 rounded-2xl p-3 flex flex-col items-center text-center border-t border-l border-[#FFE08A]/65 border-r border-b-2 border-r-[#991B1B] border-b-[#020204]"
-              style={{
-                background:
-                  'radial-gradient(ellipse 84% 58% at 50% 18%, rgba(220, 38, 38, 0.24), #13070B 78%)',
-                boxShadow: '2px 4px 0 #020105',
-              }}
-            >
-              <VexBossCrestSvg className="w-[56px] h-[58px]" />
-              <h2 className="mt-2 text-[14px] font-black text-[#FFFFFF] truncate w-full leading-tight">
-                {activeOpp.name}
-              </h2>
-              <span className="mt-1 rounded-full px-2 py-[2px] bg-[#450A0A] border border-[#FFB84D]/75 text-[8.5px] font-black text-[#FFE08A] uppercase tracking-wider whitespace-nowrap">
-                {activeOpp.rank}-Rank {activeOpp.type === 'BOT' ? `Bot · ${activeOpp.difficulty ?? 'NORMAL'}` : 'Challenger'}
+          {/* 65/35 ADVANTAGE PRESSURE BAR */}
+          <div className="w-full max-w-[348px] flex flex-col gap-1">
+            <div className="flex items-center justify-between text-[8px] font-black uppercase tracking-wider px-0.5">
+              <span className="text-[#67E8F9] tabular-nums">
+                {player.username} {advantage.playerPct}%
               </span>
-              <span className="mt-2 text-[14px] font-black text-[#FFE08A] tabular-nums leading-none">
-                {activeOpp.rp.toLocaleString()} RP
+              <span
+                data-testid="clash-advantage-badge"
+                className={`rounded-full px-2 py-[1px] border text-[7px] font-black tracking-[0.12em] ${
+                  advantage.side === 'player'
+                    ? 'bg-[#042F2E] border-[#2DD4BF] text-[#99F6E4]'
+                    : advantage.side === 'opponent'
+                      ? 'bg-[#4C0519] border-[#FB7185] text-[#FECDD3]'
+                      : 'bg-[#1E1B4B] border-[#A78BFA] text-[#E9D5FF]'
+                }`}
+              >
+                {advantage.side === 'player'
+                  ? `← ADVANTAGE (${advantage.reason})`
+                  : advantage.side === 'opponent'
+                    ? `ADVANTAGE → (${advantage.reason})`
+                    : 'EVEN MATCHUP'}
               </span>
-              <span className="mt-1 text-[9.5px] font-bold text-[#FECACA] tabular-nums">
-                {oppWins}W • {oppLosses}L • {oppWinRatePct}%
+              <span className="text-[#FDA4AF] tabular-nums">
+                {advantage.opponentPct}%
               </span>
+            </div>
+
+            <div className="w-full h-3 rounded-full overflow-hidden flex border border-white/25 bg-[#05050A]">
+              <div
+                data-testid="advantage-bar-player"
+                className="h-full"
+                style={{
+                  width: `${advantage.playerPct}%`,
+                  background: 'linear-gradient(90deg, #0D9488 0%, #2DD4BF 68%, #99F6E4 100%)',
+                }}
+              />
+              <div
+                data-testid="advantage-bar-opponent"
+                className="h-full"
+                style={{
+                  width: `${advantage.opponentPct}%`,
+                  background: 'linear-gradient(90deg, #FECDD3 0%, #FB7185 32%, #BE123C 100%)',
+                }}
+              />
             </div>
           </div>
 
-          {/* Opponent Found Status & Compact Mode/RP Stakes Capsule (NO Combat Stance) */}
-          <div className="animate-vs-stats mt-4 flex flex-col items-center gap-2 w-full max-w-[336px]">
-            <span
-              data-testid="matchmaking-status"
-              className="text-[10.5px] font-black tracking-[0.22em] text-[#2DD4BF] uppercase"
-            >
-              OPPONENT FOUND • DUEL COMMENCING
-            </span>
-            <div className="df-match-capsule w-full rounded-full px-4 py-2 flex items-center justify-center text-[11px] font-black text-[#FFFBEB] tabular-nums">
-              <span>
-                {is2v2 ? '2v2 Twin Vessel' : '1v1 Arena'} • Win +{winPreview.rpDelta} RP • Loss{' '}
-                {lossPreview.rpDelta} RP
-              </span>
+          {/* Both Semi-Circular Arc Badges Pressing Toward Center + Slamming VS Emblem + Shockwave */}
+          <div className="relative w-full max-w-[364px] flex flex-col items-center gap-1 py-1">
+            {/* Impact Shockwave behind VS seam */}
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-0">
+              <ShockwaveBurst
+                variant="clash"
+                triggerKey={`vs-seam-${shockwaveKey}`}
+                className="w-[260px] h-[170px]"
+              />
+            </div>
+
+            <div className="relative z-10 w-full flex items-center justify-start animate-clash-arc-left">
+              <CrescentProfileBadge
+                side="player"
+                name={player.username}
+                rank={player.rank}
+                rp={player.rp}
+                wins={player.wins}
+                losses={player.losses}
+                disadvantaged={advantage.side === 'opponent'}
+              />
+              {setPlayer && (
+                <button
+                  type="button"
+                  data-testid="quick-edit-deck-btn"
+                  onClick={() => setDeckEditorOpen(true)}
+                  className="ml-2 rounded-full px-3 h-7.5 liq-glass-panel text-[9px] font-black uppercase tracking-[0.12em] text-[#FEF08A] cursor-pointer active:scale-95 whitespace-nowrap"
+                  style={{ borderTopColor: 'rgba(253, 224, 71, 0.55)' }}
+                >
+                  EDIT DECK ({equippedIdsSet.size}/5)
+                </button>
+              )}
+            </div>
+
+            <div className="relative z-20 -my-2 animate-clash-vs-slam">
+              <ClashVsEmblem className="w-15 h-15" />
+            </div>
+
+            <div className="relative z-10 w-full flex items-center justify-end animate-clash-arc-right">
+              <CrescentProfileBadge
+                side="opponent"
+                name={activeOpp.name}
+                rank={activeOpp.rank}
+                rp={activeOpp.rp}
+                wins={activeOpp.wins}
+                losses={activeOpp.losses}
+                isBot={activeOpp.type === 'BOT'}
+                difficulty={activeOpp.difficulty}
+                disadvantaged={advantage.side === 'player'}
+              />
             </div>
           </div>
-        </section>
+
+          {/* Match Stakes Info Capsule */}
+          <div className="liq-glass-panel rounded-full px-3.5 py-1.5 text-[10px] font-extrabold text-[#F8FAFC] tabular-nums">
+            {is2v2 ? '2v2 Twin Vessel' : '1v1 Arena'} •{' '}
+            <span className="text-[#34D399]">Win +{winPreview} RP</span> •{' '}
+            <span className="text-[#FCA5A5]">Loss {lossPreview} RP</span>
+          </div>
+
+          {deckEditedDuringCountdown && (
+            <p className="text-[9px] font-bold text-[#67E8F9]">
+              Deck updated — new loadout will deploy when Clash begins.
+            </p>
+          )}
+        </div>
       )}
 
-      {/* FOOTER CONTROLS: MODE SWITCH + SCULPTED CANCEL / ENTER CLASH */}
-      <footer className="relative z-20 shrink-0 px-3.5 pb-3.5 flex flex-col gap-2">
+      {/* BOTTOM CONTROLS */}
+      <div className="relative z-20 flex flex-col gap-2">
         {matchPhaseAttr === 'searching' ? (
           <>
-            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Battle Mode">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 data-testid="mode-1v1-btn"
-                aria-pressed={draftMode === '1v1'}
                 onClick={() => setDraftMode('1v1')}
-                className={`df-match-capsule rounded-2xl py-2 px-2.5 flex flex-col items-center text-center cursor-pointer transition-colors ${
+                className={`rounded-2xl h-11 px-2 flex flex-col items-center justify-center border cursor-pointer active:scale-[0.98] transition-transform ${
                   draftMode === '1v1'
-                    ? 'border-[#FFE08A] ring-1 ring-[#F59E0B]/70 text-[#FFFBEB]'
-                    : 'text-[#94A3B8] opacity-85'
+                    ? 'bg-gradient-to-b from-[#3B1D6A] to-[#1A0B36] border-[#FDE68A]/80 text-[#FEF3C7]'
+                    : 'bg-[#0D0A1A]/90 border-white/15 text-[#94A3B8]'
                 }`}
               >
-                <span className="text-[11px] font-black tracking-wider uppercase">1v1 ARENA</span>
-                <span className="text-[8.5px] font-bold opacity-85">
-                  Solo • Win +
-                  {
-                    calculateRpChange({
-                      won: true,
-                      playerRank: player.rank,
-                      opponentRank: 'B',
-                      winStreak: player.streak,
-                      is2v2: false,
-                    }).rpDelta
-                  }{' '}
-                  RP
+                <span className="text-[10.5px] font-black tracking-wider uppercase leading-none">
+                  1V1 ARENA
+                </span>
+                <span className="text-[8px] font-bold opacity-85 mt-0.5 tabular-nums leading-none">
+                  Solo • Win +{base1v1WinRp} RP
                 </span>
               </button>
 
               <button
                 type="button"
                 data-testid="mode-2v2-btn"
-                aria-pressed={draftMode === '2v2'}
                 onClick={() => setDraftMode('2v2')}
-                className={`df-match-capsule rounded-2xl py-2 px-2.5 flex flex-col items-center text-center cursor-pointer transition-colors ${
+                className={`rounded-2xl h-11 px-2 flex flex-col items-center justify-center border cursor-pointer active:scale-[0.98] transition-transform ${
                   draftMode === '2v2'
-                    ? 'border-[#2DD4BF] ring-1 ring-[#67E8F9]/70 text-[#ECFEFF]'
-                    : 'text-[#94A3B8] opacity-85'
+                    ? 'bg-gradient-to-b from-[#134E4A] to-[#042F2E] border-[#2DD4BF]/80 text-[#CCFBF1]'
+                    : 'bg-[#0D0A1A]/90 border-white/15 text-[#94A3B8]'
                 }`}
               >
-                <span className="text-[11px] font-black tracking-wider uppercase">2v2 TWIN VESSEL</span>
-                <span className="text-[8.5px] font-bold opacity-85">
-                  Duo +@Kael • Win +
-                  {
-                    calculateRpChange({
-                      won: true,
-                      playerRank: player.rank,
-                      opponentRank: 'B',
-                      winStreak: player.streak,
-                      is2v2: true,
-                    }).rpDelta
-                  }{' '}
-                  RP
+                <span className="text-[10.5px] font-black tracking-wider uppercase leading-none">
+                  2V2 TWIN VESSEL
+                </span>
+                <span className="text-[8px] font-bold opacity-85 mt-0.5 tabular-nums leading-none">
+                  Duo • Win +{base2v2WinRp} RP
                 </span>
               </button>
             </div>
@@ -1017,97 +1094,194 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
               type="button"
               data-testid="cancel-matchmaking-btn"
               onClick={handleCancelAll}
-              className="w-full h-11 rounded-2xl text-xs font-black tracking-[0.2em] text-[#E2D9F3] uppercase cursor-pointer active:scale-[0.98] border-t border-l border-[#FFE08A]/35 border-r border-b-2 border-r-[#2E1B4B] border-b-[#020105]"
+              className="h-10 rounded-full bg-gradient-to-b from-[#3F121D] to-[#1A060B] border border-[#FB7185]/60 text-[11px] font-black uppercase tracking-[0.18em] text-[#FECDD3] cursor-pointer active:scale-[0.98]"
               style={{
-                background: 'linear-gradient(180deg, #1B142C 0%, #0D0918 58%, #07050E 100%)',
-                boxShadow: '2px 4px 0 #020105, inset 0 1px 0 rgba(255, 224, 138, 0.2)',
+                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.2), 0 3px 0 #070204',
               }}
             >
               CANCEL
             </button>
           </>
         ) : (
-          <button
-            type="button"
-            data-testid="enter-clash-btn"
-            onClick={handleEnterClashNow}
-            className="df-bronze-cta rounded-2xl w-full h-12 flex items-center justify-center text-sm font-black tracking-[0.18em] uppercase cursor-pointer active:scale-[0.98] transition-transform"
-          >
-            {stage === 'entering'
-              ? 'ENTERING COLISEUM...'
-              : is2v2
-                ? 'ENTER 2V2 CLASH'
-                : 'ENTER CLASH'}
-          </button>
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={handleCancelAll}
+              className="h-10.5 rounded-2xl bg-[#1A0810] border border-[#FB7185]/50 text-[10px] font-black uppercase tracking-wider text-[#FECDD3] cursor-pointer active:scale-95"
+            >
+              Leave
+            </button>
+            <button
+              type="button"
+              data-testid="enter-clash-btn"
+              onClick={handleEnterClashNow}
+              className="col-span-2 h-10.5 df-bronze-cta rounded-2xl text-[11.5px] font-black uppercase tracking-[0.16em] cursor-pointer active:scale-[0.98]"
+            >
+              ENTER CLASH ({clashSecondsLeft}s)
+            </button>
+          </div>
         )}
-      </footer>
+      </div>
 
-      {/* 20-SECOND NO-OPPONENT BOT FALLBACK MODAL (Pure 2D, Zero Blur) */}
-      {showBotPrompt && stage === 'searching' && (
+      {/* QUICK EDIT DECK OVERLAY (countdown keeps ticking in top pill) */}
+      {deckEditorOpen && stage === 'vs_reveal' && setPlayer && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Bot Match Prompt"
-          data-testid="bot-fallback-modal"
-          className="absolute inset-0 z-40 bg-[#04020B]/90 flex items-center justify-center p-4"
+          aria-label="Quick Edit Deck"
+          data-testid="quick-deck-editor"
+          className="absolute inset-0 z-50 bg-[#05040B]/94 flex flex-col justify-between p-3 gap-2"
         >
-          <div
-            className="w-full max-w-[342px] rounded-[24px] bg-[#0B0718] p-4 flex flex-col items-center text-center gap-3"
-            style={{
-              borderTop: '1.5px solid rgba(255, 224, 138, 0.55)',
-              borderLeft: '1.5px solid rgba(167, 139, 250, 0.38)',
-              borderRight: '1.5px solid rgba(220, 38, 38, 0.38)',
-              borderBottom: '2px solid #020105',
-              boxShadow: '0 14px 28px rgba(1, 0, 5, 0.96)',
-            }}
-          >
-            <VexBossCrestSvg className="w-12 h-12" />
-            <div className="flex flex-col gap-1">
-              <h2 className="rpg-engraved-title text-[15px] font-black text-[#FFFBEB] leading-snug">
-                No real opponents found nearby. Play against a Bot?
-              </h2>
-              <p className="text-[11px] font-semibold text-[#C4B5FD]">
-                {suggestedBot.name} • {suggestedBot.rank}-Rank • {suggestedBot.difficulty} ({suggestedBot.wins}W/{suggestedBot.losses}L)
-              </p>
-            </div>
-
-            <div className="w-full flex flex-col gap-2 pt-1">
-              <button
-                type="button"
-                data-testid="play-bot-btn"
-                disabled={botPromptBusy}
-                onClick={() => {
-                  void handlePlayBotFallback();
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="rpg-engraved-title text-[14px] font-black uppercase tracking-[0.14em] text-[#FEF3C7]">
+                Quick Edit Deck
+              </span>
+              <span
+                className="rounded-full px-2 py-0.5 border text-[9px] font-black tabular-nums"
+                style={{
+                  borderColor: timerColor,
+                  color: timerColor,
+                  background: 'rgba(10, 8, 20, 0.9)',
                 }}
-                className="df-bronze-cta rounded-2xl w-full h-11 flex items-center justify-center text-xs font-black tracking-[0.16em] uppercase cursor-pointer active:scale-[0.98] disabled:opacity-50"
               >
-                {botPromptBusy ? 'Summoning Bot...' : 'Play Bot'}
-              </button>
+                {clashSecondsLeft}s
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDeckEditorOpen(false);
+                setPendingReplaceCard(null);
+              }}
+              className="rounded-full px-3 h-7.5 bg-[#1B1630] border border-white/25 text-[10px] font-black uppercase text-white cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
 
-              <div className="grid grid-cols-2 gap-2">
+          {deckNotice && (
+            <div className="rounded-xl px-2.5 py-1 bg-[#1E1436] border border-[#FDE68A]/50 text-[9.5px] font-bold text-[#FEF3C7] text-center">
+              {deckNotice}
+            </div>
+          )}
+
+          {/* 5 Equipped Slots (always clickable to unequip or replace when Deck Full 5/5) */}
+          <div className="grid grid-cols-5 gap-1.5">
+            {normalizedDeckSlots.map((slotCardId, idx) => {
+              const card = slotCardId ? cardById.get(slotCardId) : undefined;
+              return (
                 <button
+                  key={`qslot-${idx}`}
                   type="button"
-                  data-testid="keep-searching-btn"
-                  onClick={handleKeepSearching}
-                  className="rounded-xl h-10 bg-[#1B142C] border border-[#8B5CF6]/45 text-[11px] font-black text-[#E9D5FF] uppercase tracking-wider cursor-pointer active:scale-95"
+                  data-testid={`quick-slot-${idx}`}
+                  onClick={() => {
+                    if (pendingReplaceCard) {
+                      void handleQuickDeckToggle(pendingReplaceCard, idx);
+                    } else if (card) {
+                      void handleQuickDeckToggle(card);
+                    }
+                  }}
+                  className={`rounded-xl p-1 min-h-[76px] flex flex-col items-center justify-between border cursor-pointer active:scale-95 ${
+                    pendingReplaceCard
+                      ? 'bg-[#3B1806] border-[#FBBF24] text-[#FEF3C7]'
+                      : card
+                        ? 'liq-glass-panel border-[#2DD4BF]/55 text-white'
+                        : 'bg-[#0B0916] border-dashed border-white/20 text-white/40'
+                  }`}
                 >
-                  Keep Searching
+                  <span className="text-[7px] font-black uppercase">S{idx + 1}</span>
+                  {card ? (
+                    <>
+                      <div className="w-8 h-8 rounded overflow-hidden border border-white/25">
+                        <CardVectorIllustration
+                          name={card.artSourceName ?? card.name}
+                          special={card.special}
+                          rarity={card.rarity}
+                          artMotifKey={card.artMotifKey}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <span className="text-[7px] font-bold truncate w-full text-center leading-tight">
+                        {pendingReplaceCard ? 'REPLACE' : card.name}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[7.5px] font-bold">Empty</span>
+                  )}
                 </button>
-                <button
-                  type="button"
-                  data-testid="cancel-fallback-btn"
-                  onClick={handleCancelAll}
-                  className="rounded-xl h-10 bg-[#140A12] border border-[#EF4444]/45 text-[11px] font-black text-[#FECACA] uppercase tracking-wider cursor-pointer active:scale-95"
-                >
-                  Cancel
-                </button>
-              </div>
+              );
+            })}
+          </div>
+
+          {/* Swipeable Owned Cards Row */}
+          <div className="flex-1 flex flex-col gap-1.5 min-h-0">
+            <p className="text-[9px] font-bold text-[#94A3B8] uppercase tracking-wider">
+              Owned Cards ({player.deck.length}) • Tap to Equip / Unequip
+            </p>
+            <div
+              data-scrollable="true"
+              className="flex flex-row gap-2 overflow-x-auto snap-x snap-mandatory pb-1 items-stretch flex-1 min-h-[150px]"
+            >
+              {player.deck.map((card) => {
+                const isEquipped = equippedIdsSet.has(card.id);
+                const busy = deckBusyId === card.id;
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    data-testid={`quick-card-${card.id}`}
+                    disabled={busy}
+                    onClick={() => {
+                      void handleQuickDeckToggle(card);
+                    }}
+                    className={`snap-center shrink-0 w-[112px] rounded-2xl p-1.5 flex flex-col justify-between text-left border cursor-pointer active:scale-95 disabled:opacity-60 ${
+                      isEquipped
+                        ? 'bg-[#072928] border-[#2DD4BF]'
+                        : 'liq-glass-panel border-white/18'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[7px] font-black uppercase">
+                      <span className={isEquipped ? 'text-[#5EEAD4]' : 'text-white/60'}>
+                        {isEquipped ? 'EQUIPPED' : card.rarity.slice(0, 4)}
+                      </span>
+                      <span className="text-[#FDE68A] tabular-nums">{card.atk}/{card.def}</span>
+                    </div>
+                    <div className="w-full h-[76px] rounded-lg overflow-hidden border border-white/20 bg-[#05030B] my-1">
+                      <CardVectorIllustration
+                        name={card.artSourceName ?? card.name}
+                        special={card.special}
+                        rarity={card.rarity}
+                        artMotifKey={card.artMotifKey}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div>
+                      <p className="text-[9px] font-black text-white truncate leading-tight">{card.name}</p>
+                      <p className="text-[7.5px] font-bold text-[#94A3B8] tabular-nums leading-tight">
+                        HP {card.hp} • {card.special}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setDeckEditorOpen(false);
+              setPendingReplaceCard(null);
+            }}
+            className="h-10 df-bronze-cta rounded-2xl text-[11px] font-black uppercase tracking-[0.16em] cursor-pointer"
+          >
+            Save & Return to Clash ({clashSecondsLeft}s)
+          </button>
         </div>
       )}
 
-      {/* STAGE 3: SMOOTH SOLID 2D LIQUID WIPE COLLAPSE INTO ARENA */}
+      {/* SMOOTH SOLID 2D LIQUID WIPE COLLAPSE INTO ARENA */}
       {stage === 'entering' && (
         <div
           aria-hidden="true"
