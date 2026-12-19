@@ -28,6 +28,7 @@ import {
   isLivingCardArtActive,
   isPlayerAscensionEligible,
   previewMultiCardBurnUpgrade,
+  resolveCardEffectInfo,
   sanitizeTelegramPhotoUrl,
   type ActiveWindow,
   type LeaderboardEntry,
@@ -94,9 +95,10 @@ const DeckScreenView: React.FC<{
   player: PlayerState;
   setPlayer: React.Dispatch<React.SetStateAction<PlayerState>>;
   onOpenArena: () => void;
+  onOpenPacks?: () => void;
   onClose: () => void;
   onNotice: (msg: NoticeInput) => void;
-}> = ({ player, setPlayer, onOpenArena, onClose, onNotice }) => {
+}> = ({ player, setPlayer, onOpenArena, onOpenPacks, onClose, onNotice }) => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [preferredSlot, setPreferredSlot] = useState<number | undefined>(undefined);
   const [pulsedSlot, setPulsedSlot] = useState<{ idx: number; tick: number } | null>(null);
@@ -530,24 +532,40 @@ const DeckScreenView: React.FC<{
           className="vault-deck-tray shrink-0 rounded-[22px] p-2.5 flex flex-col gap-2"
         >
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-black text-[#FFF6E9] tracking-tight">Current Deck</h2>
-              <span className="text-[11px] font-extrabold text-[#3DDC97] tabular-nums">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="text-sm font-black text-[#FFF6E9] tracking-tight truncate">Current Deck</h2>
+              <span className="text-[11px] font-extrabold text-[#3DDC97] tabular-nums shrink-0">
                 {equippedCount}/{MAX_DECK_SLOTS}
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={onOpenArena}
-              className="h-8 px-3.5 rounded-full border-t border-[#FFF6E9]/60 border-b-2 border-[#166549] text-[11px] font-black text-[#141117] uppercase tracking-wide cursor-pointer active:scale-95"
-              style={{
-                background: 'linear-gradient(135deg, #3DDC97 0%, #2ABF84 100%)',
-                boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.48), 2px 3px 0 rgba(10,8,14,0.88)',
-              }}
-            >
-              LET&apos;S CLASH
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onOpenPacks && (
+                <button
+                  type="button"
+                  data-testid="deck-open-packs-btn"
+                  onClick={onOpenPacks}
+                  className="h-8 px-3 rounded-full border-t border-[#FFF6E9]/45 border-b-2 border-[#7C4C10] text-[10.5px] font-black text-[#1A1104] uppercase tracking-wide cursor-pointer active:scale-95"
+                  style={{
+                    background: 'linear-gradient(135deg, #FFD479 0%, #F5B94A 100%)',
+                    boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.48), 2px 3px 0 rgba(10,8,14,0.88)',
+                  }}
+                >
+                  Open Packs
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenArena}
+                className="h-8 px-3 rounded-full border-t border-[#FFF6E9]/60 border-b-2 border-[#166549] text-[10.5px] font-black text-[#141117] uppercase tracking-wide cursor-pointer active:scale-95"
+                style={{
+                  background: 'linear-gradient(135deg, #3DDC97 0%, #2ABF84 100%)',
+                  boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.48), 2px 3px 0 rgba(10,8,14,0.88)',
+                }}
+              >
+                LET&apos;S CLASH
+              </button>
+            </div>
           </div>
 
           <div
@@ -1093,7 +1111,7 @@ const DeckScreenView: React.FC<{
                           </span>
                         )}
                         <p className={`text-[10px] font-bold truncate ${isLegRow ? 'text-[#141117]/80' : 'text-[#FFF6E9]/85'}`}>
-                          {getCardEffectText(card.special, card.rarity, card.mythicPenalty)}
+                          {resolveCardEffectInfo(card, player.dynamicEffects).effectSummary}
                         </p>
                       </div>
                     </div>
@@ -1696,13 +1714,13 @@ const ProfileStatusWindow: React.FC<{
       <div
         data-fall-panel="true"
         data-testid="profile-hero-card"
-        className="apple-card rounded-[28px] p-4 flex flex-col gap-3.5"
+        className="apple-card rounded-[26px] p-3.5 flex flex-col gap-3 overflow-hidden"
       >
-        <div className="flex items-center gap-3.5">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="relative shrink-0">
             <div
               data-testid="profile-avatar-frame"
-              className="w-[76px] h-[76px] rounded-full p-[3px] overflow-hidden"
+              className="w-16 h-16 rounded-full p-[2.5px] overflow-hidden"
               style={{
                 background: eliteAuraActive
                   ? 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 52%, #FF5C7A 100%)'
@@ -1731,35 +1749,39 @@ const ProfileStatusWindow: React.FC<{
                   <PlayerMascotPortraitSvg
                     rank={player.rank}
                     living={Boolean(player.livingCardArt)}
-                    className="w-[66px] h-[66px]"
+                    className="w-14 h-14"
                   />
                 </div>
               </div>
             </div>
-            <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#1C1524] border border-white/25 flex items-center justify-center shadow-[1px_2px_0_#141117]">
-              <RankCrestShield rank={player.rank} className="w-5 h-5" />
+            <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#1C1524] border border-white/25 flex items-center justify-center shadow-[1px_2px_0_#141117]">
+              <RankCrestShield rank={player.rank} className="w-4 h-4" />
             </span>
           </div>
 
-          <div className="flex-1 min-w-0 flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[22px] leading-tight font-extrabold tracking-tight text-[#FFF6E9] truncate">
+          <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <h2 className="text-[19px] leading-tight font-extrabold tracking-tight text-[#FFF6E9] truncate min-w-0">
                 {player.username}
               </h2>
-              <span className="rounded-full px-2.5 py-0.5 bg-[#16121A]/90 border border-white/10 text-[11px] font-bold text-[#2BE07A] shrink-0 tabular-nums">
+              <span className="rounded-full px-2 py-0.5 bg-[#16121A]/90 border border-white/10 text-[10.5px] font-bold text-[#2BE07A] shrink-0 tabular-nums whitespace-nowrap">
                 {player.wins}W · {player.losses}L
               </span>
             </div>
-            <p
+            <div
               data-testid="profile-rank-progress-copy"
-              className="text-[12.5px] font-bold text-[#F5B94A] leading-snug tabular-nums"
+              className="flex flex-col gap-0.5 min-w-0"
             >
-              {rankInfo.title} • {player.rp.toLocaleString()} RP
-              {nextThreshold
-                ? ` • ${player.rp}/${nextThreshold.nextFloor} RP to ${nextThreshold.nextTitle}`
-                : ' • Pantheon Eternal'}
-            </p>
-            <p className="text-[11px] font-medium text-white/55 tabular-nums">
+              <p className="text-[12px] font-bold text-[#F5B94A] leading-tight truncate tabular-nums">
+                {rankInfo.title} • {player.rp.toLocaleString()} RP
+              </p>
+              <p className="text-[11px] font-semibold text-white/75 leading-tight truncate tabular-nums">
+                {nextThreshold
+                  ? `${player.rp}/${nextThreshold.nextFloor} RP to ${nextThreshold.nextTitle}`
+                  : 'Pantheon Eternal'}
+              </p>
+            </div>
+            <p className="text-[10.5px] font-medium text-white/55 tabular-nums truncate">
               Peak {peakLabel} · Ladder {player.ladderRank}
             </p>
           </div>
@@ -1767,14 +1789,14 @@ const ProfileStatusWindow: React.FC<{
 
         {/* Integrated Liquid RP Progress Bar */}
         <div
-          className="rounded-2xl bg-[#16121A]/85 border border-white/10 px-3 py-2 flex flex-col gap-1.5"
+          className="rounded-2xl bg-[#16121A]/85 border border-white/10 px-3 py-2 flex flex-col gap-1.5 min-w-0"
           aria-label={`Rank Points ${player.rp} toward ${nextThreshold ? nextThreshold.nextTitle : 'Pantheon'}`}
         >
-          <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-            <span className="text-white/60 truncate">
+          <div className="flex items-center justify-between gap-2 text-[11px] font-bold min-w-0">
+            <span className="text-white/60 truncate min-w-0">
               {nextThreshold ? `Progress to ${nextThreshold.nextTitle}` : 'Pantheon Crown'}
             </span>
-            <span className="text-[#2BE0C8] tabular-nums shrink-0">
+            <span className="text-[#2BE0C8] tabular-nums shrink-0 whitespace-nowrap">
               {nextThreshold ? `${player.rp} / ${nextThreshold.nextFloor} RP` : `${player.rp} RP`}
             </span>
           </div>
@@ -1795,7 +1817,7 @@ const ProfileStatusWindow: React.FC<{
         </div>
 
         {/* 4 Stat Tiles */}
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-4 gap-1.5">
           {[
             { label: 'Battles', val: totalGames, color: '#FFF6E9' },
             { label: 'Wins', val: player.wins, color: '#2BE07A' },
@@ -1804,15 +1826,15 @@ const ProfileStatusWindow: React.FC<{
           ].map((stat) => (
             <div
               key={stat.label}
-              className="rounded-2xl bg-[#16121A]/85 border border-white/10 py-2.5 px-1.5 flex flex-col items-center text-center"
+              className="min-w-0 overflow-hidden rounded-2xl bg-[#16121A]/85 border border-white/10 py-2.5 px-1 flex flex-col items-center text-center"
             >
               <span
-                className="text-[18px] leading-none font-extrabold tabular-nums"
+                className="text-[17px] leading-none font-extrabold tabular-nums truncate max-w-full"
                 style={{ color: stat.color }}
               >
                 {stat.val}
               </span>
-              <span className="mt-1.5 text-[10.5px] font-semibold text-white/55 leading-none">
+              <span className="mt-1.5 text-[10px] font-semibold text-white/55 leading-none truncate max-w-full">
                 {stat.label}
               </span>
             </div>
@@ -1827,38 +1849,38 @@ const ProfileStatusWindow: React.FC<{
           data-testid="profile-best-card-btn"
           data-fall-panel="true"
           onClick={() => setInspectedCardId(bestCard.id)}
-          className="apple-card rounded-[26px] p-4 flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform relative overflow-hidden"
+          className="apple-card rounded-[24px] p-3.5 flex items-center justify-between gap-2.5 text-left cursor-pointer active:scale-[0.99] transition-transform relative overflow-hidden"
         >
-          <div className="min-w-0 flex-1 flex flex-col gap-1.5 z-10">
-            <div className="flex items-center gap-2">
-              <span className="rounded-full px-2.5 py-0.5 bg-[#F5B94A]/20 border border-[#F5B94A]/50 text-[10px] font-bold text-[#F5B94A]">
+          <div className="min-w-0 flex-1 flex flex-col gap-1 z-10">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="rounded-full px-2 py-0.5 bg-[#F5B94A]/20 border border-[#F5B94A]/50 text-[9.5px] font-bold text-[#F5B94A]">
                 Best Card
               </span>
               {typeof bestCard.maxSupply === 'number' && (
-                <span className="text-[11px] font-bold text-white/60 tabular-nums">
+                <span className="text-[10.5px] font-bold text-white/60 tabular-nums">
                   {bestCard.existingCount ?? 1}/{bestCard.maxSupply}
                 </span>
               )}
             </div>
-            <h3 className="text-[18px] font-bold text-[#FFF6E9] truncate leading-tight">
+            <h3 className="text-[16px] font-bold text-[#FFF6E9] truncate leading-tight">
               {bestCard.name}
             </h3>
-            <p className="text-[12px] font-semibold text-white/70 tabular-nums">
-              ATK {bestCard.atk} · DEF {bestCard.def} · Card HP {getCardDisplayHp(bestCard)}
+            <p className="text-[11.5px] font-semibold text-white/70 tabular-nums truncate">
+              ATK {bestCard.atk} · DEF {bestCard.def} · HP {getCardDisplayHp(bestCard)}
             </p>
-            <span className="text-[11px] font-bold text-[#2BE0C8]">
+            <span className="text-[10.5px] font-bold text-[#2BE0C8]">
               Tap to inspect &amp; equip →
             </span>
           </div>
 
-          <div className="relative shrink-0 pr-1 py-1">
+          <div className="relative w-[84px] shrink-0 flex items-center justify-center py-1">
             <svg
               viewBox="0 0 120 120"
               fill="none"
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-2 w-[112px] h-[124px]"
+              className="pointer-events-none absolute -inset-1 w-[92px] h-[112px]"
             >
-              <circle cx="60" cy="60" r="48" fill="#F5B94A" fillOpacity="0.14" />
+              <circle cx="60" cy="60" r="46" fill="#F5B94A" fillOpacity="0.14" />
               <path
                 d="M20 76 C14 58 20 38 36 26 M100 76 C106 58 100 38 84 26"
                 stroke="#F5B94A"
@@ -1920,11 +1942,11 @@ const ProfileStatusWindow: React.FC<{
             No arena duels recorded yet — enter the Arena to face rivals!
           </p>
         ) : (
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-4 gap-1.5">
             {visibleRivals.map((rival) => (
               <div
                 key={rival.id}
-                className="rounded-2xl bg-[#16121A]/85 border border-white/10 py-2 px-1.5 flex flex-col items-center gap-1.5 text-center"
+                className="min-w-0 overflow-hidden rounded-2xl bg-[#16121A]/85 border border-white/10 py-2 px-1 flex flex-col items-center gap-1.5 text-center"
               >
                 <div className="relative">
                   <div className="w-10 h-10 rounded-full bg-[#2B2134] border border-white/20 flex items-center justify-center text-[11px] font-extrabold text-[#FFF6E9]">
@@ -1956,7 +1978,7 @@ const ProfileStatusWindow: React.FC<{
       <div
         data-testid="profile-achievements"
         data-fall-panel="true"
-        className="apple-card rounded-[26px] p-4 flex flex-col gap-3"
+        className="apple-card rounded-[26px] p-3.5 flex flex-col gap-3"
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-[15px] font-bold text-[#FFF6E9]">
@@ -1971,12 +1993,12 @@ const ProfileStatusWindow: React.FC<{
           </button>
         </div>
 
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-4 gap-1.5">
           {visibleAchievements.map((ach) => (
             <div
               key={ach.id}
               title={ach.desc}
-              className={`rounded-2xl bg-[#16121A]/85 border border-white/10 py-2 px-1.5 flex flex-col items-center gap-1.5 text-center ${
+              className={`min-w-0 overflow-hidden rounded-2xl bg-[#16121A]/85 border border-white/10 py-2 px-1 flex flex-col items-center gap-1.5 text-center ${
                 ach.unlocked ? 'opacity-100' : 'opacity-45'
               }`}
             >
@@ -1994,7 +2016,7 @@ const ProfileStatusWindow: React.FC<{
                   <LockedRunePadlockIcon className="w-3.5 h-3.5 text-[#B8A9C9]" />
                 )}
               </span>
-              <span className="text-[9.5px] font-bold text-[#FFF6E9] leading-tight line-clamp-1">
+              <span className="text-[9.5px] font-bold text-[#FFF6E9] leading-tight truncate max-w-full">
                 {ach.label}
               </span>
               <span className="text-[8.5px] font-medium text-white/55 leading-none">
@@ -2308,7 +2330,14 @@ export const ActiveSystemWindowHost: React.FC<{
         botId={activeWindow.botId}
         opponent={activeWindow.opponent}
         matchedBattle={activeWindow.matchedBattle}
-        onClose={onClose}
+        onBase={onClose}
+        onClose={() =>
+          onOpenWindow({
+            type: 'arena',
+            mode: '1v1',
+            fromScenario: activeWindow.fromScenario,
+          })
+        }
         onNotice={onNotice}
       />
     );
@@ -2321,7 +2350,8 @@ export const ActiveSystemWindowHost: React.FC<{
         setPlayer={setPlayer}
         mode="1v1"
         isFinalTrial
-        onClose={onClose}
+        onBase={onClose}
+        onClose={() => onOpenWindow({ type: 'arena', mode: '1v1' })}
         onNotice={onNotice}
       />
     );
@@ -2333,6 +2363,7 @@ export const ActiveSystemWindowHost: React.FC<{
         player={player}
         setPlayer={setPlayer}
         onOpenArena={() => onOpenWindow({ type: 'arena' })}
+        onOpenPacks={() => onOpenWindow({ type: 'packs' })}
         onClose={onClose}
         onNotice={onNotice}
       />

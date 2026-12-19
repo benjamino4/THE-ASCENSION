@@ -981,10 +981,11 @@ export const PackOpenerView: React.FC<{
 
             <button
               type="button"
+              data-testid="pack-view-deck-btn"
               onClick={onOpenDeck}
               className="apple-card rounded-full h-10 px-4 flex items-center justify-between text-[12px] font-bold text-[#FFF6E9] cursor-pointer active:scale-[0.99]"
             >
-              <span>View Shadow Arsenal</span>
+              <span>View Deck</span>
               <span className="text-white/55 tabular-nums">{player.deck.length} Cards</span>
             </button>
           </>
@@ -1021,7 +1022,7 @@ export const PackOpenerView: React.FC<{
               <span className="text-[#F5B94A] tabular-nums">{player.deck.length} Total</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 data-testid="open-another-pack-btn"
@@ -1029,11 +1030,11 @@ export const PackOpenerView: React.FC<{
                 onClick={() => {
                   void handleUnsealPack();
                 }}
-                className={`df-scenario-slab h-11 rounded-full px-3 flex items-center justify-center gap-1.5 text-[12px] font-extrabold cursor-pointer active:scale-[0.98] ${
+                className={`df-scenario-slab h-10 rounded-full px-3 flex items-center justify-center gap-1.5 text-[11.5px] font-extrabold cursor-pointer active:scale-[0.98] ${
                   player.cores < displayPackPrice ? 'opacity-60' : ''
                 }`}
               >
-                <CoreCoinIcon className="w-4 h-4 shrink-0" />
+                <CoreCoinIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>Open Another ({displayPackPrice})</span>
               </button>
 
@@ -1042,11 +1043,22 @@ export const PackOpenerView: React.FC<{
                 data-testid="collect-all-btn"
                 disabled={collecting}
                 onClick={handleCollectAll}
-                className="apple-cta-green h-11 rounded-full px-3 flex items-center justify-center text-[12px] font-extrabold cursor-pointer active:scale-[0.98]"
+                className="apple-cta-green h-10 rounded-full px-3 flex items-center justify-center text-[11.5px] font-extrabold cursor-pointer active:scale-[0.98]"
               >
                 <span>{collecting ? 'Storing...' : 'Collect All'}</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              data-testid="pack-summary-view-deck-btn"
+              disabled={collecting}
+              onClick={onOpenDeck}
+              className="apple-card h-9 rounded-full px-4 flex items-center justify-between text-[11.5px] font-bold text-[#FFF6E9] cursor-pointer active:scale-[0.99]"
+            >
+              <span>View Deck</span>
+              <span className="text-[#2BE0C8] tabular-nums">{player.deck.length} Cards →</span>
+            </button>
           </div>
         )}
       </footer>

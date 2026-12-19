@@ -3,7 +3,6 @@ import test from 'node:test';
 import {
   ACTIVE_HAND_LIMIT,
   MATCH_DECK_POOL_SIZE,
-  acceptPartnerOffer,
   activateSkillInDuel,
   advanceAfterClash,
   assignCardToRole,
@@ -15,13 +14,7 @@ import {
   createInitialColiseumState,
   doesCardMatchRole,
   endPlanningPhase,
-  getLeaderRoleBanner,
-  offerPartnerCard,
-  resolveClaimLeadershipClash,
   resolveFormationClash,
-  resolvePreMatchCoinFlip,
-  sendStrategyPing,
-  swapLeaderAfterTurn2,
   triggerAriseShatter,
   unassignRoleSlot,
 } from './arenaEngine';
@@ -160,106 +153,41 @@ test('1v1 clash math enforces Damage = max(0, ATK - DEF) and floor(ATK/2) breakt
   assert.equal(next.playerSlots.SENTINEL, null);
 });
 
-test('2v2 Twin Vessel Command pre-match coin flip (HEADS/TAILS & Auto-Choose) assigns Leader/Partner with 3-hand + 3-reserve', () => {
-  const initial2v2 = createInitialColiseumState(INITIAL_DECK, { mode: '2v2' });
-  assert.equal(initial2v2.mode, '2v2');
-  assert.equal(initial2v2.phase, 'PRE_MATCH');
-  assert.equal(initial2v2.playerHp, 12);
-  assert.equal(initial2v2.opponentHp, 12);
-  assert.equal(initial2v2.playerHand.length, 3);
-  assert.equal(initial2v2.playerReserve.length, 3);
-  assert.equal(initial2v2.partnerHand.length, 3);
-  assert.equal(initial2v2.partnerReserve.length, 3);
-
-  // Calling HEADS & landing HEADS -> PLAYER leads
-  const headsWin = resolvePreMatchCoinFlip(initial2v2, {
-    call: 'HEADS',
-    coinResult: 'HEADS',
-  });
-  assert.equal(headsWin.phase, 'PLANNING');
-  assert.equal(headsWin.leaderSide, 'PLAYER');
-  assert.equal(headsWin.leaderDecision?.coinCall, 'HEADS');
-  assert.equal(headsWin.leaderDecision?.coinResult, 'HEADS');
-
-  // Calling HEADS & landing TAILS -> PARTNER leads
-  const afterFlip = resolvePreMatchCoinFlip(initial2v2, {
-    call: 'HEADS',
-    coinResult: 'TAILS',
-  });
-  assert.equal(afterFlip.phase, 'PLANNING');
-  assert.equal(afterFlip.leaderSide, 'PARTNER');
-  const bannerPartner = getLeaderRoleBanner(afterFlip);
-  assert.equal(bannerPartner.leaderText, 'LEADER: @Kael — COMMANDER');
-  assert.equal(bannerPartner.partnerText, 'PARTNER: @SungJin — TACTICIAN');
-
-  // Auto-choose resolves cleanly to PLANNING
-  const autoChosen = resolvePreMatchCoinFlip(initial2v2, { autoChoose: true });
-  assert.equal(autoChosen.phase, 'PLANNING');
-  assert.equal(autoChosen.leaderDecision?.method, 'AUTO_CHOOSE');
-
-  // 1-Card Clash resolves cleanly
-  const afterClaim = resolveClaimLeadershipClash(initial2v2, { bothClaim: true });
-  assert.equal(afterClaim.phase, 'PLANNING');
-  assert.equal(afterClaim.leaderDecision?.method, 'CLAIM_CLASH');
-});
-
-test('2v2 Partner Offer applies Tactician Resonance, allows Keep/Replace, Swap Leader after Turn 2, and calculates RP rewards', () => {
-  let state = createInitialColiseumState(INITIAL_DECK, {
-    mode: '2v2',
+test('1v1 Coliseum starts immediately in PLANNING with 3-hand + 3-reserve and calculates 1v1 RP rewards', () => {
+  const state = createInitialColiseumState(INITIAL_DECK, {
+    mode: '1v1',
     playerRank: 'E',
     playerWinStreak: 0,
+    opponentRank: 'B',
   });
-  state = resolvePreMatchCoinFlip(state, { forceWinner: 'PLAYER' });
+  assert.equal(state.mode, '1v1');
+  assert.equal(state.phase, 'PLANNING');
+  assert.equal(state.playerHp, 12);
+  assert.equal(state.opponentHp, 12);
+  assert.equal(state.playerHand.length, 3);
+  assert.equal(state.playerReserve.length, 3);
 
-  state = sendStrategyPing(state, 'ALL_IN_WARRIOR');
-  assert.ok(state.activePings.includes('ALL_IN_WARRIOR'));
+  const warrior = state.playerHand.find((c) => c.special === 'Double Attack' || c.special === 'Pierce') ?? state.playerHand[0]!;
+  const assigned = assignCardToRole(state, warrior.id, 'WARRIOR');
+  assert.equal(assigned.playerSlots.WARRIOR?.id, warrior.id);
 
-  const partnerMage = state.partnerHand.find((c) => c.special === 'Heal') ?? state.partnerHand[0]!;
-  state = offerPartnerCard(state, partnerMage.id, 'MAGE');
-  assert.equal(state.partnerOffer?.card.id, partnerMage.id);
+  const endedPlan = endPlanningPhase(assigned, { allowAutoFill: true });
+  assert.equal(endedPlan.phase, 'REVEAL');
+  const clashed = resolveFormationClash(endedPlan);
 
-  state = acceptPartnerOffer(state);
-  assert.equal(state.partnerOffer?.accepted, true);
-  assert.equal(state.playerSlots.MAGE?.id, partnerMage.id);
-  assert.equal(state.resonanceSlotsThisTurn.MAGE, true);
-
-  state = endPlanningPhase(state, { allowAutoFill: true });
-  assert.equal(state.phase, 'REVEAL');
-
-  const clashed1 = resolveFormationClash(state);
-  assert.equal(clashed1.lastClash?.resonanceTriggered, true);
-  assert.ok(clashed1.lastClash?.triggeredEffects.some((e) => e.badge === 'RESONANCE +1'));
-
-  const turn2 = advanceAfterClash(clashed1);
-  assert.equal(turn2.turn, 2);
-  assert.equal(turn2.canSwapLeader, false);
-  const freshCard = turn2.playerHand[0]!;
-  const replaced = assignCardToRole(turn2, freshCard.id, 'WARRIOR');
-  assert.equal(replaced.playerSlots.WARRIOR?.id, freshCard.id);
-
-  const clashed2 = resolveFormationClash(endPlanningPhase(replaced, { allowAutoFill: true }));
-  const turn3 = advanceAfterClash(clashed2);
-  assert.equal(turn3.turn, 3);
-  assert.equal(turn3.canSwapLeader, true);
-
-  const swapped = swapLeaderAfterTurn2(turn3);
-  assert.equal(swapped.leaderSide, 'PARTNER');
-  assert.equal(swapped.canSwapLeader, false);
-
-  // Victory as E-Rank vs B-Rank in 2v2: +35 Upset + 10 2v2 bonus = +45 RP
-  const ended = advanceAfterClash({
-    ...clashed2,
+  // Victory as E-Rank vs B-Rank in 1v1: +35 Upset RP
+  const won = advanceAfterClash({
+    ...clashed,
     opponentHp: 0,
     playerHp: 8,
   });
-  assert.equal(ended.phase, 'DUEL_END');
-  assert.equal(ended.winner, 'PLAYER');
-  assert.equal(ended.rpReward, 45);
-  assert.equal(ended.mvpBonusCores, 10);
+  assert.equal(won.phase, 'DUEL_END');
+  assert.equal(won.winner, 'PLAYER');
+  assert.equal(won.rpReward, 35);
 
-  // Loss vs higher-rank B-Rank duo deducts -10 RP
+  // Loss vs higher-rank B-Rank opponent deducts -10 RP
   const lost = advanceAfterClash({
-    ...clashed2,
+    ...clashed,
     playerHp: 0,
     opponentHp: 6,
   });
@@ -269,7 +197,7 @@ test('2v2 Partner Offer applies Tactician Resonance, allows Keep/Replace, Swap L
 
   // Draw yields 0 RP
   const drawMatch = advanceAfterClash({
-    ...clashed2,
+    ...clashed,
     turn: 4,
     playerHp: 5,
     opponentHp: 5,
@@ -277,6 +205,51 @@ test('2v2 Partner Offer applies Tactician Resonance, allows Keep/Replace, Swap L
   assert.equal(drawMatch.phase, 'DUEL_END');
   assert.equal(drawMatch.winner, 'DRAW');
   assert.equal(drawMatch.rpReward, 0);
+});
+
+test('Arena resolveFormationClash wires effectRegistry and card effectParams into combat output', () => {
+  const base = createInitialColiseumState(INITIAL_DECK, {
+    mode: '1v1',
+    playerRank: 'D',
+    effectRegistry: {
+      eff_mage_siphon: {
+        effect_id: 'eff_mage_siphon',
+        name: 'Astral Siphon',
+        description_template: 'Deals +2 direct enemy Player HP damage.',
+        trigger_phase: 'PHASE_2_FLEX',
+        target: 'SELF_MAGE',
+        params: { playerHpDamage: 2 },
+        enabled: true,
+      },
+    },
+  });
+  const mageCard = base.playerHand[0]!;
+  const boostedState = {
+    ...base,
+    playerSlots: {
+      WARRIOR: null,
+      SENTINEL: null,
+      MAGE: {
+        ...mageCard,
+        effectId: 'eff_mage_siphon',
+        effectName: 'Astral Siphon',
+        effectParams: { playerHpDamage: 3 },
+      },
+    },
+    opponentSlots: {
+      WARRIOR: null,
+      SENTINEL: null,
+      MAGE: null,
+    },
+  };
+  const revealed = endPlanningPhase(boostedState, { allowAutoFill: false });
+  const clashed = resolveFormationClash(revealed);
+  assert.ok(clashed.opponentHp <= 9);
+  assert.ok(
+    clashed.lastClash?.triggeredEffects.some(
+      (ef) => ef.text.includes('3') || ef.badge.toUpperCase().includes('ASTRAL'),
+    ),
+  );
 });
 
 test('Final Ascension Trial pits player vs @FirstShadow and ARISE extraction works cleanly', () => {

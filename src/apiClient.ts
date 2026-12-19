@@ -341,8 +341,7 @@ export async function startServerBattle(params: {
     body.opponent = params.opponent;
   }
   if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
-    const endpoint = params.mode === '2v2' && !params.botId && !params.opponent ? '/api/2v2/create' : '/api/battle/start';
-    const res = await fetchLocalWithAuth(endpoint, { method: 'POST', body });
+    const res = await fetchLocalWithAuth('/api/battle/start', { method: 'POST', body });
     const json = (await res.json().catch(() => ({}))) as Partial<BattleSessionResponse> & { error?: string };
     if (!res.ok || !json.battleId || !json.duel) {
       throw new Error(json?.error || `Battle start failed (${res.status}).`);
@@ -549,12 +548,6 @@ export async function fetchAiMove(params: {
     method: 'POST',
     body: params,
   });
-}
-
-export async function createServer2v2Lobby(params: {
-  fromScenario?: boolean;
-}): Promise<BattleSessionResponse> {
-  return startServerBattle({ mode: '2v2', fromScenario: params.fromScenario });
 }
 
 export async function openServerPack(
@@ -857,7 +850,40 @@ export async function equipOrUpgradeServerSkill(params: {
   message: string;
   player: PlayerState;
 }> {
-  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+  if (isAwsBackendConfigured() && hasTelegramInitData()) {
+    try {
+      const out = await apiRequest<{
+        action?: string;
+        slotIndex?: number;
+        newLevel?: number;
+        cost?: number;
+        message?: string;
+        player?: PlayerState;
+      }>('/battle-engine', {
+        method: 'POST',
+        body: {
+          action: 'skills-equip',
+          op: params.action,
+          skillId: params.skillId,
+          replaceSlotIdx: params.replaceSlotIdx,
+        },
+      });
+      if (out?.player) {
+        return {
+          action: out.action ?? params.action,
+          slotIndex: out.slotIndex,
+          newLevel: out.newLevel,
+          cost: out.cost,
+          message: out.message ?? 'Skill updated.',
+          player: out.player,
+        };
+      }
+    } catch (err) {
+      if (err instanceof Error && !/Failed to fetch|NetworkError/i.test(err.message)) {
+        throw err;
+      }
+    }
+  } else if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
     try {
       const res = await fetchLocalWithAuth('/api/skills/equip', {
         method: 'POST',

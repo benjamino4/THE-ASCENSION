@@ -1,28 +1,21 @@
 import crypto from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
-  acceptPartnerOffer,
   activateSkillInDuel,
   applyFlexCardSwap,
   applyFlexCardTribute,
   getNativeRoleSlot,
   getPlayerSkillMonarchLevel,
   hasSovereignsEchoEquipped,
-  offerPartnerCard,
   ROLE_SLOTS,
-  sendStrategyPing,
-  swapLeaderAfterTurn2,
   type ArenaCard,
-  type CoinFace,
   type ColiseumDuelState,
   type RoleSlot,
-  type StrategyPingId,
 } from '../src/arenaEngine.ts';
 import {
   applyRequestedFormationSlots,
   computePlanChecksum,
   createBattleStateFromPlayer,
-  resolveSeededPreMatchLeader,
   sanitizeDuelForClient,
   simulateDeterministicTurn,
 } from '../src/gameCore.ts';
@@ -59,6 +52,12 @@ import {
   adminCreateCard,
   adminCreateEffect,
   adminCreateSkill,
+  adminDeleteAllBots,
+  adminDeleteAllCards,
+  adminDeleteAllEffects,
+  adminDeleteAllScenarios,
+  adminDeleteAllSkills,
+  adminDeleteAllStoreItems,
   adminDeleteBot,
   adminDeleteCard,
   adminDeleteEffect,
@@ -153,7 +152,6 @@ import {
   verifySubmittedSlotOwnership,
   type BattleRecord,
   type DatabaseState,
-  type Lobby2v2Record,
   type PlayerRecord,
 } from './store.ts';
 import {
@@ -760,10 +758,9 @@ export function createServerApp(store = new ServerStore()): express.Express {
   /* ------------------------------------------------------------------ */
   app.post('/api/matchmaking/join', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
     const { playerId } = req.authCtx!;
-    const mode = req.body?.mode === '2v2' ? '2v2' : '1v1';
     const fromScenario = Boolean(req.body?.fromScenario);
     const out = await store.runTransaction((db) =>
-      joinServerMatchmaking(db, playerId, { mode, fromScenario }),
+      joinServerMatchmaking(db, playerId, { mode: '1v1', fromScenario }),
     );
     if (!out.ok) {
       res.status(out.status).json({ error: out.error });
@@ -790,11 +787,10 @@ export function createServerApp(store = new ServerStore()): express.Express {
 
   app.post('/api/matchmaking/bot-fallback', requireAuth, enforceRateLimit('battle-start'), async (req: AuthedRequest, res: Response) => {
     const { playerId } = req.authCtx!;
-    const mode = req.body?.mode === '2v2' ? '2v2' : '1v1';
     const fromScenario = Boolean(req.body?.fromScenario);
     const botId = typeof req.body?.botId === 'string' ? req.body.botId : undefined;
     const out = await store.runTransaction((db) =>
-      botFallbackServerMatchmaking(db, playerId, { mode, fromScenario, botId }),
+      botFallbackServerMatchmaking(db, playerId, { mode: '1v1', fromScenario, botId }),
     );
     if (!out.ok) {
       res.status(out.status).json({ error: out.error });
@@ -808,7 +804,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
   /* ------------------------------------------------------------------ */
   app.post('/api/battle/start', requireAuth, enforceRateLimit('battle-start'), async (req: AuthedRequest, res: Response) => {
     const { playerId } = req.authCtx!;
-    const mode = req.body?.mode === '2v2' ? '2v2' : '1v1';
+    const mode = '1v1' as const;
     const fromScenario = Boolean(req.body?.fromScenario);
     const requestedFinalTrial = Boolean(req.body?.isFinalTrial);
     const requestedBotId = typeof req.body?.botId === 'string' ? req.body.botId : undefined;
@@ -879,7 +875,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
         duel_state: duel,
         outcome_hash: null,
         used_outcome_hashes: [],
-        status: duel.phase === 'PRE_MATCH' ? 'PRE_MATCH' : 'PLANNING',
+        status: 'PLANNING',
         created_at: nowIso,
         updated_at: nowIso,
       };
@@ -1515,245 +1511,6 @@ export function createServerApp(store = new ServerStore()): express.Express {
   });
 
   /* ------------------------------------------------------------------ */
-  /* 4. 2v2 TWIN VESSEL LOBBY & LEADER COIN                             */
-  /* ------------------------------------------------------------------ */
-  app.post('/api/2v2/create', requireAuth, enforceRateLimit('2v2'), async (req: AuthedRequest, res: Response) => {
-    const { playerId } = req.authCtx!;
-    const fromScenario = Boolean(req.body?.fromScenario);
-
-    const created = await store.runTransaction((db) => {
-      const player = db.players[playerId];
-      if (!player) return null;
-      const clientPlayer = toClientPlayerState(db, playerId);
-      const activeScenarioRecord = fromScenario ? getActiveScenarioForPlayer(db, player) : null;
-      const activeScenarioModifier = computeScenarioRuleModifier(activeScenarioRecord);
-      const duel = createBattleStateFromPlayer({
-        deck: getPlayerCombinedDeck(db, playerId),
-        deckSlots: clientPlayer.deckSlots,
-        shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
-        mode: '2v2',
-        playerName: clientPlayer.username,
-        playerRank: clientPlayer.rank,
-        playerWinStreak: clientPlayer.streak,
-        fromScenario,
-        customOpponentPool: buildDynamicOpponentPool(db),
-        activeScenario: activeScenarioModifier,
-        playerLivingArt: Boolean(clientPlayer.livingCardArt),
-        opponentLivingArt: false,
-      });
-
-      const lobbyId = `lob-${crypto.randomBytes(6).toString('hex')}`;
-      const battleId = `btl-${crypto.randomBytes(8).toString('hex')}`;
-      const seed = crypto.randomBytes(16).toString('hex');
-      const nonce = crypto.randomBytes(8).toString('hex');
-      const nowIso = new Date().toISOString();
-
-      const battle: BattleRecord = {
-        battle_id: battleId,
-        mode: '2v2',
-        seed,
-        nonce,
-        player_ids: [playerId],
-        from_scenario: fromScenario,
-        is_final_trial: false,
-        deploy_state: null,
-        resolved_state: null,
-        duel_state: duel,
-        outcome_hash: null,
-        used_outcome_hashes: [],
-        status: 'PRE_MATCH',
-        created_at: nowIso,
-        updated_at: nowIso,
-      };
-      db.battles[battleId] = battle;
-
-      const lobby: Lobby2v2Record = {
-        lobby_id: lobbyId,
-        host_player_id: playerId,
-        partner_player_id: null,
-        partner_name: '@Kael',
-        mode: '2v2',
-        status: 'READY',
-        battle_id: battleId,
-        leader_side: null,
-        coin_result: null,
-        created_at: nowIso,
-      };
-      db.lobbies_2v2[lobbyId] = lobby;
-
-      return {
-        lobbyId,
-        battleId,
-        seed,
-        nonce,
-        lobby,
-        duel: sanitizeDuelForClient(duel),
-      };
-    });
-
-    if (!created) {
-      res.status(404).json({ error: 'Player not found.' });
-      return;
-    }
-    res.json(created);
-  });
-
-  app.post('/api/2v2/join', requireAuth, enforceRateLimit('2v2'), async (req: AuthedRequest, res: Response) => {
-    const { playerId } = req.authCtx!;
-    const { lobbyId } = req.body ?? {};
-    if (!isValidIdString(lobbyId)) {
-      res.status(400).json({ error: 'Invalid lobbyId.' });
-      return;
-    }
-
-    const joined = await store.runTransaction((db) => {
-      const lobby = db.lobbies_2v2[lobbyId];
-      const player = db.players[playerId];
-      if (!lobby || !player) return { status: 404 as const, error: 'Lobby not found.' };
-      if (!lobby.battle_id || !db.battles[lobby.battle_id]) {
-        return { status: 404 as const, error: 'Battle not initialized for lobby.' };
-      }
-
-      const battle = db.battles[lobby.battle_id]!;
-      if (lobby.host_player_id !== playerId) {
-        if (lobby.partner_player_id && lobby.partner_player_id !== playerId) {
-          return { status: 409 as const, error: 'Lobby is already full.' };
-        }
-        lobby.partner_player_id = playerId;
-        lobby.partner_name = player.username;
-        if (!battle.player_ids.includes(playerId)) {
-          battle.player_ids.push(playerId);
-        }
-        battle.duel_state = {
-          ...battle.duel_state,
-          partnerName: player.username,
-        };
-      }
-      lobby.status = 'IN_BATTLE';
-
-      return {
-        status: 200 as const,
-        lobby,
-        battleId: battle.battle_id,
-        seed: battle.seed,
-        nonce: battle.nonce,
-        duel: sanitizeDuelForClient(battle.duel_state),
-      };
-    });
-
-    if (joined.status !== 200) {
-      res.status(joined.status).json({ error: joined.error });
-      return;
-    }
-    res.json(joined);
-  });
-
-  app.post('/api/2v2/leader-coin', requireAuth, enforceRateLimit('2v2'), async (req: AuthedRequest, res: Response) => {
-    const { playerId } = req.authCtx!;
-    const { battleId, method, call } = req.body ?? {};
-    if (!isValidIdString(battleId)) {
-      res.status(400).json({ error: 'Invalid battleId.' });
-      return;
-    }
-    const cleanMethod: 'COIN_FLIP' | 'AUTO_CHOOSE' | 'CLAIM_CLASH' =
-      method === 'CLAIM_CLASH'
-        ? 'CLAIM_CLASH'
-        : method === 'AUTO_CHOOSE'
-          ? 'AUTO_CHOOSE'
-          : 'COIN_FLIP';
-    const cleanCall: CoinFace = call === 'TAILS' ? 'TAILS' : 'HEADS';
-
-    const resolved = await store.runTransaction((db) => {
-      const battle = db.battles[battleId];
-      if (!battle || !battle.player_ids.includes(playerId)) {
-        return { status: 404 as const, error: 'Battle not found.' };
-      }
-      if (battle.duel_state.phase !== 'PRE_MATCH') {
-        return { status: 409 as const, error: 'Leader already decided for this duel.' };
-      }
-
-      const nextDuel = resolveSeededPreMatchLeader(battle.duel_state, battle.seed, battle.nonce, {
-        method: cleanMethod,
-        call: cleanCall,
-      });
-
-      battle.duel_state = nextDuel;
-      battle.status = 'PLANNING';
-      battle.updated_at = new Date().toISOString();
-
-      const lobby = Object.values(db.lobbies_2v2).find((l) => l.battle_id === battleId);
-      if (lobby) {
-        lobby.leader_side = nextDuel.leaderSide;
-        lobby.coin_result = nextDuel.leaderDecision?.coinResult ?? null;
-        lobby.status = 'IN_BATTLE';
-      }
-
-      return {
-        status: 200 as const,
-        battleId,
-        leaderDecision: nextDuel.leaderDecision,
-        duel: sanitizeDuelForClient(nextDuel),
-      };
-    });
-
-    if (resolved.status !== 200) {
-      res.status(resolved.status).json({ error: resolved.error });
-      return;
-    }
-    res.json(resolved);
-  });
-
-  app.post('/api/2v2/action', requireAuth, enforceRateLimit('2v2'), async (req: AuthedRequest, res: Response) => {
-    const { playerId } = req.authCtx!;
-    const { battleId, action, pingId, cardId, targetRole } = req.body ?? {};
-    if (!isValidIdString(battleId)) {
-      res.status(400).json({ error: 'Invalid battleId.' });
-      return;
-    }
-
-    const updated = await store.runTransaction((db) => {
-      const battle = db.battles[battleId];
-      if (!battle || !battle.player_ids.includes(playerId)) {
-        return { status: 404 as const, error: 'Battle not found.' };
-      }
-      if (battle.duel_state.mode !== '2v2' || battle.duel_state.phase !== 'PLANNING') {
-        return { status: 409 as const, error: '2v2 action invalid in current phase.' };
-      }
-
-      let nextDuel = battle.duel_state;
-      if (action === 'PING' && (pingId === 'ALL_IN_WARRIOR' || pingId === 'GUARD_UP' || pingId === 'MAGE_BUFF')) {
-        nextDuel = sendStrategyPing(nextDuel, pingId as StrategyPingId);
-      } else if (action === 'OFFER' && isValidIdString(cardId)) {
-        const cleanRole: RoleSlot | undefined =
-          targetRole === 'WARRIOR' || targetRole === 'SENTINEL' || targetRole === 'MAGE'
-            ? targetRole
-            : undefined;
-        nextDuel = offerPartnerCard(nextDuel, cardId, cleanRole);
-      } else if (action === 'ACCEPT_OFFER') {
-        nextDuel = acceptPartnerOffer(nextDuel);
-      } else if (action === 'SWAP_LEADER') {
-        nextDuel = swapLeaderAfterTurn2(nextDuel);
-      } else {
-        return { status: 400 as const, error: 'Unknown 2v2 action.' };
-      }
-
-      battle.duel_state = nextDuel;
-      battle.updated_at = new Date().toISOString();
-      return {
-        status: 200 as const,
-        battleId,
-        duel: sanitizeDuelForClient(nextDuel),
-      };
-    });
-
-    if (updated.status !== 200) {
-      res.status(updated.status).json({ error: updated.error });
-      return;
-    }
-    res.json(updated);
-  });
-
-  /* ------------------------------------------------------------------ */
   /* 5. PACK OPENING (SERVER RNG, ATOMIC)                               */
   /* ------------------------------------------------------------------ */
   app.post('/api/packs/open', requireAuth, enforceRateLimit('pack-open'), async (req: AuthedRequest, res: Response) => {
@@ -1823,8 +1580,14 @@ export function createServerApp(store = new ServerStore()): express.Express {
           drop.card.maxSupply = gc.maxSupply ?? null;
         }
         const effectDef = drop.card.effectId ? db.effect_registry[drop.card.effectId] : undefined;
-        if (!drop.card.effectParams && effectDef?.params) {
+        if (!drop.card.effectParams && gc?.effectParams) {
+          drop.card.effectParams = { ...gc.effectParams };
+        } else if (!drop.card.effectParams && effectDef?.params) {
           drop.card.effectParams = { ...effectDef.params };
+        }
+        const stCard = packRes.nextState.deck.find((c) => c.id === drop.card.id);
+        if (stCard && !stCard.effectParams && drop.card.effectParams) {
+          stCard.effectParams = { ...drop.card.effectParams };
         }
         if (drop.card.rarity === 'SHADOW' || drop.card.penaltyTag?.includes('FROZEN')) {
           drop.card.frozen = true;
@@ -2069,188 +1832,6 @@ export function createServerApp(store = new ServerStore()): express.Express {
     res.json(outcome);
   });
 
-  app.get('/api/skills/catalog', requireAuth, enforceRateLimit('default'), async (_req: AuthedRequest, res: Response) => {
-    const skills = await store.readOnly((db) => {
-      hydrateDbDefaults(db);
-      return Object.values(db.skill_registry ?? {}).filter((s) => s.active !== false);
-    });
-    res.json({ skills });
-  });
-
-  app.post('/api/skills/activate', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
-    const { playerId } = req.authCtx!;
-    const { skillId, battleId, duel: clientDuel, friendlyCardIds, playerSlotRole, enemySlotRole, enemyCardId, nerfStat } = req.body ?? {};
-    if (!isValidIdString(skillId, 64)) {
-      res.status(400).json({ error: 'Invalid skillId.' });
-      return;
-    }
-
-    const out = await store.runTransaction((db) => {
-      hydrateDbDefaults(db);
-      const player = db.players[playerId];
-      if (!player) return { status: 404 as const, error: 'Player not found.' };
-
-      const skill = db.skill_registry?.[skillId];
-      if (!skill || skill.active === false) {
-        return { status: 404 as const, error: `Skill '${skillId}' not found or inactive.` };
-      }
-
-      const ownedSet = new Set(player.owned_skill_ids ?? []);
-      const equippedSet = new Set(player.equipped_skill_ids ?? []);
-      if (!equippedSet.has(skillId) && !ownedSet.has(skillId)) {
-        return { status: 403 as const, error: `Skill '${skill.name}' is not owned or equipped.` };
-      }
-
-      const battle = isValidIdString(battleId) ? db.battles[battleId] : undefined;
-      if (battle && !battle.player_ids.includes(playerId)) {
-        return { status: 403 as const, error: 'Not authorized for this battle.' };
-      }
-      const targetDuel = (battle ? battle.duel_state : clientDuel) as ColiseumDuelState | undefined;
-      if (!targetDuel || typeof targetDuel !== 'object' || !targetDuel.playerSlots) {
-        return { status: 400 as const, error: 'Active duel state required to activate skill.' };
-      }
-
-      const nowMs = Date.now();
-      const cooldownUntil = player.skill_cooldowns?.[skillId];
-      const act = activateSkillInDuel(targetDuel, {
-        skill,
-        friendlyCardIds: Array.isArray(friendlyCardIds) ? friendlyCardIds.map(String) : undefined,
-        playerSlotRole: ROLE_SLOTS.includes(playerSlotRole) ? (playerSlotRole as RoleSlot) : undefined,
-        enemySlotRole: ROLE_SLOTS.includes(enemySlotRole) ? (enemySlotRole as RoleSlot) : undefined,
-        enemyCardId: typeof enemyCardId === 'string' ? enemyCardId : undefined,
-        nerfStat: (nerfStat === 'ATK' || nerfStat === 'DEF' || nerfStat === 'HP'
-          ? nerfStat
-          : undefined) as SkillBoostStat | undefined,
-        cooldownReadyAtMs: cooldownUntil,
-        nowMs,
-      });
-
-      if (!act.ok || !act.activation) {
-        return { status: 400 as const, error: act.error ?? 'Skill activation rejected.' };
-      }
-
-      if (battle) {
-        battle.duel_state = act.nextDuel;
-        battle.updated_at = new Date().toISOString();
-      }
-
-      const cooldownStartedSec = act.activation.cooldownStartedSec ?? 0;
-      const cooldownUntilMs: number | null =
-        act.cooldownUntilMs ?? (cooldownStartedSec > 0 ? nowMs + cooldownStartedSec * 1000 : null);
-      if (cooldownUntilMs !== null) {
-        player.skill_cooldowns = {
-          ...(player.skill_cooldowns ?? {}),
-          [skillId]: cooldownUntilMs,
-        };
-      }
-      player.updated_at = new Date().toISOString();
-
-      return {
-        status: 200 as const,
-        ok: true,
-        activation: act.activation,
-        duel: battle ? sanitizeDuelForClient(act.nextDuel) : act.nextDuel,
-        player: toClientPlayerState(db, playerId),
-        cooldownUntilMs,
-        cooldownStartedSec,
-      };
-    });
-
-    if (out.status !== 200) {
-      res.status(out.status).json({ error: out.error });
-      return;
-    }
-    res.json(out);
-  });
-
-  app.post('/api/skills/pick-rank', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
-    const { playerId } = req.authCtx!;
-    const rank = String(req.body?.rank ?? '').toUpperCase() as PlayerRank;
-    const skillId = typeof req.body?.skillId === 'string' ? req.body.skillId.trim() : '';
-    if (!isValidIdString(skillId, 64)) {
-      res.status(400).json({ error: 'Invalid skillId.' });
-      return;
-    }
-    const out = await store.runTransaction((db) => {
-      hydrateDbDefaults(db);
-      const player = db.players[playerId];
-      if (!player) return { status: 404 as const, error: 'Player not found.' };
-      if (player.rank_skill_choices?.[rank]) {
-        return { status: 409 as const, error: `Rank ${rank} skill choice is permanent and already selected.` };
-      }
-      const catalog = Object.values(db.skill_registry ?? {}).filter((s) => s.active !== false);
-      const pool = getRankSkillChoicesForTier(catalog, rank);
-      const chosen = pool.find((s) => s.skill_id === skillId);
-      if (!chosen) {
-        return { status: 400 as const, error: `Skill '${skillId}' is not a valid Rank ${rank} choice.` };
-      }
-      player.rank_skill_choices = { ...(player.rank_skill_choices ?? {}), [rank]: chosen.skill_id };
-      const owned = new Set(player.owned_skill_ids ?? []);
-      owned.add(chosen.skill_id);
-      player.owned_skill_ids = Array.from(owned);
-      player.skill_levels[chosen.skill_id] = player.skill_levels[chosen.skill_id] ?? 1;
-      player.updated_at = new Date().toISOString();
-      return {
-        status: 200 as const,
-        rank,
-        skillId: chosen.skill_id,
-        player: toClientPlayerState(db, playerId),
-      };
-    });
-    if (out.status !== 200) {
-      res.status(out.status).json({ error: out.error });
-      return;
-    }
-    res.json(out);
-  });
-
-  app.post('/api/skills/claim-reward', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
-    const { playerId } = req.authCtx!;
-    const skillId = typeof req.body?.skillId === 'string' ? req.body.skillId.trim() : '';
-    const sourceId = typeof req.body?.sourceId === 'string' ? req.body.sourceId.trim().slice(0, 64) : 'quest-reward';
-    if (!isValidIdString(skillId, 64)) {
-      res.status(400).json({ error: 'Invalid skillId.' });
-      return;
-    }
-    const out = await store.runTransaction((db) => {
-      hydrateDbDefaults(db);
-      const player = db.players[playerId];
-      if (!player) return { status: 404 as const, error: 'Player not found.' };
-      const skill = db.skill_registry?.[skillId];
-      if (!skill || skill.active === false) {
-        return { status: 404 as const, error: `Skill '${skillId}' not found or inactive.` };
-      }
-      if (skill.type !== 'SPECIAL') {
-        return { status: 400 as const, error: 'Only SPECIAL skills can be claimed as quest/scenario rewards.' };
-      }
-      const owned = new Set(player.owned_skill_ids ?? []);
-      const alreadyOwned = owned.has(skill.skill_id);
-      if (!alreadyOwned) {
-        owned.add(skill.skill_id);
-        player.owned_skill_ids = Array.from(owned);
-        player.skill_levels[skill.skill_id] = player.skill_levels[skill.skill_id] ?? 1;
-        player.updated_at = new Date().toISOString();
-        pushPlayerMailboxNotification(db, player.player_id, {
-          category: 'GIFT',
-          title: 'Special Skill Unlocked',
-          message: `${skill.name} — ${getSkillEffectSummary(skill)}`,
-          details: `Reward Source: ${sourceId}`,
-        });
-      }
-      return {
-        status: 200 as const,
-        skillId: skill.skill_id,
-        alreadyOwned,
-        player: toClientPlayerState(db, playerId),
-      };
-    });
-    if (out.status !== 200) {
-      res.status(out.status).json({ error: out.error });
-      return;
-    }
-    res.json(out);
-  });
-
   /* ------------------------------------------------------------------ */
   /* 8. S-RANK LEADERBOARD & SEASON ELIGIBILITY                         */
   /* ------------------------------------------------------------------ */
@@ -2280,6 +1861,13 @@ export function createServerApp(store = new ServerStore()): express.Express {
         const sac = sacrificeDeckCard(clientPlayer, cardId);
         if (!sac.sacrificed) {
           return { status: 400 as const, error: 'Cannot sacrifice selected card.' };
+        }
+        const srcId = sac.sacrificed.sourceCardId ?? sac.sacrificed.id;
+        const gc = db.global_cards?.[srcId];
+        if (gc) {
+          const cur = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
+          gc.existingCount = Math.max(0, cur - 1);
+          gc.updated_at = new Date().toISOString();
         }
         applyLedgerSyncedState(db, player, sac.nextState, `CARD_SACRIFICE:${cardId}`);
         return {
@@ -2972,6 +2560,103 @@ export function createServerApp(store = new ServerStore()): express.Express {
     );
     if (!out.ok) {
       res.status(out.status).json({ error: out.error, ...(out.data ?? {}) });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/cards/delete-all', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const out = await store.runTransaction((db) =>
+      adminDeleteAllCards(db, actor, {
+        confirm: Boolean(body.confirm),
+        confirmationPhrase: typeof body.confirmationPhrase === 'string' ? body.confirmationPhrase : undefined,
+        mode: body.mode === 'convert_cores' || body.mode === 'remove' ? body.mode : undefined,
+      }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/effects/delete-all', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const out = await store.runTransaction((db) =>
+      adminDeleteAllEffects(db, actor, {
+        confirm: Boolean(body.confirm),
+        confirmationPhrase: typeof body.confirmationPhrase === 'string' ? body.confirmationPhrase : undefined,
+      }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/skills/delete-all', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const out = await store.runTransaction((db) =>
+      adminDeleteAllSkills(db, actor, {
+        confirm: Boolean(body.confirm),
+        confirmationPhrase: typeof body.confirmationPhrase === 'string' ? body.confirmationPhrase : undefined,
+      }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/bots/delete-all', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const out = await store.runTransaction((db) =>
+      adminDeleteAllBots(db, actor, {
+        confirm: Boolean(body.confirm),
+        confirmationPhrase: typeof body.confirmationPhrase === 'string' ? body.confirmationPhrase : undefined,
+      }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/scenarios/delete-all', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const out = await store.runTransaction((db) =>
+      adminDeleteAllScenarios(db, actor, {
+        confirm: Boolean(body.confirm),
+        confirmationPhrase: typeof body.confirmationPhrase === 'string' ? body.confirmationPhrase : undefined,
+      }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.status(out.status).json(out.data);
+  });
+
+  app.post('/api/admin/store/items/delete-all', async (req: AuthedRequest, res: Response) => {
+    const actor = req.adminCtx!;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const out = await store.runTransaction((db) =>
+      adminDeleteAllStoreItems(db, actor, {
+        confirm: Boolean(body.confirm),
+        confirmationPhrase: typeof body.confirmationPhrase === 'string' ? body.confirmationPhrase : undefined,
+      }),
+    );
+    if (!out.ok) {
+      res.status(out.status).json({ error: out.error });
       return;
     }
     res.status(out.status).json(out.data);

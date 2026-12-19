@@ -41,6 +41,7 @@ export interface RpgCardProps {
   serialNumber?: number;
   existingCount?: number;
   maxSupply?: number | null;
+  effectSummary?: string;
   className?: string;
 }
 
@@ -293,6 +294,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   serialNumber,
   existingCount,
   maxSupply,
+  effectSummary,
   className = '',
 }) => {
   const isCommon = rarity === 'COMMON';
@@ -305,7 +307,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const role = getCardRole(special);
   const roleStyle = ROLE_BODY_THEME[role];
   const microTag = getMicroSpecialTag(special);
-  const effectText = getCardEffectText(special, rarity, mythicPenalty);
+  const effectText = effectSummary?.trim() ? effectSummary : getCardEffectText(special, rarity, mythicPenalty);
   const displayHp = getCardDisplayHp({ atk, def, hp });
   const effectiveMaxHp = typeof maxHp === 'number' && maxHp > 0 ? maxHp : displayHp;
   const hpPct = Math.max(0, Math.min(1, displayHp / Math.max(1, effectiveMaxHp)));
@@ -331,6 +333,8 @@ export const RpgCard: React.FC<RpgCardProps> = ({
 
   const prevHpRef = useRef(displayHp);
   const [dropBurst, setDropBurst] = useState<{ delta: number; key: number; tipPct: number } | null>(null);
+  const prevSupplyRef = useRef(existingCount);
+  const [supplyTickKey, setSupplyTickKey] = useState<number | null>(null);
 
   useEffect(() => {
     const prevHp = prevHpRef.current;
@@ -345,6 +349,22 @@ export const RpgCard: React.FC<RpgCardProps> = ({
     prevHpRef.current = displayHp;
     return undefined;
   }, [displayHp, effectiveMaxHp]);
+
+  useEffect(() => {
+    const prev = prevSupplyRef.current;
+    if (
+      typeof prev === 'number' &&
+      typeof existingCount === 'number' &&
+      existingCount < prev
+    ) {
+      setSupplyTickKey(Date.now());
+      const timer = window.setTimeout(() => setSupplyTickKey(null), 660);
+      prevSupplyRef.current = existingCount;
+      return () => window.clearTimeout(timer);
+    }
+    prevSupplyRef.current = existingCount;
+    return undefined;
+  }, [existingCount]);
 
   const isSlot = size === 'slot';
   const isHand6 = size === 'hand6';
@@ -1141,8 +1161,11 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             {showFooterBarMeta && (
               <div className="flex items-center justify-between leading-none tabular-nums">
                 <span
+                  key={supplyTickKey ?? 'supply-steady'}
                   data-testid="card-serial-supply"
-                  className={`font-extrabold tracking-[0.11em] uppercase text-[#FFF6E9]/72 truncate ${
+                  className={`font-extrabold tracking-[0.11em] uppercase truncate ${
+                    supplyTickKey ? 'animate-supply-tick text-[#FF8FA3]' : 'text-[#FFF6E9]/72'
+                  } ${
                     isLarge ? 'text-[6.2px]' : isPack ? 'text-[5.2px]' : 'text-[4.5px]'
                   }`}
                 >

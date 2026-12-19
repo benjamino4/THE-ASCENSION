@@ -17,28 +17,12 @@ export type RoleSlot = 'WARRIOR' | 'SENTINEL' | 'MAGE';
 export const ROLE_SLOTS: RoleSlot[] = ['WARRIOR', 'SENTINEL', 'MAGE'];
 
 export type DuelPhase =
-  | 'PRE_MATCH'
   | 'PLANNING'
   | 'REVEAL'
   | 'CLASH_RESOLVE'
   | 'DUEL_END'
   | 'ARISE_SHATTER'
   | 'ARISE_EXTRACTED';
-
-export type TeamCommanderSide = 'PLAYER' | 'PARTNER';
-
-export type StrategyPingId = 'ALL_IN_WARRIOR' | 'GUARD_UP' | 'MAGE_BUFF';
-
-export const STRATEGY_PINGS: {
-  id: StrategyPingId;
-  label: string;
-  shortLabel: string;
-  role: RoleSlot;
-}[] = [
-  { id: 'ALL_IN_WARRIOR', label: 'ALL-IN WARRIOR', shortLabel: 'ALL-IN WAR', role: 'WARRIOR' },
-  { id: 'GUARD_UP', label: 'GUARD UP', shortLabel: 'GUARD UP', role: 'SENTINEL' },
-  { id: 'MAGE_BUFF', label: 'MAGE BUFF', shortLabel: 'MAGE BUFF', role: 'MAGE' },
-];
 
 export type EffectTriggerPhase =
   | 'PHASE_1_AUTO_CLASH'
@@ -72,6 +56,9 @@ export interface EffectParams {
   chainBonus?: number;
   extractionBoost?: number;
   onDeathAtkShard?: number;
+  healPlayerHp?: number;
+  damagePlayerHp?: number;
+  healCard?: number;
 }
 
 export interface DynamicEffectDef {
@@ -117,14 +104,15 @@ export interface ArenaCard {
   sourceCardId?: string;
   artSourceName?: string;
   effectId?: string;
+  effectName?: string;
+  effectSummary?: string;
+  effectParams?: EffectParams;
   starTier?: number;
   artMotifKey?: string;
   visualColor?: string;
   shadowExtractable?: boolean;
   statusTags?: string[];
   defeated?: boolean;
-  ownerSide?: TeamCommanderSide;
-  resonanceBonus?: number;
   serialNumber?: number;
   existingCount?: number;
   maxSupply?: number | null;
@@ -156,25 +144,6 @@ export interface GraveyardEntry {
   role: RoleSlot;
   turnLost: number;
   causeOfDeath: string;
-}
-
-export interface PartnerCardOffer {
-  card: ArenaCard;
-  fromSide: TeamCommanderSide;
-  targetRole: RoleSlot;
-  accepted: boolean;
-}
-
-export type CoinFace = 'HEADS' | 'TAILS';
-
-export interface LeaderDecisionInfo {
-  method: 'COIN_FLIP' | 'CLAIM_CLASH' | 'AUTO_CHOOSE';
-  winner: TeamCommanderSide;
-  coinCall?: CoinFace;
-  coinResult?: CoinFace;
-  playerCard?: ArenaCard;
-  partnerCard?: ArenaCard;
-  summary: string;
 }
 
 export interface ClashStatModifier {
@@ -272,7 +241,6 @@ export interface ClashSummary {
   escalationActive: boolean;
   playerAwakened: boolean;
   opponentAwakened: boolean;
-  resonanceTriggered: boolean;
   playerDefeatedIds: string[];
   opponentDefeatedIds: string[];
   logLines: [string, string];
@@ -289,15 +257,10 @@ export interface ColiseumDuelState {
   playerName: string;
   playerRank: PlayerRank;
   playerWinStreak: number;
-  partnerName: string;
   opponentName: string;
   opponentRank: PlayerRank;
   opponentRankLabel: string;
   isFinalTrial?: boolean;
-  leaderSide: TeamCommanderSide;
-  leaderDecision: LeaderDecisionInfo | null;
-  canSwapLeader: boolean;
-  leaderSwappedAfterTurn2: boolean;
   playerHp: number;
   playerMaxHp: number;
   opponentHp: number;
@@ -306,11 +269,6 @@ export interface ColiseumDuelState {
   opponentShield: number;
   playerHand: ArenaCard[];
   playerReserve: ArenaCard[];
-  partnerHand: ArenaCard[];
-  partnerReserve: ArenaCard[];
-  partnerOffer: PartnerCardOffer | null;
-  activePings: StrategyPingId[];
-  resonanceSlotsThisTurn: Partial<Record<RoleSlot, boolean>>;
   playerSlots: FormationSlots;
   playerSlotsLocked: LockedSlotsMap;
   opponentSlots: FormationSlots;
@@ -355,6 +313,7 @@ export interface ColiseumDuelState {
   usedSkillIdsDuel?: string[];
   usedSkillIdsPhase?: string[];
   tempStatBuffs?: TempSkillStatBuff[];
+  effectRegistry?: Record<string, DynamicEffectDef>;
   lastSkillActivation?: DuelSkillActivationRecord | null;
   playerLivingArt?: boolean;
   opponentLivingArt?: boolean;
@@ -823,6 +782,9 @@ function hydrateCard(
     sourceCardId?: string;
     artSourceName?: string;
     effectId?: string;
+    effectName?: string;
+    effectSummary?: string;
+    effectParams?: EffectParams;
     starTier?: number;
     artMotifKey?: string;
     visualColor?: string;
@@ -831,7 +793,6 @@ function hydrateCard(
     existingCount?: number;
     maxSupply?: number | null;
   },
-  ownerSide: TeamCommanderSide = 'PLAYER',
   liquidHpScale = 1,
 ): ArenaCard {
   const maxHp =
@@ -857,6 +818,9 @@ function hydrateCard(
     sourceCardId: raw.sourceCardId,
     artSourceName: raw.artSourceName,
     effectId: raw.effectId,
+    effectName: raw.effectName,
+    effectSummary: raw.effectSummary,
+    effectParams: raw.effectParams ? { ...raw.effectParams } : undefined,
     starTier: raw.starTier,
     artMotifKey: raw.artMotifKey,
     visualColor: raw.visualColor,
@@ -866,8 +830,6 @@ function hydrateCard(
     maxSupply: raw.maxSupply,
     statusTags: raw.penaltyTag ? [raw.penaltyTag] : [],
     defeated: currentHp <= 0,
-    ownerSide,
-    resonanceBonus: 0,
   };
 }
 
@@ -899,8 +861,8 @@ export const MATCH_DECK_POOL_SIZE = 6;
 
 export function buildPlayerArenaHand(deck: ShadowCard[]): ArenaCard[] {
   const { hand } = buildBalancedPool(
-    deck.map((c) => hydrateCard(c, 'PLAYER')),
-    RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, 'PLAYER')),
+    deck.map((c) => hydrateCard(c)),
+    RAW_FALLBACK_CARDS.map((r) => hydrateCard(r)),
   );
   return hand;
 }
@@ -1000,7 +962,7 @@ export function buildEquippedArenaPool(
     if (!slotId || seenIds.has(slotId)) continue;
     const raw = deckById.get(slotId);
     if (!raw || raw.destroyed) continue;
-    const hydrated = hydrateCard(raw, 'PLAYER', liquidHpScale);
+    const hydrated = hydrateCard(raw, liquidHpScale);
     if (hydrated.currentHp <= 0) continue;
     seenIds.add(slotId);
     exactEquipped.push(hydrated);
@@ -1048,9 +1010,9 @@ export function createInitialColiseumState(
     balanceConfig?: Partial<ArenaBalanceConfig>;
     playerLivingArt?: boolean;
     opponentLivingArt?: boolean;
+    effectRegistry?: Record<string, DynamicEffectDef>;
   },
 ): ColiseumDuelState {
-  const mode: ArenaMode = opts?.mode ?? '1v1';
   const playerName = opts?.playerName ?? '@SungJin';
   const playerRank: PlayerRank = opts?.playerRank ?? 'E';
   const playerWinStreak = opts?.playerWinStreak ?? 0;
@@ -1079,33 +1041,24 @@ export function createInitialColiseumState(
       ...deck.filter((c) => !c.equipped),
     ];
     const balanced = buildBalancedPool(
-      equippedFirst.map((c) => hydrateCard(c, 'PLAYER', liquidHpScale)),
-      RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, 'PLAYER', liquidHpScale)),
+      equippedFirst.map((c) => hydrateCard(c, liquidHpScale)),
+      RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, liquidHpScale)),
     );
     playerHand = balanced.hand;
     playerReserve = balanced.reserve;
   }
 
-  const { hand: partnerHand, reserve: partnerReserve } =
-    mode === '2v2'
-      ? buildBalancedPool(
-          RAW_KAEL_POOL.map((r) => hydrateCard(r, 'PARTNER', liquidHpScale)),
-          [],
-        )
-      : { hand: [], reserve: [] };
-
   const oppSource =
     opts?.customOpponentPool && opts.customOpponentPool.length >= 6
       ? opts.customOpponentPool.slice(0, 12)
       : RAW_VEX_POOL.slice(0, 6);
-  const opponentPool = oppSource.slice(0, 6).map((raw) => hydrateCard(raw, 'PLAYER', liquidHpScale));
-  const is2v2 = mode === '2v2';
+  const opponentPool = oppSource.slice(0, 6).map((raw) => hydrateCard(raw, liquidHpScale));
   const opponentRank: PlayerRank = isFinalTrial ? 'ASCENDED' : (opts?.opponentRank ?? 'B');
   const opponentName =
-    opts?.opponentName ?? (isFinalTrial ? '@FirstShadow' : is2v2 ? '@Vex & @Riven' : '@Vex');
+    opts?.opponentName ?? (isFinalTrial ? '@FirstShadow' : '@Vex');
   const opponentRankLabel =
     opts?.opponentRankLabel ??
-    (isFinalTrial ? 'PANTHEON TRIAL' : is2v2 ? `${opponentRank}-RANK DUO` : `${opponentRank}-RANK`);
+    (isFinalTrial ? 'PANTHEON TRIAL' : `${opponentRank}-RANK`);
   const upsetBonus = opponentRank !== playerRank;
   const extractionChancePct = calculateShadowExtractionChance({
     upsetBonus,
@@ -1114,7 +1067,7 @@ export function createInitialColiseumState(
   });
 
   return {
-    mode,
+    mode: '1v1',
     turn: 1,
     maxTurns: opts?.unlimitedTurns ? (opts.maxTurns ?? 999) : (opts?.maxTurns ?? 4),
     unlimitedTurns: Boolean(opts?.unlimitedTurns),
@@ -1126,19 +1079,15 @@ export function createInitialColiseumState(
     awakeningHpThreshold,
     playerLivingArt: Boolean(opts?.playerLivingArt),
     opponentLivingArt: Boolean(opts?.opponentLivingArt),
-    phase: is2v2 ? 'PRE_MATCH' : 'PLANNING',
+    effectRegistry: opts?.effectRegistry,
+    phase: 'PLANNING',
     playerName,
     playerRank,
     playerWinStreak,
-    partnerName: '@Kael',
     opponentName,
     opponentRank,
     opponentRankLabel,
     isFinalTrial,
-    leaderSide: 'PLAYER',
-    leaderDecision: null,
-    canSwapLeader: false,
-    leaderSwappedAfterTurn2: false,
     playerHp: baseCoreHp,
     playerMaxHp: baseCoreHp,
     opponentHp: baseCoreHp,
@@ -1147,11 +1096,6 @@ export function createInitialColiseumState(
     opponentShield: 0,
     playerHand,
     playerReserve,
-    partnerHand,
-    partnerReserve,
-    partnerOffer: null,
-    activePings: [],
-    resonanceSlotsThisTurn: {},
     playerSlots: createEmptySlots(),
     playerSlotsLocked: createUnlockedMap(),
     opponentSlots: createEmptySlots(),
@@ -1161,15 +1105,10 @@ export function createInitialColiseumState(
     pendingPlayerFormation: null,
     pendingOpponentFormation: null,
     lastClash: null,
-    combatLog: is2v2
-      ? [
-          `PRE-MATCH (15s) · Flip Gate Rune Coin (Heads/Tails) or Auto-Choose Leader!`,
-          `${playerName} & @Kael face ${opponentRankLabel} ${opponentName} (Shared ${baseCoreHp} HP).`,
-        ]
-      : [
-          `${opts?.unlimitedTurns ? 'Turn 1' : 'Turn 1/4'} · Place cards into WARRIOR, SENTINEL & MAGE (class match = Perfect Fit).`,
-          `${opponentName} is planning a hidden 3-card formation.`,
-        ],
+    combatLog: [
+      `${opts?.unlimitedTurns ? 'Turn 1' : 'Turn 1/4'} · Place cards into WARRIOR, SENTINEL & MAGE (class match = Perfect Fit).`,
+      `${opponentName} is planning a hidden 3-card formation.`,
+    ],
     winner: null,
     coresReward: 0,
     rpReward: 0,
@@ -1191,303 +1130,6 @@ export function createInitialColiseumState(
     strictEquippedDeck,
     damagedCards: [],
   };
-}
-
-export function getLeaderRoleBanner(state: ColiseumDuelState): {
-  leaderText: string;
-  partnerText: string;
-} {
-  if (state.leaderSide === 'PLAYER') {
-    return {
-      leaderText: `LEADER: ${state.playerName} — COMMANDER`,
-      partnerText: `PARTNER: ${state.partnerName} — TACTICIAN`,
-    };
-  }
-  return {
-    leaderText: `LEADER: ${state.partnerName} — COMMANDER`,
-    partnerText: `PARTNER: ${state.playerName} — TACTICIAN`,
-  };
-}
-
-export function resolvePreMatchCoinFlip(
-  state: ColiseumDuelState,
-  opts?: {
-    call?: CoinFace;
-    coinResult?: CoinFace;
-    autoChoose?: boolean;
-    forceWinner?: TeamCommanderSide;
-  },
-): ColiseumDuelState {
-  if (state.phase !== 'PRE_MATCH') return state;
-  const call: CoinFace = opts?.call ?? 'HEADS';
-  const coinResult: CoinFace =
-    opts?.coinResult ??
-    (opts?.forceWinner === 'PARTNER'
-      ? call === 'HEADS'
-        ? 'TAILS'
-        : 'HEADS'
-      : call);
-  const winner: TeamCommanderSide =
-    opts?.forceWinner ?? (call === coinResult ? 'PLAYER' : 'PARTNER');
-  const leaderName = winner === 'PLAYER' ? state.playerName : state.partnerName;
-  const partnerName = winner === 'PLAYER' ? state.partnerName : state.playerName;
-  const method = opts?.autoChoose ? 'AUTO_CHOOSE' : 'COIN_FLIP';
-
-  const base: ColiseumDuelState = {
-    ...state,
-    phase: 'PLANNING',
-    leaderSide: winner,
-    leaderDecision: {
-      method,
-      winner,
-      coinCall: call,
-      coinResult,
-      summary: opts?.autoChoose
-        ? `Auto-Choose flipped ${coinResult} → ${leaderName} leads!`
-        : `Called ${call} · Coin landed ${coinResult} → ${leaderName} leads!`,
-    },
-    combatLog: [
-      `LEADER: ${leaderName} — COMMANDER · PARTNER: ${partnerName} — TACTICIAN`,
-      winner === 'PLAYER'
-        ? 'Assign 3 cards face-down or accept @Kael offer (+1 Resonance)!'
-        : '@Kael commands board · Offer a card from your hand for +1 Resonance!',
-    ],
-  };
-
-  return seedAiPartnerTurnAssist(base);
-}
-
-export function resolveClaimLeadershipClash(
-  state: ColiseumDuelState,
-  opts?: { bothClaim?: boolean },
-): ColiseumDuelState {
-  if (state.phase !== 'PRE_MATCH') return state;
-  const bothClaim = opts?.bothClaim ?? true;
-  if (!bothClaim) {
-    return {
-      ...state,
-      phase: 'PLANNING',
-      leaderSide: 'PLAYER',
-      leaderDecision: {
-        method: 'CLAIM_CLASH',
-        winner: 'PLAYER',
-        summary: `${state.playerName} claimed uncontested Leadership.`,
-      },
-      combatLog: [
-        `LEADER: ${state.playerName} — COMMANDER · PARTNER: ${state.partnerName} — TACTICIAN`,
-        'Assign 3 cards face-down or accept @Kael offer (+1 Resonance)!',
-      ],
-    };
-  }
-
-  const pCard = [...state.playerHand].sort((a, b) => b.atk + b.def - (a.atk + a.def))[0];
-  const kCard = [...state.partnerHand].sort((a, b) => b.atk + b.def - (a.atk + a.def))[0];
-  const pScore = (pCard?.atk ?? 0) + (pCard?.def ?? 0);
-  const kScore = (kCard?.atk ?? 0) + (kCard?.def ?? 0);
-  const winner: TeamCommanderSide = pScore >= kScore ? 'PLAYER' : 'PARTNER';
-  const leaderName = winner === 'PLAYER' ? state.playerName : state.partnerName;
-
-  const base: ColiseumDuelState = {
-    ...state,
-    phase: 'PLANNING',
-    leaderSide: winner,
-    leaderDecision: {
-      method: 'CLAIM_CLASH',
-      winner,
-      playerCard: pCard,
-      partnerCard: kCard,
-      summary: `1-Card Clash: ${pCard?.name ?? 'Vanguard'} (${pScore}) vs ${kCard?.name ?? 'Partner'} (${kScore}) → ${leaderName} leads!`,
-    },
-    combatLog: [
-      `CLAIM CLASH: ${leaderName} wins Leadership (${pScore} vs ${kScore})!`,
-      winner === 'PLAYER'
-        ? 'Deploy 3 cards or accept @Kael offer for +1 Tactician Resonance!'
-        : '@Kael leads the board · Tap a card to OFFER TO LEADER!',
-    ],
-  };
-
-  return seedAiPartnerTurnAssist(base);
-}
-
-export function seedAiPartnerTurnAssist(state: ColiseumDuelState): ColiseumDuelState {
-  if (state.mode !== '2v2' || state.phase !== 'PLANNING') return state;
-  if (state.leaderSide !== 'PLAYER') return state;
-  if (state.partnerOffer) return state;
-
-  // @Kael as Partner proactively offers a high-value unassigned card for an open (or wounded) slot
-  const openOrWoundedRole =
-    ROLE_SLOTS.find((r) => state.playerSlots[r] === null) ??
-    ROLE_SLOTS.find((r) => {
-      const c = state.playerSlots[r];
-      return c !== null && c.currentHp < c.maxHp;
-    }) ??
-    'MAGE';
-
-  const offerCard =
-    state.partnerHand.find(
-      (c) =>
-        isCardAssignedToSlot(state.playerSlots, c.id) === null &&
-        doesCardMatchRole(c, openOrWoundedRole),
-    ) ??
-    state.partnerHand.find((c) => isCardAssignedToSlot(state.playerSlots, c.id) === null);
-
-  if (!offerCard) return state;
-
-  const ping: StrategyPingId =
-    openOrWoundedRole === 'WARRIOR'
-      ? 'ALL_IN_WARRIOR'
-      : openOrWoundedRole === 'SENTINEL'
-        ? 'GUARD_UP'
-        : 'MAGE_BUFF';
-
-  return {
-    ...state,
-    partnerOffer: {
-      card: offerCard,
-      fromSide: 'PARTNER',
-      targetRole: openOrWoundedRole,
-      accepted: false,
-    },
-    activePings: state.activePings.includes(ping)
-      ? state.activePings
-      : [...state.activePings, ping],
-  };
-}
-
-export function sendStrategyPing(
-  state: ColiseumDuelState,
-  ping: StrategyPingId,
-): ColiseumDuelState {
-  if (state.mode !== '2v2' || state.phase !== 'PLANNING') return state;
-  const meta = STRATEGY_PINGS.find((p) => p.id === ping);
-  const without = state.activePings.filter((p) => p !== ping);
-  const nextPings = [...without.slice(-2), ping];
-
-  return {
-    ...state,
-    activePings: nextPings,
-    combatLog: [
-      `STRATEGY PING: ${meta?.label ?? ping}!`,
-      state.combatLog[1],
-    ],
-  };
-}
-
-export function offerPartnerCard(
-  state: ColiseumDuelState,
-  cardId: string,
-  targetRole?: RoleSlot,
-): ColiseumDuelState {
-  if (state.mode !== '2v2' || state.phase !== 'PLANNING') return state;
-  const fromPlayer = state.playerHand.find((c) => c.id === cardId);
-  const fromPartner = state.partnerHand.find((c) => c.id === cardId);
-  const card = fromPlayer ?? fromPartner;
-  if (!card) return state;
-
-  const fromSide: TeamCommanderSide = fromPlayer ? 'PLAYER' : 'PARTNER';
-  const role = targetRole ?? getNativeRoleSlot(card);
-
-  return {
-    ...state,
-    partnerOffer: {
-      card,
-      fromSide,
-      targetRole: role,
-      accepted: false,
-    },
-    selectedHandCardId: null,
-    combatLog: [
-      `${fromSide === 'PLAYER' ? state.playerName : state.partnerName} offers ${card.name} for ${role} (+1 Resonance)!`,
-      state.leaderSide === 'PLAYER'
-        ? `Tap ACCEPT OFFER on ${role} to deploy with +1 Special.`
-        : `${state.partnerName} sees your offer — ready to deploy!`,
-    ],
-  };
-}
-
-export function acceptPartnerOffer(state: ColiseumDuelState): ColiseumDuelState {
-  if (state.mode !== '2v2' || state.phase !== 'PLANNING' || !state.partnerOffer) return state;
-  const { card, targetRole, accepted } = state.partnerOffer;
-  if (accepted) return state;
-
-  const existing = state.playerSlots[targetRole];
-  let nextPlayerReserve = state.playerReserve;
-  let nextPartnerReserve = state.partnerReserve;
-
-  // In 2v2, replacing an existing board survivor returns the wounded survivor to its owner's reserve pool
-  if (existing && state.playerSlotsLocked[targetRole]) {
-    if (existing.ownerSide === 'PARTNER') {
-      nextPartnerReserve = [...nextPartnerReserve, existing];
-    } else {
-      nextPlayerReserve = [...nextPlayerReserve, existing];
-    }
-  }
-
-  const resonantCard: ArenaCard = {
-    ...card,
-    resonanceBonus: 1,
-    statusTags: Array.from(new Set([...(card.statusTags ?? []), 'RESONANCE +1'])),
-  };
-
-  const nextSlots: FormationSlots = {
-    ...state.playerSlots,
-    [targetRole]: resonantCard,
-  };
-
-  // Clear lock flag on replaced slot so it flips face-down or enters freshly this turn
-  const nextLocks: LockedSlotsMap = {
-    ...state.playerSlotsLocked,
-    [targetRole]: false,
-  };
-
-  return {
-    ...state,
-    playerSlots: nextSlots,
-    playerSlotsLocked: nextLocks,
-    playerReserve: nextPlayerReserve,
-    partnerReserve: nextPartnerReserve,
-    partnerOffer: { ...state.partnerOffer, accepted: true },
-    resonanceSlotsThisTurn: {
-      ...state.resonanceSlotsThisTurn,
-      [targetRole]: true,
-    },
-    combatLog: [
-      `RESONANCE ACTIVE! Accepted ${card.name} into ${targetRole} (+1 Special)!`,
-      ROLE_SLOTS.every((r) => nextSlots[r] !== null)
-        ? 'All 3 sockets armed — tap LOCK & CLASH!'
-        : `Assign remaining ${ROLE_SLOTS.filter((r) => nextSlots[r] === null).join(' & ')}.`,
-    ],
-  };
-}
-
-export function swapLeaderAfterTurn2(state: ColiseumDuelState): ColiseumDuelState {
-  if (
-    state.mode !== '2v2' ||
-    state.phase !== 'PLANNING' ||
-    !state.canSwapLeader ||
-    state.leaderSwappedAfterTurn2
-  ) {
-    return state;
-  }
-
-  const nextLeader: TeamCommanderSide = state.leaderSide === 'PLAYER' ? 'PARTNER' : 'PLAYER';
-  const nextLeaderName = nextLeader === 'PLAYER' ? state.playerName : state.partnerName;
-  const nextPartnerName = nextLeader === 'PLAYER' ? state.partnerName : state.playerName;
-
-  const updated: ColiseumDuelState = {
-    ...state,
-    leaderSide: nextLeader,
-    canSwapLeader: false,
-    leaderSwappedAfterTurn2: true,
-    partnerOffer: null,
-    selectedHandCardId: null,
-    combatLog: [
-      `LEADER SWAPPED! ${nextLeaderName} now commands Turns 3–4!`,
-      `${nextPartnerName} supports as Tactician (Card Offer +1 Special).`,
-    ],
-  };
-
-  return seedAiPartnerTurnAssist(updated);
 }
 
 export function isCardAssignedToSlot(slots: FormationSlots, cardId: string): RoleSlot | null {
@@ -1514,9 +1156,7 @@ export function assignCardToRole(
 
   const isLockedSurvivor = state.playerSlotsLocked[role];
 
-  const card =
-    state.playerHand.find((c) => c.id === cardId) ??
-    (state.mode === '2v2' ? state.partnerHand.find((c) => c.id === cardId) : undefined);
+  const card = state.playerHand.find((c) => c.id === cardId);
   if (!card) return state;
 
   // Shadow cards are 1x per duel wildcard vessels
@@ -1540,18 +1180,13 @@ export function assignCardToRole(
   }
 
   let nextPlayerReserve = state.playerReserve;
-  let nextPartnerReserve = state.partnerReserve;
   const nextLocks: LockedSlotsMap = { ...state.playerSlotsLocked };
   const nextSlots: FormationSlots = { ...state.playerSlots };
 
   // Replace existing survivor cleanly during any Planning turn (retire replaced survivor to reserve)
   if (isLockedSurvivor && nextSlots[role]) {
     const replaced = nextSlots[role]!;
-    if (replaced.ownerSide === 'PARTNER') {
-      nextPartnerReserve = [...nextPartnerReserve, replaced];
-    } else {
-      nextPlayerReserve = [...nextPlayerReserve, replaced];
-    }
+    nextPlayerReserve = [...nextPlayerReserve, replaced];
     nextLocks[role] = false;
   }
 
@@ -1560,16 +1195,7 @@ export function assignCardToRole(
     nextSlots[prevRole] = null;
   }
 
-  const isPartnerCard = card.ownerSide === 'PARTNER';
-  const placedCard: ArenaCard = isPartnerCard
-    ? {
-        ...card,
-        resonanceBonus: 1,
-        statusTags: Array.from(new Set([...(card.statusTags ?? []), 'RESONANCE +1'])),
-      }
-    : card;
-
-  nextSlots[role] = placedCard;
+  nextSlots[role] = card;
 
   const isNativeFit = getNativeRoleSlot(card) === role;
   const isShadowFit = card.rarity === 'SHADOW' && !state.playerShadowPerfectFitUsed;
@@ -1580,10 +1206,6 @@ export function assignCardToRole(
     playerSlots: nextSlots,
     playerSlotsLocked: nextLocks,
     playerReserve: nextPlayerReserve,
-    partnerReserve: nextPartnerReserve,
-    resonanceSlotsThisTurn: isPartnerCard
-      ? { ...state.resonanceSlotsThisTurn, [role]: true }
-      : state.resonanceSlotsThisTurn,
     selectedHandCardId: null,
     combatLog: [
       isLockedSurvivor
@@ -1615,13 +1237,8 @@ export function unassignRoleSlot(
   };
 
   let nextPlayerReserve = state.playerReserve;
-  let nextPartnerReserve = state.partnerReserve;
   if (wasLockedSurvivor) {
-    if (existing.ownerSide === 'PARTNER') {
-      nextPartnerReserve = [...nextPartnerReserve, existing];
-    } else {
-      nextPlayerReserve = [...nextPlayerReserve, existing];
-    }
+    nextPlayerReserve = [...nextPlayerReserve, existing];
   }
 
   return {
@@ -1629,7 +1246,6 @@ export function unassignRoleSlot(
     playerSlots: nextSlots,
     playerSlotsLocked: nextLocks,
     playerReserve: nextPlayerReserve,
-    partnerReserve: nextPartnerReserve,
     selectedHandCardId: wasLockedSurvivor ? null : existing.id,
     combatLog: [
       wasLockedSurvivor
@@ -1735,28 +1351,10 @@ export function autoFillFormation(state: ColiseumDuelState): ColiseumDuelState {
   if (state.phase !== 'PLANNING') return state;
   let working = state;
 
-  // In 2v2, if a Partner offer is pending for an open slot, Leader/auto-assign accepts it first
-  if (working.mode === '2v2' && working.partnerOffer && !working.partnerOffer.accepted) {
-    const targetRole = working.partnerOffer.targetRole;
-    if (working.playerSlots[targetRole] === null) {
-      working = acceptPartnerOffer(working);
-    }
-  }
-
   for (const role of ROLE_SLOTS) {
     if (working.playerSlots[role]) continue;
-    const primaryPool =
-      working.mode === '2v2' && working.leaderSide === 'PARTNER'
-        ? working.partnerHand.filter((c) => isCardAssignedToSlot(working.playerSlots, c.id) === null)
-        : getUnassignedHandCards(working);
-    const secondaryPool =
-      working.mode === '2v2'
-        ? working.leaderSide === 'PARTNER'
-          ? getUnassignedHandCards(working)
-          : working.partnerHand.filter((c) => isCardAssignedToSlot(working.playerSlots, c.id) === null)
-        : [];
-    const combined = [...primaryPool, ...secondaryPool];
-    const match = combined.find((c) => doesCardMatchRole(c, role)) ?? combined[0];
+    const pool = getUnassignedHandCards(working);
+    const match = pool.find((c) => doesCardMatchRole(c, role)) ?? pool[0];
     if (match) {
       working = assignCardToRole(working, match.id, role);
     }
@@ -1803,9 +1401,7 @@ export function endPlanningPhase(
   opts?: { allowAutoFill?: boolean },
 ): ColiseumDuelState {
   if (state.phase !== 'PLANNING') return state;
-  const shouldAutoFill =
-    Boolean(opts?.allowAutoFill) || (state.mode === '2v2' && state.leaderSide === 'PARTNER');
-  const filledState = shouldAutoFill ? autoFillFormation(state) : state;
+  const filledState = opts?.allowAutoFill ? autoFillFormation(state) : state;
 
   const playerFormation: FormationSlots = {
     WARRIOR: filledState.playerSlots.WARRIOR,
@@ -1821,7 +1417,6 @@ export function endPlanningPhase(
     ),
   );
   const nextPlayerHand = filledState.playerHand.filter((c) => !newlyDeployedIds.has(c.id));
-  const nextPartnerHand = filledState.partnerHand.filter((c) => !newlyDeployedIds.has(c.id));
 
   const newlyDeployedOppIds = new Set(
     ROLE_SLOTS.filter((r) => !filledState.opponentSlotsLocked[r]).map((r) => opponentFormation[r].id),
@@ -1832,7 +1427,6 @@ export function endPlanningPhase(
     ...filledState,
     phase: 'REVEAL',
     playerHand: nextPlayerHand,
-    partnerHand: nextPartnerHand,
     opponentPool: nextOppPool,
     pendingPlayerFormation: playerFormation,
     pendingOpponentFormation: opponentFormation,
@@ -1881,7 +1475,7 @@ export function resolveFormationClash(
 
   const pForm = state.pendingPlayerFormation;
   const oForm = state.pendingOpponentFormation;
-  const registry = opts?.effectRegistry;
+  const registry = opts?.effectRegistry ?? state.effectRegistry;
   const scenarioMod = state.fromScenario ? opts?.activeScenario ?? null : null;
 
   const escalationActive = state.turn >= 3;
@@ -1925,11 +1519,6 @@ export function resolveFormationClash(
   const oMageFit = evalSlotFit(oForm.MAGE, 'MAGE', nextOShadowFitUsed);
   if (oMageFit.consumedShadowFit) nextOShadowFitUsed = true;
 
-  const warResonance = state.mode === '2v2' && Boolean(state.resonanceSlotsThisTurn.WARRIOR || pForm.WARRIOR?.resonanceBonus) ? 1 : 0;
-  const senResonance = state.mode === '2v2' && Boolean(state.resonanceSlotsThisTurn.SENTINEL || pForm.SENTINEL?.resonanceBonus) ? 1 : 0;
-  const mageResonance = state.mode === '2v2' && Boolean(state.resonanceSlotsThisTurn.MAGE || pForm.MAGE?.resonanceBonus) ? 1 : 0;
-  const resonanceTriggered = warResonance > 0 || senResonance > 0 || mageResonance > 0;
-
   // 1) MAGE PHASE
   const pMage = pForm.MAGE;
   const oMage = oForm.MAGE;
@@ -1952,27 +1541,18 @@ export function resolveFormationClash(
 
   const triggeredEffects: TriggeredEffectBadge[] = [];
 
-  if (resonanceTriggered) {
-    triggeredEffects.push({
-      side: 'PLAYER',
-      badge: 'RESONANCE +1',
-      text: `Tactician Partner offer boosted Special (+1)!`,
-      tone: 'cyan',
-    });
-  }
-
   if (pMage && cardHasActiveEffect(pMage)) {
     if (pMage.special === 'Heal') {
-      pHeal += 2 + mageEscBonus + mageResonance + pMageFitBonus;
+      pHeal += 2 + mageEscBonus + pMageFitBonus;
       triggeredEffects.push({
         side: 'PLAYER',
         badge: 'HEAL',
-        text: `+${pHeal} Player HP & +${2 + mageResonance + pMageFitBonus} Card HP`,
+        text: `+${pHeal} Player HP & +${2 + pMageFitBonus} Card HP`,
         tone: 'emerald',
       });
     } else if (pMage.special === 'Shield') {
-      pSentinelBuff += 2 + mageEscBonus + mageResonance + pMageFitBonus;
-      pShieldGrant += 2 + mageResonance + pMageFitBonus;
+      pSentinelBuff += 2 + mageEscBonus + pMageFitBonus;
+      pShieldGrant += 2 + pMageFitBonus;
       triggeredEffects.push({
         side: 'PLAYER',
         badge: 'SHIELD',
@@ -1980,31 +1560,31 @@ export function resolveFormationClash(
         tone: 'cyan',
       });
     } else if (pMage.special === 'Drain') {
-      pWarriorBuff += 1 + mageEscBonus + mageResonance + pMageFitBonus;
+      pWarriorBuff += 1 + mageEscBonus + pMageFitBonus;
       oWarriorBuff -= 1;
-      pHeal += 1 + mageResonance + pMageFitBonus;
+      pHeal += 1 + pMageFitBonus;
       triggeredEffects.push({
         side: 'PLAYER',
         badge: 'DRAIN',
-        text: `+${1 + mageEscBonus + mageResonance + pMageFitBonus} ATK, -1 foe ATK, +${1 + mageResonance + pMageFitBonus} HP`,
+        text: `+${1 + mageEscBonus + pMageFitBonus} ATK, -1 foe ATK, +${1 + pMageFitBonus} HP`,
         tone: 'violet',
       });
     } else if (pMage.special === 'Steal') {
       enemyGuardStolen = true;
-      pWarriorBuff += 1 + mageEscBonus + mageResonance + pMageFitBonus;
+      pWarriorBuff += 1 + mageEscBonus + pMageFitBonus;
       triggeredEffects.push({
         side: 'PLAYER',
         badge: 'STEAL',
-        text: `Stole enemy Guard DEF bonus (+${1 + mageEscBonus + mageResonance + pMageFitBonus} ATK)`,
+        text: `Stole enemy Guard DEF bonus (+${1 + mageEscBonus + pMageFitBonus} ATK)`,
         tone: 'amber',
       });
     } else {
       pWarriorEmpowered = true;
-      pWarriorBuff += 2 + mageEscBonus + mageResonance + pMageFitBonus;
+      pWarriorBuff += 2 + mageEscBonus + pMageFitBonus;
       triggeredEffects.push({
         side: 'PLAYER',
         badge: 'EMPOWER',
-        text: `+${2 + mageEscBonus + mageResonance + pMageFitBonus} Warrior ATK surge`,
+        text: `+${2 + mageEscBonus + pMageFitBonus} Warrior ATK surge`,
         tone: 'crimson',
       });
     }
@@ -2100,57 +1680,86 @@ export function resolveFormationClash(
     });
   }
 
-  const applyRegistryEffectForSide = (card: ArenaCard, side: 'PLAYER' | 'OPPONENT') => {
-    if (!card.effectId || !registry) return;
-    const eff = registry[card.effectId];
-    if (!eff || !eff.enabled) return;
-    if (eff.trigger_phase !== 'PHASE_1_AUTO_CLASH' && eff.trigger_phase !== 'PHASE_2_FLEX' && eff.trigger_phase !== 'POST_CLASH' && eff.trigger_phase !== 'ON_DEATH') {
+  const playerOnDeathEffects: Array<{ role: RoleSlot; cardName: string; effName: string; shard: number; coreHeal: number }> = [];
+  const oppOnDeathEffects: Array<{ role: RoleSlot; cardName: string; effName: string; shard: number; coreHeal: number }> = [];
+
+  const applyRegistryEffectForSide = (card: ArenaCard, role: RoleSlot, side: 'PLAYER' | 'OPPONENT') => {
+    if (!card.effectId) return;
+    const eff = registry?.[card.effectId];
+    if (eff && !eff.enabled) return;
+    const rawParams: EffectParams = {
+      ...(eff?.params ?? {}),
+      ...(card.effectParams ?? {}),
+    };
+    const p: EffectParams = {
+      ...rawParams,
+      coreHeal: rawParams.coreHeal ?? rawParams.healPlayerHp,
+      playerHpDamage: rawParams.playerHpDamage ?? rawParams.damagePlayerHp,
+      cardHeal: rawParams.cardHeal ?? rawParams.healCard,
+    };
+    const phase = eff?.trigger_phase ?? 'PHASE_1_AUTO_CLASH';
+    const target = eff?.target ?? 'SELF_WARRIOR';
+    const effName = eff?.name ?? card.effectName ?? card.effectId;
+    const effDesc = card.effectSummary || eff?.description_template || 'Custom effect triggered';
+
+    if (phase === 'ON_DEATH') {
+      const shard = Math.max(0, Math.min(5, Math.round(p.onDeathAtkShard ?? p.atkBoost ?? p.playerHpDamage ?? 1)));
+      const deathHeal = Math.max(0, Math.round(p.coreHeal ?? 0));
+      if (side === 'PLAYER') {
+        playerOnDeathEffects.push({ role, cardName: card.name, effName, shard, coreHeal: deathHeal });
+        if (role === 'SENTINEL') pOnDeathAtkShard += shard;
+      } else {
+        oppOnDeathEffects.push({ role, cardName: card.name, effName, shard, coreHeal: deathHeal });
+        if (role === 'SENTINEL') oOnDeathAtkShard += shard;
+      }
       return;
     }
-    const p = eff.params ?? {};
-    const sign = side === 'PLAYER' ? 1 : -1;
 
-    if (eff.trigger_phase === 'ON_DEATH') {
-      const shard = Math.max(0, Math.min(3, Math.round(p.onDeathAtkShard ?? p.atkBoost ?? 1)));
-      if (side === 'PLAYER') pOnDeathAtkShard += shard;
-      else oOnDeathAtkShard += shard;
+    if (phase !== 'PHASE_1_AUTO_CLASH' && phase !== 'PHASE_2_FLEX' && phase !== 'POST_CLASH') {
       return;
     }
 
     if (p.atkBoost) {
-      if (eff.target === 'ENEMY') {
+      if (target === 'ENEMY') {
         if (side === 'PLAYER') oWarriorBuff += p.atkBoost;
         else pWarriorBuff += p.atkBoost;
+      } else if (target === 'BOTH') {
+        pWarriorBuff += p.atkBoost;
+        oWarriorBuff += p.atkBoost;
       } else {
         if (side === 'PLAYER') pWarriorBuff += p.atkBoost;
         else oWarriorBuff += p.atkBoost;
       }
     }
     if (p.atkReduce) {
-      if (eff.target === 'ENEMY' || eff.target === 'BOTH') {
+      if (target === 'BOTH') {
+        pWarriorBuff -= p.atkReduce;
+        oWarriorBuff -= p.atkReduce;
+      } else {
         if (side === 'PLAYER') oWarriorBuff -= p.atkReduce;
         else pWarriorBuff -= p.atkReduce;
       }
-      if (eff.target !== 'ENEMY') {
-        if (side === 'PLAYER' && eff.target === 'BOTH') pWarriorBuff -= p.atkReduce;
-        else if (eff.target !== 'BOTH') {
-          if (side === 'PLAYER') oWarriorBuff -= p.atkReduce;
-          else pWarriorBuff -= p.atkReduce;
-        }
-      }
     }
     if (p.defBoost) {
-      if (eff.target === 'ENEMY') {
+      if (target === 'ENEMY') {
         if (side === 'PLAYER') oSentinelBuff += p.defBoost;
         else pSentinelBuff += p.defBoost;
+      } else if (target === 'BOTH') {
+        pSentinelBuff += p.defBoost;
+        oSentinelBuff += p.defBoost;
       } else {
         if (side === 'PLAYER') pSentinelBuff += p.defBoost;
         else oSentinelBuff += p.defBoost;
       }
     }
     if (p.defReduce) {
-      if (side === 'PLAYER') oSentinelBuff -= p.defReduce;
-      else pSentinelBuff -= p.defReduce;
+      if (target === 'BOTH') {
+        pSentinelBuff -= p.defReduce;
+        oSentinelBuff -= p.defReduce;
+      } else {
+        if (side === 'PLAYER') oSentinelBuff -= p.defReduce;
+        else pSentinelBuff -= p.defReduce;
+      }
     }
     if (p.shield) {
       if (side === 'PLAYER') {
@@ -2201,7 +1810,7 @@ export function resolveFormationClash(
       if (side === 'PLAYER') oSentinelBuff -= p.exposeDef;
       else pSentinelBuff -= p.exposeDef;
     }
-    if (p.chainBonus && (state.mode === '2v2' || state.turn >= 2)) {
+    if (p.chainBonus && state.turn >= 2) {
       if (side === 'PLAYER') pWarriorBuff += p.chainBonus;
       else oWarriorBuff += p.chainBonus;
     }
@@ -2214,20 +1823,19 @@ export function resolveFormationClash(
       else oMythicRecoil += p.recoil;
     }
 
-    void sign;
     triggeredEffects.push({
       side,
-      badge: eff.name.toUpperCase().slice(0, 18),
-      text: `${card.name}: ${eff.description_template}`,
+      badge: effName.toUpperCase().slice(0, 18),
+      text: `${card.name}: ${effDesc}`,
       tone: side === 'PLAYER' ? 'violet' : 'amber',
     });
   };
 
-  for (const card of [pForm.WARRIOR, pForm.SENTINEL, pForm.MAGE]) {
-    if (card) applyRegistryEffectForSide(card, 'PLAYER');
-  }
-  for (const card of [oForm.WARRIOR, oForm.SENTINEL, oForm.MAGE]) {
-    if (card) applyRegistryEffectForSide(card, 'OPPONENT');
+  for (const role of ROLE_SLOTS) {
+    const pCard = pForm[role];
+    if (pCard) applyRegistryEffectForSide(pCard, role, 'PLAYER');
+    const oCard = oForm[role];
+    if (oCard) applyRegistryEffectForSide(oCard, role, 'OPPONENT');
   }
 
   // Mythic Penalty Enforcement (Mythic cards carry clear drawbacks)
@@ -2277,14 +1885,14 @@ export function resolveFormationClash(
   const pWarRoleDelta = pWarFit.perfectFit ? pfWarAtk : 0;
   const pWarEscDelta = pWar && escalationActive ? 2 : 0;
   const pWarAwakeDelta = pWar && playerAwakened ? 2 : 0;
-  const pWarDoubleDelta = pWar ? (cardHasActiveEffect(pWar) && pWar.special === 'Double Attack' ? 2 : 0) + warResonance : 0;
+  const pWarDoubleDelta = pWar && cardHasActiveEffect(pWar) && pWar.special === 'Double Attack' ? 2 : 0;
   const pWarEmpowerDelta = pWar && pWarriorEmpowered ? 2 : 0;
 
   const pWarMods: ClashStatModifier[] = pWar
     ? [
         ...(pWarFrozenDelta !== 0 ? [{ label: 'Frozen', delta: pWarFrozenDelta }] : []),
         ...(pWarRoleDelta !== 0 ? [{ label: 'Perfect Fit', delta: pWarRoleDelta }] : []),
-        ...(pWarDoubleDelta !== 0 ? [{ label: cardHasActiveEffect(pWar) && pWar.special === 'Double Attack' ? '2x Strike' : 'Resonance', delta: pWarDoubleDelta }] : []),
+        ...(pWarDoubleDelta !== 0 ? [{ label: '2x Strike', delta: pWarDoubleDelta }] : []),
         ...(pWarriorBuff !== 0 ? [{ label: 'Mage', delta: pWarriorBuff }] : []),
         ...(pWarEmpowerDelta !== 0 ? [{ label: 'Empower', delta: pWarEmpowerDelta }] : []),
         ...(pWarEscDelta !== 0 ? [{ label: 'T3 Esc', delta: pWarEscDelta }] : []),
@@ -2317,18 +1925,16 @@ export function resolveFormationClash(
     ? Math.max(1, oWar.atk + oWarMods.reduce((sum, m) => sum + m.delta, 0))
     : 0;
 
-  // Sentinels DEF mods (+1 Perfect Fit, +1 Resonance on Sentinel Special if Partner offered Sentinel)
+  // Sentinels DEF mods (+1 Perfect Fit)
   const pSenFrozenDelta = pSen?.penaltyTag ? getEffectiveCardDef(pSen) - pSen.def : 0;
   const pSenGuardDelta = !playerGuardStolen && pSenFit.perfectFit ? pfSenDef : 0;
   const pSenEscDelta = pSen && escalationActive ? 2 : 0;
   const pSenAwakeDelta = pSen && playerAwakened ? 2 : 0;
-  const pSenResDelta = pSen && cardHasActiveEffect(pSen) && pSen.special === 'Shield' ? senResonance : 0;
   const pSenMods: ClashStatModifier[] = pSen
     ? [
         ...(pSenFrozenDelta !== 0 ? [{ label: 'Frozen', delta: pSenFrozenDelta }] : []),
         ...(pSenGuardDelta !== 0 ? [{ label: 'Perfect Fit', delta: pSenGuardDelta }] : []),
         ...(pSentinelBuff !== 0 ? [{ label: 'Shield', delta: pSentinelBuff }] : []),
-        ...(pSenResDelta !== 0 ? [{ label: 'Resonance', delta: pSenResDelta }] : []),
         ...(state.playerShield !== 0 ? [{ label: 'Ward', delta: state.playerShield }] : []),
         ...(pSenEscDelta !== 0 ? [{ label: 'T3 Esc', delta: pSenEscDelta }] : []),
         ...(pSenAwakeDelta !== 0 ? [{ label: 'Awake', delta: pSenAwakeDelta }] : []),
@@ -2442,7 +2048,7 @@ export function resolveFormationClash(
 
   // Mage vs Mage backline pressure + Exposed Sentinel breakthrough damage
   const pMagePower = pMage
-    ? getEffectiveCardAtk(pMage) + getEffectiveCardDef(pMage) + pMageFitBonus + mageEscBonus + mageResonance
+    ? getEffectiveCardAtk(pMage) + getEffectiveCardDef(pMage) + pMageFitBonus + mageEscBonus
     : 0;
   const oMagePower = oMage
     ? getEffectiveCardAtk(oMage) + getEffectiveCardDef(oMage) + oMageFitBonus + mageEscBonus
@@ -2459,8 +2065,52 @@ export function resolveFormationClash(
   const pUnabsorbedMageOverflow = !oMage && pBreakthroughToMage > 0 ? Math.max(1, Math.floor(pBreakthroughToMage / 2)) : 0;
   const oUnabsorbedMageOverflow = !pMage && oBreakthroughToMage > 0 ? Math.max(1, Math.floor(oBreakthroughToMage / 2)) : 0;
 
-  const totalCoreDamageToOpponent = pCoreBreakthrough + pMageCoreDmg + pUnabsorbedMageOverflow + oMythicRecoil + pOnDeathCoreBonus + pDirectPlayerDmgToOpp;
-  const totalCoreDamageToPlayer = oCoreBreakthrough + oMageCoreDmg + oUnabsorbedMageOverflow + pMythicRecoil + oOnDeathCoreBonus + oDirectPlayerDmgToPlayer;
+  // Trigger ON_DEATH effects for any defeated role (Warrior, Sentinel, or Mage)
+  let extraPlayerOnDeathToOpp = 0;
+  let extraOppOnDeathToPlayer = 0;
+  for (const d of playerOnDeathEffects) {
+    const fell =
+      d.role === 'WARRIOR'
+        ? pWarAfterHp <= 0
+        : d.role === 'SENTINEL'
+          ? pSenFell
+          : pMageAfterHp <= 0;
+    if (fell) {
+      if (d.role !== 'SENTINEL') extraPlayerOnDeathToOpp += d.shard;
+      if (d.coreHeal > 0) pHeal += d.coreHeal;
+      if (d.role !== 'SENTINEL' && (d.shard > 0 || d.coreHeal > 0)) {
+        triggeredEffects.push({
+          side: 'PLAYER',
+          badge: d.effName.toUpperCase().slice(0, 18),
+          text: `${d.cardName} On-Death: ${d.shard > 0 ? `-${d.shard} Enemy HP` : ''}${d.coreHeal > 0 ? ` +${d.coreHeal} Player HP` : ''}`,
+          tone: 'violet',
+        });
+      }
+    }
+  }
+  for (const d of oppOnDeathEffects) {
+    const fell =
+      d.role === 'WARRIOR'
+        ? oWarAfterHp <= 0
+        : d.role === 'SENTINEL'
+          ? oSenFell
+          : oMageAfterHp <= 0;
+    if (fell) {
+      if (d.role !== 'SENTINEL') extraOppOnDeathToPlayer += d.shard;
+      if (d.coreHeal > 0) oHeal += d.coreHeal;
+      if (d.role !== 'SENTINEL' && (d.shard > 0 || d.coreHeal > 0)) {
+        triggeredEffects.push({
+          side: 'OPPONENT',
+          badge: d.effName.toUpperCase().slice(0, 18),
+          text: `${d.cardName} On-Death: ${d.shard > 0 ? `-${d.shard} Player HP` : ''}${d.coreHeal > 0 ? ` +${d.coreHeal} Foe HP` : ''}`,
+          tone: 'amber',
+        });
+      }
+    }
+  }
+
+  const totalCoreDamageToOpponent = pCoreBreakthrough + pMageCoreDmg + pUnabsorbedMageOverflow + oMythicRecoil + pOnDeathCoreBonus + extraPlayerOnDeathToOpp + pDirectPlayerDmgToOpp;
+  const totalCoreDamageToPlayer = oCoreBreakthrough + oMageCoreDmg + oUnabsorbedMageOverflow + pMythicRecoil + oOnDeathCoreBonus + extraOppOnDeathToPlayer + oDirectPlayerDmgToPlayer;
 
   const playerRemainingScore =
     pWarAfterHp + pSenAfterHp + pMageAfterHp + totalCoreDamageToOpponent * 4;
@@ -2474,7 +2124,7 @@ export function resolveFormationClash(
         ? 'OPPONENT'
         : 'DRAW';
 
-  const pHealCardBonus = (pMage && cardHasActiveEffect(pMage) && pMage.special === 'Heal' ? 2 + mageResonance + pMageFitBonus : 0) + pCustomCardHeal - pCustomCardDamage;
+  const pHealCardBonus = (pMage && cardHasActiveEffect(pMage) && pMage.special === 'Heal' ? 2 + pMageFitBonus : 0) + pCustomCardHeal - pCustomCardDamage;
   const oHealCardBonus = (oMage && cardHasActiveEffect(oMage) && oMage.special === 'Heal' ? 2 + oMageFitBonus : 0) + oCustomCardHeal - oCustomCardDamage;
 
   const buildPostClashCard = (
@@ -2493,7 +2143,6 @@ export function resolveFormationClash(
     if (!defeated) {
       if (healedHp <= 3) tags.push('WOUNDED');
       if (isExposed) tags.push('EXPOSED');
-      if (card.resonanceBonus && state.mode === '2v2') tags.push('RESONANCE +1');
       if (role === 'WARRIOR') {
         if ((side === 'PLAYER' && pWarriorEmpowered) || (side === 'OPPONENT' && oWarriorEmpowered)) {
           tags.push('EMPOWER +2');
@@ -2827,7 +2476,6 @@ export function resolveFormationClash(
     escalationActive,
     playerAwakened,
     opponentAwakened,
-    resonanceTriggered,
     playerDefeatedIds,
     opponentDefeatedIds,
     logLines: [line1, line2],
@@ -2899,22 +2547,6 @@ export function advanceAfterClash(
     seenPlayerIds.add(c.id);
     return true;
   });
-  const cleanPartnerHand =
-    state.mode === '2v2'
-      ? state.partnerHand.filter((c) => {
-          if (c.defeated || c.currentHp <= 0 || seenPlayerIds.has(c.id)) return false;
-          seenPlayerIds.add(c.id);
-          return true;
-        })
-      : [];
-  const cleanPartnerReserve =
-    state.mode === '2v2'
-      ? state.partnerReserve.filter((c) => {
-          if (c.defeated || c.currentHp <= 0 || seenPlayerIds.has(c.id)) return false;
-          seenPlayerIds.add(c.id);
-          return true;
-        })
-      : [];
   const seenOppIds = new Set<string>([...oppGraveIds, ...oppSlotIds]);
   const cleanOpponentPool = state.opponentPool.filter((c) => {
     if (c.defeated || c.currentHp <= 0 || seenOppIds.has(c.id)) return false;
@@ -2924,10 +2556,7 @@ export function advanceAfterClash(
 
   const emptySlotsNeeded = ROLE_SLOTS.filter((r) => state.playerSlots[r] === null).length;
   const totalAvailableToTeam =
-    cleanPlayerHand.length +
-    cleanPlayerReserve.length +
-    cleanPartnerHand.length +
-    cleanPartnerReserve.length;
+    cleanPlayerHand.length + cleanPlayerReserve.length;
   const playerExhausted = playerAliveInSlots === 0 && totalAvailableToTeam === 0;
   const opponentExhausted = oppAliveInSlots === 0 && cleanOpponentPool.length === 0;
   const insufficientCards =
@@ -2957,16 +2586,14 @@ export function advanceAfterClash(
           ? 'Vessel Exhausted — insufficient cards'
           : undefined;
 
-    const is2v2 = state.mode === '2v2';
-    const coresReward = isDraw ? 20 : is2v2 ? (playerWon ? 70 : 18) : playerWon ? 60 : 12;
-    const mvpBonusCores = is2v2 && playerWon ? 10 : 0;
+    const coresReward = isDraw ? 20 : playerWon ? 60 : 12;
+    const mvpBonusCores = 0;
     const rpCalc = calculateRpChange({
       won: playerWon,
       isDraw,
       playerRank: state.playerRank,
       opponentRank: state.opponentRank,
       winStreak: state.playerWinStreak,
-      is2v2,
     });
     const rpReward = rpCalc.rpDelta;
 
@@ -2990,12 +2617,13 @@ export function advanceAfterClash(
         : null;
 
     let extractBoostFromRegistry = 0;
-    if (opts?.effectRegistry) {
-      for (const c of state.playedCards) {
-        if (c.effectId && opts.effectRegistry[c.effectId]?.enabled) {
-          const eff = opts.effectRegistry[c.effectId]!;
-          if (eff.trigger_phase === 'ON_EXTRACT' && eff.params?.extractionBoost) {
-            extractBoostFromRegistry += eff.params.extractionBoost;
+    for (const c of state.playedCards) {
+      if (c.effectId) {
+        const eff = opts?.effectRegistry?.[c.effectId];
+        if (!eff || eff.enabled) {
+          const mergedBoost = c.effectParams?.extractionBoost ?? eff?.params?.extractionBoost ?? 0;
+          if ((eff?.trigger_phase === 'ON_EXTRACT' || !eff) && mergedBoost > 0) {
+            extractBoostFromRegistry += mergedBoost;
           }
         }
       }
@@ -3086,9 +2714,7 @@ export function advanceAfterClash(
           : playerWon
             ? opponentExhausted
               ? `VICTORY · Enemy vessels exhausted! +${rpReward} RP · +${coresReward} Cores`
-              : is2v2
-                ? `2v2 VICTORY · ${state.playerName} & ${state.partnerName} win! +${rpReward} RP (+${mvpBonusCores} MVP Cores)`
-                : `VICTORY · ${state.playerName} defeated ${state.opponentName}! +${rpReward} RP · +${coresReward} Cores`
+              : `VICTORY · ${state.playerName} defeated ${state.opponentName}! +${rpReward} RP · +${coresReward} Cores`
             : defeatReason
               ? `DEFEAT · ${defeatReason} (${rpReward} RP).`
               : `DEFEAT · ${state.opponentName} broke the formation (${rpReward} RP).`,
@@ -3111,11 +2737,6 @@ export function advanceAfterClash(
   const nextPlayerReserve = cleanPlayerReserve.slice(playerNeed);
   const nextHand = [...cleanPlayerHand, ...playerDrawn].slice(0, ACTIVE_HAND_LIMIT);
 
-  const partnerNeed = state.mode === '2v2' ? Math.max(0, ACTIVE_HAND_LIMIT - cleanPartnerHand.length) : 0;
-  const partnerDrawn = cleanPartnerReserve.slice(0, partnerNeed);
-  const nextPartnerReserve = cleanPartnerReserve.slice(partnerNeed);
-  const nextPartnerHand = [...cleanPartnerHand, ...partnerDrawn].slice(0, ACTIVE_HAND_LIMIT);
-
   const nextTurn = state.turn + 1;
 
   const nextPlayerLocks: LockedSlotsMap = {
@@ -3130,22 +2751,14 @@ export function advanceAfterClash(
   };
 
   const openSlots = ROLE_SLOTS.filter((r) => state.playerSlots[r] === null);
-  const enableSwapAfterTurn2 =
-    state.mode === '2v2' && nextTurn >= 3 && !state.leaderSwappedAfterTurn2;
 
   const nextState: ColiseumDuelState = {
     ...state,
     turn: nextTurn,
     phase: 'PLANNING',
-    canSwapLeader: enableSwapAfterTurn2,
     playerHand: nextHand,
     playerReserve: nextPlayerReserve,
-    partnerHand: nextPartnerHand,
-    partnerReserve: nextPartnerReserve,
     opponentPool: cleanOpponentPool,
-    partnerOffer: null,
-    activePings: [],
-    resonanceSlotsThisTurn: {},
     playerSlotsLocked: nextPlayerLocks,
     opponentSlotsLocked: nextOppLocks,
     selectedHandCardId: null,
@@ -3153,9 +2766,7 @@ export function advanceAfterClash(
     pendingOpponentFormation: null,
     combatLog: [
       nextTurn === 3
-        ? state.mode === '2v2'
-          ? `TURN 3 ESCALATION · SWAP LEADER UNLOCKED (+2 WAR · +1 MAG · +2 SEN)`
-          : `TURN 3 ESCALATION · WARRIOR +2 ATK · MAGE +1 BUFF · SENTINEL +2 DEF`
+        ? `TURN 3 ESCALATION · WARRIOR +2 ATK · MAGE +1 BUFF · SENTINEL +2 DEF`
         : openSlots.length > 0
           ? `Fill destroyed slot(s): ${openSlots.join(', ')}`
           : `Survivors hold! Tap LOCK & CLASH or swap wounded`,
@@ -3165,7 +2776,7 @@ export function advanceAfterClash(
     ],
   };
 
-  return seedAiPartnerTurnAssist(clearTemporaryPhaseSkillModifiers(nextState));
+  return clearTemporaryPhaseSkillModifiers(nextState);
 }
 
 export function triggerAriseShatter(state: ColiseumDuelState): ColiseumDuelState {

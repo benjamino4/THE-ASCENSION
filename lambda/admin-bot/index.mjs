@@ -7,6 +7,12 @@ import {
   adminCreateBot,
   adminCreateCard,
   adminCreateEffect,
+  adminDeleteAllBots,
+  adminDeleteAllCards,
+  adminDeleteAllEffects,
+  adminDeleteAllScenarios,
+  adminDeleteAllSkills,
+  adminDeleteAllStoreItems,
   adminDeleteBot,
   adminDeleteCard,
   adminDeleteEffect,
@@ -416,6 +422,61 @@ export function createAdminBotHandler(store = createLambdaStore()) {
     if (action === 'delete-scenario') {
       const out = await store.runTransaction((db) =>
         adminDeleteScenario(db, actor, String(body.scenarioId ?? '')),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'delete-all-cards') {
+      const out = await store.runTransaction((db) =>
+        adminDeleteAllCards(db, actor, {
+          confirm: Boolean(body.confirm),
+          confirmationPhrase: typeof body.confirmationPhrase === 'string' ? body.confirmationPhrase : undefined,
+          mode: body.mode === 'convert_cores' || body.mode === 'remove' ? body.mode : undefined,
+        }),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'delete-all-effects') {
+      const out = await store.runTransaction((db) =>
+        adminDeleteAllEffects(db, actor, {
+          confirm: Boolean(body.confirm),
+          confirmationPhrase: typeof body.confirmationPhrase === 'string' ? body.confirmationPhrase : undefined,
+        }),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'delete-all-skills') {
+      const out = await store.runTransaction((db) =>
+        adminDeleteAllSkills(db, actor, {
+          confirm: Boolean(body.confirm),
+          confirmationPhrase: typeof body.confirmationPhrase === 'string' ? body.confirmationPhrase : undefined,
+        }),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'delete-all-bots') {
+      const out = await store.runTransaction((db) =>
+        adminDeleteAllBots(db, actor, {
+          confirm: Boolean(body.confirm),
+          confirmationPhrase: typeof body.confirmationPhrase === 'string' ? body.confirmationPhrase : undefined,
+        }),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'delete-all-scenarios') {
+      const out = await store.runTransaction((db) =>
+        adminDeleteAllScenarios(db, actor, {
+          confirm: Boolean(body.confirm),
+          confirmationPhrase: typeof body.confirmationPhrase === 'string' ? body.confirmationPhrase : undefined,
+        }),
+      );
+      return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
+    }
+    if (action === 'delete-all-store-items') {
+      const out = await store.runTransaction((db) =>
+        adminDeleteAllStoreItems(db, actor, {
+          confirm: Boolean(body.confirm),
+          confirmationPhrase: typeof body.confirmationPhrase === 'string' ? body.confirmationPhrase : undefined,
+        }),
       );
       return jsonResponse(out.status, out.ok ? out.data : { error: out.error });
     }

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { EffectParams } from '../src/arenaEngine.ts';
 import {
   MAX_CARD_UPGRADE_LEVEL,
   getCardBaseStats,
@@ -73,6 +74,7 @@ export interface CardInventoryRecord {
   penalty_tag?: string;
   art_source_name?: string;
   effect_id?: string;
+  effect_params?: EffectParams;
   star_tier?: CardStarTier;
   art_motif_key?: string;
   visual_color?: string;

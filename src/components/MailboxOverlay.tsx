@@ -316,7 +316,10 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 e.stopPropagation();
                 setPreviewCard(item.cardPreview ?? null);
               }}
-              className="rounded-full px-3 py-1 bg-[#16121A] border border-[#F5B94A]/65 text-[11px] font-bold text-[#F5B94A] cursor-pointer active:scale-95 transition-transform"
+              className="rounded-full px-3.5 py-1 bg-[#221A2A] border border-[#F5B94A]/70 text-[11px] font-extrabold text-[#FFD479] cursor-pointer active:scale-95 transition-transform"
+              style={{
+                boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.34), 0 2px 0 #100C14',
+              }}
             >
               View Card
             </button>
@@ -329,7 +332,10 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 e.stopPropagation();
                 triggerSingleCardDismiss(item);
               }}
-              className="apple-cta-green rounded-full px-3 py-1 text-[11px] font-extrabold cursor-pointer active:scale-95 transition-transform"
+              className="apple-cta-green rounded-full px-3.5 py-1 text-[11px] font-extrabold cursor-pointer active:scale-95 transition-transform"
+              style={{
+                boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.42), 0 2px 0 #100C14',
+              }}
             >
               Mark Read
             </button>
@@ -505,7 +511,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
           }}
         >
           <div
-            className="apple-card relative overflow-hidden rounded-[28px] p-4 flex flex-col items-center gap-3 max-w-[308px] w-full animate-mail-stack-spring"
+            className="apple-card relative overflow-hidden rounded-[28px] p-4 flex flex-col items-center gap-3 max-w-[314px] w-full animate-mail-stack-spring"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-full flex items-center justify-between gap-2">
@@ -522,22 +528,37 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
               </button>
             </div>
 
-            <RpgCard
-              cardId={previewCard.id}
-              name={previewCard.name}
-              rarity={previewCard.rarity}
-              atk={previewCard.atk}
-              def={previewCard.def}
-              hp={previewCard.hp}
-              maxHp={previewCard.hp}
-              special={previewCard.special}
-              mythicPenalty={previewCard.mythicPenalty}
-              starTier={previewCard.starTier}
-              artMotifKey={previewCard.artMotifKey}
-              existingCount={previewCard.existingCount ?? 0}
-              maxSupply={previewCard.maxSupply}
-              size="hero"
-            />
+            <div
+              className="relative w-full py-2 flex items-center justify-center rounded-2xl"
+              style={{
+                background:
+                  'radial-gradient(circle at 50% 50%, rgba(245,185,74,0.18) 0%, rgba(35,28,42,0.5) 60%, transparent 100%)',
+              }}
+            >
+              <RpgCard
+                cardId={previewCard.id}
+                name={previewCard.name}
+                rarity={previewCard.rarity}
+                atk={previewCard.atk}
+                def={previewCard.def}
+                hp={previewCard.hp}
+                maxHp={previewCard.hp}
+                special={previewCard.special}
+                mythicPenalty={previewCard.mythicPenalty}
+                starTier={previewCard.starTier}
+                artMotifKey={previewCard.artMotifKey}
+                existingCount={previewCard.existingCount ?? 0}
+                maxSupply={previewCard.maxSupply}
+                effectSummary={previewCard.effectSummary}
+                size="hero"
+              />
+            </div>
+
+            {previewCard.effectSummary && (
+              <p className="w-full rounded-xl bg-[#16121A]/90 border border-[#F5B94A]/30 px-3 py-1.5 text-[11px] font-bold text-[#FFD479] text-center">
+                {previewCard.effectSummary}
+              </p>
+            )}
 
             <p className="text-[12px] font-semibold text-white/65 text-center">
               {previewCard.rarity} · {previewCard.special} · Card HP {previewCard.hp} · Supply{' '}
@@ -545,6 +566,17 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 {previewCard.existingCount ?? 0} / {previewCard.maxSupply ?? '∞'}
               </span>
             </p>
+
+            <button
+              type="button"
+              onClick={() => setPreviewCard(null)}
+              className="w-full h-10 rounded-full bg-[#221A2A] border border-white/16 text-[12px] font-extrabold text-[#FFF6E9] cursor-pointer active:scale-95 transition-transform"
+              style={{
+                boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.28), 0 2px 0 #100C14',
+              }}
+            >
+              Close Preview
+            </button>
           </div>
         </div>
       )}

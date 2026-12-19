@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  acceptPartnerOffer,
   applyFlexCardSwap,
   applyFlexCardTribute,
   assignCardToRole,
@@ -8,23 +7,15 @@ import {
   completeAriseExtraction,
   createInitialColiseumState,
   doesCardMatchRole,
-  getLeaderRoleBanner,
   getNativeRoleSlot,
   getPlayerSkillMonarchLevel,
   hasSovereignsEchoEquipped,
   isCardAssignedToSlot,
-  offerPartnerCard,
-  resolveClaimLeadershipClash,
-  resolvePreMatchCoinFlip,
   ROLE_SLOTS,
-  sendStrategyPing,
-  STRATEGY_PINGS,
-  swapLeaderAfterTurn2,
   triggerAriseShatter,
   unassignRoleSlot,
   type ArenaCard,
   type ClashSummary,
-  type CoinFace,
   type ColiseumDuelState,
   type DuelSkillActivationRecord,
   type GraveyardEntry,
@@ -48,10 +39,8 @@ import {
   type SkillBoostStat,
 } from '../gameState';
 import {
-  MISSING_API_BASE_ERROR,
   activateServerSkill,
   assignServerBattleSlots,
-  createServer2v2Lobby,
   endServerBattlePhase,
   fetchAiMove,
   flexBattleCard,
@@ -66,18 +55,14 @@ import {
   CloseRuneIcon,
   GraveyardSkullIcon,
   GuardShieldIcon,
-  RankCrestShield,
   StrikeSwordIcon,
   TcgCardBackSvg,
-  VexBossCrestSvg,
 } from '../icons';
 import {
   ArenaBoard25D,
   CrackedEmptySocket,
-  GateRuneCoin3D,
   ImpactIndicatorOverlay,
   MageBuffChannelOverlay,
-  PartnerTransferRibbonSvg,
   ShatterShardsBurstSvg,
   type ClashSubPhase,
 } from './ArenaBoardSvg';
@@ -106,11 +91,11 @@ interface ArenaColiseumProps {
     duel: unknown;
     lobbyId?: string;
   };
+  onBase?: () => void;
   onClose: () => void;
   onNotice: (msg: string) => void;
 }
 
-const PRE_MATCH_SECONDS = 15;
 const TURN_TIMER_SECONDS = 40;
 const REVEAL_DURATION_MS = 650;
 const CLASH_DURATION_MS = 4900;
@@ -1028,6 +1013,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   botId,
   opponent,
   matchedBattle,
+  onBase,
   onClose,
   onNotice,
 }) => {
@@ -1051,23 +1037,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         ? `${opponent.rank}-RANK${opponent.type === 'BOT' ? ' BOT' : ''}`
         : undefined,
       unlimitedTurns: true,
+      effectRegistry: player.dynamicEffects,
     });
   });
   const [initializingBattle, setInitializingBattle] = useState<boolean>(true);
-  const [secondsLeft, setSecondsLeft] = useState<number>(
-    mode === '2v2' ? PRE_MATCH_SECONDS : TURN_TIMER_SECONDS,
-  );
+  const [secondsLeft, setSecondsLeft] = useState<number>(TURN_TIMER_SECONDS);
   const [flipReady, setFlipReady] = useState<boolean>(false);
   const [clashSubPhase, setClashSubPhase] = useState<ClashSubPhase>('MAGE_CHANNEL');
   const [lungePulse, setLungePulse] = useState<boolean>(false);
   const [fadeMathPlaque, setFadeMathPlaque] = useState<boolean>(false);
-  const [coinPhase, setCoinPhase] = useState<'IDLE' | 'FLIPPING' | 'LANDED'>('IDLE');
-  const [coinTargetFace, setCoinTargetFace] = useState<CoinFace>('HEADS');
-  const [coinCall, setCoinCall] = useState<CoinFace | null>(null);
-  const [coinResultLeaderSide, setCoinResultLeaderSide] = useState<'PLAYER' | 'PARTNER'>('PLAYER');
-  const [coinLandedText, setCoinLandedText] = useState<string | null>(null);
   const [graveyardModalSide, setGraveyardModalSide] = useState<'PLAYER' | 'OPPONENT' | null>(null);
-  const [activeHandTab, setActiveHandTab] = useState<'PLAYER' | 'PARTNER'>('PLAYER');
   const [selectedFlexCardId, setSelectedFlexCardId] = useState<string | null>(null);
   const [flexDrawerOpen, setFlexDrawerOpen] = useState<boolean>(false);
   const [planningSubPhase, setPlanningSubPhase] = useState<'CLASH' | 'FLEX'>('CLASH');
@@ -1080,8 +1059,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const skillFxTimerRef = useRef<number | null>(null);
   const prevGraveCountRef = useRef({ player: 0, opponent: 0 });
   const outcomeAppliedRef = useRef(false);
-  const coinTimersRef = useRef<number[]>([]);
-  const pendingCoinDuelRef = useRef<ColiseumDuelState | null>(null);
   const duelRef = useRef(duel);
   duelRef.current = duel;
 
@@ -1101,9 +1078,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const battleReadyPromiseRef = useRef<Promise<void>>(Promise.resolve());
   const assignQueueRef = useRef<Promise<void>>(Promise.resolve());
   const submittingPhaseRef = useRef(false);
-
-  const is2v2 = duel.mode === '2v2';
-  const coinFlipping = coinPhase !== 'IDLE';
 
   const startServerSession = (epoch: number) => {
     setInitializingBattle(true);
@@ -1136,10 +1110,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           return;
         }
 
-        const res =
-          mode === '2v2' && !botId && !opponent
-            ? await createServer2v2Lobby({ fromScenario })
-            : await startServerBattle({ mode, fromScenario, isFinalTrial, botId, opponent });
+        const res = await startServerBattle({ mode, fromScenario, isFinalTrial, botId, opponent });
 
         if (battleEpochRef.current !== epoch) return;
         serverSessionRef.current = {
@@ -1178,25 +1149,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     };
   }, [mode, fromScenario, isFinalTrial, botId, matchedBattle?.battleId]);
 
-  const clearCoinTimers = () => {
-    coinTimersRef.current.forEach((id) => window.clearTimeout(id));
-    coinTimersRef.current = [];
-  };
-
-  useEffect(() => {
-    return () => clearCoinTimers();
-  }, []);
-
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (graveyardModalSide) setGraveyardModalSide(null);
-        else onClose();
+        else (onBase ?? onClose)();
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose, graveyardModalSide]);
+  }, [onBase, onClose, graveyardModalSide]);
 
   const enqueueSlotsSync = (slots: Partial<Record<RoleSlot, string | null>>) => {
     assignQueueRef.current = assignQueueRef.current
@@ -1228,27 +1190,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         });
       })
       .catch(() => {});
-  };
-
-  const resolvePreMatchWithServer = async (
-    method: 'COIN_FLIP' | 'AUTO_CHOOSE' | 'CLAIM_CLASH',
-    call?: CoinFace,
-  ) => {
-    await battleReadyPromiseRef.current;
-    const session = serverSessionRef.current;
-    const cur = duelRef.current;
-    const nextDuel =
-      method === 'CLAIM_CLASH'
-        ? resolveClaimLeadershipClash(cur)
-        : resolvePreMatchCoinFlip(cur, {
-            call: call ?? 'HEADS',
-            autoChoose: method === 'AUTO_CHOOSE',
-          });
-    return {
-      battleId: session?.battleId ?? 'preview-local',
-      leaderDecision: nextDuel.leaderDecision,
-      duel: nextDuel,
-    };
   };
 
   const submitEndPhaseToServer = async (timeoutAutoAssign: boolean) => {
@@ -1296,9 +1237,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           seed: `preview-${cur.turn}`,
           nonce: `local-${cur.mode}`,
           slots: slotsPayload,
-          allowAutoFill: timeoutAutoAssign || (cur.mode === '2v2' && cur.leaderSide === 'PARTNER'),
+          allowAutoFill: timeoutAutoAssign,
           shadowMonarchLevel,
           sovereignsEchoEquipped,
+          effectRegistry: player.dynamicEffects,
         });
         if (sim.error) {
           throw new Error(sim.error);
@@ -1369,7 +1311,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         ...prev,
         phase: 'REVEAL',
         playerHand: prev.playerHand.filter((c) => !deployedIds.has(c.id)),
-        partnerHand: prev.partnerHand.filter((c) => !deployedIds.has(c.id)),
         pendingPlayerFormation: revealedPlayerForm,
         pendingOpponentFormation: revealedOppForm,
         combatLog: [
@@ -1384,23 +1325,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     }
   };
 
-  // 15s Pre-Match Countdown (2v2) & 40s Planning Countdown (1v1 & 2v2)
+  // 40s Planning Countdown
   useEffect(() => {
-    if ((duel.phase !== 'PRE_MATCH' && duel.phase !== 'PLANNING') || initializingBattle) return;
-    if (duel.phase === 'PRE_MATCH' && coinPhase !== 'IDLE') return;
-    const limit = duel.phase === 'PRE_MATCH' ? PRE_MATCH_SECONDS : TURN_TIMER_SECONDS;
-    setSecondsLeft(limit);
+    if (duel.phase !== 'PLANNING' || initializingBattle) return;
+    setSecondsLeft(TURN_TIMER_SECONDS);
 
     const interval = window.setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           window.clearInterval(interval);
-          const curPhase = duelRef.current.phase;
-          if (curPhase === 'PRE_MATCH') {
-            void resolvePreMatchWithServer('AUTO_CHOOSE')
-              .then((res) => setDuel(res.duel))
-              .catch(() => {});
-          } else if (curPhase === 'PLANNING') {
+          if (duelRef.current.phase === 'PLANNING') {
             onNotice('Time out — auto-assigned best-fit formation.');
             void submitEndPhaseToServer(true);
           }
@@ -1411,7 +1345,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     }, 1000);
 
     return () => window.clearInterval(interval);
-  }, [duel.phase, duel.turn, initializingBattle, coinPhase]);
+  }, [duel.phase, duel.turn, initializingBattle]);
 
   // Stage A: Simultaneous 3D flip upon entering REVEAL
   useEffect(() => {
@@ -1492,12 +1426,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     return () => window.clearTimeout(t);
   }, [duel.phase]);
 
-  // Reset hand tab & enter Phase 2 Tactical Flex seamlessly after Turn 1 when reserves exist
+  // Enter Phase 2 Tactical Flex seamlessly after Turn 1 when reserves exist
   useEffect(() => {
-    setActiveHandTab('PLAYER');
     setSelectedFlexCardId(null);
     setPlanningSubPhase(duel.turn >= 2 ? 'FLEX' : 'CLASH');
-  }, [duel.turn, duel.leaderSide]);
+  }, [duel.turn]);
 
   // Pulse & bounce Graveyard Skull Medallion when any card is lost
   useEffect(() => {
@@ -1522,81 +1455,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     };
   }, [duel.playerGraveyard.length, duel.opponentGraveyard.length]);
 
-  const handleEnterAfterCoinLand = () => {
-    clearCoinTimers();
-    const pendingDuel = pendingCoinDuelRef.current;
-    pendingCoinDuelRef.current = null;
-    setCoinPhase('IDLE');
-    setCoinLandedText(null);
-    if (pendingDuel) {
-      setDuel(pendingDuel);
-    }
-  };
-
-  const handleCoinFlipChoice = async (call: CoinFace) => {
-    if (duel.phase !== 'PRE_MATCH' || coinPhase !== 'IDLE' || initializingBattle) return;
-    clearCoinTimers();
-    try {
-      const res = await resolvePreMatchWithServer('COIN_FLIP', call);
-      const resultFace: CoinFace = res.leaderDecision?.coinResult ?? call;
-      const playerLeads = res.duel.leaderSide === 'PLAYER';
-      pendingCoinDuelRef.current = res.duel;
-      setCoinCall(call);
-      setCoinTargetFace(resultFace);
-      setCoinResultLeaderSide(res.duel.leaderSide);
-      setCoinPhase('FLIPPING');
-      setCoinLandedText(null);
-
-      const landId = window.setTimeout(() => {
-        setCoinPhase('LANDED');
-        setCoinLandedText(
-          `${resultFace}! ${
-            playerLeads
-              ? `${res.duel.playerName} CALLED RIGHT`
-              : `${res.duel.partnerName} TAKES COMMAND`
-          }`,
-        );
-      }, 2200);
-
-      const doneId = window.setTimeout(() => {
-        pendingCoinDuelRef.current = null;
-        setCoinPhase('IDLE');
-        setCoinLandedText(null);
-        setDuel(res.duel);
-      }, 4200);
-
-      coinTimersRef.current = [landId, doneId];
-    } catch (err) {
-      onNotice(err instanceof Error ? err.message : 'Coin flip failed.');
-    }
-  };
-
-  const handleAutoChooseLeader = async () => {
-    if (duel.phase !== 'PRE_MATCH' || coinPhase !== 'IDLE' || initializingBattle) return;
-    clearCoinTimers();
-    try {
-      const res = await resolvePreMatchWithServer('AUTO_CHOOSE');
-      setDuel(res.duel);
-    } catch (err) {
-      onNotice(err instanceof Error ? err.message : 'Leader selection failed.');
-    }
-  };
-
-  const handleClaimLeadershipClash = async () => {
-    if (duel.phase !== 'PRE_MATCH' || coinPhase !== 'IDLE' || initializingBattle) return;
-    clearCoinTimers();
-    try {
-      const res = await resolvePreMatchWithServer('CLAIM_CLASH');
-      setDuel(res.duel);
-    } catch (err) {
-      onNotice(err instanceof Error ? err.message : 'Leadership claim failed.');
-    }
-  };
-
   const handleCardTap = (cardId: string) => {
     if (duel.phase !== 'PLANNING' || initializingBattle) return;
     const assignedSlot = isCardAssignedToSlot(duel.playerSlots, cardId);
-    if (assignedSlot && activeHandTab === 'PLAYER' && duel.leaderSide === 'PLAYER') {
+    if (assignedSlot) {
       setDuel((cur) => {
         const next = unassignRoleSlot(cur, assignedSlot);
         enqueueSlotsSync({
@@ -1616,17 +1478,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
   const handleSocketTap = (role: RoleSlot) => {
     if (duel.phase !== 'PLANNING' || initializingBattle) return;
-    if (is2v2 && duel.leaderSide === 'PARTNER') {
-      if (duel.selectedHandCardId) {
-        const offerCardId = duel.selectedHandCardId;
-        setDuel((cur) => offerPartnerCard(cur, offerCardId, role));
-        onNotice(`Offered card to @Kael for ${role}!`);
-      } else {
-        onNotice('@Kael commands this turn — tap a card in your hand to OFFER TO LEADER.');
-      }
-      return;
-    }
-
     const existing = duel.playerSlots[role];
     const selectedId = duel.selectedHandCardId;
 
@@ -1686,33 +1537,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         return next;
       });
     }
-  };
-
-  const handleOfferSelectedCard = () => {
-    if (!is2v2 || duel.phase !== 'PLANNING' || !duel.selectedHandCardId || initializingBattle) return;
-    const card =
-      duel.playerHand.find((c) => c.id === duel.selectedHandCardId) ??
-      duel.partnerHand.find((c) => c.id === duel.selectedHandCardId);
-    if (!card) return;
-    const targetRole = getNativeRoleSlot(card);
-    setDuel((cur) => offerPartnerCard(cur, card.id, targetRole));
-    onNotice(`Transfer Ribbon linked ${card.name} → ${targetRole} (+1 Special)!`);
-  };
-
-  const handleAcceptPartnerOffer = () => {
-    if (!is2v2 || duel.phase !== 'PLANNING' || !duel.partnerOffer || initializingBattle) return;
-    setDuel((cur) => acceptPartnerOffer(cur));
-  };
-
-  const handleSendPing = (pingId: (typeof STRATEGY_PINGS)[number]['id']) => {
-    if (!is2v2 || duel.phase !== 'PLANNING' || initializingBattle) return;
-    setDuel((cur) => sendStrategyPing(cur, pingId));
-  };
-
-  const handleSwapLeader = () => {
-    if (!duel.canSwapLeader || initializingBattle) return;
-    setDuel((cur) => swapLeaderAfterTurn2(cur));
-    onNotice('Leader role swapped for Turns 3–4!');
   };
 
   const handleEndPhase = () => {
@@ -1890,9 +1714,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   };
 
   const handleRestart = () => {
-    clearCoinTimers();
-    setCoinPhase('IDLE');
-    setCoinLandedText(null);
     outcomeAppliedRef.current = false;
     setDuel(
       createInitialColiseumState(player.deck, {
@@ -1903,7 +1724,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         playerRank: player.rank,
         playerWinStreak: player.streak,
         isFinalTrial,
+        opponentName: opponent?.name,
+        opponentRank: opponent?.rank,
+        opponentRankLabel: opponent
+          ? `${opponent.rank}-RANK${opponent.type === 'BOT' ? ' BOT' : ''}`
+          : undefined,
         unlimitedTurns: true,
+        effectRegistry: player.dynamicEffects,
       }),
     );
     const epoch = battleEpochRef.current + 1;
@@ -1914,40 +1741,19 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const escalationActive = duel.turn >= 3;
   const playerAwakened = duel.playerHp <= 3;
   const opponentAwakened = duel.opponentHp <= 3;
-  const isPreMatch = duel.phase === 'PRE_MATCH';
   const isPlanning = duel.phase === 'PLANNING';
   const isRevealing = duel.phase === 'REVEAL';
   const isResolving = duel.phase === 'CLASH_RESOLVE';
   const readyToEndPhase = isPlanning && !initializingBattle;
   const assignedCount = ROLE_SLOTS.filter((r) => duel.playerSlots[r] !== null).length;
 
-  // Strictly 3 active cards max in hand; Flex holds up to 2 cards visible from Reserve
-  const visibleHandCards =
-    is2v2 && activeHandTab === 'PARTNER'
-      ? duel.partnerHand.slice(0, 3)
-      : duel.playerHand.slice(0, 3);
+  const visibleHandCards = duel.playerHand.slice(0, 3);
   const flexCards = duel.playerReserve.slice(0, 2);
-  const activeReserveCount =
-    is2v2 && activeHandTab === 'PARTNER'
-      ? duel.partnerReserve.length
-      : duel.playerReserve.length;
+  const activeReserveCount = duel.playerReserve.length;
 
   const selectedHandCard = duel.selectedHandCardId
-    ? duel.playerHand.find((c) => c.id === duel.selectedHandCardId) ??
-      duel.partnerHand.find((c) => c.id === duel.selectedHandCardId) ??
-      null
+    ? duel.playerHand.find((c) => c.id === duel.selectedHandCardId) ?? null
     : null;
-
-  const showOfferAction =
-    is2v2 &&
-    isPlanning &&
-    selectedHandCard !== null &&
-    (activeHandTab === 'PARTNER' || duel.leaderSide === 'PARTNER');
-
-  const showTransferRibbon =
-    is2v2 && isPlanning && duel.partnerOffer !== null && !duel.partnerOffer.accepted;
-
-  const banner = getLeaderRoleBanner(duel);
 
   const activeClash = isResolving ? duel.lastClash : null;
   const coreDrainReached =
@@ -2017,7 +1823,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   return (
     <div
       role="region"
-      aria-label={is2v2 ? '2v2 Twin Vessel Command Arena' : 'Astral Coliseum Arena'}
+      aria-label="Astral Coliseum Arena"
       data-testid="arena-screen"
       data-mode={duel.mode}
       className="rpg-contain absolute inset-0 bottom-0 z-50 h-[100dvh] w-full overflow-hidden"
@@ -2052,7 +1858,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           escalationActive={escalationActive}
           playerAwakened={playerAwakened}
           opponentAwakened={opponentAwakened}
-          chainDoubleActive={Boolean(activeClash?.resonanceTriggered)}
+          chainDoubleActive={false}
           shattering={duel.phase === 'ARISE_SHATTER'}
           revealing={isRevealing}
           resolving={isResolving}
@@ -2122,7 +1928,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             ) : isResolving && activeClash ? (
               <div
                 aria-live="polite"
-                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#FFF6E9]/20 max-w-[290px] text-center"
+                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#FFF6E9]/20 max-w-[310px] text-center"
               >
                 <p className="text-[8.5px] font-bold text-[#FFF6E9] truncate">
                   {activeClash.clashWinner === 'PLAYER'
@@ -2130,27 +1936,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     : activeClash.clashWinner === 'OPPONENT'
                       ? `CLASH LOST · ${activeClash.mageBreakdown.summaryLine}`
                       : `CLASH DRAW · ${activeClash.mageBreakdown.summaryLine}`}
+                  {(activeClash.triggeredEffects?.length ?? 0) > 0
+                    ? ` · ${activeClash.triggeredEffects![0]}`
+                    : ''}
                 </p>
-              </div>
-            ) : showTransferRibbon && duel.partnerOffer ? (
-              <div className="relative z-35 translate-y-[34px]">
-                {duel.leaderSide === 'PLAYER' ? (
-                  <button
-                    type="button"
-                    data-testid="accept-partner-offer-btn"
-                    onClick={handleAcceptPartnerOffer}
-                    className="rounded-full px-2.5 py-[2px] bg-gradient-to-r from-[#2ABF84] via-[#F5B94A] to-[#F26B7A] border border-[#FFF6E9] text-[8px] font-black tracking-wider text-[#141117] uppercase cursor-pointer active:scale-95 whitespace-nowrap"
-                  >
-                    ACCEPT {duel.partnerName} OFFER: {duel.partnerOffer.card.name.split(',')[0]} → {duel.partnerOffer.targetRole} (+1)
-                  </button>
-                ) : (
-                  <div
-                    data-testid="partner-offer-pending-badge"
-                    className="rounded-full px-2.5 py-[2px] bg-[#231C2A] border border-[#3DDC97] text-[8px] font-black text-[#FFF6E9] uppercase whitespace-nowrap"
-                  >
-                    OFFERED → {duel.partnerOffer.targetRole} (+1 RESONANCE)
-                  </div>
-                )}
               </div>
             ) : escalationActive ? (
               <span className="rounded-full px-2 py-[1px] bg-[#6E2233] border border-[#FFD479]/65 text-[7px] font-black text-[#FFF6E9] uppercase whitespace-nowrap">
@@ -2237,14 +2026,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             })()}
           </div>
 
-          {/* 2v2 PARTNER TRANSFER RIBBON */}
-          {showTransferRibbon && duel.partnerOffer && (
-            <PartnerTransferRibbonSvg
-              targetRole={duel.partnerOffer.targetRole}
-              className="absolute inset-0 z-25"
-            />
-          )}
-
           {/* STAGE 1: DRAMATIC MAGE DARKENING CAST + RIBBONS + TARGET AURA RINGS */}
           {activeClash && clashSubPhase === 'MAGE_CHANNEL' && (
             <MageBuffChannelOverlay clash={activeClash} />
@@ -2305,7 +2086,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           </div>
         </div>
 
-        {/* FLOATING TOP-RIGHT: OPPONENT GRAVEYARD & EXIT (+ 2v2 TWIN BANNER WHEN 2v2) */}
+        {/* FLOATING TOP-RIGHT: OPPONENT GRAVEYARD & EXIT */}
         <div
           className="absolute z-30 flex flex-col items-end gap-1.5"
           style={{ top: 10, right: 10 }}
@@ -2348,7 +2129,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
                   navigator.vibrate(10);
                 }
-                onClose();
+                (onBase ?? onClose)();
               }}
               aria-label="Exit arena"
               className="btn-close-rune w-9 h-9 rounded-full bg-[#241B29] border border-white/15 flex items-center justify-center cursor-pointer"
@@ -2357,48 +2138,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               <CloseRuneIcon className="w-6 h-6" />
             </button>
           </div>
-
-          {is2v2 && (
-            <div
-              data-testid="twin-vessel-banner"
-              className="flex flex-col items-end gap-1"
-            >
-              <span className="rounded-full px-2 py-[2px] bg-[#231C2A] border border-[#F5B94A]/65 text-[7px] font-black text-[#FFD479] whitespace-nowrap">
-                {banner.leaderText}
-              </span>
-              <div className="flex items-center gap-1">
-                {STRATEGY_PINGS.map((ping) => {
-                  const active = duel.activePings.includes(ping.id);
-                  return (
-                    <button
-                      key={ping.id}
-                      type="button"
-                      data-testid={`ping-${ping.id}`}
-                      disabled={!isPlanning}
-                      onClick={() => handleSendPing(ping.id)}
-                      className={`rounded-full px-1.5 py-[1.5px] text-[6.5px] font-black uppercase cursor-pointer border ${
-                        active
-                          ? 'bg-[#5A3A12] border-[#F5B94A] text-[#FFF6E9]'
-                          : 'bg-[#231C2A] border-[#FFF6E9]/16 text-[#B8A9C9]'
-                      }`}
-                    >
-                      {ping.shortLabel}
-                    </button>
-                  );
-                })}
-              </div>
-              {duel.canSwapLeader && (
-                <button
-                  type="button"
-                  data-testid="swap-leader-btn"
-                  onClick={handleSwapLeader}
-                  className="apple-cta-green rounded-full px-2.5 py-[2px] text-[7px] font-black uppercase tracking-wider cursor-pointer active:scale-95"
-                >
-                  SWAP LEADER
-                </button>
-              )}
-            </div>
-          )}
         </div>
 
         {/* 2A) PLAYER HUD & CHUNKY CIRCLE CONTROLS (Strict non-overlapping band above bottom hand) */}
@@ -2425,7 +2164,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             <div className="flex flex-col gap-1">
               <div className="arena-capsule-player rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[9px] leading-none whitespace-nowrap">
                 <span className="font-extrabold text-[#FFF6E9] max-w-[74px] truncate">
-                  {is2v2 ? `${player.username} & ${duel.partnerName}` : player.username}
+                  {player.username}
                 </span>
                 <span className="text-[#FFF6E9]/35" aria-hidden="true">·</span>
                 <span className="font-extrabold text-[#2BE07A] tabular-nums">
@@ -2477,20 +2216,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     FLEX · {activeReserveCount}
                   </span>
                 </button>
-
-                {is2v2 && (
-                  <button
-                    type="button"
-                    data-testid={activeHandTab === 'PLAYER' ? 'tab-partner-hand' : 'tab-my-hand'}
-                    onClick={() =>
-                      setActiveHandTab((cur) => (cur === 'PLAYER' ? 'PARTNER' : 'PLAYER'))
-                    }
-                    className="h-8 px-2 rounded-full bg-[#1C2C2A] border border-[#2BE0C8]/55 text-[8px] font-extrabold text-[#2BE0C8] uppercase cursor-pointer active:scale-95"
-                    style={{ boxShadow: '0 2.5px 0 #100C14' }}
-                  >
-                    {activeHandTab === 'PLAYER' ? `→ ${duel.partnerName}` : '→ ME'}
-                  </button>
-                )}
               </div>
             </div>
           </div>
@@ -2518,8 +2243,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           <div className="flex items-center gap-1.5">
             <TimerRingBadge
               secondsLeft={secondsLeft}
-              maxSeconds={isPreMatch ? PRE_MATCH_SECONDS : TURN_TIMER_SECONDS}
-              active={isPlanning || isPreMatch}
+              maxSeconds={TURN_TIMER_SECONDS}
+              active={isPlanning}
               tone="cyan"
             >
               <span
@@ -2527,7 +2252,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   secondsLeft <= 8 && isPlanning ? 'text-[#FF5C7A]' : 'text-[#FFF6E9]'
                 }`}
               >
-                {isPreMatch || isPlanning ? `${secondsLeft}` : '—'}
+                {isPlanning ? `${secondsLeft}` : '—'}
               </span>
             </TimerRingBadge>
 
@@ -2586,18 +2311,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           className="pointer-events-none absolute inset-x-0 z-35 flex flex-col items-center justify-end overflow-visible"
           style={{ bottom: 10 }}
         >
-          {showOfferAction && selectedHandCard && (
-            <div className="pointer-events-auto mb-1.5">
-              <button
-                type="button"
-                data-testid="offer-to-leader-btn"
-                onClick={handleOfferSelectedCard}
-                className="rounded-full px-2.5 py-0.5 bg-gradient-to-r from-[#2ABF84] to-[#F5B94A] border border-[#FFF6E9] text-[8px] font-black text-[#141117] uppercase cursor-pointer active:scale-95"
-              >
-                OFFER {selectedHandCard.name.split(',')[0]} → {getNativeRoleSlot(selectedHandCard)} (+1)
-              </button>
-            </div>
-          )}
 
           <div className="flex items-end justify-center -space-x-4 px-2 overflow-visible">
             {visibleHandCards.map((card, idx, arr) => {
@@ -2663,124 +2376,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           </div>
         </div>
 
-        {/* 2v2 PRE-MATCH 15s LEADER DECISION OVERLAY WITH REAL 3D CSS COIN FLIP */}
-        {isPreMatch && (
-          <div
-            data-testid="prematch-overlay"
-            className="absolute inset-0 z-40 flex flex-col items-center justify-between px-4 py-6 text-center animate-window-enter"
-            style={{
-              background:
-                'radial-gradient(ellipse 80% 50% at 50% 34%, rgba(245, 185, 74, 0.2), transparent 72%), #141117',
-            }}
-          >
-            <div className="flex flex-col items-center gap-0.5">
-              <span className="text-[9.5px] font-black tracking-[0.2em] text-[#3DDC97] uppercase">
-                2v2 TWIN VESSEL · LEADER COIN TOSS ({secondsLeft}S)
-              </span>
-              <h2 className="rpg-engraved-title text-[16px] font-black text-[#FFF6E9] uppercase tracking-wide leading-tight">
-                {duel.playerName.replace(/^@/, '')} &amp; {duel.partnerName.replace(/^@/, '')} vs{' '}
-                {duel.opponentName.replace(/@/g, '')}
-              </h2>
-              <p className="text-[9.5px] font-semibold text-[#B8A9C9] max-w-[300px] leading-tight">
-                Shared 12/12 Team Player HP • Call the 2-sided Gate Coin or Auto-Choose Commander.
-              </p>
-            </div>
-
-            <div className="flex flex-col items-center justify-center my-1">
-              <GateRuneCoin3D
-                phase={coinPhase}
-                targetFace={coinTargetFace}
-              />
-
-              {coinPhase === 'LANDED' ? (
-                <div
-                  data-testid="coin-landed-banners"
-                  className="mt-6 flex flex-col items-center gap-1.5 w-full max-w-[310px]"
-                >
-                  <div
-                    data-testid="coin-leader-banner"
-                    className="w-full rounded-xl px-3 py-1.5 bg-gradient-to-r from-[#8B511D] via-[#D88B28] to-[#8B511D] border border-[#FFD479] text-[10.5px] font-black tracking-wider text-[#FFF6E9] uppercase"
-                    style={{ boxShadow: '2px 3px 0 #100C14' }}
-                  >
-                    ★ LEADER:{' '}
-                    {coinResultLeaderSide === 'PLAYER' ? duel.playerName : duel.partnerName} — COMMANDER
-                  </div>
-                  <div
-                    data-testid="coin-partner-banner"
-                    className="w-full rounded-xl px-3 py-1 bg-gradient-to-r from-[#1A5C43] via-[#229265] to-[#1A5C43] border border-[#3DDC97] text-[9.5px] font-black tracking-wider text-[#FFF6E9] uppercase"
-                    style={{ boxShadow: '2px 2px 0 #100C14' }}
-                  >
-                    PARTNER:{' '}
-                    {coinResultLeaderSide === 'PLAYER' ? duel.partnerName : duel.playerName} — TACTICIAN
-                  </div>
-                </div>
-              ) : (
-                <span
-                  data-testid="coin-status-label"
-                  className="mt-6 min-h-[16px] text-[10px] font-black tracking-wider uppercase text-[#FFD479]"
-                >
-                  {coinPhase === 'FLIPPING'
-                    ? `CALLED ${coinCall} · SPINNING GATE COIN...`
-                    : coinLandedText ?? 'HEADS = MONARCH CREST • TAILS = CROWN SIGIL'}
-                </span>
-              )}
-            </div>
-
-            {coinPhase === 'LANDED' ? (
-              <button
-                type="button"
-                data-testid="coin-continue-btn"
-                onClick={handleEnterAfterCoinLand}
-                className="df-bronze-cta w-full max-w-[300px] h-11 rounded-xl text-xs font-black tracking-[0.16em] uppercase cursor-pointer active:scale-95"
-              >
-                COMMENCE COMMAND
-              </button>
-            ) : (
-              <div className="w-full max-w-[300px] flex flex-col gap-1.5">
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    data-testid="coin-heads-btn"
-                    disabled={coinFlipping}
-                    onClick={() => handleCoinFlipChoice('HEADS')}
-                    className="h-10 rounded-xl bg-gradient-to-b from-[#6BCBEF] to-[#2B7FA3] border-t border-[#FFF6E9] border-b-2 border-[#100C14] text-xs font-black tracking-wider text-[#141117] uppercase cursor-pointer active:scale-95 disabled:opacity-50"
-                  >
-                    HEADS
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="coin-tails-btn"
-                    disabled={coinFlipping}
-                    onClick={() => handleCoinFlipChoice('TAILS')}
-                    className="h-10 rounded-xl bg-gradient-to-b from-[#F26B7A] to-[#B83A4E] border-t border-[#FFF6E9] border-b-2 border-[#100C14] text-xs font-black tracking-wider text-[#FFF6E9] uppercase cursor-pointer active:scale-95 disabled:opacity-50"
-                  >
-                    TAILS
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  data-testid="auto-choose-leader-btn"
-                  disabled={coinFlipping}
-                  onClick={handleAutoChooseLeader}
-                  className="arena-lock-cta w-full h-9 rounded-xl text-[10.5px] font-black tracking-wider uppercase cursor-pointer active:scale-95 disabled:opacity-50"
-                >
-                  AUTO-CHOOSE (RANDOM LEADER)
-                </button>
-
-                <button
-                  type="button"
-                  data-testid="claim-leadership-btn"
-                  disabled={coinFlipping}
-                  onClick={handleClaimLeadershipClash}
-                  className="w-full h-8 rounded-xl bg-[#231C2A] border border-[#3DDC97]/65 text-[10px] font-black tracking-wider text-[#3DDC97] uppercase cursor-pointer active:scale-95 disabled:opacity-50"
-                >
-                  CLAIM LEADERSHIP (1-CARD CLASH)
-                </button>
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
       {/* FLOATING TACTICAL FLEX RESERVE DRAWER (OPENED ONLY WHEN PLAYER TAPS FLEX ICON) */}
@@ -2937,9 +2532,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         <GraveyardOverlay
           title={
             graveyardModalSide === 'PLAYER'
-              ? is2v2
-                ? `${duel.playerName} & ${duel.partnerName} Graveyard`
-                : `${duel.playerName} Graveyard`
+              ? `${duel.playerName} Graveyard`
               : `${duel.opponentName} Graveyard`
           }
           entries={
@@ -2958,7 +2551,6 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           isVictory={isVictory}
           isDraw={isDraw}
           isFinalTrial={isFinalTrial}
-          is2v2={is2v2}
           coresEarned={coresEarned}
           rpSigned={rpSigned}
           winRatePct={winRatePct}
@@ -2974,6 +2566,12 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             );
           }}
           onRetry={handleRestart}
+          onBase={() => {
+            if (isVictory) {
+              onNotice(`Victory claimed! +${coresEarned} Cores · ${rpSigned} RP`);
+            }
+            (onBase ?? onClose)();
+          }}
           onClose={() => {
             if (isVictory) {
               onNotice(`Victory claimed! +${coresEarned} Cores · ${rpSigned} RP`);
@@ -3083,7 +2681,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   }
                 }
                 onNotice(`Shadow Extracted & Equipped: ${extracted.name}`);
-                onClose();
+                (onBase ?? onClose)();
               }}
               className="rounded-full px-5 h-11 bg-gradient-to-b from-[#3A2E47] to-[#231C2A] border border-[#FFD479]/80 text-xs font-black tracking-wider text-[#FFF6E9] uppercase cursor-pointer"
               style={{ boxShadow: '0 4px 0 #100C14' }}
@@ -3095,7 +2693,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               onClick={() => {
                 const extracted = duel.extractedShadow!;
                 onNotice(`Stored Shadow: ${extracted.name} in Arsenal`);
-                onClose();
+                (onBase ?? onClose)();
               }}
               className="rounded-full px-5 h-11 bg-[#231C2A] border border-[#FFF6E9]/25 text-xs font-bold text-[#B8A9C9] uppercase cursor-pointer"
               style={{ boxShadow: '0 4px 0 #100C14' }}

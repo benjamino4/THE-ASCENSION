@@ -32,6 +32,7 @@ export interface GlobalCardRecord extends Omit<ShadowCard, 'equipped'> {
   maxSupply?: number | null;
   mintedCount?: number;
   existingCount?: number;
+  effectParams?: EffectParams;
   shadowExtractable: boolean;
   active: boolean;
   created_by: string;
@@ -149,7 +150,7 @@ export const EFFECT_TEMPLATES: EffectTemplateDef[] = [
   {
     key: 'chain_bonus',
     name: 'Chain Bonus',
-    description_template: 'Grants +2 ATK in Flex / Twin Vessel chain.',
+    description_template: 'Grants +2 ATK in Flex / Combined Vessel chain.',
     trigger_phase: 'PHASE_2_FLEX',
     target: 'BOTH',
     params: { chainBonus: 2 },
@@ -563,6 +564,7 @@ export function validateAndBuildCard(
   }
 
   let effectId: string | undefined;
+  let effectParams: EffectParams | undefined;
   if (typeof raw.effectId === 'string' && raw.effectId.trim().length > 0 && raw.effectId.trim().toLowerCase() !== 'none') {
     const candidateId = raw.effectId.trim();
     const eff = effectRegistry[candidateId];
@@ -573,6 +575,31 @@ export function validateAndBuildCard(
       return { ok: false, error: `Effect '${candidateId}' is currently disabled.` };
     }
     effectId = candidateId;
+
+    if (raw.effectParams && typeof raw.effectParams === 'object' && !Array.isArray(raw.effectParams)) {
+      const parsedParams: EffectParams = {};
+      for (const [k, rawVal] of Object.entries(raw.effectParams as Record<string, unknown>)) {
+        if (!(k in EFFECT_BOUNDS)) continue;
+        if (rawVal === undefined || rawVal === null || rawVal === '') continue;
+        const num = Number(rawVal);
+        if (!Number.isInteger(num) || num < 0) {
+          return { ok: false, error: `Effect parameter '${k}' must be a non-negative integer.` };
+        }
+        const bound = EFFECT_BOUNDS[k as keyof typeof EFFECT_BOUNDS];
+        if (!adminOverride && (num < bound.min || num > bound.max)) {
+          return {
+            ok: false,
+            error: `Effect parameter '${k}' (${num}) outside allowed bounds [${bound.min}..${bound.max}].`,
+          };
+        }
+        if (num > 0) {
+          (parsedParams as Record<string, number>)[k] = num;
+        }
+      }
+      if (Object.keys(parsedParams).length > 0) {
+        effectParams = parsedParams;
+      }
+    }
   }
 
   const mythicPenalty =
@@ -723,6 +750,7 @@ export function validateAndBuildCard(
       classType,
       starTier,
       effectId,
+      ...(effectParams ? { effectParams } : {}),
       artMotifKey,
       visualColor,
       packWeight,

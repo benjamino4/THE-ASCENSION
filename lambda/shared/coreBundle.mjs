@@ -252,6 +252,7 @@ function scaleCardStatsForStarTier(card, targetStarTier) {
     starTier: targetStarTier
   };
 }
+var MAX_MAIN_SKILL_SLOTS = 2;
 var SKILL_ICON_MOTIFS = [
   { key: "heal-chalice", label: "Emerald Chalice", effectType: "HEALING" },
   { key: "heal-hands", label: "Sanctum Hands", effectType: "HEALING" },
@@ -363,6 +364,10 @@ function formatSkillCooldownDuration(seconds) {
   }
   return `${s}s`;
 }
+function getAllDynamicSkillsForPlayer(player) {
+  const list = Array.isArray(player.dynamicSkills) ? player.dynamicSkills : [];
+  return list.filter((s) => s.active !== false);
+}
 function getRankSkillChoicesForTier(skills, rank) {
   return skills.filter(
     (s) => s.active !== false && s.type === "NORMAL" && s.unlock_source.kind === "RANK" && (s.unlock_source.rank ?? s.unlock_source.refId) === rank
@@ -372,6 +377,100 @@ function getCardRole(special) {
   if (special === "Pierce" || special === "Double Attack") return "STRIKE";
   if (special === "Shield") return "GUARD";
   return "CHANNEL";
+}
+function getCardEffectText(special, rarity, mythicPenalty) {
+  if (rarity === "COMMON" || rarity === "RARE") {
+    return "No Effect \xB7 Base stats only";
+  }
+  let base;
+  switch (special) {
+    case "Double Attack":
+      base = "+2 ATK strike and +2 Empower";
+      break;
+    case "Pierce":
+      base = "Ignores 60% enemy Guard DEF";
+      break;
+    case "Shield":
+      base = "Grants +2 Ward & +2 Guard DEF";
+      break;
+    case "Drain":
+      base = "+1 ATK and siphons 1 Core HP";
+      break;
+    case "Heal":
+      base = "Restores +2 Core & Card HP";
+      break;
+    case "Steal":
+      base = "Steals enemy Guard DEF bonus";
+      break;
+  }
+  if (rarity === "MYTHIC" || rarity === "EPIC") {
+    return `${base} \xB7 Penalty: ${mythicPenalty ?? "Recoil -1 Core"}`;
+  }
+  if (rarity === "SHADOW") {
+    return `${base} \xB7 Any Role (1x/Duel)`;
+  }
+  if (rarity === "LEGENDARY") {
+    return `${base} \xB7 Pack Exclusive`;
+  }
+  return base;
+}
+function formatEffectParamsSummary(params) {
+  if (!params) return "";
+  const parts = [];
+  if (params.atkBoost) parts.push(`+${params.atkBoost} ATK`);
+  if (params.defBoost) parts.push(`+${params.defBoost} DEF`);
+  if (params.shield) parts.push(`+${params.shield} Shield`);
+  if (params.piercePct) parts.push(`${params.piercePct}% Pierce`);
+  if (params.atkReduce) parts.push(`-${params.atkReduce} Enemy ATK`);
+  if (params.defReduce) parts.push(`-${params.defReduce} Enemy DEF`);
+  if (params.cardHeal ?? params.healCard) parts.push(`+${params.cardHeal ?? params.healCard} Card HP`);
+  if (params.cardDamage) parts.push(`-${params.cardDamage} Enemy Card HP`);
+  if (params.coreHeal ?? params.healPlayerHp) parts.push(`+${params.coreHeal ?? params.healPlayerHp} Player HP`);
+  if (params.playerHpDamage ?? params.damagePlayerHp) parts.push(`-${params.playerHpDamage ?? params.damagePlayerHp} Enemy HP`);
+  if (params.hpDrain) parts.push(`Drain ${params.hpDrain} ATK`);
+  if (params.stealDef) parts.push(`Steal ${params.stealDef} DEF`);
+  if (params.chainBonus) parts.push(`+${params.chainBonus} Chain ATK`);
+  if (params.onDeathAtkShard) parts.push(`On Death +${params.onDeathAtkShard} ATK`);
+  if (params.extractionBoost) parts.push(`+${params.extractionBoost}% Extract`);
+  return parts.join(" \xB7 ");
+}
+function resolveCardEffectInfo(card, effectRegistry) {
+  const rarity = card.rarity ?? "COMMON";
+  const special = card.special ?? "Double Attack";
+  const regEntry = card.effectId ? effectRegistry?.[card.effectId] : void 0;
+  if (card.effectId && (regEntry || card.effectName || card.effectSummary || card.effectParams)) {
+    const mergedParams = {
+      ...regEntry?.params ?? {},
+      ...card.effectParams ?? {}
+    };
+    const customSummary = formatEffectParamsSummary(card.effectParams);
+    const baseSummary = customSummary || card.effectSummary || regEntry?.description_template || formatEffectParamsSummary(mergedParams) || "Custom Rune Effect";
+    const triggerLabel = regEntry?.trigger_phase ? regEntry.trigger_phase.replace(/_/g, " ") : "COMBAT TRIGGER";
+    return {
+      hasEffect: true,
+      effectId: card.effectId,
+      effectName: regEntry?.name || card.effectName || card.effectId,
+      effectSummary: rarity === "MYTHIC" || rarity === "EPIC" ? `${baseSummary} \xB7 Toll: ${card.mythicPenalty ?? "Recoil -1 HP"}` : baseSummary,
+      triggerLabel,
+      isRegistryEffect: true,
+      params: mergedParams
+    };
+  }
+  if (rarity === "COMMON" || rarity === "RARE") {
+    return {
+      hasEffect: false,
+      effectName: "No Effect",
+      effectSummary: "No Effect \xB7 Base combat stats only",
+      isRegistryEffect: false
+    };
+  }
+  return {
+    hasEffect: true,
+    effectName: special,
+    effectSummary: getCardEffectText(special, rarity, card.mythicPenalty),
+    triggerLabel: "INNATE RUNE",
+    isRegistryEffect: false
+  };
 }
 function getCardDisplayHp(card) {
   if (typeof card.hp === "number") return card.hp;
@@ -575,13 +674,12 @@ function calculateRpChange(opts) {
     const upsetBonus = oIdx > pIdx;
     const baseDelta = upsetBonus ? 35 : 20;
     const streakBonus = Math.min(15, Math.max(0, opts.winStreak) * 5);
-    const teamBonus = opts.is2v2 ? 10 : 0;
     return {
-      rpDelta: baseDelta + streakBonus + teamBonus,
+      rpDelta: baseDelta + streakBonus,
       baseDelta,
       upsetBonus,
       streakBonus,
-      teamBonus
+      teamBonus: 0
     };
   }
   const lossDelta = oIdx < pIdx ? -20 : oIdx > pIdx ? -10 : -15;
@@ -652,11 +750,10 @@ function applyColiseumOutcome(state, opts) {
     isDraw: opts.isDraw,
     playerRank: state.rank,
     opponentRank: opts.opponentRank ?? "B",
-    winStreak: state.streak,
-    is2v2: opts.mode === "2v2"
+    winStreak: state.streak
   });
   const rpDelta = rpCalc.rpDelta;
-  const modeLabel = opts.mode === "2v2" ? "2v2 Twin Vessel" : "@Vex";
+  const modeLabel = "@Vex";
   const rpText = `${rpDelta >= 0 ? "+" : ""}${rpDelta} RP`;
   const updated = withUpdatedRpAndRank(
     {
@@ -855,7 +952,12 @@ function sacrificeDeckCard(state, cardId) {
     return { nextState: state, sacrificed: null, coresGained: 0 };
   }
   const coresGained = target.rarity === "SHADOW" ? 35 : 25;
-  const remaining = state.deck.filter((c) => c.id !== cardId);
+  const targetSourceId = target.sourceCardId ?? target.id;
+  const remaining = state.deck.filter((c) => c.id !== cardId).map((c) => {
+    if ((c.sourceCardId ?? c.id) !== targetSourceId) return c;
+    if (typeof c.existingCount !== "number") return c;
+    return { ...c, existingCount: Math.max(0, c.existingCount - 1) };
+  });
   const clearedSlots = getNormalizedDeckSlots(state).map(
     (id) => id === cardId ? null : id
   );
@@ -1019,7 +1121,13 @@ function burnCardToUpgrade(state, targetCardId, fodderCardId) {
     hp: preview.nextHp,
     upgradeLevel: preview.nextLevel
   };
-  const remainingDeck = state.deck.filter((c) => c.id !== fodder.id).map((c) => c.id === target.id ? updatedCard : c);
+  const fodderSourceId = fodder.sourceCardId ?? fodder.id;
+  const remainingDeck = state.deck.filter((c) => c.id !== fodder.id).map((c) => {
+    const base = c.id === target.id ? updatedCard : c;
+    if ((base.sourceCardId ?? base.id) !== fodderSourceId) return base;
+    if (typeof base.existingCount !== "number") return base;
+    return { ...base, existingCount: Math.max(0, base.existingCount - 1) };
+  });
   const clearedSlots = getNormalizedDeckSlots(state).map(
     (id) => id === fodder.id ? null : id
   );
@@ -1762,6 +1870,115 @@ function unsealObsidianPack(state, opts) {
     }
   };
 }
+function resolveSkillMeta(state, skillId) {
+  const dynPool = getAllDynamicSkillsForPlayer(state);
+  const dyn = dynPool.find((s) => s.skill_id === skillId);
+  if (dyn) {
+    return { id: dyn.skill_id, name: dyn.name, baseCost: dyn.baseCost, maxLevel: dyn.maxLevel };
+  }
+  return void 0;
+}
+function getSkillUpgradeCost(skillId, level, dynamicSkills) {
+  const dyn = (dynamicSkills ?? []).find((s) => s.skill_id === skillId);
+  const base = dyn?.baseCost ?? 30;
+  return base + Math.max(0, level - 1) * 20;
+}
+function equipPassiveSkill(state, skillId, replaceSlotIdx) {
+  const def = resolveSkillMeta(state, skillId);
+  if (!def) {
+    return { nextState: state, action: "invalid", slotIndex: -1, message: "Skill not found." };
+  }
+  const current = [...state.equippedSkillIds ?? []].slice(0, MAX_MAIN_SKILL_SLOTS);
+  const existingIdx = current.indexOf(skillId);
+  if (existingIdx >= 0) {
+    return {
+      nextState: state,
+      action: "already_equipped",
+      slotIndex: existingIdx,
+      message: `${def.name} active in Main Slot ${existingIdx + 1}`
+    };
+  }
+  if (current.length < MAX_MAIN_SKILL_SLOTS) {
+    const nextEquipped = [...current, skillId];
+    return {
+      nextState: { ...state, equippedSkillIds: nextEquipped },
+      action: "equipped",
+      slotIndex: nextEquipped.length - 1,
+      message: `Equipped ${def.name} in Main Slot ${nextEquipped.length}`
+    };
+  }
+  if (typeof replaceSlotIdx === "number" && replaceSlotIdx >= 0 && replaceSlotIdx < MAX_MAIN_SKILL_SLOTS) {
+    const nextEquipped = [...current];
+    nextEquipped[replaceSlotIdx] = skillId;
+    return {
+      nextState: { ...state, equippedSkillIds: nextEquipped },
+      action: "swapped",
+      slotIndex: replaceSlotIdx,
+      message: `Swapped Main Slot ${replaceSlotIdx + 1} to ${def.name}`
+    };
+  }
+  return {
+    nextState: state,
+    action: "slots_full",
+    slotIndex: -1,
+    message: "Main slots full (2/2). Choose a slot to swap."
+  };
+}
+function unequipPassiveSkill(state, skillId) {
+  const current = state.equippedSkillIds ?? [];
+  if (!current.includes(skillId)) {
+    return { nextState: state, removed: false, message: "Skill not equipped." };
+  }
+  const def = resolveSkillMeta(state, skillId);
+  return {
+    nextState: {
+      ...state,
+      equippedSkillIds: current.filter((id) => id !== skillId)
+    },
+    removed: true,
+    message: `Removed ${def?.name ?? skillId} from Main Loadout`
+  };
+}
+function upgradePassiveSkill(state, skillId) {
+  const def = resolveSkillMeta(state, skillId);
+  if (!def) {
+    return { nextState: state, upgraded: false, newLevel: 1, cost: 0, error: "Skill not found." };
+  }
+  const currentLevel = state.skillLevels?.[skillId] ?? 1;
+  if (currentLevel >= def.maxLevel) {
+    return {
+      nextState: state,
+      upgraded: false,
+      newLevel: currentLevel,
+      cost: 0,
+      error: `${def.name} is already Max Level.`
+    };
+  }
+  const cost = getSkillUpgradeCost(skillId, currentLevel, state.dynamicSkills);
+  if (state.cores < cost) {
+    return {
+      nextState: state,
+      upgraded: false,
+      newLevel: currentLevel,
+      cost,
+      error: `Need ${cost} Cores to upgrade ${def.name}.`
+    };
+  }
+  const nextLevel = currentLevel + 1;
+  return {
+    nextState: {
+      ...state,
+      cores: state.cores - cost,
+      skillLevels: {
+        ...state.skillLevels ?? {},
+        [skillId]: nextLevel
+      }
+    },
+    upgraded: true,
+    newLevel: nextLevel,
+    cost
+  };
+}
 function isLivingCardArtActive(state, nowMs = Date.now()) {
   const expiresAt = state.livingCardArtExpiresAt;
   if (expiresAt) {
@@ -1993,134 +2210,6 @@ var RAW_FALLBACK_CARDS = [
     mythicPenalty: "Recoil -1 Core"
   }
 ];
-var RAW_KAEL_POOL = [
-  {
-    id: "kael-w1",
-    name: "Tin-Can Ronin",
-    rarity: "MYTHIC",
-    atk: 6,
-    def: 3,
-    special: "Pierce",
-    mythicPenalty: "Recoil -1 Core"
-  },
-  {
-    id: "kael-s1",
-    name: "Bubble-Helm Diver",
-    rarity: "RARE",
-    atk: 2,
-    def: 5,
-    special: "Shield"
-  },
-  {
-    id: "kael-m1",
-    name: "Three-Eyed Jelly",
-    rarity: "MYTHIC",
-    atk: 4,
-    def: 3,
-    special: "Heal",
-    mythicPenalty: "Expose -1 DEF"
-  },
-  {
-    id: "kael-w2",
-    name: "Blindfolded Axe Cat",
-    rarity: "RARE",
-    atk: 5,
-    def: 2,
-    special: "Double Attack"
-  },
-  {
-    id: "kael-s2",
-    name: "Two-Headed Door Golem",
-    rarity: "MYTHIC",
-    atk: 3,
-    def: 4,
-    special: "Shield",
-    mythicPenalty: "Recoil -1 Core"
-  },
-  {
-    id: "kael-m2",
-    name: "Mask-Selling Owl",
-    rarity: "MYTHIC",
-    atk: 4,
-    def: 3,
-    special: "Drain",
-    mythicPenalty: "Expose -1 DEF"
-  },
-  {
-    id: "kael-w3",
-    name: "Brick-Back Yama",
-    rarity: "MYTHIC",
-    atk: 6,
-    def: 3,
-    special: "Pierce",
-    mythicPenalty: "Recoil -1 Core"
-  },
-  {
-    id: "kael-s3",
-    name: "Goldfish Tank Guard",
-    rarity: "RARE",
-    atk: 2,
-    def: 4,
-    special: "Shield"
-  },
-  {
-    id: "kael-m3",
-    name: "Static TV Ghost",
-    rarity: "LEGENDARY",
-    atk: 4,
-    def: 4,
-    special: "Steal"
-  },
-  {
-    id: "kael-m4",
-    name: "Screaming Teapot Wizard",
-    rarity: "RARE",
-    atk: 3,
-    def: 3,
-    special: "Heal"
-  },
-  {
-    id: "kael-w4",
-    name: "Pocket Cactus Cowboy",
-    rarity: "RARE",
-    atk: 5,
-    def: 3,
-    special: "Double Attack"
-  },
-  {
-    id: "kael-s4",
-    name: "Traffic-Cone Knight",
-    rarity: "RARE",
-    atk: 3,
-    def: 5,
-    special: "Shield"
-  },
-  {
-    id: "kael-m5",
-    name: "Bubble Tea Cyclops",
-    rarity: "MYTHIC",
-    atk: 4,
-    def: 4,
-    special: "Drain",
-    mythicPenalty: "Expose -1 DEF"
-  },
-  {
-    id: "kael-w5",
-    name: "Paperclip Crab",
-    rarity: "COMMON",
-    atk: 4,
-    def: 2,
-    special: "Pierce"
-  },
-  {
-    id: "kael-s5",
-    name: "Toilet-Paper Mummy",
-    rarity: "COMMON",
-    atk: 2,
-    def: 4,
-    special: "Shield"
-  }
-];
 var RAW_VEX_POOL = [
   {
     id: "vex-w1",
@@ -2274,7 +2363,7 @@ function computeArenaCardHp(raw, liquidHpScale = 1) {
   const scaled = Math.round(rawBase * scale);
   return Math.min(18, Math.max(5, scaled));
 }
-function hydrateCard(raw, ownerSide = "PLAYER", liquidHpScale = 1) {
+function hydrateCard(raw, liquidHpScale = 1) {
   const maxHp = typeof raw.maxHp === "number" && Number.isFinite(raw.maxHp) && raw.maxHp > 0 ? Math.round(raw.maxHp) : computeArenaCardHp(raw, liquidHpScale);
   const currentHp = typeof raw.currentHp === "number" && Number.isFinite(raw.currentHp) ? Math.max(0, Math.min(maxHp, Math.round(raw.currentHp))) : maxHp;
   return {
@@ -2292,6 +2381,9 @@ function hydrateCard(raw, ownerSide = "PLAYER", liquidHpScale = 1) {
     sourceCardId: raw.sourceCardId,
     artSourceName: raw.artSourceName,
     effectId: raw.effectId,
+    effectName: raw.effectName,
+    effectSummary: raw.effectSummary,
+    effectParams: raw.effectParams ? { ...raw.effectParams } : void 0,
     starTier: raw.starTier,
     artMotifKey: raw.artMotifKey,
     visualColor: raw.visualColor,
@@ -2300,9 +2392,7 @@ function hydrateCard(raw, ownerSide = "PLAYER", liquidHpScale = 1) {
     existingCount: raw.existingCount,
     maxSupply: raw.maxSupply,
     statusTags: raw.penaltyTag ? [raw.penaltyTag] : [],
-    defeated: currentHp <= 0,
-    ownerSide,
-    resonanceBonus: 0
+    defeated: currentHp <= 0
   };
 }
 function cardHasActiveEffect(card) {
@@ -2392,7 +2482,7 @@ function buildEquippedArenaPool(deck, deckSlots, liquidHpScale = 1) {
     if (!slotId || seenIds.has(slotId)) continue;
     const raw = deckById.get(slotId);
     if (!raw || raw.destroyed) continue;
-    const hydrated = hydrateCard(raw, "PLAYER", liquidHpScale);
+    const hydrated = hydrateCard(raw, liquidHpScale);
     if (hydrated.currentHp <= 0) continue;
     seenIds.add(slotId);
     exactEquipped.push(hydrated);
@@ -2417,7 +2507,6 @@ function buildEquippedArenaPool(deck, deckSlots, liquidHpScale = 1) {
   return { hand, reserve, exactEquipped };
 }
 function createInitialColiseumState(deck, opts) {
-  const mode = opts?.mode ?? "1v1";
   const playerName = opts?.playerName ?? "@SungJin";
   const playerRank = opts?.playerRank ?? "E";
   const playerWinStreak = opts?.playerWinStreak ?? 0;
@@ -2444,22 +2533,17 @@ function createInitialColiseumState(deck, opts) {
       ...deck.filter((c) => !c.equipped)
     ];
     const balanced = buildBalancedPool(
-      equippedFirst.map((c) => hydrateCard(c, "PLAYER", liquidHpScale)),
-      RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, "PLAYER", liquidHpScale))
+      equippedFirst.map((c) => hydrateCard(c, liquidHpScale)),
+      RAW_FALLBACK_CARDS.map((r) => hydrateCard(r, liquidHpScale))
     );
     playerHand = balanced.hand;
     playerReserve = balanced.reserve;
   }
-  const { hand: partnerHand, reserve: partnerReserve } = mode === "2v2" ? buildBalancedPool(
-    RAW_KAEL_POOL.map((r) => hydrateCard(r, "PARTNER", liquidHpScale)),
-    []
-  ) : { hand: [], reserve: [] };
   const oppSource = opts?.customOpponentPool && opts.customOpponentPool.length >= 6 ? opts.customOpponentPool.slice(0, 12) : RAW_VEX_POOL.slice(0, 6);
-  const opponentPool = oppSource.slice(0, 6).map((raw) => hydrateCard(raw, "PLAYER", liquidHpScale));
-  const is2v2 = mode === "2v2";
+  const opponentPool = oppSource.slice(0, 6).map((raw) => hydrateCard(raw, liquidHpScale));
   const opponentRank = isFinalTrial ? "ASCENDED" : opts?.opponentRank ?? "B";
-  const opponentName = opts?.opponentName ?? (isFinalTrial ? "@FirstShadow" : is2v2 ? "@Vex & @Riven" : "@Vex");
-  const opponentRankLabel = opts?.opponentRankLabel ?? (isFinalTrial ? "PANTHEON TRIAL" : is2v2 ? `${opponentRank}-RANK DUO` : `${opponentRank}-RANK`);
+  const opponentName = opts?.opponentName ?? (isFinalTrial ? "@FirstShadow" : "@Vex");
+  const opponentRankLabel = opts?.opponentRankLabel ?? (isFinalTrial ? "PANTHEON TRIAL" : `${opponentRank}-RANK`);
   const upsetBonus = opponentRank !== playerRank;
   const extractionChancePct = calculateShadowExtractionChance({
     upsetBonus,
@@ -2467,7 +2551,7 @@ function createInitialColiseumState(deck, opts) {
     turn: 1
   });
   return {
-    mode,
+    mode: "1v1",
     turn: 1,
     maxTurns: opts?.unlimitedTurns ? opts.maxTurns ?? 999 : opts?.maxTurns ?? 4,
     unlimitedTurns: Boolean(opts?.unlimitedTurns),
@@ -2479,19 +2563,15 @@ function createInitialColiseumState(deck, opts) {
     awakeningHpThreshold,
     playerLivingArt: Boolean(opts?.playerLivingArt),
     opponentLivingArt: Boolean(opts?.opponentLivingArt),
-    phase: is2v2 ? "PRE_MATCH" : "PLANNING",
+    effectRegistry: opts?.effectRegistry,
+    phase: "PLANNING",
     playerName,
     playerRank,
     playerWinStreak,
-    partnerName: "@Kael",
     opponentName,
     opponentRank,
     opponentRankLabel,
     isFinalTrial,
-    leaderSide: "PLAYER",
-    leaderDecision: null,
-    canSwapLeader: false,
-    leaderSwappedAfterTurn2: false,
     playerHp: baseCoreHp,
     playerMaxHp: baseCoreHp,
     opponentHp: baseCoreHp,
@@ -2500,11 +2580,6 @@ function createInitialColiseumState(deck, opts) {
     opponentShield: 0,
     playerHand,
     playerReserve,
-    partnerHand,
-    partnerReserve,
-    partnerOffer: null,
-    activePings: [],
-    resonanceSlotsThisTurn: {},
     playerSlots: createEmptySlots(),
     playerSlotsLocked: createUnlockedMap(),
     opponentSlots: createEmptySlots(),
@@ -2514,10 +2589,7 @@ function createInitialColiseumState(deck, opts) {
     pendingPlayerFormation: null,
     pendingOpponentFormation: null,
     lastClash: null,
-    combatLog: is2v2 ? [
-      `PRE-MATCH (15s) \xB7 Flip Gate Rune Coin (Heads/Tails) or Auto-Choose Leader!`,
-      `${playerName} & @Kael face ${opponentRankLabel} ${opponentName} (Shared ${baseCoreHp} HP).`
-    ] : [
+    combatLog: [
       `${opts?.unlimitedTurns ? "Turn 1" : "Turn 1/4"} \xB7 Place cards into WARRIOR, SENTINEL & MAGE (class match = Perfect Fit).`,
       `${opponentName} is planning a hidden 3-card formation.`
     ],
@@ -2543,143 +2615,6 @@ function createInitialColiseumState(deck, opts) {
     damagedCards: []
   };
 }
-function resolvePreMatchCoinFlip(state, opts) {
-  if (state.phase !== "PRE_MATCH") return state;
-  const call = opts?.call ?? "HEADS";
-  const coinResult = opts?.coinResult ?? (opts?.forceWinner === "PARTNER" ? call === "HEADS" ? "TAILS" : "HEADS" : call);
-  const winner = opts?.forceWinner ?? (call === coinResult ? "PLAYER" : "PARTNER");
-  const leaderName = winner === "PLAYER" ? state.playerName : state.partnerName;
-  const partnerName = winner === "PLAYER" ? state.partnerName : state.playerName;
-  const method = opts?.autoChoose ? "AUTO_CHOOSE" : "COIN_FLIP";
-  const base = {
-    ...state,
-    phase: "PLANNING",
-    leaderSide: winner,
-    leaderDecision: {
-      method,
-      winner,
-      coinCall: call,
-      coinResult,
-      summary: opts?.autoChoose ? `Auto-Choose flipped ${coinResult} \u2192 ${leaderName} leads!` : `Called ${call} \xB7 Coin landed ${coinResult} \u2192 ${leaderName} leads!`
-    },
-    combatLog: [
-      `LEADER: ${leaderName} \u2014 COMMANDER \xB7 PARTNER: ${partnerName} \u2014 TACTICIAN`,
-      winner === "PLAYER" ? "Assign 3 cards face-down or accept @Kael offer (+1 Resonance)!" : "@Kael commands board \xB7 Offer a card from your hand for +1 Resonance!"
-    ]
-  };
-  return seedAiPartnerTurnAssist(base);
-}
-function resolveClaimLeadershipClash(state, opts) {
-  if (state.phase !== "PRE_MATCH") return state;
-  const bothClaim = opts?.bothClaim ?? true;
-  if (!bothClaim) {
-    return {
-      ...state,
-      phase: "PLANNING",
-      leaderSide: "PLAYER",
-      leaderDecision: {
-        method: "CLAIM_CLASH",
-        winner: "PLAYER",
-        summary: `${state.playerName} claimed uncontested Leadership.`
-      },
-      combatLog: [
-        `LEADER: ${state.playerName} \u2014 COMMANDER \xB7 PARTNER: ${state.partnerName} \u2014 TACTICIAN`,
-        "Assign 3 cards face-down or accept @Kael offer (+1 Resonance)!"
-      ]
-    };
-  }
-  const pCard = [...state.playerHand].sort((a, b) => b.atk + b.def - (a.atk + a.def))[0];
-  const kCard = [...state.partnerHand].sort((a, b) => b.atk + b.def - (a.atk + a.def))[0];
-  const pScore = (pCard?.atk ?? 0) + (pCard?.def ?? 0);
-  const kScore = (kCard?.atk ?? 0) + (kCard?.def ?? 0);
-  const winner = pScore >= kScore ? "PLAYER" : "PARTNER";
-  const leaderName = winner === "PLAYER" ? state.playerName : state.partnerName;
-  const base = {
-    ...state,
-    phase: "PLANNING",
-    leaderSide: winner,
-    leaderDecision: {
-      method: "CLAIM_CLASH",
-      winner,
-      playerCard: pCard,
-      partnerCard: kCard,
-      summary: `1-Card Clash: ${pCard?.name ?? "Vanguard"} (${pScore}) vs ${kCard?.name ?? "Partner"} (${kScore}) \u2192 ${leaderName} leads!`
-    },
-    combatLog: [
-      `CLAIM CLASH: ${leaderName} wins Leadership (${pScore} vs ${kScore})!`,
-      winner === "PLAYER" ? "Deploy 3 cards or accept @Kael offer for +1 Tactician Resonance!" : "@Kael leads the board \xB7 Tap a card to OFFER TO LEADER!"
-    ]
-  };
-  return seedAiPartnerTurnAssist(base);
-}
-function seedAiPartnerTurnAssist(state) {
-  if (state.mode !== "2v2" || state.phase !== "PLANNING") return state;
-  if (state.leaderSide !== "PLAYER") return state;
-  if (state.partnerOffer) return state;
-  const openOrWoundedRole = ROLE_SLOTS.find((r) => state.playerSlots[r] === null) ?? ROLE_SLOTS.find((r) => {
-    const c = state.playerSlots[r];
-    return c !== null && c.currentHp < c.maxHp;
-  }) ?? "MAGE";
-  const offerCard = state.partnerHand.find(
-    (c) => isCardAssignedToSlot(state.playerSlots, c.id) === null && doesCardMatchRole(c, openOrWoundedRole)
-  ) ?? state.partnerHand.find((c) => isCardAssignedToSlot(state.playerSlots, c.id) === null);
-  if (!offerCard) return state;
-  const ping = openOrWoundedRole === "WARRIOR" ? "ALL_IN_WARRIOR" : openOrWoundedRole === "SENTINEL" ? "GUARD_UP" : "MAGE_BUFF";
-  return {
-    ...state,
-    partnerOffer: {
-      card: offerCard,
-      fromSide: "PARTNER",
-      targetRole: openOrWoundedRole,
-      accepted: false
-    },
-    activePings: state.activePings.includes(ping) ? state.activePings : [...state.activePings, ping]
-  };
-}
-function acceptPartnerOffer(state) {
-  if (state.mode !== "2v2" || state.phase !== "PLANNING" || !state.partnerOffer) return state;
-  const { card, targetRole, accepted } = state.partnerOffer;
-  if (accepted) return state;
-  const existing = state.playerSlots[targetRole];
-  let nextPlayerReserve = state.playerReserve;
-  let nextPartnerReserve = state.partnerReserve;
-  if (existing && state.playerSlotsLocked[targetRole]) {
-    if (existing.ownerSide === "PARTNER") {
-      nextPartnerReserve = [...nextPartnerReserve, existing];
-    } else {
-      nextPlayerReserve = [...nextPlayerReserve, existing];
-    }
-  }
-  const resonantCard = {
-    ...card,
-    resonanceBonus: 1,
-    statusTags: Array.from(/* @__PURE__ */ new Set([...card.statusTags ?? [], "RESONANCE +1"]))
-  };
-  const nextSlots = {
-    ...state.playerSlots,
-    [targetRole]: resonantCard
-  };
-  const nextLocks = {
-    ...state.playerSlotsLocked,
-    [targetRole]: false
-  };
-  return {
-    ...state,
-    playerSlots: nextSlots,
-    playerSlotsLocked: nextLocks,
-    playerReserve: nextPlayerReserve,
-    partnerReserve: nextPartnerReserve,
-    partnerOffer: { ...state.partnerOffer, accepted: true },
-    resonanceSlotsThisTurn: {
-      ...state.resonanceSlotsThisTurn,
-      [targetRole]: true
-    },
-    combatLog: [
-      `RESONANCE ACTIVE! Accepted ${card.name} into ${targetRole} (+1 Special)!`,
-      ROLE_SLOTS.every((r) => nextSlots[r] !== null) ? "All 3 sockets armed \u2014 tap LOCK & CLASH!" : `Assign remaining ${ROLE_SLOTS.filter((r) => nextSlots[r] === null).join(" & ")}.`
-    ]
-  };
-}
 function isCardAssignedToSlot(slots, cardId) {
   for (const role of ROLE_SLOTS) {
     if (slots[role]?.id === cardId) return role;
@@ -2689,7 +2624,7 @@ function isCardAssignedToSlot(slots, cardId) {
 function assignCardToRole(state, cardId, role) {
   if (state.phase !== "PLANNING") return state;
   const isLockedSurvivor = state.playerSlotsLocked[role];
-  const card = state.playerHand.find((c) => c.id === cardId) ?? (state.mode === "2v2" ? state.partnerHand.find((c) => c.id === cardId) : void 0);
+  const card = state.playerHand.find((c) => c.id === cardId);
   if (!card) return state;
   if (card.rarity === "SHADOW") {
     const otherShadowInSlots = ROLE_SLOTS.some(
@@ -2710,29 +2645,18 @@ function assignCardToRole(state, cardId, role) {
     }
   }
   let nextPlayerReserve = state.playerReserve;
-  let nextPartnerReserve = state.partnerReserve;
   const nextLocks = { ...state.playerSlotsLocked };
   const nextSlots = { ...state.playerSlots };
   if (isLockedSurvivor && nextSlots[role]) {
     const replaced = nextSlots[role];
-    if (replaced.ownerSide === "PARTNER") {
-      nextPartnerReserve = [...nextPartnerReserve, replaced];
-    } else {
-      nextPlayerReserve = [...nextPlayerReserve, replaced];
-    }
+    nextPlayerReserve = [...nextPlayerReserve, replaced];
     nextLocks[role] = false;
   }
   const prevRole = isCardAssignedToSlot(nextSlots, cardId);
   if (prevRole && !nextLocks[prevRole]) {
     nextSlots[prevRole] = null;
   }
-  const isPartnerCard = card.ownerSide === "PARTNER";
-  const placedCard = isPartnerCard ? {
-    ...card,
-    resonanceBonus: 1,
-    statusTags: Array.from(/* @__PURE__ */ new Set([...card.statusTags ?? [], "RESONANCE +1"]))
-  } : card;
-  nextSlots[role] = placedCard;
+  nextSlots[role] = card;
   const isNativeFit = getNativeRoleSlot(card) === role;
   const isShadowFit = card.rarity === "SHADOW" && !state.playerShadowPerfectFitUsed;
   const fitLabel = isNativeFit || isShadowFit ? "Perfect Fit" : card.rarity === "SHADOW" ? "Wildcard" : "Off-Role";
@@ -2741,8 +2665,6 @@ function assignCardToRole(state, cardId, role) {
     playerSlots: nextSlots,
     playerSlotsLocked: nextLocks,
     playerReserve: nextPlayerReserve,
-    partnerReserve: nextPartnerReserve,
-    resonanceSlotsThisTurn: isPartnerCard ? { ...state.resonanceSlotsThisTurn, [role]: true } : state.resonanceSlotsThisTurn,
     selectedHandCardId: null,
     combatLog: [
       isLockedSurvivor ? `Replaced ${role} with ${card.name} (${fitLabel}) face-down.` : `Placed ${card.name} in ${role} (${fitLabel}) face-down.`,
@@ -2764,20 +2686,14 @@ function unassignRoleSlot(state, role) {
     [role]: false
   };
   let nextPlayerReserve = state.playerReserve;
-  let nextPartnerReserve = state.partnerReserve;
   if (wasLockedSurvivor) {
-    if (existing.ownerSide === "PARTNER") {
-      nextPartnerReserve = [...nextPartnerReserve, existing];
-    } else {
-      nextPlayerReserve = [...nextPlayerReserve, existing];
-    }
+    nextPlayerReserve = [...nextPlayerReserve, existing];
   }
   return {
     ...state,
     playerSlots: nextSlots,
     playerSlotsLocked: nextLocks,
     playerReserve: nextPlayerReserve,
-    partnerReserve: nextPartnerReserve,
     selectedHandCardId: wasLockedSurvivor ? null : existing.id,
     combatLog: [
       wasLockedSurvivor ? `Retreated ${existing.name} from ${role} slot to reserve.` : `Removed ${existing.name} from ${role} slot.`,
@@ -2873,7 +2789,7 @@ function resolveFormationClash(state, opts) {
   }
   const pForm = state.pendingPlayerFormation;
   const oForm = state.pendingOpponentFormation;
-  const registry = opts?.effectRegistry;
+  const registry = opts?.effectRegistry ?? state.effectRegistry;
   const scenarioMod = state.fromScenario ? opts?.activeScenario ?? null : null;
   const escalationActive = state.turn >= 3;
   const awakenThresh = state.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3;
@@ -2907,10 +2823,6 @@ function resolveFormationClash(state, opts) {
   if (oSenFit.consumedShadowFit) nextOShadowFitUsed = true;
   const oMageFit = evalSlotFit(oForm.MAGE, "MAGE", nextOShadowFitUsed);
   if (oMageFit.consumedShadowFit) nextOShadowFitUsed = true;
-  const warResonance = state.mode === "2v2" && Boolean(state.resonanceSlotsThisTurn.WARRIOR || pForm.WARRIOR?.resonanceBonus) ? 1 : 0;
-  const senResonance = state.mode === "2v2" && Boolean(state.resonanceSlotsThisTurn.SENTINEL || pForm.SENTINEL?.resonanceBonus) ? 1 : 0;
-  const mageResonance = state.mode === "2v2" && Boolean(state.resonanceSlotsThisTurn.MAGE || pForm.MAGE?.resonanceBonus) ? 1 : 0;
-  const resonanceTriggered = warResonance > 0 || senResonance > 0 || mageResonance > 0;
   const pMage = pForm.MAGE;
   const oMage = oForm.MAGE;
   const pfMageBonus = state.perfectFitMageSpecial ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitMageSpecial;
@@ -2929,26 +2841,18 @@ function resolveFormationClash(state, opts) {
   let pWarriorEmpowered = false;
   let oWarriorEmpowered = false;
   const triggeredEffects = [];
-  if (resonanceTriggered) {
-    triggeredEffects.push({
-      side: "PLAYER",
-      badge: "RESONANCE +1",
-      text: `Tactician Partner offer boosted Special (+1)!`,
-      tone: "cyan"
-    });
-  }
   if (pMage && cardHasActiveEffect(pMage)) {
     if (pMage.special === "Heal") {
-      pHeal += 2 + mageEscBonus + mageResonance + pMageFitBonus;
+      pHeal += 2 + mageEscBonus + pMageFitBonus;
       triggeredEffects.push({
         side: "PLAYER",
         badge: "HEAL",
-        text: `+${pHeal} Player HP & +${2 + mageResonance + pMageFitBonus} Card HP`,
+        text: `+${pHeal} Player HP & +${2 + pMageFitBonus} Card HP`,
         tone: "emerald"
       });
     } else if (pMage.special === "Shield") {
-      pSentinelBuff += 2 + mageEscBonus + mageResonance + pMageFitBonus;
-      pShieldGrant += 2 + mageResonance + pMageFitBonus;
+      pSentinelBuff += 2 + mageEscBonus + pMageFitBonus;
+      pShieldGrant += 2 + pMageFitBonus;
       triggeredEffects.push({
         side: "PLAYER",
         badge: "SHIELD",
@@ -2956,31 +2860,31 @@ function resolveFormationClash(state, opts) {
         tone: "cyan"
       });
     } else if (pMage.special === "Drain") {
-      pWarriorBuff += 1 + mageEscBonus + mageResonance + pMageFitBonus;
+      pWarriorBuff += 1 + mageEscBonus + pMageFitBonus;
       oWarriorBuff -= 1;
-      pHeal += 1 + mageResonance + pMageFitBonus;
+      pHeal += 1 + pMageFitBonus;
       triggeredEffects.push({
         side: "PLAYER",
         badge: "DRAIN",
-        text: `+${1 + mageEscBonus + mageResonance + pMageFitBonus} ATK, -1 foe ATK, +${1 + mageResonance + pMageFitBonus} HP`,
+        text: `+${1 + mageEscBonus + pMageFitBonus} ATK, -1 foe ATK, +${1 + pMageFitBonus} HP`,
         tone: "violet"
       });
     } else if (pMage.special === "Steal") {
       enemyGuardStolen = true;
-      pWarriorBuff += 1 + mageEscBonus + mageResonance + pMageFitBonus;
+      pWarriorBuff += 1 + mageEscBonus + pMageFitBonus;
       triggeredEffects.push({
         side: "PLAYER",
         badge: "STEAL",
-        text: `Stole enemy Guard DEF bonus (+${1 + mageEscBonus + mageResonance + pMageFitBonus} ATK)`,
+        text: `Stole enemy Guard DEF bonus (+${1 + mageEscBonus + pMageFitBonus} ATK)`,
         tone: "amber"
       });
     } else {
       pWarriorEmpowered = true;
-      pWarriorBuff += 2 + mageEscBonus + mageResonance + pMageFitBonus;
+      pWarriorBuff += 2 + mageEscBonus + pMageFitBonus;
       triggeredEffects.push({
         side: "PLAYER",
         badge: "EMPOWER",
-        text: `+${2 + mageEscBonus + mageResonance + pMageFitBonus} Warrior ATK surge`,
+        text: `+${2 + mageEscBonus + pMageFitBonus} Warrior ATK surge`,
         tone: "crimson"
       });
     }
@@ -3068,55 +2972,82 @@ function resolveFormationClash(state, opts) {
       tone: "amber"
     });
   }
-  const applyRegistryEffectForSide = (card, side) => {
-    if (!card.effectId || !registry) return;
-    const eff = registry[card.effectId];
-    if (!eff || !eff.enabled) return;
-    if (eff.trigger_phase !== "PHASE_1_AUTO_CLASH" && eff.trigger_phase !== "PHASE_2_FLEX" && eff.trigger_phase !== "POST_CLASH" && eff.trigger_phase !== "ON_DEATH") {
+  const playerOnDeathEffects = [];
+  const oppOnDeathEffects = [];
+  const applyRegistryEffectForSide = (card, role, side) => {
+    if (!card.effectId) return;
+    const eff = registry?.[card.effectId];
+    if (eff && !eff.enabled) return;
+    const rawParams = {
+      ...eff?.params ?? {},
+      ...card.effectParams ?? {}
+    };
+    const p = {
+      ...rawParams,
+      coreHeal: rawParams.coreHeal ?? rawParams.healPlayerHp,
+      playerHpDamage: rawParams.playerHpDamage ?? rawParams.damagePlayerHp,
+      cardHeal: rawParams.cardHeal ?? rawParams.healCard
+    };
+    const phase = eff?.trigger_phase ?? "PHASE_1_AUTO_CLASH";
+    const target = eff?.target ?? "SELF_WARRIOR";
+    const effName = eff?.name ?? card.effectName ?? card.effectId;
+    const effDesc = card.effectSummary || eff?.description_template || "Custom effect triggered";
+    if (phase === "ON_DEATH") {
+      const shard = Math.max(0, Math.min(5, Math.round(p.onDeathAtkShard ?? p.atkBoost ?? p.playerHpDamage ?? 1)));
+      const deathHeal = Math.max(0, Math.round(p.coreHeal ?? 0));
+      if (side === "PLAYER") {
+        playerOnDeathEffects.push({ role, cardName: card.name, effName, shard, coreHeal: deathHeal });
+        if (role === "SENTINEL") pOnDeathAtkShard += shard;
+      } else {
+        oppOnDeathEffects.push({ role, cardName: card.name, effName, shard, coreHeal: deathHeal });
+        if (role === "SENTINEL") oOnDeathAtkShard += shard;
+      }
       return;
     }
-    const p = eff.params ?? {};
-    const sign = side === "PLAYER" ? 1 : -1;
-    if (eff.trigger_phase === "ON_DEATH") {
-      const shard = Math.max(0, Math.min(3, Math.round(p.onDeathAtkShard ?? p.atkBoost ?? 1)));
-      if (side === "PLAYER") pOnDeathAtkShard += shard;
-      else oOnDeathAtkShard += shard;
+    if (phase !== "PHASE_1_AUTO_CLASH" && phase !== "PHASE_2_FLEX" && phase !== "POST_CLASH") {
       return;
     }
     if (p.atkBoost) {
-      if (eff.target === "ENEMY") {
+      if (target === "ENEMY") {
         if (side === "PLAYER") oWarriorBuff += p.atkBoost;
         else pWarriorBuff += p.atkBoost;
+      } else if (target === "BOTH") {
+        pWarriorBuff += p.atkBoost;
+        oWarriorBuff += p.atkBoost;
       } else {
         if (side === "PLAYER") pWarriorBuff += p.atkBoost;
         else oWarriorBuff += p.atkBoost;
       }
     }
     if (p.atkReduce) {
-      if (eff.target === "ENEMY" || eff.target === "BOTH") {
+      if (target === "BOTH") {
+        pWarriorBuff -= p.atkReduce;
+        oWarriorBuff -= p.atkReduce;
+      } else {
         if (side === "PLAYER") oWarriorBuff -= p.atkReduce;
         else pWarriorBuff -= p.atkReduce;
       }
-      if (eff.target !== "ENEMY") {
-        if (side === "PLAYER" && eff.target === "BOTH") pWarriorBuff -= p.atkReduce;
-        else if (eff.target !== "BOTH") {
-          if (side === "PLAYER") oWarriorBuff -= p.atkReduce;
-          else pWarriorBuff -= p.atkReduce;
-        }
-      }
     }
     if (p.defBoost) {
-      if (eff.target === "ENEMY") {
+      if (target === "ENEMY") {
         if (side === "PLAYER") oSentinelBuff += p.defBoost;
         else pSentinelBuff += p.defBoost;
+      } else if (target === "BOTH") {
+        pSentinelBuff += p.defBoost;
+        oSentinelBuff += p.defBoost;
       } else {
         if (side === "PLAYER") pSentinelBuff += p.defBoost;
         else oSentinelBuff += p.defBoost;
       }
     }
     if (p.defReduce) {
-      if (side === "PLAYER") oSentinelBuff -= p.defReduce;
-      else pSentinelBuff -= p.defReduce;
+      if (target === "BOTH") {
+        pSentinelBuff -= p.defReduce;
+        oSentinelBuff -= p.defReduce;
+      } else {
+        if (side === "PLAYER") oSentinelBuff -= p.defReduce;
+        else pSentinelBuff -= p.defReduce;
+      }
     }
     if (p.shield) {
       if (side === "PLAYER") {
@@ -3167,7 +3098,7 @@ function resolveFormationClash(state, opts) {
       if (side === "PLAYER") oSentinelBuff -= p.exposeDef;
       else pSentinelBuff -= p.exposeDef;
     }
-    if (p.chainBonus && (state.mode === "2v2" || state.turn >= 2)) {
+    if (p.chainBonus && state.turn >= 2) {
       if (side === "PLAYER") pWarriorBuff += p.chainBonus;
       else oWarriorBuff += p.chainBonus;
     }
@@ -3179,19 +3110,18 @@ function resolveFormationClash(state, opts) {
       if (side === "PLAYER") pMythicRecoil += p.recoil;
       else oMythicRecoil += p.recoil;
     }
-    void sign;
     triggeredEffects.push({
       side,
-      badge: eff.name.toUpperCase().slice(0, 18),
-      text: `${card.name}: ${eff.description_template}`,
+      badge: effName.toUpperCase().slice(0, 18),
+      text: `${card.name}: ${effDesc}`,
       tone: side === "PLAYER" ? "violet" : "amber"
     });
   };
-  for (const card of [pForm.WARRIOR, pForm.SENTINEL, pForm.MAGE]) {
-    if (card) applyRegistryEffectForSide(card, "PLAYER");
-  }
-  for (const card of [oForm.WARRIOR, oForm.SENTINEL, oForm.MAGE]) {
-    if (card) applyRegistryEffectForSide(card, "OPPONENT");
+  for (const role of ROLE_SLOTS) {
+    const pCard = pForm[role];
+    if (pCard) applyRegistryEffectForSide(pCard, role, "PLAYER");
+    const oCard = oForm[role];
+    if (oCard) applyRegistryEffectForSide(oCard, role, "OPPONENT");
   }
   for (const card of [pForm.WARRIOR, pForm.SENTINEL, pForm.MAGE]) {
     if (card && (card.rarity === "MYTHIC" || card.rarity === "EPIC")) {
@@ -3235,12 +3165,12 @@ function resolveFormationClash(state, opts) {
   const pWarRoleDelta = pWarFit.perfectFit ? pfWarAtk : 0;
   const pWarEscDelta = pWar && escalationActive ? 2 : 0;
   const pWarAwakeDelta = pWar && playerAwakened ? 2 : 0;
-  const pWarDoubleDelta = pWar ? (cardHasActiveEffect(pWar) && pWar.special === "Double Attack" ? 2 : 0) + warResonance : 0;
+  const pWarDoubleDelta = pWar && cardHasActiveEffect(pWar) && pWar.special === "Double Attack" ? 2 : 0;
   const pWarEmpowerDelta = pWar && pWarriorEmpowered ? 2 : 0;
   const pWarMods = pWar ? [
     ...pWarFrozenDelta !== 0 ? [{ label: "Frozen", delta: pWarFrozenDelta }] : [],
     ...pWarRoleDelta !== 0 ? [{ label: "Perfect Fit", delta: pWarRoleDelta }] : [],
-    ...pWarDoubleDelta !== 0 ? [{ label: cardHasActiveEffect(pWar) && pWar.special === "Double Attack" ? "2x Strike" : "Resonance", delta: pWarDoubleDelta }] : [],
+    ...pWarDoubleDelta !== 0 ? [{ label: "2x Strike", delta: pWarDoubleDelta }] : [],
     ...pWarriorBuff !== 0 ? [{ label: "Mage", delta: pWarriorBuff }] : [],
     ...pWarEmpowerDelta !== 0 ? [{ label: "Empower", delta: pWarEmpowerDelta }] : [],
     ...pWarEscDelta !== 0 ? [{ label: "T3 Esc", delta: pWarEscDelta }] : [],
@@ -3267,12 +3197,10 @@ function resolveFormationClash(state, opts) {
   const pSenGuardDelta = !playerGuardStolen && pSenFit.perfectFit ? pfSenDef : 0;
   const pSenEscDelta = pSen && escalationActive ? 2 : 0;
   const pSenAwakeDelta = pSen && playerAwakened ? 2 : 0;
-  const pSenResDelta = pSen && cardHasActiveEffect(pSen) && pSen.special === "Shield" ? senResonance : 0;
   const pSenMods = pSen ? [
     ...pSenFrozenDelta !== 0 ? [{ label: "Frozen", delta: pSenFrozenDelta }] : [],
     ...pSenGuardDelta !== 0 ? [{ label: "Perfect Fit", delta: pSenGuardDelta }] : [],
     ...pSentinelBuff !== 0 ? [{ label: "Shield", delta: pSentinelBuff }] : [],
-    ...pSenResDelta !== 0 ? [{ label: "Resonance", delta: pSenResDelta }] : [],
     ...state.playerShield !== 0 ? [{ label: "Ward", delta: state.playerShield }] : [],
     ...pSenEscDelta !== 0 ? [{ label: "T3 Esc", delta: pSenEscDelta }] : [],
     ...pSenAwakeDelta !== 0 ? [{ label: "Awake", delta: pSenAwakeDelta }] : []
@@ -3351,7 +3279,7 @@ function resolveFormationClash(state, opts) {
   const oWarTakesDmg = oWar && pWar ? Math.max(1, Math.floor(pWarAtk * 0.5) - Math.floor(getEffectiveCardDef(oWar) * 0.5)) : 0;
   const pWarAfterHp = pWar ? Math.max(0, pWar.currentHp - pWarTakesDmg) : 0;
   const oWarAfterHp = oWar ? Math.max(0, oWar.currentHp - oWarTakesDmg) : 0;
-  const pMagePower = pMage ? getEffectiveCardAtk(pMage) + getEffectiveCardDef(pMage) + pMageFitBonus + mageEscBonus + mageResonance : 0;
+  const pMagePower = pMage ? getEffectiveCardAtk(pMage) + getEffectiveCardDef(pMage) + pMageFitBonus + mageEscBonus : 0;
   const oMagePower = oMage ? getEffectiveCardAtk(oMage) + getEffectiveCardDef(oMage) + oMageFitBonus + mageEscBonus : 0;
   const dmgToOppMageCard = oMage ? (pMage ? Math.max(1, Math.floor(pMagePower * 0.35)) : 0) + pBreakthroughToMage : 0;
   const dmgToPlayerMageCard = pMage ? (oMage ? Math.max(1, Math.floor(oMagePower * 0.35)) : 0) + oBreakthroughToMage : 0;
@@ -3361,12 +3289,44 @@ function resolveFormationClash(state, opts) {
   const oMageCoreDmg = oMagePower > pMagePower ? 1 : 0;
   const pUnabsorbedMageOverflow = !oMage && pBreakthroughToMage > 0 ? Math.max(1, Math.floor(pBreakthroughToMage / 2)) : 0;
   const oUnabsorbedMageOverflow = !pMage && oBreakthroughToMage > 0 ? Math.max(1, Math.floor(oBreakthroughToMage / 2)) : 0;
-  const totalCoreDamageToOpponent = pCoreBreakthrough + pMageCoreDmg + pUnabsorbedMageOverflow + oMythicRecoil + pOnDeathCoreBonus + pDirectPlayerDmgToOpp;
-  const totalCoreDamageToPlayer = oCoreBreakthrough + oMageCoreDmg + oUnabsorbedMageOverflow + pMythicRecoil + oOnDeathCoreBonus + oDirectPlayerDmgToPlayer;
+  let extraPlayerOnDeathToOpp = 0;
+  let extraOppOnDeathToPlayer = 0;
+  for (const d of playerOnDeathEffects) {
+    const fell = d.role === "WARRIOR" ? pWarAfterHp <= 0 : d.role === "SENTINEL" ? pSenFell : pMageAfterHp <= 0;
+    if (fell) {
+      if (d.role !== "SENTINEL") extraPlayerOnDeathToOpp += d.shard;
+      if (d.coreHeal > 0) pHeal += d.coreHeal;
+      if (d.role !== "SENTINEL" && (d.shard > 0 || d.coreHeal > 0)) {
+        triggeredEffects.push({
+          side: "PLAYER",
+          badge: d.effName.toUpperCase().slice(0, 18),
+          text: `${d.cardName} On-Death: ${d.shard > 0 ? `-${d.shard} Enemy HP` : ""}${d.coreHeal > 0 ? ` +${d.coreHeal} Player HP` : ""}`,
+          tone: "violet"
+        });
+      }
+    }
+  }
+  for (const d of oppOnDeathEffects) {
+    const fell = d.role === "WARRIOR" ? oWarAfterHp <= 0 : d.role === "SENTINEL" ? oSenFell : oMageAfterHp <= 0;
+    if (fell) {
+      if (d.role !== "SENTINEL") extraOppOnDeathToPlayer += d.shard;
+      if (d.coreHeal > 0) oHeal += d.coreHeal;
+      if (d.role !== "SENTINEL" && (d.shard > 0 || d.coreHeal > 0)) {
+        triggeredEffects.push({
+          side: "OPPONENT",
+          badge: d.effName.toUpperCase().slice(0, 18),
+          text: `${d.cardName} On-Death: ${d.shard > 0 ? `-${d.shard} Player HP` : ""}${d.coreHeal > 0 ? ` +${d.coreHeal} Foe HP` : ""}`,
+          tone: "amber"
+        });
+      }
+    }
+  }
+  const totalCoreDamageToOpponent = pCoreBreakthrough + pMageCoreDmg + pUnabsorbedMageOverflow + oMythicRecoil + pOnDeathCoreBonus + extraPlayerOnDeathToOpp + pDirectPlayerDmgToOpp;
+  const totalCoreDamageToPlayer = oCoreBreakthrough + oMageCoreDmg + oUnabsorbedMageOverflow + pMythicRecoil + oOnDeathCoreBonus + extraOppOnDeathToPlayer + oDirectPlayerDmgToPlayer;
   const playerRemainingScore = pWarAfterHp + pSenAfterHp + pMageAfterHp + totalCoreDamageToOpponent * 4;
   const opponentRemainingScore = oWarAfterHp + oSenAfterHp + oMageAfterHp + totalCoreDamageToPlayer * 4;
   const clashWinner = playerRemainingScore > opponentRemainingScore ? "PLAYER" : opponentRemainingScore > playerRemainingScore ? "OPPONENT" : "DRAW";
-  const pHealCardBonus = (pMage && cardHasActiveEffect(pMage) && pMage.special === "Heal" ? 2 + mageResonance + pMageFitBonus : 0) + pCustomCardHeal - pCustomCardDamage;
+  const pHealCardBonus = (pMage && cardHasActiveEffect(pMage) && pMage.special === "Heal" ? 2 + pMageFitBonus : 0) + pCustomCardHeal - pCustomCardDamage;
   const oHealCardBonus = (oMage && cardHasActiveEffect(oMage) && oMage.special === "Heal" ? 2 + oMageFitBonus : 0) + oCustomCardHeal - oCustomCardDamage;
   const buildPostClashCard = (card, role, rawAfterHp, healBonus, side, isExposed) => {
     if (!card) return null;
@@ -3377,7 +3337,6 @@ function resolveFormationClash(state, opts) {
     if (!defeated) {
       if (healedHp <= 3) tags.push("WOUNDED");
       if (isExposed) tags.push("EXPOSED");
-      if (card.resonanceBonus && state.mode === "2v2") tags.push("RESONANCE +1");
       if (role === "WARRIOR") {
         if (side === "PLAYER" && pWarriorEmpowered || side === "OPPONENT" && oWarriorEmpowered) {
           tags.push("EMPOWER +2");
@@ -3639,7 +3598,6 @@ function resolveFormationClash(state, opts) {
     escalationActive,
     playerAwakened,
     opponentAwakened,
-    resonanceTriggered,
     playerDefeatedIds,
     opponentDefeatedIds,
     logLines: [line1, line2]
@@ -3696,16 +3654,6 @@ function advanceAfterClash(state, opts) {
     seenPlayerIds.add(c.id);
     return true;
   });
-  const cleanPartnerHand = state.mode === "2v2" ? state.partnerHand.filter((c) => {
-    if (c.defeated || c.currentHp <= 0 || seenPlayerIds.has(c.id)) return false;
-    seenPlayerIds.add(c.id);
-    return true;
-  }) : [];
-  const cleanPartnerReserve = state.mode === "2v2" ? state.partnerReserve.filter((c) => {
-    if (c.defeated || c.currentHp <= 0 || seenPlayerIds.has(c.id)) return false;
-    seenPlayerIds.add(c.id);
-    return true;
-  }) : [];
   const seenOppIds = /* @__PURE__ */ new Set([...oppGraveIds, ...oppSlotIds]);
   const cleanOpponentPool = state.opponentPool.filter((c) => {
     if (c.defeated || c.currentHp <= 0 || seenOppIds.has(c.id)) return false;
@@ -3713,7 +3661,7 @@ function advanceAfterClash(state, opts) {
     return true;
   });
   const emptySlotsNeeded = ROLE_SLOTS.filter((r) => state.playerSlots[r] === null).length;
-  const totalAvailableToTeam = cleanPlayerHand.length + cleanPlayerReserve.length + cleanPartnerHand.length + cleanPartnerReserve.length;
+  const totalAvailableToTeam = cleanPlayerHand.length + cleanPlayerReserve.length;
   const playerExhausted = playerAliveInSlots === 0 && totalAvailableToTeam === 0;
   const opponentExhausted = oppAliveInSlots === 0 && cleanOpponentPool.length === 0;
   const insufficientCards = !state.unlimitedTurns && playerAliveInSlots === 0 && totalAvailableToTeam < emptySlotsNeeded;
@@ -3722,16 +3670,14 @@ function advanceAfterClash(state, opts) {
     const isDraw = !insufficientCards && (state.playerHp <= 0 && state.opponentHp <= 0 || bothExhausted || !playerExhausted && !opponentExhausted && state.playerHp > 0 && state.playerHp === state.opponentHp);
     const playerWon = !isDraw && (opponentExhausted || !playerExhausted && (state.opponentHp <= 0 || state.playerHp > 0 && !insufficientCards && state.playerHp > state.opponentHp));
     const defeatReason = bothExhausted ? "Mutual Vessel Exhaustion" : playerExhausted ? "Vessel Exhausted \u2014 all cards destroyed" : insufficientCards ? "Vessel Exhausted \u2014 insufficient cards" : void 0;
-    const is2v2 = state.mode === "2v2";
-    const coresReward = isDraw ? 20 : is2v2 ? playerWon ? 70 : 18 : playerWon ? 60 : 12;
-    const mvpBonusCores = is2v2 && playerWon ? 10 : 0;
+    const coresReward = isDraw ? 20 : playerWon ? 60 : 12;
+    const mvpBonusCores = 0;
     const rpCalc = calculateRpChange({
       won: playerWon,
       isDraw,
       playerRank: state.playerRank,
       opponentRank: state.opponentRank,
-      winStreak: state.playerWinStreak,
-      is2v2
+      winStreak: state.playerWinStreak
     });
     const rpReward = rpCalc.rpDelta;
     const echoEquipped = opts?.sovereignsEchoEquipped ?? (opts?.shadowMonarchLevel ?? 0) > 0;
@@ -3742,12 +3688,13 @@ function advanceAfterClash(state, opts) {
     const pickSeed = typeof opts?.randomRoll === "number" ? Math.max(0, Math.min(0.9999, opts.randomRoll)) : Math.random();
     const defeatedFoe = eligibleDestroyed.length > 0 ? eligibleDestroyed[Math.floor(pickSeed * eligibleDestroyed.length)].card : null;
     let extractBoostFromRegistry = 0;
-    if (opts?.effectRegistry) {
-      for (const c of state.playedCards) {
-        if (c.effectId && opts.effectRegistry[c.effectId]?.enabled) {
-          const eff = opts.effectRegistry[c.effectId];
-          if (eff.trigger_phase === "ON_EXTRACT" && eff.params?.extractionBoost) {
-            extractBoostFromRegistry += eff.params.extractionBoost;
+    for (const c of state.playedCards) {
+      if (c.effectId) {
+        const eff = opts?.effectRegistry?.[c.effectId];
+        if (!eff || eff.enabled) {
+          const mergedBoost = c.effectParams?.extractionBoost ?? eff?.params?.extractionBoost ?? 0;
+          if ((eff?.trigger_phase === "ON_EXTRACT" || !eff) && mergedBoost > 0) {
+            extractBoostFromRegistry += mergedBoost;
           }
         }
       }
@@ -3816,7 +3763,7 @@ function advanceAfterClash(state, opts) {
       extractedShadow,
       damagedCards,
       combatLog: [
-        isDraw ? `DRAW \xB7 ${bothExhausted ? "Mutual Vessel Exhaustion" : `Even stalemate vs ${state.opponentName}`}. 0 RP` : playerWon ? opponentExhausted ? `VICTORY \xB7 Enemy vessels exhausted! +${rpReward} RP \xB7 +${coresReward} Cores` : is2v2 ? `2v2 VICTORY \xB7 ${state.playerName} & ${state.partnerName} win! +${rpReward} RP (+${mvpBonusCores} MVP Cores)` : `VICTORY \xB7 ${state.playerName} defeated ${state.opponentName}! +${rpReward} RP \xB7 +${coresReward} Cores` : defeatReason ? `DEFEAT \xB7 ${defeatReason} (${rpReward} RP).` : `DEFEAT \xB7 ${state.opponentName} broke the formation (${rpReward} RP).`,
+        isDraw ? `DRAW \xB7 ${bothExhausted ? "Mutual Vessel Exhaustion" : `Even stalemate vs ${state.opponentName}`}. 0 RP` : playerWon ? opponentExhausted ? `VICTORY \xB7 Enemy vessels exhausted! +${rpReward} RP \xB7 +${coresReward} Cores` : `VICTORY \xB7 ${state.playerName} defeated ${state.opponentName}! +${rpReward} RP \xB7 +${coresReward} Cores` : defeatReason ? `DEFEAT \xB7 ${defeatReason} (${rpReward} RP).` : `DEFEAT \xB7 ${state.opponentName} broke the formation (${rpReward} RP).`,
         playerWon ? extractedShadow ? `Sovereign's Echo ready: extract ${defeatedFoe.name} (-20% Frozen)` : echoEquipped ? "No unextracted enemy card destroyed this duel." : "Equip Sovereign's Echo in Passive Skills to extract defeated foes." : defeatReason ? "Repair or replace fallen cards in your deck before re-entering." : "Retreat & reinforce your Shadow Arsenal."
       ]
     };
@@ -3825,10 +3772,6 @@ function advanceAfterClash(state, opts) {
   const playerDrawn = cleanPlayerReserve.slice(0, playerNeed);
   const nextPlayerReserve = cleanPlayerReserve.slice(playerNeed);
   const nextHand = [...cleanPlayerHand, ...playerDrawn].slice(0, ACTIVE_HAND_LIMIT);
-  const partnerNeed = state.mode === "2v2" ? Math.max(0, ACTIVE_HAND_LIMIT - cleanPartnerHand.length) : 0;
-  const partnerDrawn = cleanPartnerReserve.slice(0, partnerNeed);
-  const nextPartnerReserve = cleanPartnerReserve.slice(partnerNeed);
-  const nextPartnerHand = [...cleanPartnerHand, ...partnerDrawn].slice(0, ACTIVE_HAND_LIMIT);
   const nextTurn = state.turn + 1;
   const nextPlayerLocks = {
     WARRIOR: state.playerSlots.WARRIOR !== null,
@@ -3841,31 +3784,24 @@ function advanceAfterClash(state, opts) {
     MAGE: state.opponentSlots.MAGE !== null
   };
   const openSlots = ROLE_SLOTS.filter((r) => state.playerSlots[r] === null);
-  const enableSwapAfterTurn2 = state.mode === "2v2" && nextTurn >= 3 && !state.leaderSwappedAfterTurn2;
   const nextState = {
     ...state,
     turn: nextTurn,
     phase: "PLANNING",
-    canSwapLeader: enableSwapAfterTurn2,
     playerHand: nextHand,
     playerReserve: nextPlayerReserve,
-    partnerHand: nextPartnerHand,
-    partnerReserve: nextPartnerReserve,
     opponentPool: cleanOpponentPool,
-    partnerOffer: null,
-    activePings: [],
-    resonanceSlotsThisTurn: {},
     playerSlotsLocked: nextPlayerLocks,
     opponentSlotsLocked: nextOppLocks,
     selectedHandCardId: null,
     pendingPlayerFormation: null,
     pendingOpponentFormation: null,
     combatLog: [
-      nextTurn === 3 ? state.mode === "2v2" ? `TURN 3 ESCALATION \xB7 SWAP LEADER UNLOCKED (+2 WAR \xB7 +1 MAG \xB7 +2 SEN)` : `TURN 3 ESCALATION \xB7 WARRIOR +2 ATK \xB7 MAGE +1 BUFF \xB7 SENTINEL +2 DEF` : openSlots.length > 0 ? `Fill destroyed slot(s): ${openSlots.join(", ")}` : `Survivors hold! Tap LOCK & CLASH or swap wounded`,
+      nextTurn === 3 ? `TURN 3 ESCALATION \xB7 WARRIOR +2 ATK \xB7 MAGE +1 BUFF \xB7 SENTINEL +2 DEF` : openSlots.length > 0 ? `Fill destroyed slot(s): ${openSlots.join(", ")}` : `Survivors hold! Tap LOCK & CLASH or swap wounded`,
       state.playerHp <= (state.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3) ? `AWAKENING ACTIVE! +2 ATK / +2 DEF surge on ${state.playerName}.` : state.lastClash?.logLines[0] ?? "Surviving cards stay on the board."
     ]
   };
-  return seedAiPartnerTurnAssist(clearTemporaryPhaseSkillModifiers(nextState));
+  return clearTemporaryPhaseSkillModifiers(nextState);
 }
 function getPlayerSkillMonarchLevel(player) {
   const equipped = player.equippedSkillIds ?? [];
@@ -4320,28 +4256,6 @@ function createBattleStateFromPlayer(opts) {
     opponentLivingArt: opts.opponentLivingArt
   });
 }
-function resolveSeededPreMatchLeader(state, seed, nonce, opts) {
-  if (state.phase !== "PRE_MATCH") return state;
-  if (opts.method === "CLAIM_CLASH") {
-    return resolveClaimLeadershipClash(state, { bothClaim: true });
-  }
-  const rng = createSeededRng(seed, nonce, 10);
-  const coinResult = rng.next() < 0.5 ? "HEADS" : "TAILS";
-  if (opts.method === "AUTO_CHOOSE") {
-    const forceWinner = rng.next() < 0.5 ? "PLAYER" : "PARTNER";
-    return resolvePreMatchCoinFlip(state, {
-      call: opts.call ?? "HEADS",
-      coinResult,
-      autoChoose: true,
-      forceWinner
-    });
-  }
-  return resolvePreMatchCoinFlip(state, {
-    call: opts.call ?? "HEADS",
-    coinResult,
-    autoChoose: false
-  });
-}
 function scoreCardRoleFit(card, role) {
   if (role === "WARRIOR") {
     const bonus2 = card.special === "Double Attack" ? 2.5 : card.special === "Pierce" ? 2.2 : 0;
@@ -4357,21 +4271,9 @@ function scoreCardRoleFit(card, role) {
 function autoAssignTimeoutFormation(state, _seed, _nonce) {
   if (state.phase !== "PLANNING") return state;
   let working = state;
-  if (working.mode === "2v2" && working.partnerOffer && !working.partnerOffer.accepted) {
-    const targetRole = working.partnerOffer.targetRole;
-    if (working.playerSlots[targetRole] === null) {
-      working = acceptPartnerOffer(working);
-    }
-  }
-  const getAvailablePool = (cur) => {
-    const playerAvail = cur.playerHand.filter(
-      (c) => !c.defeated && c.currentHp > 0 && isCardAssignedToSlot(cur.playerSlots, c.id) === null
-    );
-    const partnerAvail = cur.mode === "2v2" ? cur.partnerHand.filter(
-      (c) => !c.defeated && c.currentHp > 0 && isCardAssignedToSlot(cur.playerSlots, c.id) === null
-    ) : [];
-    return cur.mode === "2v2" && cur.leaderSide === "PARTNER" ? [...partnerAvail, ...playerAvail] : [...playerAvail, ...partnerAvail];
-  };
+  const getAvailablePool = (cur) => cur.playerHand.filter(
+    (c) => !c.defeated && c.currentHp > 0 && isCardAssignedToSlot(cur.playerSlots, c.id) === null
+  );
   for (const role of ROLE_SLOTS) {
     if (working.playerSlots[role]) continue;
     const pool = getAvailablePool(working);
@@ -4570,7 +4472,7 @@ function applyRequestedFormationSlots(state, requestedSlots) {
     if (working.playerSlotsLocked[role] && working.playerSlots[role]?.id === requestedId) {
       continue;
     }
-    const availableInHand = working.playerHand.some((c) => c.id === requestedId) || working.mode === "2v2" && working.partnerHand.some((c) => c.id === requestedId);
+    const availableInHand = working.playerHand.some((c) => c.id === requestedId);
     if (!availableInHand) {
       return {
         nextState: state,
@@ -4602,8 +4504,7 @@ function simulateDeterministicTurn(state, opts) {
     }
     working = applied.nextState;
   }
-  const shouldAutoFill = Boolean(opts.allowAutoFill) || working.mode === "2v2" && working.leaderSide === "PARTNER";
-  if (shouldAutoFill) {
+  if (opts.allowAutoFill) {
     working = autoAssignTimeoutFormation(working, opts.seed, opts.nonce);
   }
   const playerFormation = {
@@ -4618,7 +4519,6 @@ function simulateDeterministicTurn(state, opts) {
     )
   );
   const nextPlayerHand = working.playerHand.filter((c) => !newlyDeployedIds.has(c.id)).slice(0, ACTIVE_HAND_LIMIT);
-  const nextPartnerHand = working.partnerHand.filter((c) => !newlyDeployedIds.has(c.id)).slice(0, ACTIVE_HAND_LIMIT);
   const newlyDeployedOppIds = new Set(
     ROLE_SLOTS.filter((r) => opponentFormation[r] !== null && !working.opponentSlotsLocked[r]).map(
       (r) => opponentFormation[r].id
@@ -4629,7 +4529,6 @@ function simulateDeterministicTurn(state, opts) {
     ...working,
     phase: "REVEAL",
     playerHand: nextPlayerHand,
-    partnerHand: nextPartnerHand,
     opponentPool: nextOppPool,
     pendingPlayerFormation: playerFormation,
     pendingOpponentFormation: opponentFormation,
@@ -4880,7 +4779,7 @@ var EFFECT_TEMPLATES = [
   {
     key: "chain_bonus",
     name: "Chain Bonus",
-    description_template: "Grants +2 ATK in Flex / Twin Vessel chain.",
+    description_template: "Grants +2 ATK in Flex / Combined Vessel chain.",
     trigger_phase: "PHASE_2_FLEX",
     target: "BOTH",
     params: { chainBonus: 2 }
@@ -5236,6 +5135,7 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
     }
   }
   let effectId;
+  let effectParams;
   if (typeof raw.effectId === "string" && raw.effectId.trim().length > 0 && raw.effectId.trim().toLowerCase() !== "none") {
     const candidateId = raw.effectId.trim();
     const eff = effectRegistry[candidateId];
@@ -5246,6 +5146,30 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
       return { ok: false, error: `Effect '${candidateId}' is currently disabled.` };
     }
     effectId = candidateId;
+    if (raw.effectParams && typeof raw.effectParams === "object" && !Array.isArray(raw.effectParams)) {
+      const parsedParams = {};
+      for (const [k, rawVal] of Object.entries(raw.effectParams)) {
+        if (!(k in EFFECT_BOUNDS)) continue;
+        if (rawVal === void 0 || rawVal === null || rawVal === "") continue;
+        const num = Number(rawVal);
+        if (!Number.isInteger(num) || num < 0) {
+          return { ok: false, error: `Effect parameter '${k}' must be a non-negative integer.` };
+        }
+        const bound = EFFECT_BOUNDS[k];
+        if (!adminOverride && (num < bound.min || num > bound.max)) {
+          return {
+            ok: false,
+            error: `Effect parameter '${k}' (${num}) outside allowed bounds [${bound.min}..${bound.max}].`
+          };
+        }
+        if (num > 0) {
+          parsedParams[k] = num;
+        }
+      }
+      if (Object.keys(parsedParams).length > 0) {
+        effectParams = parsedParams;
+      }
+    }
   }
   const mythicPenalty = typeof raw.mythicPenalty === "string" && raw.mythicPenalty.trim().length > 0 && raw.mythicPenalty.trim().toLowerCase() !== "none" ? raw.mythicPenalty.trim().slice(0, 64) : void 0;
   if (!adminOverride && rarity === "MYTHIC" && effectId && !mythicPenalty) {
@@ -5319,6 +5243,7 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
       classType,
       starTier,
       effectId,
+      ...effectParams ? { effectParams } : {},
       artMotifKey,
       visualColor,
       packWeight,
@@ -5622,7 +5547,9 @@ function hydrateDbDefaults(db) {
   if (!db.leaderboard_season || typeof db.leaderboard_season !== "object") db.leaderboard_season = {};
   if (!Array.isArray(db.anticheat_logs)) db.anticheat_logs = [];
   if (!Array.isArray(db.packs_openings)) db.packs_openings = [];
-  if (!db.lobbies_2v2 || typeof db.lobbies_2v2 !== "object") db.lobbies_2v2 = {};
+  if ("lobbies_2v2" in db) {
+    delete db.lobbies_2v2;
+  }
   if (!db.global_cards || typeof db.global_cards !== "object" || Object.keys(db.global_cards).length === 0) {
     db.global_cards = createDefaultGlobalCards();
   }
@@ -5786,6 +5713,7 @@ function buildAiOpponentPoolForRank(db, rank, botId) {
       sourceCardId: c.sourceCardId ?? c.id,
       artSourceName: c.artSourceName,
       effectId: c.effectId,
+      ...c.effectParams ? { effectParams: c.effectParams } : {},
       starTier: c.starTier,
       artMotifKey: c.artMotifKey,
       visualColor: c.visualColor,
@@ -5806,7 +5734,6 @@ function createEmptyDb(preserveAuditLogs = [], preserveBackups = []) {
     leaderboard_season: {},
     anticheat_logs: [],
     packs_openings: [],
-    lobbies_2v2: {},
     global_cards: globalCards,
     effect_registry: createDefaultEffectRegistry(),
     pack_config: structuredClone(DEFAULT_PACK_CONFIG),
@@ -5870,6 +5797,7 @@ function shadowCardToInventoryRecord(playerId, card) {
     penalty_tag: card.penaltyTag,
     art_source_name: card.artSourceName,
     effect_id: card.effectId,
+    ...card.effectParams ? { effect_params: card.effectParams } : {},
     source_card_id: card.sourceCardId,
     star_tier: card.starTier,
     art_motif_key: card.artMotifKey,
@@ -5904,7 +5832,7 @@ function inventoryRecordToShadowCard(rec) {
     baseAtk: typeof rawStats.baseAtk === "number" && Number.isFinite(rawStats.baseAtk) ? rawStats.baseAtk : atk,
     baseDef: typeof rawStats.baseDef === "number" && Number.isFinite(rawStats.baseDef) ? rawStats.baseDef : def,
     baseHp: typeof rawStats.baseHp === "number" && Number.isFinite(rawStats.baseHp) ? rawStats.baseHp : hp,
-    special: rec.special ?? "Strike",
+    special: rec.special ?? "Pierce",
     penaltyTag: rec.penalty_tag,
     mythicPenalty: rec.mythic_penalty,
     upgradeLevel: typeof rec.level === "number" && Number.isFinite(rec.level) ? rec.level : 0,
@@ -5913,6 +5841,7 @@ function inventoryRecordToShadowCard(rec) {
     classType: rec.class,
     starTier: rec.star_tier,
     effectId: rec.effect_id,
+    ...rec.effect_params ? { effectParams: rec.effect_params } : {},
     artMotifKey: rec.art_motif_key,
     visualColor: rec.visual_color,
     maxUpgradeCap: rec.max_upgrade_cap,
@@ -6210,8 +6139,17 @@ function getPlayerCombinedDeck(db, playerId) {
   const combined = [...shadows, ...normal].map((c) => {
     const sourceId = c.sourceCardId ?? c.id;
     const gc = db.global_cards?.[sourceId];
+    const effectiveEffectId = c.effectId ?? gc?.effectId;
+    const effectiveParams = c.effectParams ?? gc?.effectParams;
+    const info = resolveCardEffectInfo(
+      { ...c, effectId: effectiveEffectId, effectParams: effectiveParams },
+      db.effect_registry
+    );
     return {
       ...c,
+      effectId: effectiveEffectId,
+      ...effectiveParams ? { effectParams: effectiveParams } : {},
+      ...info.hasEffect ? { effectName: info.effectName, effectSummary: info.effectSummary } : {},
       maxSupply: gc ? gc.maxSupply ?? null : c.maxSupply ?? null,
       existingCount: gc ? Math.max(0, gc.existingCount ?? gc.mintedCount ?? 0) : c.existingCount,
       equipped: equippedSet.has(c.id)
@@ -6354,6 +6292,21 @@ function toClientPlayerState(db, playerId) {
     skillCooldowns: p.skill_cooldowns && typeof p.skill_cooldowns === "object" ? { ...p.skill_cooldowns } : {},
     rankSkillChoices: p.rank_skill_choices && typeof p.rank_skill_choices === "object" ? { ...p.rank_skill_choices } : {},
     dynamicSkills: Object.values(db.skill_registry ?? {}).filter((s) => s.active !== false),
+    dynamicEffects: Object.fromEntries(
+      Object.entries(db.effect_registry ?? {}).filter(([, eff]) => eff && eff.enabled !== false).map(([k, eff]) => [
+        k,
+        {
+          effect_id: eff.effect_id,
+          name: eff.name,
+          description_template: eff.description_template,
+          trigger_phase: eff.trigger_phase,
+          target: eff.target,
+          params: { ...eff.params ?? {} },
+          mythic_penalty_params: eff.mythic_penalty_params ? { ...eff.mythic_penalty_params } : void 0,
+          enabled: eff.enabled
+        }
+      ])
+    ),
     packOpenCount: p.pack_open_count ?? 0,
     livingCardArt: isLivingCardArtActive({
       livingCardArt: Boolean(p.living_card_art || p.unlocked_living_art),
@@ -6692,18 +6645,10 @@ function repairPlayerCardOnServer(db, playerId, cardId) {
   }
   return { ok: false, status: 404, error: "Card not found in collection." };
 }
-function verifyBattleCardOwnership(db, playerId, duel, cardId) {
+function verifyBattleCardOwnership(db, playerId, _duel, cardId) {
   const player = db.players[playerId];
   if (!player) {
     return { ok: false, cardId, reason: "NOT_OWNED", error: "Player account not found." };
-  }
-  if (duel.mode === "2v2") {
-    const isPartnerCard = duel.partnerHand.some((c) => c.id === cardId) || duel.partnerReserve.some((c) => c.id === cardId) || duel.partnerOffer?.card?.id === cardId && duel.partnerOffer.fromSide === "PARTNER" || ["WARRIOR", "SENTINEL", "MAGE"].some(
-      (r) => duel.playerSlots[r]?.id === cardId && duel.playerSlots[r]?.ownerSide === "PARTNER"
-    );
-    if (isPartnerCard) {
-      return { ok: true };
-    }
   }
   const ownedNormal = (db.cards_inventory[playerId] ?? []).some((rec) => rec.card_id === cardId);
   const ownedShadow = (db.shadow_cards[playerId] ?? []).some(
@@ -6863,7 +6808,11 @@ function adminCreateCard(db, actor, rawPayload) {
   res.card.existingCount = res.card.existingCount ?? 0;
   db.global_cards[res.card.id] = res.card;
   const attachedEff = res.card.effectId ? db.effect_registry[res.card.effectId] : void 0;
-  const supplyLabel = res.card.maxSupply ? `0 / ${res.card.maxSupply}` : "Unlimited";
+  const resolvedEff = resolveCardEffectInfo(
+    { effectId: res.card.effectId, effectParams: res.card.effectParams },
+    db.effect_registry
+  );
+  const supplyLabel = res.card.maxSupply ? `${res.card.existingCount ?? 0} / ${res.card.maxSupply}` : "Unlimited";
   let notifiedPlayers = 0;
   for (const player of Object.values(db.players)) {
     pushPlayerMailboxNotification(db, player.player_id, {
@@ -6881,8 +6830,8 @@ function adminCreateCard(db, actor, rawPayload) {
         def: res.card.def,
         hp: res.card.hp ?? 10,
         special: res.card.special,
-        effectName: attachedEff?.name,
-        effectSummary: attachedEff?.description_template,
+        effectName: resolvedEff.hasEffect ? resolvedEff.effectName : attachedEff?.name,
+        effectSummary: resolvedEff.hasEffect ? resolvedEff.effectSummary : attachedEff?.description_template,
         artMotifKey: res.card.artMotifKey,
         visualColor: res.card.visualColor,
         mythicPenalty: res.card.mythicPenalty,
@@ -6936,6 +6885,7 @@ function adminEditCard(db, actor, cardId, updates) {
     hp: updates.hp ?? existing.hp ?? getCardDisplayHp(existing),
     special: updates.special ?? existing.special,
     effectId: updates.effectId !== void 0 ? updates.effectId : existing.effectId,
+    effectParams: updates.effectParams !== void 0 ? updates.effectParams : updates.effectId !== void 0 && updates.effectId !== existing.effectId ? void 0 : existing.effectParams,
     mythicPenalty: updates.mythicPenalty !== void 0 ? updates.mythicPenalty : existing.mythicPenalty,
     packWeight: updates.packWeight ?? existing.packWeight,
     maxUpgradeCap: updates.maxUpgradeCap ?? existing.maxUpgradeCap,
@@ -6989,6 +6939,11 @@ function adminEditCard(db, actor, cardId, updates) {
         rec.special = updatedCard.special;
         rec.star_tier = updatedCard.starTier;
         rec.effect_id = updatedCard.effectId;
+        if (updatedCard.effectParams && Object.keys(updatedCard.effectParams).length > 0) {
+          rec.effect_params = { ...updatedCard.effectParams };
+        } else {
+          delete rec.effect_params;
+        }
         rec.source_card_id = updatedCard.id;
         rec.art_motif_key = updatedCard.artMotifKey;
         rec.visual_color = updatedCard.visualColor;
@@ -7737,7 +7692,6 @@ async function adminResetDatabase(db, storeFilePath, actor, confirmationPhrase, 
   db.leaderboard_season = fresh.leaderboard_season;
   db.anticheat_logs = fresh.anticheat_logs;
   db.packs_openings = fresh.packs_openings;
-  db.lobbies_2v2 = fresh.lobbies_2v2;
   db.global_cards = fresh.global_cards;
   db.effect_registry = fresh.effect_registry;
   db.pack_config = fresh.pack_config;
@@ -9337,7 +9291,7 @@ function adminDeleteStoreItem(db, actor, itemId) {
   return { ok: true, status: 200, data: { itemId, deleted: true } };
 }
 function adminListActiveBattles(db, page = 1, pageSize = 8) {
-  const all = Object.values(db.battles).filter((b) => b.status === "PRE_MATCH" || b.status === "PLANNING").sort((a, b) => b.created_at.localeCompare(a.created_at)).map((b) => ({
+  const all = Object.values(db.battles).filter((b) => b.status === "PLANNING").sort((a, b) => b.created_at.localeCompare(a.created_at)).map((b) => ({
     battle_id: b.battle_id,
     mode: b.mode,
     status: b.status,
@@ -9410,6 +9364,301 @@ function adminGetAntiCheatLogsPage(db, page = 1, pageSize = 8, filters) {
     totalPages,
     totalLogs: all.length,
     logs: all.slice(start, start + safeSize)
+  };
+}
+function adminDeleteAllCards(db, actor, options) {
+  if (!options?.confirm && options?.confirmationPhrase !== "CONFIRM DELETE ALL CARDS") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL CARDS'."
+    };
+  }
+  const starterIds = new Set(INITIAL_DECK.map((c) => c.sourceCardId ?? c.id));
+  const toDelete = Object.values(db.global_cards).filter((c) => !starterIds.has(c.id));
+  const mode = options?.mode ?? "remove";
+  let removedInstances = 0;
+  let coresRefunded = 0;
+  const fallbackPoolIds = Array.from(starterIds).filter((id) => Boolean(db.global_cards[id]));
+  const deleteIdSet = new Set(toDelete.map((c) => c.id));
+  for (const card of toDelete) {
+    delete db.pack_config.cardWeightOverrides[card.id];
+    delete db.global_cards[card.id];
+  }
+  for (const [pid, invList] of Object.entries(db.cards_inventory)) {
+    const kept = [];
+    const removedIds = /* @__PURE__ */ new Set();
+    let playerRefund = 0;
+    for (const rec of invList) {
+      const srcId = rec.source_card_id ?? rec.card_id;
+      const hit = deleteIdSet.has(srcId) || Array.from(deleteIdSet).some((cid) => rec.card_id.startsWith(`${cid}-gift-`));
+      if (hit) {
+        removedInstances += 1;
+        removedIds.add(rec.card_id);
+        if (mode === "convert_cores") {
+          playerRefund += Math.max(15, rec.burn_value ?? 20);
+        }
+      } else {
+        kept.push(rec);
+      }
+    }
+    if (removedIds.size > 0) {
+      db.cards_inventory[pid] = kept;
+      const player = db.players[pid];
+      if (player) {
+        if (Array.isArray(player.deck_slots)) {
+          player.deck_slots = player.deck_slots.map((sid) => sid && removedIds.has(sid) ? null : sid);
+        }
+        if (playerRefund > 0) {
+          player.cores += playerRefund;
+          coresRefunded += playerRefund;
+          appendLedgerEntry(db, {
+            player_id: pid,
+            delta_type: "CORES",
+            delta_amount: playerRefund,
+            balance_after: player.cores,
+            reason: "BULK_RETIRE_CARDS_REFUND"
+          });
+          pushPlayerMailboxNotification(db, pid, {
+            category: "ADJUSTMENT",
+            title: "Cards Retired \xB7 Core Refund",
+            message: `${removedIds.size} retired card(s) converted to +${playerRefund} Cores.`
+          });
+        }
+        player.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+      }
+    }
+  }
+  for (const [pid, shList] of Object.entries(db.shadow_cards)) {
+    const nextSh = shList.filter((sh) => !deleteIdSet.has(sh.original_card_id));
+    if (nextSh.length !== shList.length) {
+      removedInstances += shList.length - nextSh.length;
+      db.shadow_cards[pid] = nextSh;
+    }
+  }
+  if (fallbackPoolIds.length > 0 && db.bots_registry) {
+    for (const bot of Object.values(db.bots_registry)) {
+      let changed = false;
+      const repaired = bot.deckCardIds.map((cid, idx) => {
+        if (db.global_cards[cid]) return cid;
+        changed = true;
+        return fallbackPoolIds[idx % fallbackPoolIds.length];
+      });
+      if (changed) {
+        bot.deckCardIds = repaired;
+        bot.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+      }
+    }
+  }
+  const preservedStarterCount = Object.keys(db.global_cards).length;
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "DELETE_ALL_CARDS",
+    target: "GLOBAL_CARDS",
+    payload: { deletedCards: toDelete.length, preservedStarterCount, removedInstances, coresRefunded, mode },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      deletedCards: toDelete.length,
+      preservedStarterCount,
+      removedInstances,
+      coresRefunded
+    }
+  };
+}
+function adminDeleteAllEffects(db, actor, options) {
+  if (!options?.confirm && options?.confirmationPhrase !== "CONFIRM DELETE ALL EFFECTS") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL EFFECTS'."
+    };
+  }
+  const toDelete = Object.values(db.effect_registry).filter((e) => !e.is_builtin);
+  const deleteIds = new Set(toDelete.map((e) => e.effect_id));
+  for (const eff of toDelete) {
+    delete db.effect_registry[eff.effect_id];
+  }
+  let detachedCards = 0;
+  for (const card of Object.values(db.global_cards)) {
+    if (card.effectId && deleteIds.has(card.effectId)) {
+      delete card.effectId;
+      delete card.effectParams;
+      card.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+      detachedCards += 1;
+    }
+  }
+  for (const invList of Object.values(db.cards_inventory)) {
+    for (const rec of invList) {
+      if (rec.effect_id && deleteIds.has(rec.effect_id)) {
+        delete rec.effect_id;
+        delete rec.effect_params;
+      }
+    }
+  }
+  const preservedBuiltinCount = Object.keys(db.effect_registry).length;
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "DELETE_ALL_EFFECTS",
+    target: "EFFECT_REGISTRY",
+    payload: { deletedEffects: toDelete.length, preservedBuiltinCount, detachedCards },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return {
+    ok: true,
+    status: 200,
+    data: { deletedEffects: toDelete.length, preservedBuiltinCount, detachedCards }
+  };
+}
+function adminDeleteAllSkills(db, actor, options) {
+  if (!options?.confirm && options?.confirmationPhrase !== "CONFIRM DELETE ALL SKILLS") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL SKILLS'."
+    };
+  }
+  hydrateDbDefaults(db);
+  const deletedSkills = Object.keys(db.skill_registry ?? {}).length;
+  db.skill_registry = {};
+  let cleanedPlayers = 0;
+  for (const player of Object.values(db.players)) {
+    const hadAny = (player.equipped_skill_ids?.length ?? 0) > 0 || (player.owned_skill_ids?.length ?? 0) > 0 || Object.keys(player.rank_skill_choices ?? {}).length > 0 || Object.keys(player.skill_levels ?? {}).length > 0;
+    player.equipped_skill_ids = [];
+    player.owned_skill_ids = [];
+    player.rank_skill_choices = {};
+    player.skill_levels = {};
+    player.skill_cooldowns = {};
+    if (hadAny) {
+      player.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+      cleanedPlayers += 1;
+    }
+  }
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "DELETE_ALL_SKILLS",
+    target: "SKILL_REGISTRY",
+    payload: { deletedSkills, cleanedPlayers },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return { ok: true, status: 200, data: { deletedSkills, cleanedPlayers } };
+}
+function adminDeleteAllBots(db, actor, options) {
+  if (!options?.confirm && options?.confirmationPhrase !== "CONFIRM DELETE ALL BOTS") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL BOTS'."
+    };
+  }
+  hydrateDbDefaults(db);
+  const allBots = Object.values(db.bots_registry ?? {});
+  const fallback = allBots.find((b) => b.active) ?? allBots[0] ?? null;
+  let deletedBots = 0;
+  for (const bot of allBots) {
+    if (fallback && bot.bot_id === fallback.bot_id) continue;
+    delete db.bots_registry[bot.bot_id];
+    deletedBots += 1;
+  }
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "DELETE_ALL_BOTS",
+    target: "BOTS_REGISTRY",
+    payload: { deletedBots, preservedFallbackBotId: fallback?.bot_id ?? null },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return {
+    ok: true,
+    status: 200,
+    data: { deletedBots, preservedFallbackBotId: fallback?.bot_id ?? null }
+  };
+}
+function adminDeleteAllScenarios(db, actor, options) {
+  if (!options?.confirm && options?.confirmationPhrase !== "CONFIRM DELETE ALL SCENARIOS") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL SCENARIOS'."
+    };
+  }
+  hydrateDbDefaults(db);
+  const allScens = Object.values(db.scenarios ?? {});
+  const preserved = db.scenarios["scen-crimson-gate"] ?? allScens.find((s) => s.active) ?? allScens[0] ?? null;
+  let deletedScenarios = 0;
+  for (const sc of allScens) {
+    if (preserved && sc.scenario_id === preserved.scenario_id) continue;
+    delete db.scenarios[sc.scenario_id];
+    deletedScenarios += 1;
+  }
+  if (preserved) {
+    for (const p of Object.values(db.players)) {
+      if (p.scenario_title !== preserved.title) {
+        p.scenario_title = preserved.title;
+        p.hidden_rule_text = preserved.hidden_rule_text;
+        p.scenario_total_days = preserved.day_end;
+        p.updated_at = (/* @__PURE__ */ new Date()).toISOString();
+      }
+    }
+  }
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "DELETE_ALL_SCENARIOS",
+    target: "SCENARIOS",
+    payload: { deletedScenarios, preservedDefaultId: preserved?.scenario_id ?? null },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return {
+    ok: true,
+    status: 200,
+    data: { deletedScenarios, preservedDefaultId: preserved?.scenario_id ?? null }
+  };
+}
+function adminDeleteAllStoreItems(db, actor, options) {
+  if (!options?.confirm && options?.confirmationPhrase !== "CONFIRM DELETE ALL STORE") {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL STORE'."
+    };
+  }
+  const cfg = ensureStoreConfig(db);
+  const deletedCustomItems = (cfg.customItems ?? []).length;
+  for (const custom of cfg.customItems ?? []) {
+    delete cfg.priceOverrides[custom.id];
+  }
+  cfg.customItems = [];
+  const protectedCoreId = "living-card-art";
+  const disabledSet = new Set(cfg.disabledItemIds ?? []);
+  let hiddenOptionalBuiltins = 0;
+  for (const item of STORE_CATALOG) {
+    if (item.id === protectedCoreId) {
+      disabledSet.delete(item.id);
+    } else if (!disabledSet.has(item.id)) {
+      disabledSet.add(item.id);
+      hiddenOptionalBuiltins += 1;
+    }
+  }
+  cfg.disabledItemIds = Array.from(disabledSet);
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: "DELETE_ALL_STORE_ITEMS",
+    target: "STORE_CATALOG",
+    payload: { deletedCustomItems, hiddenOptionalBuiltins, protectedCoreId },
+    ip: actor.ip,
+    result: "SUCCESS"
+  });
+  return {
+    ok: true,
+    status: 200,
+    data: { deletedCustomItems, hiddenOptionalBuiltins }
   };
 }
 
@@ -9661,6 +9910,7 @@ function buildPvpOpponentPool(db, targetPlayerId) {
     sourceCardId: c.sourceCardId,
     artSourceName: c.artSourceName,
     effectId: c.effectId,
+    ...c.effectParams ? { effectParams: c.effectParams } : {},
     starTier: c.starTier,
     artMotifKey: c.artMotifKey,
     visualColor: c.visualColor,
@@ -9714,7 +9964,7 @@ function createMatchedPvpBattle(db, ownerPlayerId, opponentPlayerId, mode, fromS
     duel_state: duel,
     outcome_hash: null,
     used_outcome_hashes: [],
-    status: duel.phase === "PRE_MATCH" ? "PRE_MATCH" : "PLANNING",
+    status: "PLANNING",
     created_at: nowIso,
     updated_at: nowIso
   };
@@ -9788,7 +10038,7 @@ function joinServerMatchmaking(db, playerId, opts = {}) {
   if (!player) {
     return { ok: false, status: 404, error: "Player not found." };
   }
-  const mode = opts.mode === "2v2" ? "2v2" : "1v1";
+  const mode = "1v1";
   const fromScenario = Boolean(opts.fromScenario);
   const q = db.matchmaking_queue ?? (db.matchmaking_queue = {});
   delete q[playerId];
@@ -9922,7 +10172,7 @@ function botFallbackServerMatchmaking(db, playerId, opts = {}) {
   }
   const q = db.matchmaking_queue ?? {};
   delete q[playerId];
-  const mode = opts.mode === "2v2" ? "2v2" : "1v1";
+  const mode = "1v1";
   const fromScenario = Boolean(opts.fromScenario);
   const matchedBot = pickRankMatchedBot(db, player.rank, opts.botId);
   const effectiveRank = matchedBot?.rank ?? player.rank;
@@ -9968,7 +10218,7 @@ function botFallbackServerMatchmaking(db, playerId, opts = {}) {
     duel_state: duel,
     outcome_hash: null,
     used_outcome_hashes: [],
-    status: duel.phase === "PRE_MATCH" ? "PRE_MATCH" : "PLANNING",
+    status: "PLANNING",
     created_at: nowIso,
     updated_at: nowIso
   };
@@ -10040,7 +10290,7 @@ function formatSkillsPage(db, page = 1) {
   const rows = data.skills.map((s, idx) => [
     btn(`${s.active === false ? "\u{1F6AB}" : "\u26A1"} ${s.name.slice(0, 18)} (${s.effect_type.replace("STANCE_", "")})`, `sk:s:${data.page}:${idx}`)
   ]);
-  rows.push([btn("\u2795 Create New Skill", "sk:new")]);
+  rows.push([btn("\u2795 Create New Skill", "sk:new"), btn("\u{1F5D1} DELETE ALL", "da:skills:1")]);
   return {
     text: `PASSIVE SKILLS (${data.totalSkills} total)
 ${lines.join("\n") || "None"}`,
@@ -10133,6 +10383,25 @@ function tryParseJsonTail(text) {
     return null;
   }
 }
+function parseEffectParamsText(raw) {
+  const trimmed = raw.trim();
+  const json = tryParseJsonTail(trimmed);
+  if (json) {
+    const out2 = {};
+    for (const [k, v] of Object.entries(json)) {
+      const n = Number(v);
+      if (Number.isInteger(n) && n >= 0) out2[k] = n;
+    }
+    return Object.keys(out2).length > 0 ? out2 : null;
+  }
+  const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
+  const out = {};
+  for (const [k, v] of Object.entries(kvs)) {
+    const n = Number(v);
+    if (Number.isInteger(n) && n >= 0) out[k] = n;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
 function formatSummaryText(db) {
   const s = getAdminSummary(db);
   return [
@@ -10193,7 +10462,7 @@ function formatCardsPage(db, page = 1) {
     }
     rows.push(row);
   }
-  rows.push([btn("\u2795 Create New Card", "menu:createcard")]);
+  rows.push([btn("\u2795 Create New Card", "menu:createcard"), btn("\u{1F5D1} DELETE ALL", "da:cards:1")]);
   const text = [
     `GLOBAL CARDS REGISTRY (Page ${res.page}/${res.totalPages} \xB7 Total ${res.totalCards})`,
     `Tap a card to inspect or edit:`,
@@ -10217,15 +10486,24 @@ function formatCardDetail(db, cardId) {
       replyMarkup: withNav([], { back: "menu:cards:1" })
     };
   }
-  const supply = c.maxSupply ? `${c.mintedCount ?? 0}/${c.maxSupply}` : `${c.mintedCount ?? 0}/Unlimited`;
+  const existingVal = c.existingCount ?? c.mintedCount ?? 0;
+  const supply = c.maxSupply ? `${existingVal}/${c.maxSupply} (Minted ${c.mintedCount ?? 0})` : `${existingVal}/Unlimited`;
   const inst = adminGetCardInstances(db, cardId);
+  const odds = computeNormalizedPackOdds(Object.values(db.global_cards), db.pack_config);
+  const cardOdds = odds.cards.find((entry) => entry.id === cardId);
+  const effInfo = resolveCardEffectInfo(
+    { effectId: c.effectId, effectParams: c.effectParams },
+    db.effect_registry
+  );
+  const paramOverrideLine = c.effectParams && Object.keys(c.effectParams).length > 0 ? `
+Effect Params Override: ${JSON.stringify(c.effectParams)} (${effInfo.effectSummary})` : "";
   const text = [
     `CARD DETAIL \xB7 ${c.name}`,
     `ID: ${c.id}`,
     `Class: ${c.classType} \xB7 Rarity: ${c.rarity} \xB7 Stars: ${c.starTier}\u2605`,
     `Stats: ATK ${c.atk} / DEF ${c.def} / HP ${c.hp ?? 10}`,
-    `Effect: ${c.effectId ?? "None"} \xB7 Art Motif: ${c.artMotifKey}`,
-    `Weight: ${c.packWeight} \xB7 Supply: ${supply} \xB7 Active: ${c.active ? "YES" : "NO"}`,
+    `Effect: ${c.effectId ?? "None"}${effInfo.hasEffect ? ` (${effInfo.effectName})` : ""} \xB7 Art Motif: ${c.artMotifKey}${paramOverrideLine}`,
+    `Weight: ${c.packWeight} (${cardOdds ? `${cardOdds.overallPct}% pull` : "0% pull"}) \xB7 Supply: ${supply} \xB7 Active: ${c.active ? "YES" : "NO"}`,
     `Live Player Copies: ${inst.instances.length} (Edits sync automatically)`
   ].join("\n");
   return {
@@ -10233,9 +10511,11 @@ function formatCardDetail(db, cardId) {
     replyMarkup: withNav(
       [
         [btn("\u2694\uFE0F Edit Stats", "cd:st"), btn("\u2B50 Edit Stars", "cd:sr")],
+        [btn("\u{1F3F7} Edit Rarity", "cd:rr"), btn("\u2696\uFE0F Pull Weight / %", "cd:wt")],
         [btn("\u{1F3A8} Edit Art", "cd:at:1"), btn("\u2728 Edit Effect", "cd:ef:1")],
-        [btn("\u{1F4E6} Edit Supply", "cd:su"), btn(c.active ? "\u{1F6AB} Disable Card" : "\u2705 Enable Card", "cd:tg")],
-        [btn(`\u{1F465} View Instances (${inst.instances.length})`, "cd:vi"), btn("\u{1F5D1}\uFE0F Delete Card", "cd:dl")]
+        [btn("\u2699\uFE0F Effect Params", "cd:ep"), btn("\u{1F4E6} Edit Supply", "cd:su")],
+        [btn(c.active ? "\u{1F6AB} Disable Card" : "\u2705 Enable Card", "cd:tg"), btn(`\u{1F465} Instances (${inst.instances.length})`, "cd:vi")],
+        [btn("\u{1F9EC} Duplicate Variant", "cd:dv"), btn("\u{1F5D1}\uFE0F Delete Card", "cd:dl")]
       ],
       { back: "menu:cards:1" }
     )
@@ -10368,11 +10648,11 @@ function formatBotsPage(db, page = 1) {
     }
     rows.push(row);
   }
-  rows.push([btn("\u2795 Create New Bot", "bt:new")]);
+  rows.push([btn("\u2795 Create New Bot", "bt:new"), btn("\u{1F5D1} DELETE ALL", "da:bots:1")]);
   return {
     text: [
       `ARENA BOTS ROSTER (Page ${res.page}/${res.totalPages} \xB7 Total ${res.totalBots})`,
-      `Active bots serve Matchmaking 20s fallback & rank-scaled duels:`,
+      `Active bots serve Matchmaking 10s fallback & rank-scaled duels:`,
       ...lines
     ].join("\n"),
     replyMarkup: withNav(rows, {
@@ -10468,7 +10748,7 @@ function formatEffectsPage(db, page = 1) {
   const rows = res.effects.map((e, i) => [
     btn(`${e.enabled ? "\u2705" : "\u{1F6AB}"} ${e.name.slice(0, 20)} (${e.usedCount} cards)`, `ef:i:${res.page}:${i}`)
   ]);
-  rows.push([btn("\u2795 Create Custom Effect", "menu:createeffect")]);
+  rows.push([btn("\u2795 Create Custom Effect", "menu:createeffect"), btn("\u{1F5D1} DELETE ALL", "da:effects:1")]);
   return {
     text: [
       `EFFECTS REGISTRY (Page ${res.page}/${res.totalPages} \xB7 Total ${res.totalEffects})`,
@@ -10542,7 +10822,7 @@ function buildCreateCardPreviewText(draft) {
     `Class: ${String(draft.classType ?? "WARRIOR")} \xB7 Rarity: ${rarity} \xB7 Stars: ${stars}\u2605`,
     `Stats: ATK ${atk} / DEF ${def} / HP ${hp}${overCap ? " \u26A1 (Admin Override)" : ""}`,
     `Art Motif: ${String(draft.artMotifKey ?? "auto")} \xB7 Color: ${String(draft.visualColor ?? "Auto")}`,
-    `Effect: ${String(draft.effectId ?? "None")}`,
+    `Effect: ${String(draft.effectId ?? "None")}${draft.effectParams ? ` \xB7 Params: ${JSON.stringify(draft.effectParams)}` : ""}`,
     `Pack Weight: ${String(draft.packWeight ?? 10)} \xB7 Max Upgrade: ${String(draft.maxUpgradeCap ?? 5)} \xB7 Burn Value: ${String(draft.burnValue ?? 15)}`,
     `Shadow Extractable: ${draft.shadowExtractable === false ? "No" : "Yes"} \xB7 Supply: ${draft.maxSupply ? String(draft.maxSupply) : "Unlimited"}`,
     draft.mythicPenalty ? `Mythic Penalty: ${String(draft.mythicPenalty)}` : `Mythic Penalty: None`
@@ -10926,19 +11206,172 @@ Change: Effect -> ${eff ? eff.effect_id : "None"}`,
         );
         return;
       }
-      if (data === "cd:su" && wiz2?.draft.cardId) {
+      if (data === "cd:rr" && wiz2?.draft.cardId) {
         const card = db.global_cards[String(wiz2.draft.cardId)];
         if (!card) return;
         reply(
-          `EDIT SUPPLY CAP \xB7 ${card.name}
-Current: ${card.mintedCount ?? 0} / ${card.maxSupply ?? "\u221E"}`,
+          `EDIT RARITY \xB7 ${card.name} (Current: ${card.rarity})`,
           withNav(
             [
-              [btn("25", "cd:su:25"), btn("50", "cd:su:50"), btn("100", "cd:su:100")],
-              [btn("250", "cd:su:250"), btn("Unlimited (\u221E)", "cd:su:null")]
+              [btn("COMMON", "cd:rr:COMMON"), btn("RARE", "cd:rr:RARE")],
+              [btn("MYTHIC", "cd:rr:MYTHIC"), btn("LEGENDARY", "cd:rr:LEGENDARY")],
+              [btn("SHADOW", "cd:rr:SHADOW")]
             ],
             { back: "cd:d" }
           )
+        );
+        return;
+      }
+      if (data.startsWith("cd:rr:") && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const rarity = data.slice("cd:rr:".length);
+        setWizard("editcard", 99, { cardId: card.id, pendingPatch: { rarity }, summary: `Rarity -> ${rarity}` });
+        reply(
+          `CONFIRM CARD EDIT
+Card: ${card.name}
+Change: Rarity -> ${rarity}`,
+          withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (data === "cd:wt" && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const odds = computeNormalizedPackOdds(Object.values(db.global_cards), db.pack_config);
+        const curEntry = odds.cards.find((e) => e.id === card.id);
+        setWizard("editcard", 11, { cardId: card.id });
+        reply(
+          `EDIT PACK WEIGHT / PULL % \xB7 ${card.name}
+Current Weight: ${card.packWeight} (Est. Pull: ${curEntry ? `${curEntry.overallPct}%` : "0%"})
+Tap a preset or reply with a number >= 0 (0 excludes from packs):`,
+          withNav(
+            [
+              [btn("0 (Exclude)", "cd:wt:0"), btn("5", "cd:wt:5"), btn("10", "cd:wt:10")],
+              [btn("25", "cd:wt:25"), btn("50", "cd:wt:50"), btn("100", "cd:wt:100")]
+            ],
+            { back: "cd:d" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("cd:wt:") && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const packWeight = Math.max(0, Number(data.slice("cd:wt:".length)) || 0);
+        const previewCards = Object.values(db.global_cards).map(
+          (gc) => gc.id === card.id ? { ...gc, packWeight } : gc
+        );
+        const previewOdds = computeNormalizedPackOdds(previewCards, db.pack_config);
+        const nextEntry = previewOdds.cards.find((e) => e.id === card.id);
+        setWizard("editcard", 99, {
+          cardId: card.id,
+          pendingPatch: { packWeight },
+          summary: `Pack Weight -> ${packWeight} (~${nextEntry?.overallPct ?? 0}%)`
+        });
+        reply(
+          `CONFIRM CARD EDIT
+Card: ${card.name}
+Pack Weight -> ${packWeight} (Est. Pull Rate: ${nextEntry?.overallPct ?? 0}%)`,
+          withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (data === "cd:ep" && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        if (!card.effectId) {
+          reply(
+            `${card.name} currently has No Effect attached. Attach an Effect first!`,
+            withNav([[btn("\u2728 Attach Effect", "cd:ef:1")]], { back: "cd:d" })
+          );
+          return;
+        }
+        const eff = db.effect_registry[card.effectId];
+        setWizard("editcard", 12, { cardId: card.id });
+        reply(
+          `EDIT EFFECT PARAMS \xB7 ${card.name}
+Effect: ${eff?.name ?? card.effectId}
+Default Params: ${JSON.stringify(eff?.params ?? {})}
+Current Card Override: ${card.effectParams ? JSON.stringify(card.effectParams) : "None (Using defaults)"}
+Tap a preset or reply with "atkBoost=3 piercePct=50" or {"atkBoost":3}:`,
+          withNav(
+            [
+              [btn("atkBoost +2", "cd:ep:atkBoost:2"), btn("atkBoost +4", "cd:ep:atkBoost:4")],
+              [btn("defBoost +3", "cd:ep:defBoost:3"), btn("coreHeal +2", "cd:ep:coreHeal:2")],
+              [btn("cardHeal +3", "cd:ep:cardHeal:3"), btn("\u{1F504} Clear Override", "cd:ep:reset")]
+            ],
+            { back: "cd:d" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("cd:ep:") && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const rest = data.slice("cd:ep:".length);
+        let nextParams = null;
+        if (rest !== "reset") {
+          const [k, v] = rest.split(":");
+          nextParams = { ...card.effectParams ?? {}, [k]: Math.max(0, Number(v) || 0) };
+        }
+        setWizard("editcard", 99, {
+          cardId: card.id,
+          pendingPatch: { effectParams: nextParams ?? {} },
+          summary: nextParams ? `Effect Params -> ${JSON.stringify(nextParams)}` : "Effect Params -> Default"
+        });
+        reply(
+          `CONFIRM CARD EDIT
+Card: ${card.name}
+Change: ${nextParams ? `Effect Params -> ${JSON.stringify(nextParams)}` : "Clear Effect Params Override (use Effect defaults)"}`,
+          withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (data === "cd:su" && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const ex = card.existingCount ?? card.mintedCount ?? 0;
+        reply(
+          `EDIT SUPPLY CAP \xB7 ${card.name}
+Existing / Max: ${ex} / ${card.maxSupply ?? "\u221E"} (Total Minted: ${card.mintedCount ?? 0})`,
+          withNav(
+            [
+              [btn("Max 25", "cd:su:25"), btn("Max 50", "cd:su:50"), btn("Max 100", "cd:su:100")],
+              [btn("Max 250", "cd:su:250"), btn("Unlimited (\u221E)", "cd:su:null")],
+              [btn("\u{1F4CA} Edit Existing Count #", "cd:ec")]
+            ],
+            { back: "cd:d" }
+          )
+        );
+        return;
+      }
+      if (data === "cd:ec" && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        setWizard("editcard", 13, { cardId: card.id });
+        reply(
+          `EDIT EXISTING COUNT \xB7 ${card.name}
+Current Existing: ${card.existingCount ?? card.mintedCount ?? 0} (Max: ${card.maxSupply ?? "\u221E"})
+Send a single integer >= 0:`,
+          withNav([[btn("0", "cd:ecv:0"), btn("10", "cd:ecv:10"), btn("50", "cd:ecv:50")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (data.startsWith("cd:ecv:") && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const existingCount = Math.max(0, Math.round(Number(data.slice("cd:ecv:".length)) || 0));
+        setWizard("editcard", 99, {
+          cardId: card.id,
+          pendingPatch: { existingCount },
+          summary: `Existing Count -> ${existingCount}`
+        });
+        reply(
+          `CONFIRM CARD EDIT
+Card: ${card.name}
+Change: Existing Count -> ${existingCount}`,
+          withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
         );
         return;
       }
@@ -10953,6 +11386,44 @@ Current: ${card.mintedCount ?? 0} / ${card.maxSupply ?? "\u221E"}`,
 Card: ${card.name}
 Change: Max Supply -> ${maxSupply ?? "Unlimited"}`,
           withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (data === "cd:dv" && wiz2?.draft.cardId) {
+        const orig = db.global_cards[String(wiz2.draft.cardId)];
+        if (!orig) return;
+        setWizard("createcard", 200, {
+          name: orig.name,
+          artMotifKey: orig.artMotifKey,
+          visualColor: orig.visualColor,
+          classType: orig.classType,
+          rarity: orig.rarity,
+          starTier: orig.starTier,
+          atk: orig.atk,
+          def: orig.def,
+          hp: orig.hp ?? 10,
+          packWeight: orig.packWeight,
+          maxUpgradeCap: orig.maxUpgradeCap,
+          burnValue: orig.burnValue,
+          shadowExtractable: orig.shadowExtractable,
+          ...orig.effectId ? { effectId: orig.effectId } : {},
+          ...orig.effectParams ? { effectParams: { ...orig.effectParams } } : {},
+          maxSupply: orig.maxSupply ?? null,
+          adminOverride: true
+        });
+        reply(
+          `\u{1F9EC} DUPLICATE VARIANT HUB
+Copied Name & Art: ${orig.name} (${orig.artMotifKey})
+Current Variant: ${orig.rarity} ${orig.starTier}\u2605 \xB7 ATK ${orig.atk} / DEF ${orig.def} / HP ${orig.hp ?? 10} \xB7 W=${orig.packWeight} \xB7 Supply ${orig.maxSupply ?? "\u221E"}
+Tap any field to customize or Create Variant:`,
+          withNav(
+            [
+              [btn("\u{1F3F7} Rarity", "cw:var:rr"), btn("\u2B50 Stars", "cw:var:st"), btn("\u2694\uFE0F Stats", "cw:var:stats")],
+              [btn("\u2696\uFE0F Pull Weight", "cw:var:pw"), btn("\u2728 Effect", "cw:var:ef"), btn("\u{1F4E6} Supply", "cw:var:ms")],
+              [btn("\u2705 Create Variant Now", "cw:ok")]
+            ],
+            { back: "cd:d" }
+          )
         );
         return;
       }
@@ -11072,12 +11543,15 @@ ${detail.text}`,
         );
       };
       const sendPackWeightStep = () => {
+        const rows = [
+          [btn("0", "cw:pw:0"), btn("5", "cw:pw:5"), btn("12", "cw:pw:12"), btn("25", "cw:pw:25")]
+        ];
+        if (wiz2?.draft.effectId) {
+          rows.push([btn("\u2699\uFE0F Custom Effect Params", "cw:epm:open:11")]);
+        }
         reply(
           `CREATE CARD (Step 11/16) \xB7 Enter Pack Weight (single integer >= 0; 0 = excluded from packs):`,
-          withNav(
-            [[btn("0", "cw:pw:0"), btn("5", "cw:pw:5"), btn("12", "cw:pw:12"), btn("25", "cw:pw:25")]],
-            { back: "menu:createcard" }
-          )
+          withNav(rows, { back: "menu:createcard" })
         );
       };
       const sendMaxUpgradeStep = () => {
@@ -11132,9 +11606,37 @@ ${detail.text}`,
         );
       };
       const sendReviewStep = () => {
+        const rows = [
+          [btn("\u2705 Confirm Create Card", "cw:ok"), btn("\u274C Cancel", "menu:cards:1")]
+        ];
+        if (wiz2?.draft.effectId) {
+          rows.unshift([btn("\u2699\uFE0F Custom Effect Params", "cw:epm:open:17")]);
+        }
         reply(
           buildCreateCardPreviewText(wiz2.draft),
-          withNav([[btn("\u2705 Confirm Create Card", "cw:ok"), btn("\u274C Cancel", "menu:cards:1")]], { back: "menu:createcard" })
+          withNav(rows, { back: "menu:createcard" })
+        );
+      };
+      const sendVariantHub = () => {
+        const d = wiz2.draft;
+        reply(
+          [
+            `\u{1F9EC} DUPLICATE VARIANT HUB`,
+            `Name: ${String(d.name)} \xB7 Motif: ${String(d.artMotifKey)}`,
+            `Rarity: ${String(d.rarity)} \xB7 Stars: ${String(d.starTier)}\u2605 \xB7 Class: ${String(d.classType)}`,
+            `Stats: ATK ${String(d.atk)} / DEF ${String(d.def)} / HP ${String(d.hp)}`,
+            `Weight: ${String(d.packWeight ?? 10)} \xB7 Supply: ${d.maxSupply ? String(d.maxSupply) : "\u221E"}`,
+            `Effect: ${String(d.effectId ?? "None")}${d.effectParams ? ` ${JSON.stringify(d.effectParams)}` : ""}`
+          ].join("\n"),
+          withNav(
+            [
+              [btn("\u{1F3F7} Rarity", "cw:var:rr"), btn("\u2B50 Stars", "cw:var:st"), btn("\u2694\uFE0F Stats", "cw:var:stats")],
+              [btn("\u2696\uFE0F Pull Weight", "cw:var:pw"), btn("\u2728 Effect", "cw:var:ef"), btn("\u{1F4E6} Supply", "cw:var:ms")],
+              ...d.effectId ? [[btn("\u2699\uFE0F Effect Params", "cw:epm:open:200")]] : [],
+              [btn("\u2705 Confirm Create Variant", "cw:ok")]
+            ],
+            { back: "menu:cards:1" }
+          )
         );
       };
       if (data === "menu:createcard") {
@@ -11339,11 +11841,166 @@ ID: ${c.id}
 Name: ${c.name} (${c.rarity} ${c.starTier}\u2605)
 Stats: ATK ${c.atk} DEF ${c.def} HP ${c.hp}
 Motif: ${c.artMotifKey} \xB7 Supply: ${c.maxSupply ? `0 / ${c.maxSupply}` : "\u221E"}
-Effect: ${c.effectId ?? "None"}
+Effect: ${c.effectId ?? "None"}${c.effectParams ? ` ${JSON.stringify(c.effectParams)}` : ""}
 Notified Players: ${res.data.notifiedPlayers}
 Global Pool Count: ${res.data.totalCards}`,
-          buildAdminMainMenu()
+          withNav([[btn("\u{1F9EC} Create Duplicate Variant", `cw:dup:${c.id.slice(0, 48)}`)]], {
+            back: "menu:cards:1",
+            includeCancel: false
+          })
         );
+        return;
+      }
+      if (data.startsWith("cw:dup:")) {
+        const origId = data.slice("cw:dup:".length);
+        const orig = db.global_cards[origId];
+        if (!orig) {
+          reply(`Original card '${origId}' not found.`, buildAdminMainMenu());
+          return;
+        }
+        setWizard("createcard", 200, {
+          name: orig.name,
+          artMotifKey: orig.artMotifKey,
+          visualColor: orig.visualColor,
+          classType: orig.classType,
+          rarity: orig.rarity,
+          starTier: orig.starTier,
+          atk: orig.atk,
+          def: orig.def,
+          hp: orig.hp ?? 10,
+          packWeight: orig.packWeight,
+          maxUpgradeCap: orig.maxUpgradeCap,
+          burnValue: orig.burnValue,
+          shadowExtractable: orig.shadowExtractable,
+          ...orig.effectId ? { effectId: orig.effectId } : {},
+          ...orig.effectParams ? { effectParams: { ...orig.effectParams } } : {},
+          maxSupply: orig.maxSupply ?? null,
+          adminOverride: true
+        });
+        sendVariantHub();
+        return;
+      }
+      if (data.startsWith("cw:epm:") && wiz2?.flow === "createcard") {
+        const parts = data.split(":");
+        const op = parts[2];
+        if (op === "open") {
+          wiz2.draft.epmReturnStep = Number(parts[3]) || 11;
+          wiz2.step = 105;
+          const eff = wiz2.draft.effectId ? db.effect_registry[String(wiz2.draft.effectId)] : void 0;
+          reply(
+            `CUSTOM EFFECT PARAMS \xB7 ${String(wiz2.draft.effectId ?? "None")}
+Defaults: ${JSON.stringify(eff?.params ?? {})}
+Current Override: ${wiz2.draft.effectParams ? JSON.stringify(wiz2.draft.effectParams) : "None"}
+Tap a preset, Clear, or send "atkBoost=3 piercePct=50" / JSON:`,
+            withNav(
+              [
+                [btn("atkBoost +2", "cw:epm:set:atkBoost:2"), btn("atkBoost +4", "cw:epm:set:atkBoost:4")],
+                [btn("defBoost +3", "cw:epm:set:defBoost:3"), btn("coreHeal +2", "cw:epm:set:coreHeal:2")],
+                [btn("cardHeal +3", "cw:epm:set:cardHeal:3"), btn("\u{1F504} Clear / Defaults", "cw:epm:clear")],
+                [btn("\u21A9 Done / Back", "cw:epm:back")]
+              ],
+              { back: "menu:createcard" }
+            )
+          );
+          return;
+        }
+        if (op === "set") {
+          const k = parts[3];
+          const v = Math.max(0, Number(parts[4]) || 0);
+          wiz2.draft.effectParams = { ...wiz2.draft.effectParams ?? {}, [k]: v };
+        } else if (op === "clear") {
+          delete wiz2.draft.effectParams;
+        }
+        const ret = Number(wiz2.draft.epmReturnStep ?? 11);
+        wiz2.step = ret;
+        if (ret === 200) sendVariantHub();
+        else if (ret === 17) sendReviewStep();
+        else sendPackWeightStep();
+        return;
+      }
+      if (data.startsWith("cw:var:") && wiz2?.flow === "createcard") {
+        const sub = data.slice("cw:var:".length);
+        if (sub === "hub") {
+          wiz2.step = 200;
+          sendVariantHub();
+          return;
+        }
+        if (sub === "rr") {
+          reply(
+            "VARIANT RARITY \xB7 Pick Rarity:",
+            withNav(
+              [
+                [btn("COMMON", "cw:vr:COMMON"), btn("RARE", "cw:vr:RARE")],
+                [btn("MYTHIC", "cw:vr:MYTHIC"), btn("LEGENDARY", "cw:vr:LEGENDARY")],
+                [btn("SHADOW", "cw:vr:SHADOW")]
+              ],
+              { back: "cw:var:hub" }
+            )
+          );
+          return;
+        }
+        if (sub === "st") {
+          reply(
+            "VARIANT STARS \xB7 Pick Star Tier:",
+            withNav(
+              [
+                [btn("0\u2605", "cw:vs:0"), btn("1\u2605", "cw:vs:1"), btn("2\u2605", "cw:vs:2")],
+                [btn("3\u2605", "cw:vs:3"), btn("4\u2605", "cw:vs:4"), btn("5\u2605", "cw:vs:5")]
+              ],
+              { back: "cw:var:hub" }
+            )
+          );
+          return;
+        }
+        if (sub === "stats") {
+          wiz2.step = 201;
+          reply('VARIANT STATS \xB7 Reply with "ATK DEF HP" (e.g. "10 5 18"):', withNav([], { back: "cw:var:hub" }));
+          return;
+        }
+        if (sub === "pw") {
+          wiz2.step = 202;
+          reply(
+            "VARIANT PULL WEIGHT \xB7 Reply with integer >= 0 or tap:",
+            withNav([[btn("0", "cw:vp:0"), btn("5", "cw:vp:5"), btn("15", "cw:vp:15"), btn("40", "cw:vp:40")]], { back: "cw:var:hub" })
+          );
+          return;
+        }
+        if (sub === "ms") {
+          wiz2.step = 203;
+          reply(
+            'VARIANT MAX SUPPLY \xB7 Reply with integer >= 1 or "unlimited", or tap:',
+            withNav([[btn("25", "cw:vm:25"), btn("100", "cw:vm:100"), btn("\u221E Unlimited", "cw:vm:unlimited")]], { back: "cw:var:hub" })
+          );
+          return;
+        }
+        if (sub === "ef") {
+          const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+          const rows = effs.slice(0, 8).map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ve:${i}`)]);
+          rows.push([btn("None (No Effect)", "cw:ve:none")]);
+          reply("VARIANT EFFECT \xB7 Choose Effect:", withNav(rows, { back: "cw:var:hub" }));
+          return;
+        }
+      }
+      if ((data.startsWith("cw:vr:") || data.startsWith("cw:vs:") || data.startsWith("cw:vp:") || data.startsWith("cw:vm:") || data.startsWith("cw:ve:")) && wiz2?.flow === "createcard") {
+        if (data.startsWith("cw:vr:")) wiz2.draft.rarity = data.slice("cw:vr:".length);
+        else if (data.startsWith("cw:vs:")) wiz2.draft.starTier = Number(data.slice("cw:vs:".length));
+        else if (data.startsWith("cw:vp:")) wiz2.draft.packWeight = Math.max(0, Number(data.slice("cw:vp:".length)) || 0);
+        else if (data.startsWith("cw:vm:")) {
+          const v = data.slice("cw:vm:".length);
+          wiz2.draft.maxSupply = v === "unlimited" ? null : Math.max(1, Number(v) || 1);
+        } else if (data.startsWith("cw:ve:")) {
+          const v = data.slice("cw:ve:".length);
+          if (v === "none") {
+            delete wiz2.draft.effectId;
+            delete wiz2.draft.effectParams;
+          } else {
+            const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+            const eff = effs[Number(v)];
+            if (eff) wiz2.draft.effectId = eff.effect_id;
+          }
+        }
+        wiz2.step = 200;
+        sendVariantHub();
         return;
       }
       if (data === "menu:stats") {
@@ -12330,7 +12987,7 @@ ${page.text}` : `Failed: ${r.error}`, page.replyMarkup);
         const rows = catalog.map((it, idx) => [
           btn(`${it.active ? "\u2705" : "\u{1F6AB}"} ${it.title} (${it.defaultStars}\u2605)`, `st:i:${idx}`)
         ]);
-        rows.push([btn("\u2795 Add Store Item", "st:new")]);
+        rows.push([btn("\u2795 Add Store Item", "st:new"), btn("\u{1F5D1} DELETE ALL", "da:store:1")]);
         reply(`STORE ITEMS MANAGER
 ${lines.join("\n")}`, withNav(rows, { back: "menu:admin" }));
         return;
@@ -12444,7 +13101,7 @@ Item: ${itemId}`,
         }
         return;
       }
-      if (data === "menu:packconfig") {
+      const renderPackConfigMenu = () => {
         const p = db.pack_config;
         const odds = computeNormalizedPackOdds(Object.values(db.global_cards), p);
         const modeLabel = odds.weightMode === "percentage" ? "Percentage (0.1%-100%)" : "Relative (Normalized \u2022 Rec.)";
@@ -12469,11 +13126,180 @@ ${sampleCards.join("\n")}` : ""}${warnText}`,
               ],
               [btn("Price 25", "pk:p:25"), btn("Price 40", "pk:p:40"), btn("Price 60", "pk:p:60")],
               [btn("Holo 15%", "pk:h:15"), btn("Holo 30%", "pk:h:30")],
+              [btn("\u{1F4CA} Edit Rarity Pull %", "pk:rw"), btn("\u{1F0CF} Card Weight Overrides", "pk:cw:1")],
               [btn("Standard Odds", "pk:o:std"), btn("Mythic Festival", "pk:o:fest")],
               [btn("\u{1F5D1}\uFE0F Reset Pack Defaults", "pk:rst")]
             ],
             { back: "menu:admin" }
           )
+        );
+      };
+      const renderRarityRatesEditor = (draftRw) => {
+        const sum = Math.max(0, Object.values(draftRw).reduce((acc, v) => acc + Number(v || 0), 0));
+        const pct = (r) => sum > 0 ? (Number(draftRw[r] || 0) / sum * 100).toFixed(1) : "0.0";
+        reply(
+          [
+            `EDIT RARITY PULL RATES (Raw Sum: ${sum})`,
+            `Live Normalized % Preview (sum > 0 required):`,
+            `\u2022 COMMON: ${draftRw.COMMON ?? 0} (${pct("COMMON")}%)`,
+            `\u2022 RARE: ${draftRw.RARE ?? 0} (${pct("RARE")}%)`,
+            `\u2022 MYTHIC: ${draftRw.MYTHIC ?? 0} (${pct("MYTHIC")}%)`,
+            `\u2022 SHADOW: ${draftRw.SHADOW ?? 0} (${pct("SHADOW")}%)`,
+            `\u2022 LEGENDARY: ${draftRw.LEGENDARY ?? 0} (${pct("LEGENDARY")}%)`,
+            `Tap a rarity to edit, or reply "COMMON=45 RARE=30 ...":`
+          ].join("\n"),
+          withNav(
+            [
+              [btn(`COMMON (${pct("COMMON")}%)`, "pk:rws:COMMON"), btn(`RARE (${pct("RARE")}%)`, "pk:rws:RARE")],
+              [btn(`MYTHIC (${pct("MYTHIC")}%)`, "pk:rws:MYTHIC"), btn(`SHADOW (${pct("SHADOW")}%)`, "pk:rws:SHADOW")],
+              [btn(`LEGENDARY (${pct("LEGENDARY")}%)`, "pk:rws:LEGENDARY")],
+              [btn("\u2705 Save Pull Rates", "pk:rwok")]
+            ],
+            { back: "menu:packconfig" }
+          )
+        );
+      };
+      if (data === "menu:packconfig") {
+        clearWizard();
+        renderPackConfigMenu();
+        return;
+      }
+      if (data === "pk:rw") {
+        const rw = { ...db.pack_config.rarityWeights };
+        setWizard("packconfig", 10, { rw });
+        renderRarityRatesEditor(rw);
+        return;
+      }
+      if (data.startsWith("pk:rws:") && wiz2?.flow === "packconfig") {
+        const rar = data.slice("pk:rws:".length);
+        const rw = { ...wiz2.draft.rw ?? db.pack_config.rarityWeights };
+        wiz2.draft.selectedRarity = rar;
+        wiz2.step = 11;
+        const sum = Math.max(1e-3, Object.values(rw).reduce((acc, v) => acc + Number(v || 0), 0));
+        const pct = (Number(rw[rar] || 0) / sum * 100).toFixed(1);
+        reply(
+          `ADJUST ${rar} PULL WEIGHT
+Current Weight: ${rw[rar] ?? 0} (Normalized: ${pct}%)
+Tap +/- or send a number >= 0:`,
+          withNav(
+            [
+              [btn("-10", `pk:rwa:${rar}:-10`), btn("-5", `pk:rwa:${rar}:-5`), btn("-1", `pk:rwa:${rar}:-1`)],
+              [btn("+1", `pk:rwa:${rar}:1`), btn("+5", `pk:rwa:${rar}:5`), btn("+10", `pk:rwa:${rar}:10`)],
+              [btn("\u21A9 Rarity Overview", "pk:rwv"), btn("\u2705 Save Pull Rates", "pk:rwok")]
+            ],
+            { back: "pk:rwv" }
+          )
+        );
+        return;
+      }
+      if (data === "pk:rwv" && wiz2?.flow === "packconfig") {
+        const rw = { ...wiz2.draft.rw ?? db.pack_config.rarityWeights };
+        wiz2.step = 10;
+        renderRarityRatesEditor(rw);
+        return;
+      }
+      if (data.startsWith("pk:rwa:") && wiz2?.flow === "packconfig") {
+        const [, , rar, deltaStr] = data.split(":");
+        const rw = { ...wiz2.draft.rw ?? db.pack_config.rarityWeights };
+        rw[rar] = Math.max(0, Number(((rw[rar] ?? 0) + Number(deltaStr)).toFixed(2)));
+        wiz2.draft.rw = rw;
+        const sum = Math.max(1e-3, Object.values(rw).reduce((acc, v) => acc + Number(v || 0), 0));
+        const pct = (Number(rw[rar] || 0) / sum * 100).toFixed(1);
+        reply(
+          `ADJUST ${rar} PULL WEIGHT
+New Weight: ${rw[rar]} (Normalized: ${pct}%)
+Sum: ${sum.toFixed(1)}`,
+          withNav(
+            [
+              [btn("-10", `pk:rwa:${rar}:-10`), btn("-5", `pk:rwa:${rar}:-5`), btn("-1", `pk:rwa:${rar}:-1`)],
+              [btn("+1", `pk:rwa:${rar}:1`), btn("+5", `pk:rwa:${rar}:5`), btn("+10", `pk:rwa:${rar}:10`)],
+              [btn("\u21A9 Rarity Overview", "pk:rwv"), btn("\u2705 Save Pull Rates", "pk:rwok")]
+            ],
+            { back: "pk:rwv" }
+          )
+        );
+        return;
+      }
+      if (data === "pk:rwok" && wiz2?.flow === "packconfig") {
+        const rw = wiz2.draft.rw ?? db.pack_config.rarityWeights;
+        const res = adminUpdatePackConfig(db, actor, {
+          rarityWeights: rw,
+          normalizeRarityWeights: true,
+          adminOverride: true
+        });
+        clearWizard();
+        reply(
+          res.ok ? `Pull Rates Updated!
+Odds: ${JSON.stringify(res.data.packConfig.rarityWeights)}${res.data?.warnings?.length ? `
+\u26A0\uFE0F ${res.data.warnings[0]}` : ""}` : `Pull Rates rejected: ${res.error}`,
+          buildAdminMainMenu()
+        );
+        return;
+      }
+      if (data.startsWith("pk:cw:")) {
+        const pg = Math.max(1, Number(data.slice("pk:cw:".length)) || 1);
+        const odds = computeNormalizedPackOdds(Object.values(db.global_cards), db.pack_config);
+        const pageRes = adminGetCardsPage(db, pg, 8);
+        const lines = pageRes.cards.map((c, i) => {
+          const ov = db.pack_config.cardWeightOverrides[c.id];
+          const found = odds.cards.find((x) => x.id === c.id);
+          return `${i + 1}. ${c.name} (${c.rarity[0]}) \xB7 w=${ov !== void 0 ? `${ov} [OVR]` : c.packWeight} \u2192 ${found ? `${found.overallPct}%` : "0%"}`;
+        });
+        const rows = pageRes.cards.map((c, i) => [
+          btn(`${c.name.slice(0, 18)} (w=${db.pack_config.cardWeightOverrides[c.id] ?? c.packWeight})`, `pk:cws:${pageRes.page}:${i}`)
+        ]);
+        reply(
+          `PER-CARD PACK WEIGHT OVERRIDES (Page ${pageRes.page}/${pageRes.totalPages})
+${lines.join("\n")}`,
+          withNav(rows, { back: "menu:packconfig", page: pageRes.page, totalPages: pageRes.totalPages, pagePrefix: "pk:cw:" })
+        );
+        return;
+      }
+      if (data.startsWith("pk:cws:")) {
+        const [, , pStr, iStr] = data.split(":");
+        const pageRes = adminGetCardsPage(db, Number(pStr) || 1, 8);
+        const card = pageRes.cards[Number(iStr) || 0];
+        if (!card) return;
+        const curOv = db.pack_config.cardWeightOverrides[card.id];
+        setWizard("packconfig", 20, { cardId: card.id });
+        reply(
+          `CARD WEIGHT OVERRIDE \xB7 ${card.name}
+Base Weight: ${card.packWeight} \xB7 Override: ${curOv !== void 0 ? curOv : "None"}
+Tap an override weight or reply with a number >= 0:`,
+          withNav(
+            [
+              [btn("0 (Exclude)", "pk:cwk:0"), btn("5", "pk:cwk:5"), btn("10", "pk:cwk:10")],
+              [btn("25", "pk:cwk:25"), btn("50", "pk:cwk:50"), btn("Clear Override", "pk:cwk:clear")]
+            ],
+            { back: "pk:cw:1" }
+          )
+        );
+        return;
+      }
+      if (data.startsWith("pk:cwk:") && wiz2?.flow === "packconfig" && wiz2.draft.cardId) {
+        const cardId = String(wiz2.draft.cardId);
+        const raw = data.slice("pk:cwk:".length);
+        if (raw === "clear") {
+          delete db.pack_config.cardWeightOverrides[cardId];
+          db.pack_config.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+          appendAdminAuditLog(db, {
+            admin_id: actor.adminId,
+            action: "UPDATE_PACK_CONFIG",
+            target: `cardWeightOverrides.${cardId}`,
+            payload: { cleared: true },
+            ip: actor.ip,
+            result: "SUCCESS"
+          });
+          clearWizard();
+          reply(`Cleared weight override for '${cardId}'.`, buildAdminMainMenu());
+          return;
+        }
+        const weight = Math.max(0, Number(raw) || 0);
+        const res = adminUpdatePackConfig(db, actor, { cardWeightOverrides: { [cardId]: weight } });
+        clearWizard();
+        reply(
+          res.ok ? `Set card weight override '${cardId}' = ${weight}` : `Failed: ${res.error}`,
+          buildAdminMainMenu()
         );
         return;
       }
@@ -12510,6 +13336,93 @@ Price: ${res.data.packConfig.packPrice} Cores \xB7 Mode: ${res.data.packConfig.c
         );
         return;
       }
+      if (data.startsWith("da:")) {
+        const [, entity, step] = data.split(":");
+        const labelMap = {
+          cards: {
+            title: "CARDS (Non-Starter Pool)",
+            back: "menu:cards:1",
+            desc: "Deletes all non-starter global cards, cleans shadow copies & weight overrides (starter cards preserved)."
+          },
+          effects: {
+            title: "CUSTOM EFFECTS",
+            back: "ef:p:1",
+            desc: "Deletes all custom effects and detaches them from cards (built-in seed effects preserved)."
+          },
+          skills: {
+            title: "ALL PASSIVE SKILLS",
+            back: "menu:skills:1",
+            desc: "Clears entire Skill Registry and un-equips/clears skill slots on all players."
+          },
+          bots: {
+            title: "ARENA BOTS",
+            back: "bt:p:1",
+            desc: "Deletes all Arena Bots except 1 active fallback bot so 10s matchmaking never breaks."
+          },
+          scenarios: {
+            title: "SCENARIOS",
+            back: "menu:scenario",
+            desc: "Deletes all custom Scenarios except the default active Scenario."
+          },
+          store: {
+            title: "CUSTOM / OPTIONAL STORE ITEMS",
+            back: "st:m",
+            desc: "Deletes all custom Store items & hides optional extras (core Living Card Art subscription preserved)."
+          }
+        };
+        const meta = entity ? labelMap[entity] : void 0;
+        if (!meta) return;
+        if (step === "1") {
+          reply(
+            `\u26A0\uFE0F DELETE ALL ${meta.title} (Step 1/2)
+${meta.desc}
+
+All actions are logged in append-only Admin Audit Logs.`,
+            withNav([[btn(`\u26A0\uFE0F Proceed (Step 1/2)`, `da:${entity}:2`)]], { back: meta.back })
+          );
+          return;
+        }
+        if (step === "2") {
+          const btns = entity === "cards" ? [
+            [btn("\u{1F48E} CONFIRM: Refund Cores & Delete All", `da:cards:cores`)],
+            [btn("\u{1F5D1} CONFIRM DELETE ALL CARDS", `da:cards:ok`)]
+          ] : [[btn(`\u{1F5D1} CONFIRM DELETE ALL ${entity.toUpperCase()}`, `da:${entity}:ok`)]];
+          reply(
+            `\u{1F6D1} FINAL CONFIRMATION (Step 2/2)
+Delete all ${meta.title}? This cannot be undone.`,
+            withNav(btns, { back: meta.back })
+          );
+          return;
+        }
+        if (step === "ok" || entity === "cards" && step === "cores") {
+          clearWizard();
+          let outText = "Completed.";
+          if (entity === "cards") {
+            const res = adminDeleteAllCards(db, actor, {
+              confirm: true,
+              mode: step === "cores" ? "convert_cores" : "remove"
+            });
+            outText = res.ok ? `Deleted ${res.data.deletedCards} non-starter cards (preserved ${res.data.preservedStarterCount} starters, removed ${res.data.removedInstances} copies, refunded ${res.data.coresRefunded} Cores).` : `Bulk delete failed: ${res.error}`;
+          } else if (entity === "effects") {
+            const res = adminDeleteAllEffects(db, actor, { confirm: true });
+            outText = res.ok ? `Deleted ${res.data.deletedEffects} custom effects (${res.data.preservedBuiltinCount} built-ins kept, detached ${res.data.detachedCards} cards).` : `Bulk delete failed: ${res.error}`;
+          } else if (entity === "skills") {
+            const res = adminDeleteAllSkills(db, actor, { confirm: true });
+            outText = res.ok ? `Deleted all ${res.data.deletedSkills} skills (cleaned ${res.data.cleanedPlayers} player profiles).` : `Bulk delete failed: ${res.error}`;
+          } else if (entity === "bots") {
+            const res = adminDeleteAllBots(db, actor, { confirm: true });
+            outText = res.ok ? `Deleted ${res.data.deletedBots} bots (preserved fallback ${res.data.preservedFallbackBotId ?? "none"}).` : `Bulk delete failed: ${res.error}`;
+          } else if (entity === "scenarios") {
+            const res = adminDeleteAllScenarios(db, actor, { confirm: true });
+            outText = res.ok ? `Deleted ${res.data.deletedScenarios} scenarios (preserved ${res.data.preservedDefaultId ?? "none"}).` : `Bulk delete failed: ${res.error}`;
+          } else if (entity === "store") {
+            const res = adminDeleteAllStoreItems(db, actor, { confirm: true });
+            outText = res.ok ? `Deleted ${res.data.deletedCustomItems} custom store items (hid ${res.data.hiddenOptionalBuiltins} optional built-ins).` : `Bulk delete failed: ${res.error}`;
+          }
+          reply(outText, buildAdminMainMenu());
+          return;
+        }
+      }
       if (data === "menu:scenario") {
         const all = Object.values(db.scenarios);
         const lines = all.map(
@@ -12519,6 +13432,7 @@ Price: ${res.data.packConfig.packPrice} Cores \xB7 Mode: ${res.data.packConfig.c
           btn(`${sc.active ? "\u2705" : "\u{1F6AB}"} Toggle: ${sc.title.slice(0, 14)}`, `sc:t:${i}`),
           btn("\u{1F5D1}\uFE0F Delete", `sc:d:${i}`)
         ]);
+        rows.push([btn("\u{1F5D1} DELETE ALL Scenarios", "da:scenarios:1")]);
         setWizard("scenario", 1, {});
         reply(
           `SCENARIOS
@@ -13050,10 +13964,13 @@ ${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`,
           if (kvs.effectId !== void 0) patch.effectId = kvs.effectId === "none" ? void 0 : kvs.effectId;
           if (kvs.motif) patch.artMotifKey = kvs.motif;
           if (kvs.color) patch.visualColor = kvs.color;
-          if (kvs.weight) patch.packWeight = Number(kvs.weight);
+          if (kvs.weight !== void 0) patch.packWeight = Number(kvs.weight);
           if (kvs.supply !== void 0 || kvs.maxSupply !== void 0) {
             const rawSup = kvs.supply ?? kvs.maxSupply;
             patch.maxSupply = rawSup === "unlimited" || rawSup === "null" ? null : Number(rawSup);
+          }
+          if (kvs.existing !== void 0 || kvs.existingCount !== void 0) {
+            patch.existingCount = Number(kvs.existing ?? kvs.existingCount);
           }
           if (kvs.cap) patch.maxUpgradeCap = Number(kvs.cap);
           if (kvs.burn) patch.burnValue = Number(kvs.burn);
@@ -13689,6 +14606,116 @@ Choose Drawn Art Motif (Page 1/${Math.ceil(ALL_CARD_ART_MOTIF_KEYS.length / perP
         );
         return;
       }
+      if (wiz.step === 105) {
+        const parsed = parseEffectParamsText(trimmed);
+        if (!parsed) {
+          reply('Send key=value pairs (e.g. "atkBoost=3 piercePct=50") or JSON like {"atkBoost":3}:');
+          return;
+        }
+        wiz.draft.effectParams = parsed;
+        const ret = Number(wiz.draft.epmReturnStep ?? 11);
+        wiz.step = ret;
+        if (ret === 200) {
+          reply(
+            `Saved effectParams: ${JSON.stringify(parsed)}`,
+            withNav([[btn("\u{1F9EC} Back to Variant Hub", "cw:var:hub")], [btn("\u2705 Confirm Create Variant", "cw:ok")]], { back: "cw:var:hub" })
+          );
+        } else if (ret === 17) {
+          reply(
+            `Saved effectParams: ${JSON.stringify(parsed)}
+
+${buildCreateCardPreviewText(wiz.draft)}`,
+            withNav([[btn("\u2705 Confirm Create Card", "cw:ok"), btn("\u274C Cancel", "menu:cards:1")]], { back: "menu:createcard" })
+          );
+        } else {
+          reply(
+            `Saved effectParams: ${JSON.stringify(parsed)}
+
+CREATE CARD (Step 11/16) \xB7 Enter Pack Weight (single integer >= 0):`,
+            withNav([[btn("0", "cw:pw:0"), btn("5", "cw:pw:5"), btn("12", "cw:pw:12"), btn("25", "cw:pw:25")]], { back: "menu:createcard" })
+          );
+        }
+        return;
+      }
+      if (wiz.step === 201) {
+        const nums = trimmed.split(/\s+/).map(Number);
+        if (nums.length !== 3 || !nums.every((n) => Number.isInteger(n) && n >= 1)) {
+          reply('Send three positive integers "ATK DEF HP" (e.g. "10 5 18"):');
+          return;
+        }
+        wiz.draft.atk = nums[0];
+        wiz.draft.def = nums[1];
+        wiz.draft.hp = nums[2];
+        wiz.step = 200;
+        reply(
+          `Updated Variant Stats -> ATK ${nums[0]} / DEF ${nums[1]} / HP ${nums[2]}`,
+          withNav([[btn("\u{1F9EC} Back to Variant Hub", "cw:var:hub")], [btn("\u2705 Confirm Create Variant", "cw:ok")]], { back: "cw:var:hub" })
+        );
+        return;
+      }
+      if (wiz.step === 202) {
+        const pw = parseSingleInt(trimmed, 0);
+        if (pw === null) {
+          reply("Send a single integer >= 0 for Pack Weight:");
+          return;
+        }
+        wiz.draft.packWeight = pw;
+        wiz.step = 200;
+        reply(
+          `Updated Variant Pack Weight -> ${pw}`,
+          withNav([[btn("\u{1F9EC} Back to Variant Hub", "cw:var:hub")], [btn("\u2705 Confirm Create Variant", "cw:ok")]], { back: "cw:var:hub" })
+        );
+        return;
+      }
+      if (wiz.step === 203) {
+        wiz.draft.maxSupply = trimmed.toLowerCase() === "unlimited" || trimmed.toLowerCase() === "none" || trimmed === "\u221E" ? null : parseSingleInt(trimmed, 1);
+        if (wiz.draft.maxSupply === null && !["unlimited", "none", "\u221E"].includes(trimmed.toLowerCase())) {
+          reply('Send a positive integer >= 1 or "unlimited":');
+          return;
+        }
+        wiz.step = 200;
+        reply(
+          `Updated Variant Max Supply -> ${wiz.draft.maxSupply ?? "\u221E"}`,
+          withNav([[btn("\u{1F9EC} Back to Variant Hub", "cw:var:hub")], [btn("\u2705 Confirm Create Variant", "cw:ok")]], { back: "cw:var:hub" })
+        );
+        return;
+      }
+    }
+    if (wiz.flow === "packconfig") {
+      if (wiz.step === 10 || wiz.step === 11) {
+        const rw = { ...wiz.draft.rw ?? db.pack_config.rarityWeights };
+        const selectedRar = wiz.draft.selectedRarity ? String(wiz.draft.selectedRarity) : "";
+        if (wiz.step === 11 && selectedRar && /^\d+(\.\d+)?$/.test(trimmed)) {
+          rw[selectedRar] = Math.max(0, Number(trimmed));
+        } else {
+          const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
+          for (const k of ["COMMON", "RARE", "MYTHIC", "SHADOW", "LEGENDARY"]) {
+            if (kvs[k] !== void 0 && Number.isFinite(Number(kvs[k]))) {
+              rw[k] = Math.max(0, Number(kvs[k]));
+            }
+          }
+        }
+        wiz.draft.rw = rw;
+        const sum = Math.max(1e-3, Object.values(rw).reduce((acc, v) => acc + Number(v || 0), 0));
+        reply(
+          `Updated Draft Rarity Weights (Sum: ${sum.toFixed(1)})
+C ${(rw.COMMON / sum * 100).toFixed(1)}% / R ${(rw.RARE / sum * 100).toFixed(1)}% / M ${(rw.MYTHIC / sum * 100).toFixed(1)}% / S ${(rw.SHADOW / sum * 100).toFixed(1)}% / L ${(rw.LEGENDARY / sum * 100).toFixed(1)}%`,
+          withNav([[btn("\u2705 Save Pull Rates", "pk:rwok")], [btn("\u21A9 Edit Another Rarity", "pk:rwv")]], { back: "menu:packconfig" })
+        );
+        return;
+      }
+      if (wiz.step === 20 && wiz.draft.cardId) {
+        const cardId = String(wiz.draft.cardId);
+        const w = Number(trimmed);
+        if (!Number.isFinite(w) || w < 0) {
+          reply("Send a number >= 0 for card weight override:");
+          return;
+        }
+        const res = adminUpdatePackConfig(db, actor, { cardWeightOverrides: { [cardId]: w } });
+        clearWizard();
+        reply(res.ok ? `Set card weight override '${cardId}' = ${w}` : `Failed: ${res.error}`, buildAdminMainMenu());
+        return;
+      }
     }
     if (wiz.flow === "editcard") {
       const cardId = String(wiz.draft.cardId);
@@ -13709,6 +14736,63 @@ Stats -> ATK ${nums[0]} / DEF ${nums[1]} / HP ${nums[2]}`,
           return;
         }
       }
+      if (wiz.step === 11) {
+        const w = Number(trimmed);
+        if (!Number.isFinite(w) || w < 0) {
+          reply("Please send a number >= 0 for Pack Weight:");
+          return;
+        }
+        setWizard("editcard", 99, {
+          cardId,
+          pendingPatch: { packWeight: w },
+          summary: `Pack Weight -> ${w}`
+        });
+        reply(
+          `CONFIRM CARD EDIT
+Card: ${cardId}
+Pack Weight -> ${w}`,
+          withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (wiz.step === 12) {
+        const parsed = parseEffectParamsText(trimmed);
+        if (!parsed) {
+          reply('Send key=value pairs (e.g. "atkBoost=3 piercePct=50") or JSON {"atkBoost":3}:');
+          return;
+        }
+        setWizard("editcard", 99, {
+          cardId,
+          pendingPatch: { effectParams: parsed },
+          summary: `Effect Params -> ${JSON.stringify(parsed)}`
+        });
+        reply(
+          `CONFIRM CARD EDIT
+Card: ${cardId}
+Effect Params -> ${JSON.stringify(parsed)}`,
+          withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
+      if (wiz.step === 13) {
+        if (!/^\d+$/.test(trimmed)) {
+          reply("Please send a single integer >= 0 for Existing Count:");
+          return;
+        }
+        const existingCount = Number(trimmed);
+        setWizard("editcard", 99, {
+          cardId,
+          pendingPatch: { existingCount },
+          summary: `Existing Count -> ${existingCount}`
+        });
+        reply(
+          `CONFIRM CARD EDIT
+Card: ${cardId}
+Existing Count -> ${existingCount}`,
+          withNav([[btn("\u2705 Confirm Edit", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
       const jsonPayload = tryParseJsonTail(trimmed);
       const patch = jsonPayload ?? (() => {
         const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
@@ -13716,10 +14800,13 @@ Stats -> ATK ${nums[0]} / DEF ${nums[1]} / HP ${nums[2]}`,
         if (kvs.atk) out.atk = Number(kvs.atk);
         if (kvs.def) out.def = Number(kvs.def);
         if (kvs.hp) out.hp = Number(kvs.hp);
-        if (kvs.weight) out.packWeight = Number(kvs.weight);
+        if (kvs.weight !== void 0) out.packWeight = Number(kvs.weight);
         if (kvs.rarity) out.rarity = kvs.rarity.toUpperCase();
         if (kvs.stars) out.starTier = Number(kvs.stars);
         if (kvs.motif) out.artMotifKey = kvs.motif;
+        if (kvs.existing !== void 0 || kvs.existingCount !== void 0) {
+          out.existingCount = Number(kvs.existing ?? kvs.existingCount);
+        }
         if (kvs.supply !== void 0 || kvs.maxSupply !== void 0) {
           const rawSup = kvs.supply ?? kvs.maxSupply;
           out.maxSupply = rawSup === "unlimited" || rawSup === "null" ? null : Number(rawSup);
@@ -14054,6 +15141,12 @@ export {
   adminCreateCard,
   adminCreateEffect,
   adminCreateSkill,
+  adminDeleteAllBots,
+  adminDeleteAllCards,
+  adminDeleteAllEffects,
+  adminDeleteAllScenarios,
+  adminDeleteAllSkills,
+  adminDeleteAllStoreItems,
   adminDeleteBot,
   adminDeleteCard,
   adminDeleteEffect,
@@ -14128,6 +15221,7 @@ export {
   createSeededRng,
   doesCardMatchRole,
   ensureStoreConfig,
+  equipPassiveSkill,
   extractAndEquipShadow,
   getActiveScenarioForPlayer,
   getAdminGroupChatId,
@@ -14157,7 +15251,6 @@ export {
   pushPlayerMailboxNotification,
   repairPlayerCardOnServer,
   resolveFormationClash,
-  resolveSeededPreMatchLeader,
   rollCardFromProbabilityTable,
   runAnomalyScan,
   sacrificeDeckCard,
@@ -14167,7 +15260,9 @@ export {
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
   toggleDeckCardSlot,
+  unequipPassiveSkill,
   unsealObsidianPack,
+  upgradePassiveSkill,
   upsertPlayerLeaderboardEntry,
   validatePackConfig,
   validateTelegramInitData,

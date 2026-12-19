@@ -8,7 +8,6 @@ export const RATE_LIMIT_RULES: Record<string, RateLimitRule> = {
   'battle-start': { windowMs: 60_000, maxRequests: 20 },
   'battle-assign': { windowMs: 60_000, maxRequests: 60 },
   'battle-end': { windowMs: 60_000, maxRequests: 45 },
-  '2v2': { windowMs: 60_000, maxRequests: 30 },
   'pack-open': { windowMs: 60_000, maxRequests: 20 },
   'card-burn': { windowMs: 60_000, maxRequests: 25 },
   'skills-equip': { windowMs: 60_000, maxRequests: 30 },

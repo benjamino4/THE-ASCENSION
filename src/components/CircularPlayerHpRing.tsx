@@ -21,6 +21,8 @@ export interface CircularPlayerHpRingProps {
 
 const TOTAL_SEGMENTS = 12;
 const SEGMENT_INDICES = Array.from({ length: TOTAL_SEGMENTS }, (_, idx) => idx);
+const RING_RADIUS = 27;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: number) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
@@ -28,19 +30,6 @@ function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: numb
     x: cx + radius * Math.cos(rad),
     y: cy + radius * Math.sin(rad),
   };
-}
-
-function describeArc(
-  cx: number,
-  cy: number,
-  radius: number,
-  startAngle: number,
-  endAngle: number,
-): string {
-  const start = polarToCartesian(cx, cy, radius, endAngle);
-  const end = polarToCartesian(cx, cy, radius, startAngle);
-  const largeArcFlag = endAngle - startAngle <= 180 ? '0' : '1';
-  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${radius} ${radius} 0 ${largeArcFlag} 0 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
 }
 
 export const CircularPlayerHpRing: React.FC<CircularPlayerHpRingProps> = ({
@@ -75,18 +64,20 @@ export const CircularPlayerHpRing: React.FC<CircularPlayerHpRingProps> = ({
       ? Math.max(1, Math.round((coreDelta / safeMax) * TOTAL_SEGMENTS))
       : 0;
 
+  const dashOffset = RING_CIRCUMFERENCE * (1 - pct);
+  const meniscusPoint = polarToCartesian(32, 32, RING_RADIUS, pct * 360);
   const safePhoto = !imgFailed && photoUrl ? photoUrl : null;
-  const avatarInsetPx = Math.round(sizePx * 0.145);
+  const avatarInsetPx = Math.round(sizePx * 0.16);
 
-  const getSegmentStroke = (idx: number): string => {
-    if (hitFlash) return idx % 2 === 0 ? '#FFF6E9' : '#FF5C7A';
-    if (healFlash) return idx % 2 === 0 ? '#2BE07A' : '#F5B94A';
-    if (isDanger) return idx % 2 === 0 ? '#FF5C7A' : '#F5B94A';
-    if (isOpp) {
-      return idx < 4 ? '#FFD479' : idx < 8 ? '#F5B94A' : '#FF5C7A';
-    }
-    return idx < 6 ? '#2BE0C8' : '#2BE07A';
-  };
+  const liquidStroke = hitFlash
+    ? '#FF8FA3'
+    : healFlash
+      ? `url(#ringHeal-${uid})`
+      : isDanger
+        ? `url(#ringDanger-${uid})`
+        : isOpp
+          ? `url(#ringOpp-${uid})`
+          : `url(#ringPlayer-${uid})`;
 
   return (
     <div
@@ -111,7 +102,7 @@ export const CircularPlayerHpRing: React.FC<CircularPlayerHpRingProps> = ({
         </span>
       )}
 
-      {/* Ring + Avatar Circle */}
+      {/* Continuous Liquid-Glass Ring + Avatar Medallion */}
       <div
         className={`relative flex items-center justify-center rounded-full ${
           isDanger && !hitFlash ? 'animate-hp-ring-danger' : ''
@@ -126,11 +117,10 @@ export const CircularPlayerHpRing: React.FC<CircularPlayerHpRingProps> = ({
           aria-hidden="true"
           className="pointer-events-none absolute inset-[2px] rounded-full bg-[#120E17]"
           style={{
-            boxShadow: '2px 4px 0 rgba(10, 6, 14, 0.78)',
+            boxShadow: '2px 4px 0 rgba(10, 6, 14, 0.82)',
           }}
         />
 
-        {/* 12 Curved Radial HP Segments */}
         <svg
           viewBox="0 0 64 64"
           fill="none"
@@ -138,18 +128,81 @@ export const CircularPlayerHpRing: React.FC<CircularPlayerHpRingProps> = ({
           aria-label={`${isOpp ? 'Opponent' : 'Player'} Vessel HP ${clampedHp} of ${safeMax}`}
         >
           <defs>
-            <linearGradient id={`ringHeal-${uid}`} x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#2BE07A" />
+            <linearGradient id={`ringPlayer-${uid}`} x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#3DDC97" />
+              <stop offset="55%" stopColor="#2BE0C8" />
+              <stop offset="100%" stopColor="#6BCBEF" />
+            </linearGradient>
+            <linearGradient id={`ringOpp-${uid}`} x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FFD479" />
+              <stop offset="52%" stopColor="#F5B94A" />
+              <stop offset="100%" stopColor="#FF5C7A" />
+            </linearGradient>
+            <linearGradient id={`ringDanger-${uid}`} x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FF8FA3" />
+              <stop offset="55%" stopColor="#FF5C7A" />
               <stop offset="100%" stopColor="#F5B94A" />
+            </linearGradient>
+            <linearGradient id={`ringHeal-${uid}`} x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#6EE7B7" />
+              <stop offset="50%" stopColor="#2BE07A" />
+              <stop offset="100%" stopColor="#FFD479" />
             </linearGradient>
           </defs>
 
+          {/* Outer recessed dark liquid trench */}
+          <circle
+            cx="32"
+            cy="32"
+            r={RING_RADIUS}
+            stroke="#1B1422"
+            strokeWidth="6.4"
+          />
+          <circle
+            cx="32"
+            cy="32"
+            r={RING_RADIUS}
+            stroke="#0C0811"
+            strokeWidth="4.6"
+          />
+
+          {/* Subtle wet inner glass highlight */}
+          <circle
+            cx="32"
+            cy="32"
+            r={RING_RADIUS + 2.4}
+            stroke="#FFF6E9"
+            strokeOpacity="0.16"
+            strokeWidth="0.7"
+          />
+
+          {/* Smooth Clockwise Continuous Liquid Fill */}
+          {pct > 0 && (
+            <g transform="rotate(-90 32 32)">
+              <circle
+                cx="32"
+                cy="32"
+                r={RING_RADIUS}
+                stroke={liquidStroke}
+                strokeWidth="4.6"
+                strokeLinecap="round"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                strokeDashoffset={dashOffset}
+                style={{
+                  transition: 'stroke-dashoffset 280ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+              />
+            </g>
+          )}
+
+          {/* Subtle divider notches + semantic segment state metadata */}
           <g data-testid={isOpp ? 'opp-core-segments' : 'player-core-segments'}>
             {SEGMENT_INDICES.map((segIdx) => {
-              const startAngle = segIdx * 30 + 3.5;
-              const endAngle = (segIdx + 1) * 30 - 3.5;
-              const d = describeArc(32, 32, 27, startAngle, endAngle);
-              const isFilled = segIdx < fullCount || (segIdx === fullCount && filledFloat - fullCount > 0.25);
+              const angle = segIdx * 30;
+              const inner = polarToCartesian(32, 32, RING_RADIUS - 2.3, angle);
+              const outer = polarToCartesian(32, 32, RING_RADIUS + 2.3, angle);
+              const isFilled =
+                segIdx < fullCount || (segIdx === fullCount && filledFloat - fullCount > 0.25);
               const isJustLost =
                 hitFlash &&
                 lostCount > 0 &&
@@ -161,35 +214,40 @@ export const CircularPlayerHpRing: React.FC<CircularPlayerHpRingProps> = ({
                   key={segIdx}
                   data-segment-state={isFilled ? 'filled' : isJustLost ? 'flashing' : 'empty'}
                 >
-                  {/* Recessed empty track slot */}
-                  <path
-                    d={d}
-                    stroke="#1D1623"
-                    strokeWidth="4.8"
+                  <line
+                    x1={inner.x.toFixed(2)}
+                    y1={inner.y.toFixed(2)}
+                    x2={outer.x.toFixed(2)}
+                    y2={outer.y.toFixed(2)}
+                    stroke={isJustLost ? '#FFF6E9' : '#120D18'}
+                    strokeOpacity={isJustLost ? 0.95 : 0.72}
+                    strokeWidth={isJustLost ? '1.8' : '1.05'}
                     strokeLinecap="round"
                   />
-                  {/* Active or Just-Lost HP Segment */}
-                  {(isFilled || isJustLost) && (
-                    <path
-                      d={d}
-                      stroke={
-                        isJustLost
-                          ? '#FFF6E9'
-                          : healFlash
-                            ? `url(#ringHeal-${uid})`
-                            : getSegmentStroke(segIdx)
-                      }
-                      strokeWidth={isJustLost ? '5.2' : '4.2'}
-                      strokeLinecap="round"
-                      style={{
-                        transition: 'stroke 220ms ease, opacity 220ms ease',
-                      }}
-                    />
-                  )}
                 </g>
               );
             })}
           </g>
+
+          {/* Specular liquid micro-bubbles inside filled arc */}
+          {pct > 0.3 && (
+            <>
+              <circle cx="48" cy="11" r="0.95" fill="#FFF6E9" fillOpacity="0.68" />
+              <circle cx="57" cy="27" r="0.75" fill="#FFF6E9" fillOpacity="0.52" />
+            </>
+          )}
+
+          {/* Glowing Liquid Meniscus Tip */}
+          {pct > 0.04 && pct < 0.99 && (
+            <circle
+              cx={meniscusPoint.x}
+              cy={meniscusPoint.y}
+              r="2.4"
+              fill="#FFF6E9"
+              stroke={isOpp ? '#F5B94A' : '#2BE0C8'}
+              strokeWidth="0.9"
+            />
+          )}
         </svg>
 
         {/* Avatar Medallion Center */}

@@ -196,7 +196,7 @@ test('AWS API Gateway mode posts to exact Lambda endpoints with Content-Type and
       seed: 'seed-1234',
       nonce: 'nonce-5678',
     });
-    await simulateUnlimitedBattle({ mode: '2v2', playerRank: 'S' });
+    await simulateUnlimitedBattle({ mode: '1v1', playerRank: 'S' });
     await fetchAiMove({ rank: 'A', mode: '1v1' });
     await openServerPack('obsidian-rune-pack');
     await adminApiAction({ action: 'summary' });
@@ -240,7 +240,7 @@ test('AWS API Gateway mode posts to exact Lambda endpoints with Content-Type and
 
     assert.equal(mock.calls[3].url, 'https://live123.execute-api.us-east-1.amazonaws.com/battle-engine');
     assert.equal(mock.calls[3].body?.action, 'simulate-unlimited');
-    assert.equal(mock.calls[3].body?.mode, '2v2');
+    assert.equal(mock.calls[3].body?.mode, '1v1');
 
     assert.equal(mock.calls[4].url, 'https://live123.execute-api.us-east-1.amazonaws.com/ai-move');
     assert.deepEqual(mock.calls[4].body, { rank: 'A', mode: '1v1' });

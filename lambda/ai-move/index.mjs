@@ -32,7 +32,7 @@ export function createAiMoveHandler(store = createLambdaStore()) {
           : buildAiOpponentPoolForRank(db, profile.rank);
 
         duelState = createInitialColiseumState(INITIAL_DECK, {
-          mode: body.mode === '2v2' ? '2v2' : '1v1',
+          mode: '1v1',
           playerName: '@Player',
           playerRank: profile.rank,
           customOpponentPool: pool,

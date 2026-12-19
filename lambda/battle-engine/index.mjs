@@ -19,6 +19,7 @@ import {
   createAntiCheatLog,
   createBattleStateFromPlayer,
   createInitialPlayerInDb,
+  equipPassiveSkill,
   extractAndEquipShadow,
   getActiveScenarioForPlayer,
   getNativeRoleSlot,
@@ -42,6 +43,8 @@ import {
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
   toggleDeckCardSlot,
+  unequipPassiveSkill,
+  upgradePassiveSkill,
   upsertPlayerLeaderboardEntry,
   validateTelegramInitData,
   verifyBattleCardOwnership,
@@ -156,6 +159,11 @@ function applyLedgerSyncedPlayer(db, player, nextState, reason, battleId) {
   player.divine_rank = nextState.godTier;
   player.last_duel_result = nextState.lastDuelResult;
   player.deck_slots = Array.isArray(nextState.deckSlots) ? [...nextState.deckSlots] : [null, null, null, null, null];
+  if (Array.isArray(nextState.equippedSkillIds)) player.equipped_skill_ids = [...nextState.equippedSkillIds];
+  if (nextState.skillLevels && typeof nextState.skillLevels === 'object') player.skill_levels = { ...nextState.skillLevels };
+  if (Array.isArray(nextState.ownedSkillIds)) player.owned_skill_ids = [...nextState.ownedSkillIds];
+  if (nextState.skillCooldowns && typeof nextState.skillCooldowns === 'object') player.skill_cooldowns = { ...nextState.skillCooldowns };
+  if (nextState.rankSkillChoices && typeof nextState.rankSkillChoices === 'object') player.rank_skill_choices = { ...nextState.rankSkillChoices };
   if (typeof nextState.livingCardArtExpiresAt !== 'undefined') {
     player.living_card_art_expires_at = nextState.livingCardArtExpiresAt;
   }
@@ -184,7 +192,7 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
     if (action === 'simulate-unlimited') {
       const seed = typeof body.seed === 'string' && body.seed.length >= 4 ? body.seed : crypto.randomBytes(12).toString('hex');
       const nonce = typeof body.nonce === 'string' && body.nonce.length >= 4 ? body.nonce : crypto.randomBytes(6).toString('hex');
-      const mode = body.mode === '2v2' ? '2v2' : '1v1';
+      const mode = '1v1';
       const maxSafetyTurns = Math.max(1, Math.min(200, Number.isInteger(Number(body.maxSafetyTurns)) ? Number(body.maxSafetyTurns) : 60));
 
       const simResult = await store.readOnly((db) => {
@@ -210,10 +218,7 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
           balanceConfig: db.game_config,
         });
 
-        duel = { ...duel, unlimitedTurns: true, maxTurns: 999 };
-        if (duel.phase === 'PRE_MATCH') {
-          duel = { ...duel, phase: 'PLANNING', leaderSide: 'PLAYER' };
-        }
+        duel = { ...duel, unlimitedTurns: true, maxTurns: 999, phase: duel.phase === 'DUEL_END' ? 'DUEL_END' : 'PLANNING' };
 
         const turnHistory = [];
         let turnsExecuted = 0;
@@ -327,7 +332,7 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
     }
 
     if (action === 'matchmaking-join') {
-      const mode = body.mode === '2v2' ? '2v2' : '1v1';
+      const mode = '1v1';
       const fromScenario = Boolean(body.fromScenario);
       const out = await store.runTransaction((db) =>
         joinServerMatchmaking(db, playerId, { mode, fromScenario }),
@@ -346,7 +351,7 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
     }
 
     if (action === 'matchmaking-bot') {
-      const mode = body.mode === '2v2' ? '2v2' : '1v1';
+      const mode = '1v1';
       const fromScenario = Boolean(body.fromScenario);
       const botId = typeof body.botId === 'string' ? body.botId : undefined;
       const out = await store.runTransaction((db) =>
@@ -356,7 +361,7 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
     }
 
     if (action === 'start') {
-      const mode = body.mode === '2v2' ? '2v2' : '1v1';
+      const mode = '1v1';
       const fromScenario = Boolean(body.fromScenario);
       const isFinalTrial = Boolean(body.isFinalTrial);
       const unlimitedTurns = body.unlimitedTurns !== false;
@@ -420,7 +425,7 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
           duel_state: duel,
           outcome_hash: null,
           used_outcome_hashes: [],
-          status: duel.phase === 'PRE_MATCH' ? 'PRE_MATCH' : 'PLANNING',
+          status: 'PLANNING',
           created_at: nowIso,
           updated_at: nowIso,
         };
@@ -657,6 +662,56 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
       return jsonResponse(200, { skills });
     }
 
+    if (action === 'skills-equip') {
+      const skillId = typeof body.skillId === 'string' ? body.skillId.trim() : '';
+      if (!skillId) return jsonResponse(400, { error: 'skillId is required.' });
+      const op = body.op === 'unequip' || body.op === 'upgrade' ? body.op : 'equip';
+      const replaceSlotIdx =
+        typeof body.replaceSlotIdx === 'number' && Number.isInteger(body.replaceSlotIdx)
+          ? body.replaceSlotIdx
+          : undefined;
+      const out = await store.runTransaction((db) => {
+        hydrateDbDefaults(db);
+        const player = db.players[playerId];
+        if (!player) return { status: 404, error: 'Player not found.' };
+        const clientPlayer = toClientPlayerState(db, playerId);
+
+        if (op === 'unequip') {
+          const resUnequip = unequipPassiveSkill(clientPlayer, skillId);
+          if (!resUnequip.removed) return { status: 400, error: resUnequip.message };
+          applyLedgerSyncedPlayer(db, player, resUnequip.nextState, `SKILL_UNEQUIP:${skillId}`);
+          return { status: 200, action: 'unequipped', message: resUnequip.message, player: toClientPlayerState(db, playerId) };
+        }
+        if (op === 'upgrade') {
+          const resUpgrade = upgradePassiveSkill(clientPlayer, skillId);
+          if (!resUpgrade.upgraded) return { status: 400, error: resUpgrade.error ?? 'Upgrade failed.' };
+          applyLedgerSyncedPlayer(db, player, resUpgrade.nextState, `SKILL_UPGRADE:${skillId}`);
+          return {
+            status: 200,
+            action: 'upgraded',
+            newLevel: resUpgrade.newLevel,
+            cost: resUpgrade.cost,
+            message: `Upgraded to Tier ${resUpgrade.newLevel}`,
+            player: toClientPlayerState(db, playerId),
+          };
+        }
+        const resEquip = equipPassiveSkill(clientPlayer, skillId, replaceSlotIdx);
+        if (resEquip.action === 'invalid') return { status: 400, error: resEquip.message };
+        if (resEquip.action === 'slots_full' || resEquip.action === 'already_equipped') {
+          return { status: 200, action: resEquip.action, slotIndex: resEquip.slotIndex, message: resEquip.message, player: clientPlayer };
+        }
+        applyLedgerSyncedPlayer(db, player, resEquip.nextState, `SKILL_EQUIP:${skillId}`);
+        return {
+          status: 200,
+          action: resEquip.action,
+          slotIndex: resEquip.slotIndex,
+          message: resEquip.message,
+          player: toClientPlayerState(db, playerId),
+        };
+      });
+      return jsonResponse(out.status, out.error ? { error: out.error } : out);
+    }
+
     if (action === 'activate-skill') {
       const skillId = typeof body.skillId === 'string' ? body.skillId.trim() : '';
       if (!skillId) return jsonResponse(400, { error: 'skillId is required.' });
@@ -791,6 +846,12 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
         if (slotAction === 'sacrifice') {
           const sac = sacrificeDeckCard(clientPlayer, cardId);
           if (!sac.sacrificed) return { status: 400, error: 'Cannot sacrifice selected card.' };
+          const srcId = sac.sacrificed.sourceCardId ?? sac.sacrificed.id;
+          if (srcId && db.global_cards?.[srcId]) {
+            const gc = db.global_cards[srcId];
+            gc.existingCount = Math.max(0, (gc.existingCount ?? gc.mintedCount ?? 1) - 1);
+            gc.updated_at = new Date().toISOString();
+          }
           const coreDelta = sac.nextState.cores - player.cores;
           player.cores = sac.nextState.cores;
           syncPlayerFromClientDeckMutation(db, playerId, sac.nextState);

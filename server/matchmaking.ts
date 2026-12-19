@@ -90,6 +90,7 @@ function buildPvpOpponentPool(db: DatabaseState, targetPlayerId: string) {
     sourceCardId: c.sourceCardId,
     artSourceName: c.artSourceName,
     effectId: c.effectId,
+    ...(c.effectParams ? { effectParams: c.effectParams } : {}),
     starTier: c.starTier,
     artMotifKey: c.artMotifKey,
     visualColor: c.visualColor,
@@ -152,7 +153,7 @@ function createMatchedPvpBattle(
     duel_state: duel,
     outcome_hash: null,
     used_outcome_hashes: [],
-    status: duel.phase === 'PRE_MATCH' ? 'PRE_MATCH' : 'PLANNING',
+    status: 'PLANNING',
     created_at: nowIso,
     updated_at: nowIso,
   };
@@ -254,7 +255,7 @@ export function joinServerMatchmaking(
   if (!player) {
     return { ok: false as const, status: 404, error: 'Player not found.' };
   }
-  const mode: ArenaMode = opts.mode === '2v2' ? '2v2' : '1v1';
+  const mode: ArenaMode = '1v1';
   const fromScenario = Boolean(opts.fromScenario);
   const q = db.matchmaking_queue ?? (db.matchmaking_queue = {});
 
@@ -412,7 +413,7 @@ export function botFallbackServerMatchmaking(
   const q = db.matchmaking_queue ?? {};
   delete q[playerId];
 
-  const mode: ArenaMode = opts.mode === '2v2' ? '2v2' : '1v1';
+  const mode: ArenaMode = '1v1';
   const fromScenario = Boolean(opts.fromScenario);
   const matchedBot = pickRankMatchedBot(db, player.rank, opts.botId);
   const effectiveRank = matchedBot?.rank ?? player.rank;
@@ -463,7 +464,7 @@ export function botFallbackServerMatchmaking(
     duel_state: duel,
     outcome_hash: null,
     used_outcome_hashes: [],
-    status: duel.phase === 'PRE_MATCH' ? 'PRE_MATCH' : 'PLANNING',
+    status: 'PLANNING',
     created_at: nowIso,
     updated_at: nowIso,
   };

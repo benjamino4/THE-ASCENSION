@@ -5,6 +5,7 @@ import type { DynamicEffectDef } from '../src/arenaEngine.ts';
 import {
   DEFAULT_GAME_CONFIG,
   DEFAULT_DYNAMIC_SKILLS,
+  INITIAL_DECK,
   PANTHEON_DIVINE_RANKS,
   RANK_TIERS,
   SKILL_ICON_MOTIFS,
@@ -14,6 +15,7 @@ import {
   getRankForRp,
   getRankOrderIndex,
   getSkillEffectSummary,
+  resolveCardEffectInfo,
   type DivinePantheonRank,
   type DynamicPackConfig,
   type DynamicSkillDef,
@@ -217,7 +219,11 @@ export function adminCreateCard(
 
   // Broadcast NEW_CARD Mailbox notification with preview to ALL players
   const attachedEff = res.card.effectId ? db.effect_registry[res.card.effectId] : undefined;
-  const supplyLabel = res.card.maxSupply ? `0 / ${res.card.maxSupply}` : 'Unlimited';
+  const resolvedEff = resolveCardEffectInfo(
+    { effectId: res.card.effectId, effectParams: res.card.effectParams },
+    db.effect_registry,
+  );
+  const supplyLabel = res.card.maxSupply ? `${res.card.existingCount ?? 0} / ${res.card.maxSupply}` : 'Unlimited';
   let notifiedPlayers = 0;
   for (const player of Object.values(db.players)) {
     pushPlayerMailboxNotification(db, player.player_id, {
@@ -235,8 +241,8 @@ export function adminCreateCard(
         def: res.card.def,
         hp: res.card.hp ?? 10,
         special: res.card.special,
-        effectName: attachedEff?.name,
-        effectSummary: attachedEff?.description_template,
+        effectName: resolvedEff.hasEffect ? resolvedEff.effectName : attachedEff?.name,
+        effectSummary: resolvedEff.hasEffect ? resolvedEff.effectSummary : attachedEff?.description_template,
         artMotifKey: res.card.artMotifKey,
         visualColor: res.card.visualColor,
         mythicPenalty: res.card.mythicPenalty,
@@ -299,6 +305,12 @@ export function adminEditCard(
     hp: updates.hp ?? existing.hp ?? getCardDisplayHp(existing),
     special: updates.special ?? existing.special,
     effectId: updates.effectId !== undefined ? updates.effectId : existing.effectId,
+    effectParams:
+      updates.effectParams !== undefined
+        ? updates.effectParams
+        : updates.effectId !== undefined && updates.effectId !== existing.effectId
+          ? undefined
+          : existing.effectParams,
     mythicPenalty: updates.mythicPenalty !== undefined ? updates.mythicPenalty : existing.mythicPenalty,
     packWeight: updates.packWeight ?? existing.packWeight,
     maxUpgradeCap: updates.maxUpgradeCap ?? existing.maxUpgradeCap,
@@ -360,6 +372,11 @@ export function adminEditCard(
         rec.special = updatedCard.special;
         rec.star_tier = updatedCard.starTier;
         rec.effect_id = updatedCard.effectId;
+        if (updatedCard.effectParams && Object.keys(updatedCard.effectParams).length > 0) {
+          rec.effect_params = { ...updatedCard.effectParams };
+        } else {
+          delete rec.effect_params;
+        }
         rec.source_card_id = updatedCard.id;
         rec.art_motif_key = updatedCard.artMotifKey;
         rec.visual_color = updatedCard.visualColor;
@@ -1264,7 +1281,6 @@ export async function adminResetDatabase(
   db.leaderboard_season = fresh.leaderboard_season;
   db.anticheat_logs = fresh.anticheat_logs;
   db.packs_openings = fresh.packs_openings;
-  db.lobbies_2v2 = fresh.lobbies_2v2;
   db.global_cards = fresh.global_cards;
   db.effect_registry = fresh.effect_registry;
   db.pack_config = fresh.pack_config;
@@ -3297,7 +3313,7 @@ export function adminListActiveBattles(
   }>;
 } {
   const all = Object.values(db.battles)
-    .filter((b) => b.status === 'PRE_MATCH' || b.status === 'PLANNING')
+    .filter((b) => b.status === 'PLANNING')
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .map((b) => ({
       battle_id: b.battle_id,
@@ -3392,4 +3408,367 @@ export function adminGetAntiCheatLogsPage(
     logs: all.slice(start, start + safeSize),
   };
 }
+
+export function adminDeleteAllCards(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  options?: { confirm?: boolean; confirmationPhrase?: string; mode?: 'convert_cores' | 'remove' },
+): AdminOpResult<{
+  deletedCards: number;
+  preservedStarterCount: number;
+  removedInstances: number;
+  coresRefunded: number;
+}> {
+  if (!options?.confirm && options?.confirmationPhrase !== 'CONFIRM DELETE ALL CARDS') {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL CARDS'.",
+    };
+  }
+  const starterIds = new Set(INITIAL_DECK.map((c) => c.sourceCardId ?? c.id));
+  const toDelete = Object.values(db.global_cards).filter((c) => !starterIds.has(c.id));
+  const mode = options?.mode ?? 'remove';
+  let removedInstances = 0;
+  let coresRefunded = 0;
+  const fallbackPoolIds = Array.from(starterIds).filter((id) => Boolean(db.global_cards[id]));
+  const deleteIdSet = new Set(toDelete.map((c) => c.id));
+
+  for (const card of toDelete) {
+    delete db.pack_config.cardWeightOverrides[card.id];
+    delete db.global_cards[card.id];
+  }
+
+  for (const [pid, invList] of Object.entries(db.cards_inventory)) {
+    const kept = [];
+    const removedIds = new Set<string>();
+    let playerRefund = 0;
+    for (const rec of invList) {
+      const srcId = rec.source_card_id ?? rec.card_id;
+      const hit = deleteIdSet.has(srcId) || Array.from(deleteIdSet).some((cid) => rec.card_id.startsWith(`${cid}-gift-`));
+      if (hit) {
+        removedInstances += 1;
+        removedIds.add(rec.card_id);
+        if (mode === 'convert_cores') {
+          playerRefund += Math.max(15, rec.burn_value ?? 20);
+        }
+      } else {
+        kept.push(rec);
+      }
+    }
+    if (removedIds.size > 0) {
+      db.cards_inventory[pid] = kept;
+      const player = db.players[pid];
+      if (player) {
+        if (Array.isArray(player.deck_slots)) {
+          player.deck_slots = player.deck_slots.map((sid) => (sid && removedIds.has(sid) ? null : sid));
+        }
+        if (playerRefund > 0) {
+          player.cores += playerRefund;
+          coresRefunded += playerRefund;
+          appendLedgerEntry(db, {
+            player_id: pid,
+            delta_type: 'CORES',
+            delta_amount: playerRefund,
+            balance_after: player.cores,
+            reason: 'BULK_RETIRE_CARDS_REFUND',
+          });
+          pushPlayerMailboxNotification(db, pid, {
+            category: 'ADJUSTMENT',
+            title: 'Cards Retired · Core Refund',
+            message: `${removedIds.size} retired card(s) converted to +${playerRefund} Cores.`,
+          });
+        }
+        player.updated_at = new Date().toISOString();
+      }
+    }
+  }
+
+  for (const [pid, shList] of Object.entries(db.shadow_cards)) {
+    const nextSh = shList.filter((sh) => !deleteIdSet.has(sh.original_card_id));
+    if (nextSh.length !== shList.length) {
+      removedInstances += shList.length - nextSh.length;
+      db.shadow_cards[pid] = nextSh;
+    }
+  }
+
+  if (fallbackPoolIds.length > 0 && db.bots_registry) {
+    for (const bot of Object.values(db.bots_registry)) {
+      let changed = false;
+      const repaired = bot.deckCardIds.map((cid, idx) => {
+        if (db.global_cards[cid]) return cid;
+        changed = true;
+        return fallbackPoolIds[idx % fallbackPoolIds.length]!;
+      });
+      if (changed) {
+        bot.deckCardIds = repaired;
+        bot.updated_at = new Date().toISOString();
+      }
+    }
+  }
+
+  const preservedStarterCount = Object.keys(db.global_cards).length;
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'DELETE_ALL_CARDS',
+    target: 'GLOBAL_CARDS',
+    payload: { deletedCards: toDelete.length, preservedStarterCount, removedInstances, coresRefunded, mode },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      deletedCards: toDelete.length,
+      preservedStarterCount,
+      removedInstances,
+      coresRefunded,
+    },
+  };
+}
+
+export function adminDeleteAllEffects(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  options?: { confirm?: boolean; confirmationPhrase?: string },
+): AdminOpResult<{ deletedEffects: number; preservedBuiltinCount: number; detachedCards: number }> {
+  if (!options?.confirm && options?.confirmationPhrase !== 'CONFIRM DELETE ALL EFFECTS') {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL EFFECTS'.",
+    };
+  }
+  const toDelete = Object.values(db.effect_registry).filter((e) => !e.is_builtin);
+  const deleteIds = new Set(toDelete.map((e) => e.effect_id));
+  for (const eff of toDelete) {
+    delete db.effect_registry[eff.effect_id];
+  }
+
+  let detachedCards = 0;
+  for (const card of Object.values(db.global_cards)) {
+    if (card.effectId && deleteIds.has(card.effectId)) {
+      delete card.effectId;
+      delete card.effectParams;
+      card.updated_at = new Date().toISOString();
+      detachedCards += 1;
+    }
+  }
+  for (const invList of Object.values(db.cards_inventory)) {
+    for (const rec of invList) {
+      if (rec.effect_id && deleteIds.has(rec.effect_id)) {
+        delete rec.effect_id;
+        delete rec.effect_params;
+      }
+    }
+  }
+
+  const preservedBuiltinCount = Object.keys(db.effect_registry).length;
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'DELETE_ALL_EFFECTS',
+    target: 'EFFECT_REGISTRY',
+    payload: { deletedEffects: toDelete.length, preservedBuiltinCount, detachedCards },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    data: { deletedEffects: toDelete.length, preservedBuiltinCount, detachedCards },
+  };
+}
+
+export function adminDeleteAllSkills(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  options?: { confirm?: boolean; confirmationPhrase?: string },
+): AdminOpResult<{ deletedSkills: number; cleanedPlayers: number }> {
+  if (!options?.confirm && options?.confirmationPhrase !== 'CONFIRM DELETE ALL SKILLS') {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL SKILLS'.",
+    };
+  }
+  hydrateDbDefaults(db);
+  const deletedSkills = Object.keys(db.skill_registry ?? {}).length;
+  db.skill_registry = {};
+  let cleanedPlayers = 0;
+  for (const player of Object.values(db.players)) {
+    const hadAny =
+      (player.equipped_skill_ids?.length ?? 0) > 0 ||
+      (player.owned_skill_ids?.length ?? 0) > 0 ||
+      Object.keys(player.rank_skill_choices ?? {}).length > 0 ||
+      Object.keys(player.skill_levels ?? {}).length > 0;
+    player.equipped_skill_ids = [];
+    player.owned_skill_ids = [];
+    player.rank_skill_choices = {};
+    player.skill_levels = {};
+    player.skill_cooldowns = {};
+    if (hadAny) {
+      player.updated_at = new Date().toISOString();
+      cleanedPlayers += 1;
+    }
+  }
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'DELETE_ALL_SKILLS',
+    target: 'SKILL_REGISTRY',
+    payload: { deletedSkills, cleanedPlayers },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return { ok: true, status: 200, data: { deletedSkills, cleanedPlayers } };
+}
+
+export function adminDeleteAllBots(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  options?: { confirm?: boolean; confirmationPhrase?: string },
+): AdminOpResult<{ deletedBots: number; preservedFallbackBotId: string | null }> {
+  if (!options?.confirm && options?.confirmationPhrase !== 'CONFIRM DELETE ALL BOTS') {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL BOTS'.",
+    };
+  }
+  hydrateDbDefaults(db);
+  const allBots = Object.values(db.bots_registry ?? {});
+  // Preserve 1 fallback bot so 10s matchmaking fallback & default registry seed stay intact
+  const fallback =
+    allBots.find((b) => b.active) ??
+    allBots[0] ??
+    null;
+  let deletedBots = 0;
+  for (const bot of allBots) {
+    if (fallback && bot.bot_id === fallback.bot_id) continue;
+    delete db.bots_registry[bot.bot_id];
+    deletedBots += 1;
+  }
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'DELETE_ALL_BOTS',
+    target: 'BOTS_REGISTRY',
+    payload: { deletedBots, preservedFallbackBotId: fallback?.bot_id ?? null },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    data: { deletedBots, preservedFallbackBotId: fallback?.bot_id ?? null },
+  };
+}
+
+export function adminDeleteAllScenarios(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  options?: { confirm?: boolean; confirmationPhrase?: string },
+): AdminOpResult<{ deletedScenarios: number; preservedDefaultId: string | null }> {
+  if (!options?.confirm && options?.confirmationPhrase !== 'CONFIRM DELETE ALL SCENARIOS') {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL SCENARIOS'.",
+    };
+  }
+  hydrateDbDefaults(db);
+  const allScens = Object.values(db.scenarios ?? {});
+  const preserved =
+    db.scenarios['scen-crimson-gate'] ??
+    allScens.find((s) => s.active) ??
+    allScens[0] ??
+    null;
+  let deletedScenarios = 0;
+  for (const sc of allScens) {
+    if (preserved && sc.scenario_id === preserved.scenario_id) continue;
+    delete db.scenarios[sc.scenario_id];
+    deletedScenarios += 1;
+  }
+
+  if (preserved) {
+    for (const p of Object.values(db.players)) {
+      if (p.scenario_title !== preserved.title) {
+        p.scenario_title = preserved.title;
+        p.hidden_rule_text = preserved.hidden_rule_text;
+        p.scenario_total_days = preserved.day_end;
+        p.updated_at = new Date().toISOString();
+      }
+    }
+  }
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'DELETE_ALL_SCENARIOS',
+    target: 'SCENARIOS',
+    payload: { deletedScenarios, preservedDefaultId: preserved?.scenario_id ?? null },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    data: { deletedScenarios, preservedDefaultId: preserved?.scenario_id ?? null },
+  };
+}
+
+export function adminDeleteAllStoreItems(
+  db: DatabaseState,
+  actor: AdminActorContext,
+  options?: { confirm?: boolean; confirmationPhrase?: string },
+): AdminOpResult<{ deletedCustomItems: number; hiddenOptionalBuiltins: number }> {
+  if (!options?.confirm && options?.confirmationPhrase !== 'CONFIRM DELETE ALL STORE') {
+    return {
+      ok: false,
+      status: 400,
+      error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL STORE'.",
+    };
+  }
+  const cfg = ensureStoreConfig(db);
+  const deletedCustomItems = (cfg.customItems ?? []).length;
+  for (const custom of cfg.customItems ?? []) {
+    delete cfg.priceOverrides[custom.id];
+  }
+  cfg.customItems = [];
+
+  // Preserve core 'living-card-art' subscription; hide optional built-in store extras
+  const protectedCoreId = 'living-card-art';
+  const disabledSet = new Set(cfg.disabledItemIds ?? []);
+  let hiddenOptionalBuiltins = 0;
+  for (const item of STORE_CATALOG) {
+    if (item.id === protectedCoreId) {
+      disabledSet.delete(item.id);
+    } else if (!disabledSet.has(item.id)) {
+      disabledSet.add(item.id);
+      hiddenOptionalBuiltins += 1;
+    }
+  }
+  cfg.disabledItemIds = Array.from(disabledSet);
+
+  appendAdminAuditLog(db, {
+    admin_id: actor.adminId,
+    action: 'DELETE_ALL_STORE_ITEMS',
+    target: 'STORE_CATALOG',
+    payload: { deletedCustomItems, hiddenOptionalBuiltins, protectedCoreId },
+    ip: actor.ip,
+    result: 'SUCCESS',
+  });
+
+  return {
+    ok: true,
+    status: 200,
+    data: { deletedCustomItems, hiddenOptionalBuiltins },
+  };
+}
+
 

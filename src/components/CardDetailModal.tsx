@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import {
   getCardDisplayHp,
-  getCardEffectText,
   getCardRole,
+  resolveCardEffectInfo,
   type PlayerState,
   type ShadowCard,
 } from '../gameState';
@@ -45,6 +45,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
       : 'Collectible Edition';
   const starsCount = Math.max(0, Math.min(5, Math.round(card.starTier ?? 0)));
   const upgradeLv = Math.max(0, Math.min(card.maxUpgradeCap ?? 5, card.upgradeLevel ?? 0));
+  const effectInfo = resolveCardEffectInfo(card, player.dynamicEffects);
 
   return (
     <div
@@ -103,6 +104,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               serialNumber={card.serialNumber}
               existingCount={card.existingCount}
               maxSupply={card.maxSupply}
+              effectSummary={effectInfo.isRegistryEffect ? effectInfo.effectSummary : undefined}
             />
           </div>
 
@@ -160,17 +162,29 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
 
         {/* Effects Panel */}
         <div className="apple-card rounded-[26px] p-4">
-          <p className="text-[16px] font-extrabold text-[#FFF6E9] mb-2.5">
-            Card Ability
-          </p>
-          <div className="rounded-2xl bg-[#16121A]/90 border border-white/10 p-3 flex items-center gap-3">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <p className="text-[16px] font-extrabold text-[#FFF6E9]">
+              Card Ability
+            </p>
+            {effectInfo.triggerLabel && effectInfo.hasEffect && (
+              <span className="rounded-full px-2.5 py-0.5 bg-[#2B2134] border border-[#F5B94A]/45 text-[9.5px] font-extrabold uppercase tracking-wider text-[#F5B94A]">
+                {effectInfo.triggerLabel}
+              </span>
+            )}
+          </div>
+          <div
+            data-testid="card-detail-ability"
+            className="rounded-2xl bg-[#16121A]/90 border border-white/10 p-3 flex items-center gap-3"
+          >
             <div className="w-11 h-11 rounded-full bg-[#241D2B] border border-white/12 flex items-center justify-center shrink-0">
               <SpecialIcon special={card.special} className="w-6 h-6" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[14px] font-extrabold text-[#FFF6E9] leading-tight">{card.special}</p>
+              <p className="text-[14px] font-extrabold text-[#FFF6E9] leading-tight">
+                {effectInfo.effectName}
+              </p>
               <p className="text-[12px] font-medium text-white/70 leading-snug mt-0.5">
-                {getCardEffectText(card.special, card.rarity, card.mythicPenalty)}
+                {effectInfo.effectSummary}
               </p>
               {isShadow && (
                 <p className="text-[11px] font-bold text-[#FF5C7A] mt-1">

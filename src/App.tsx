@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   INITIAL_PLAYER_STATE,
+  MAX_MAIN_SKILL_SLOTS,
   dismissRankTransition,
+  formatLivingArtExpiry,
   getActiveDockTab,
+  getAllDynamicSkillsForPlayer,
   getNextRankThreshold,
+  getRankOrderIndex,
   getRankTierInfo,
   getTelegramPhotoUrl,
   initTelegramMiniApp,
@@ -37,6 +41,7 @@ import {
   CloseRuneIcon,
   CoreCoinIcon,
   GearIcon,
+  HeroRankCrestSvg,
   MailboxEnvelopeIcon,
   PlayerMascotPortraitSvg,
   ProfileMonarchMaskIcon,
@@ -50,7 +55,6 @@ import {
   TrophySolidIcon,
 } from './icons';
 import { ActiveSystemWindowHost, RankUpEvolutionOverlay } from './components/SubViews';
-import { DuelGateHero } from './components/BlackHoleHero';
 import { MailboxOverlay } from './components/MailboxOverlay';
 import {
   StackedToastHost,
@@ -69,34 +73,130 @@ declare global {
 
 const LOCAL_DECK_STORAGE_KEY = 'ascended_local_deck_v1';
 
+interface PersistedLocalProfileSlice {
+  deck?: PlayerState['deck'];
+  deckSlots?: PlayerState['deckSlots'];
+  equippedSkillIds?: PlayerState['equippedSkillIds'];
+  ownedSkillIds?: PlayerState['ownedSkillIds'];
+  skillLevels?: PlayerState['skillLevels'];
+  skillCooldowns?: PlayerState['skillCooldowns'];
+  rankSkillChoices?: PlayerState['rankSkillChoices'];
+  dynamicSkills?: PlayerState['dynamicSkills'];
+  dynamicEffects?: PlayerState['dynamicEffects'];
+}
+
+function readLocalProfileSlice(): PersistedLocalProfileSlice | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_DECK_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as PersistedLocalProfileSlice;
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeSkillFields(
+  base: PlayerState,
+  slice?: PersistedLocalProfileSlice | null,
+): Pick<
+  PlayerState,
+  | 'equippedSkillIds'
+  | 'ownedSkillIds'
+  | 'skillLevels'
+  | 'skillCooldowns'
+  | 'rankSkillChoices'
+  | 'dynamicSkills'
+  | 'dynamicEffects'
+> {
+  const dynamicSkills =
+    Array.isArray(slice?.dynamicSkills) && slice.dynamicSkills.length > 0
+      ? slice.dynamicSkills
+      : (base.dynamicSkills ?? []);
+  const dynamicEffects =
+    slice?.dynamicEffects && typeof slice.dynamicEffects === 'object'
+      ? slice.dynamicEffects
+      : base.dynamicEffects;
+  const catalog = getAllDynamicSkillsForPlayer({ ...base, dynamicSkills });
+  const validSkillIds = new Set(catalog.map((s) => s.skill_id));
+
+  const ownedSkillIds = Array.isArray(slice?.ownedSkillIds)
+    ? Array.from(new Set(slice.ownedSkillIds.filter((id) => validSkillIds.has(id))))
+    : (base.ownedSkillIds ?? []);
+
+  const ownedOrAuto = new Set([
+    ...ownedSkillIds,
+    ...catalog
+      .filter(
+        (s) =>
+          s.unlock_source?.kind === 'RANK' &&
+          getRankOrderIndex(base.rank) >= getRankOrderIndex(s.unlock_source.rank ?? 'E'),
+      )
+      .map((s) => s.skill_id),
+  ]);
+
+  const equippedSkillIds = Array.isArray(slice?.equippedSkillIds)
+    ? Array.from(
+        new Set(slice.equippedSkillIds.filter((id) => validSkillIds.has(id) && ownedOrAuto.has(id))),
+      ).slice(0, MAX_MAIN_SKILL_SLOTS)
+    : (base.equippedSkillIds ?? []);
+
+  const skillLevels =
+    slice?.skillLevels && typeof slice.skillLevels === 'object'
+      ? { ...(base.skillLevels ?? {}), ...slice.skillLevels }
+      : (base.skillLevels ?? {});
+
+  const skillCooldowns =
+    slice?.skillCooldowns && typeof slice.skillCooldowns === 'object'
+      ? { ...(base.skillCooldowns ?? {}), ...slice.skillCooldowns }
+      : (base.skillCooldowns ?? {});
+
+  const rankSkillChoices =
+    slice?.rankSkillChoices && typeof slice.rankSkillChoices === 'object'
+      ? { ...(base.rankSkillChoices ?? {}), ...slice.rankSkillChoices }
+      : (base.rankSkillChoices ?? {});
+
+  return {
+    equippedSkillIds,
+    ownedSkillIds,
+    skillLevels,
+    skillCooldowns,
+    rankSkillChoices,
+    dynamicSkills,
+    dynamicEffects,
+  };
+}
+
 function loadInitialPlayerState(): PlayerState {
   if (typeof window === 'undefined') return INITIAL_PLAYER_STATE;
   const storedPerfMode = loadStoredPerformanceMode();
-  try {
-    const raw = window.localStorage.getItem(LOCAL_DECK_STORAGE_KEY);
-    if (!raw) return { ...INITIAL_PLAYER_STATE, performanceMode: storedPerfMode };
-    const parsed = JSON.parse(raw) as { deck?: PlayerState['deck']; deckSlots?: PlayerState['deckSlots'] };
-    if (!Array.isArray(parsed.deck) || parsed.deck.length === 0) {
-      return { ...INITIAL_PLAYER_STATE, performanceMode: storedPerfMode };
-    }
-    const mergedDeck = parsed.deck;
-    const validIds = new Set(mergedDeck.map((c) => c.id));
-    const seen = new Set<string>();
-    const safeSlots = Array.from({ length: 5 }, (_, i) => {
-      const id = Array.isArray(parsed.deckSlots) ? (parsed.deckSlots[i] ?? null) : null;
-      if (!id || !validIds.has(id) || seen.has(id)) return null;
-      seen.add(id);
-      return id;
-    });
+  const parsed = readLocalProfileSlice();
+  if (!parsed) return { ...INITIAL_PLAYER_STATE, performanceMode: storedPerfMode };
+
+  const skillFields = sanitizeSkillFields(INITIAL_PLAYER_STATE, parsed);
+  if (!Array.isArray(parsed.deck) || parsed.deck.length === 0) {
     return {
       ...INITIAL_PLAYER_STATE,
       performanceMode: storedPerfMode,
-      deck: mergedDeck,
-      deckSlots: safeSlots,
+      ...skillFields,
     };
-  } catch {
-    return { ...INITIAL_PLAYER_STATE, performanceMode: storedPerfMode };
   }
+  const mergedDeck = parsed.deck;
+  const validIds = new Set(mergedDeck.map((c) => c.id));
+  const seen = new Set<string>();
+  const safeSlots = Array.from({ length: 5 }, (_, i) => {
+    const id = Array.isArray(parsed.deckSlots) ? (parsed.deckSlots[i] ?? null) : null;
+    if (!id || !validIds.has(id) || seen.has(id)) return null;
+    seen.add(id);
+    return id;
+  });
+  return {
+    ...INITIAL_PLAYER_STATE,
+    performanceMode: storedPerfMode,
+    deck: mergedDeck,
+    deckSlots: safeSlots,
+    ...skillFields,
+  };
 }
 
 export default function App() {
@@ -200,7 +300,6 @@ export default function App() {
         return;
       }
 
-      // Main bottom dock & non-quick-action transitions stay clean and smooth (no tumbling)
       setQuickBounceKey(0);
       setActiveWindow(nextWin);
     },
@@ -249,38 +348,69 @@ export default function App() {
         ]);
         if (profileRes?.player && localMutationSeqRef.current === startSeq) {
           const srv = profileRes.player;
+          const isAuthoritativeSession = hasTelegramInitData();
           if (opts?.forceDeckRefresh) {
-            setPlayer(srv);
+            setPlayer((prev) => {
+              if (!isAuthoritativeSession && prev.equippedSkillIds.length > 0 && srv.equippedSkillIds.length === 0) {
+                return {
+                  ...srv,
+                  equippedSkillIds: prev.equippedSkillIds,
+                  ownedSkillIds: Array.from(
+                    new Set([...(srv.ownedSkillIds ?? []), ...(prev.ownedSkillIds ?? [])]),
+                  ),
+                  skillLevels: { ...srv.skillLevels, ...prev.skillLevels },
+                  skillCooldowns: { ...srv.skillCooldowns, ...prev.skillCooldowns },
+                  rankSkillChoices: { ...srv.rankSkillChoices, ...prev.rankSkillChoices },
+                  dynamicSkills: prev.dynamicSkills?.length ? prev.dynamicSkills : srv.dynamicSkills,
+                  dynamicEffects: srv.dynamicEffects ?? prev.dynamicEffects,
+                };
+              }
+              return srv;
+            });
           } else {
-            // Authoritatively keep rank, RP, W/L, currency, season & skills fresh without clobbering unsaved deck edits
-            setPlayer((prev) => ({
-              ...prev,
-              rank: srv.rank,
-              rp: srv.rp,
-              peakRank: srv.peakRank,
-              ladderRank: srv.ladderRank,
-              wins: srv.wins,
-              losses: srv.losses,
-              streak: srv.streak,
-              cores: srv.cores,
-              watchers: srv.watchers,
-              seasonNumber: srv.seasonNumber,
-              seasonDay: srv.seasonDay,
-              seasonTotalDays: srv.seasonTotalDays,
-              seasonNewGodsAscended: srv.seasonNewGodsAscended,
-              godTier: srv.godTier,
-              eliteAuraUnlocked: srv.eliteAuraUnlocked,
-              livingCardArt: srv.livingCardArt,
-              livingCardArtExpiresAt: srv.livingCardArtExpiresAt,
-              equippedSkillIds: srv.equippedSkillIds,
-              ownedSkillIds: srv.ownedSkillIds,
-              skillLevels: srv.skillLevels,
-              skillCooldowns: srv.skillCooldowns,
-              rankSkillChoices: srv.rankSkillChoices,
-              dynamicSkills: srv.dynamicSkills,
-              recentRivals: srv.recentRivals,
-              lastRankTransition: srv.lastRankTransition,
-            }));
+            // Keep rank/RP/W-L/currency/season/skills fresh without clobbering unsaved edits or offline skill equip slots
+            setPlayer((prev) => {
+              const srvHasEquipped = (srv.equippedSkillIds?.length ?? 0) > 0;
+              const keepLocalSkills = !isAuthoritativeSession && !srvHasEquipped && (prev.equippedSkillIds?.length ?? 0) > 0;
+              return {
+                ...prev,
+                rank: srv.rank,
+                rp: srv.rp,
+                peakRank: srv.peakRank,
+                ladderRank: srv.ladderRank,
+                wins: srv.wins,
+                losses: srv.losses,
+                streak: srv.streak,
+                cores: srv.cores,
+                watchers: srv.watchers,
+                seasonNumber: srv.seasonNumber,
+                seasonDay: srv.seasonDay,
+                seasonTotalDays: srv.seasonTotalDays,
+                seasonNewGodsAscended: srv.seasonNewGodsAscended,
+                godTier: srv.godTier,
+                eliteAuraUnlocked: srv.eliteAuraUnlocked,
+                livingCardArt: srv.livingCardArt,
+                livingCardArtExpiresAt: srv.livingCardArtExpiresAt,
+                equippedSkillIds: keepLocalSkills ? prev.equippedSkillIds : srv.equippedSkillIds,
+                ownedSkillIds: keepLocalSkills
+                  ? Array.from(new Set([...(srv.ownedSkillIds ?? []), ...(prev.ownedSkillIds ?? [])]))
+                  : srv.ownedSkillIds,
+                skillLevels: keepLocalSkills
+                  ? { ...(srv.skillLevels ?? {}), ...(prev.skillLevels ?? {}) }
+                  : srv.skillLevels,
+                skillCooldowns: keepLocalSkills
+                  ? { ...(srv.skillCooldowns ?? {}), ...(prev.skillCooldowns ?? {}) }
+                  : srv.skillCooldowns,
+                rankSkillChoices: keepLocalSkills
+                  ? { ...(srv.rankSkillChoices ?? {}), ...(prev.rankSkillChoices ?? {}) }
+                  : srv.rankSkillChoices,
+                dynamicSkills:
+                  (srv.dynamicSkills?.length ?? 0) > 0 ? srv.dynamicSkills : prev.dynamicSkills,
+                dynamicEffects: srv.dynamicEffects ?? prev.dynamicEffects,
+                recentRivals: srv.recentRivals,
+                lastRankTransition: srv.lastRankTransition,
+              };
+            });
           }
           if (typeof profileRes.mailboxUnreadCount === 'number' && !mailboxRes) {
             setMailboxUnreadCount(profileRes.mailboxUnreadCount);
@@ -313,7 +443,6 @@ export default function App() {
   const handleRefreshMailbox = useCallback(async () => {
     setMailboxLoading(true);
     try {
-      // Refresh mailbox notifications only — never overwrite deckSlots or inventory
       await syncMailboxOnly({ notifyNew: false });
     } finally {
       setMailboxLoading(false);
@@ -366,7 +495,32 @@ export default function App() {
       .then((authRes) => {
         if (cancelled) return;
         if (authRes.fromServer && localMutationSeqRef.current === bootSeq) {
-          setPlayer(authRes.player);
+          setPlayer((prev) => {
+            if (
+              !hasTelegramInitData() &&
+              prev.equippedSkillIds.length > 0 &&
+              authRes.player.equippedSkillIds.length === 0
+            ) {
+              return {
+                ...authRes.player,
+                equippedSkillIds: prev.equippedSkillIds,
+                ownedSkillIds: Array.from(
+                  new Set([
+                    ...(authRes.player.ownedSkillIds ?? []),
+                    ...(prev.ownedSkillIds ?? []),
+                  ]),
+                ),
+                skillLevels: { ...authRes.player.skillLevels, ...prev.skillLevels },
+                skillCooldowns: { ...authRes.player.skillCooldowns, ...prev.skillCooldowns },
+                rankSkillChoices: { ...authRes.player.rankSkillChoices, ...prev.rankSkillChoices },
+                dynamicSkills: prev.dynamicSkills?.length
+                  ? prev.dynamicSkills
+                  : authRes.player.dynamicSkills,
+                dynamicEffects: authRes.player.dynamicEffects ?? prev.dynamicEffects,
+              };
+            }
+            return authRes.player;
+          });
           setAuthBootReady(true);
           return syncMailboxOnly({ notifyNew: false });
         }
@@ -379,11 +533,9 @@ export default function App() {
         return syncMailboxOnly({ notifyNew: false });
       })
       .catch(() => {
-        // Keep persisted local state if server is unreachable
         if (!cancelled) setAuthBootReady(true);
       });
 
-    // Background polling syncs rank/RP progression scalars & mailbox unread notifications without mutating deckSlots
     const syncIntervalId = window.setInterval(() => {
       if (!cancelled) {
         void syncLiveProfileAndMailbox({ notifyNew: true, forceDeckRefresh: false });
@@ -421,35 +573,54 @@ export default function App() {
   }, [apiConfigured, flashNotice, syncLiveProfileAndMailbox, syncMailboxOnly]);
 
   useEffect(() => {
-    // Never overwrite cached deck/inventory with seed defaults before authoritative hydration completes
     if (!authBootReady) return;
     try {
-      window.localStorage.setItem(
-        LOCAL_DECK_STORAGE_KEY,
-        JSON.stringify({ deck: player.deck, deckSlots: player.deckSlots }),
-      );
+      const payload: PersistedLocalProfileSlice = {
+        deck: player.deck,
+        deckSlots: player.deckSlots,
+        equippedSkillIds: player.equippedSkillIds,
+        ownedSkillIds: player.ownedSkillIds,
+        skillLevels: player.skillLevels,
+        skillCooldowns: player.skillCooldowns,
+        rankSkillChoices: player.rankSkillChoices,
+        dynamicSkills: player.dynamicSkills,
+        dynamicEffects: player.dynamicEffects,
+      };
+      window.localStorage.setItem(LOCAL_DECK_STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage quota or private-mode restrictions
     }
-  }, [authBootReady, player.deck, player.deckSlots]);
+  }, [
+    authBootReady,
+    player.deck,
+    player.deckSlots,
+    player.equippedSkillIds,
+    player.ownedSkillIds,
+    player.skillLevels,
+    player.skillCooldowns,
+    player.rankSkillChoices,
+    player.dynamicSkills,
+    player.dynamicEffects,
+  ]);
 
   const rankInfo = getRankTierInfo(player.rank);
   const nextThreshold =
     player.rank === 'ASCENDED' ? null : getNextRankThreshold(player.rank, player.rp);
-  const rpRatio = nextThreshold ? nextThreshold.progressRatio : 1;
+  const rpRatio = nextThreshold ? Math.max(0.04, Math.min(1, nextThreshold.progressRatio)) : 1;
   const ascensionEligible = isPlayerAscensionEligible(player);
   const activeDock = getActiveDockTab(activeWindow);
   const isWindowOpen = activeWindow !== null;
-  const rpFillTipLeftPct = Math.min(97, Math.max(3, Math.round(rpRatio * 100)));
+  const rpFillTipLeftPct = Math.min(97, Math.max(4, Math.round(rpRatio * 100)));
+  const totalGames = Math.max(0, player.wins + player.losses);
+  const winRatePct = totalGames > 0 ? Math.round((player.wins / totalGames) * 100) : 0;
+  const livingExpiry = formatLivingArtExpiry(player.livingCardArtExpiresAt);
 
   return (
     <div
       className="fixed inset-0 h-[100dvh] w-screen flex flex-col overflow-hidden bg-[#141117] text-[#FFF6E9]"
       data-testid="locked-shell"
     >
-      <div
-        className="realm-abyssal-rift w-full max-w-[430px] h-full mx-auto flex flex-col overflow-hidden relative md:border-x md:border-[#FFF6E9]/10"
-      >
+      <div className="realm-abyssal-rift w-full max-w-[430px] h-full mx-auto flex flex-col overflow-hidden relative md:border-x md:border-[#FFF6E9]/10">
         {!authBootReady ? (
           <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
             <RankCrestShield rank={player.rank} className="w-12 h-14" />
@@ -459,7 +630,7 @@ export default function App() {
           </div>
         ) : !isWindowOpen ? (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
-            {/* 1) APPLE-PREMIUM TOP HUD CAPSULE: 40px AVATAR + RANK/RP PILL + COINS + SEASON + MAILBOX + SETTINGS */}
+            {/* 1) TOP HUD CAPSULE */}
             <header
               data-fall-panel="true"
               className={`rpg-contain shrink-0 px-3.5 pt-2.5 pb-1 flex flex-col gap-2 z-20 relative ${
@@ -558,7 +729,6 @@ export default function App() {
                     </span>
                   </button>
 
-                  {/* Season Rune Medallion Button */}
                   <button
                     type="button"
                     data-testid="season-pill-btn"
@@ -573,7 +743,6 @@ export default function App() {
                     </span>
                   </button>
 
-                  {/* Mailbox Medallion Button with Unread Badge */}
                   <button
                     type="button"
                     data-testid="mailbox-btn"
@@ -610,7 +779,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* FLOATING SEASON PILL POPOVER */}
               {seasonOpen && (
                 <>
                   <button
@@ -687,54 +855,179 @@ export default function App() {
               )}
             </header>
 
-            {/* 2) DUEL GATE HERO + COMPACT 2V2 TWIN VESSEL + 5 COLORED SQUARE ACTION TILES */}
-            <main className="flex-1 min-h-0 overflow-hidden px-3.5 pb-2 pt-1 flex flex-col gap-3 z-10 relative">
-              <div
-                data-fall-panel="true"
-                className={`flex-1 min-h-0 flex flex-col ${
-                  fallingDash ? 'animate-dash-fall-2 pointer-events-none' : ''
-                }`}
-              >
-                <DuelGateHero
-                  player={player}
-                  onEnterArena={() => navigateToWindow({ type: 'arena', mode: '1v1' })}
-                />
-              </div>
-
-              {/* 3) COMPACT 2V2 TWIN VESSEL CARD + 5 COLORED SQUARE ACTION TILES */}
+            {/* 2) APPLE-WARM DASHBOARD HOME (LOCKED 100dvh, ZERO SCROLL AT 390x844, <=8 ANIMS) */}
+            <main className="flex-1 min-h-0 overflow-hidden px-3.5 pb-2.5 pt-1 flex flex-col justify-between gap-2.5 z-10 relative">
+              {/* HERO RANKED ARENA CARD */}
               <section
                 data-fall-panel="true"
-                aria-label="Arena & Quick Actions"
-                className={`rpg-contain shrink-0 flex flex-col gap-3 ${
-                  fallingDash ? 'animate-dash-fall-3 pointer-events-none' : ''
+                aria-label="Ranked Arena"
+                className={`apple-card relative flex-1 min-h-[192px] max-h-[280px] rounded-[28px] p-4 flex flex-col justify-between overflow-hidden ${
+                  fallingDash ? 'animate-dash-fall-2 pointer-events-none' : ''
+                }`}
+                style={{
+                  background:
+                    'radial-gradient(ellipse 86% 62% at 50% 10%, rgba(245, 185, 74, 0.2), transparent 68%), radial-gradient(ellipse 72% 58% at 90% 92%, rgba(242, 107, 122, 0.14), transparent 72%), linear-gradient(165deg, #2B2135 0%, #201828 60%, #17121D 100%)',
+                  borderColor: 'rgba(255, 212, 121, 0.34)',
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 left-5 right-14 h-[2px] rounded-full bg-gradient-to-r from-[#FFF6E9]/70 via-[#FFD479]/40 to-transparent"
+                />
+
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex flex-col gap-1">
+                    <div className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-[#3DDC97]" />
+                      <span className="text-[10px] font-black uppercase tracking-[0.16em] text-[#FFD479]">
+                        1v1 Ranked Coliseum
+                      </span>
+                    </div>
+                    <h1 className="text-[24px] font-extrabold tracking-tight text-[#FFF6E9] leading-none">
+                      Ranked Arena
+                    </h1>
+                    <p className="text-[11.5px] font-medium text-white/65 leading-snug">
+                      Live matchmaking · Equal-rank Bot fallback
+                    </p>
+                  </div>
+
+                  <div className="relative w-14 h-14 rounded-[18px] bg-[#16121A]/90 border border-[#F5B94A]/45 flex items-center justify-center shrink-0">
+                    <HeroRankCrestSvg rank={player.rank} className="w-11 h-11" />
+                  </div>
+                </div>
+
+                {/* Live Rank Progress Bar */}
+                <div className="rounded-[18px] bg-[#15111A]/85 border border-white/10 p-2.5 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                    <span className="text-[#FFF6E9] truncate">
+                      {rankInfo.title} · <span className="text-[#2BE0C8] tabular-nums">{player.rp} RP</span>
+                    </span>
+                    <span className="text-white/60 tabular-nums shrink-0">
+                      {player.wins}W · {player.losses}L ({winRatePct}%)
+                    </span>
+                  </div>
+                  <div className="df-liquid-channel relative h-2.5 w-full rounded-full p-[1.5px] overflow-hidden">
+                    <div
+                      className="rpg-bar-fill h-full w-full rounded-full bg-gradient-to-r from-[#2BE07A] via-[#FFD479] to-[#F5B94A]"
+                      style={{ transform: `scaleX(${rpRatio})` }}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-[1.5px] bottom-[1.5px] w-2 -translate-x-1/2 rounded-full bg-[#FFF6E9]"
+                      style={{ left: `${rpFillTipLeftPct}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] font-semibold text-white/55 tabular-nums">
+                    <span>
+                      {ascensionEligible
+                        ? 'Pantheon Ascension Ready'
+                        : nextThreshold
+                          ? `Next: ${nextThreshold.nextTitle}`
+                          : 'Pantheon Eternal'}
+                    </span>
+                    <span className="text-[#F5B94A]">
+                      {nextThreshold ? `${player.rp} / ${nextThreshold.nextFloor} RP` : `Streak x${player.streak}`}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="home-play-arena-btn"
+                  onClick={() => navigateToWindow({ type: 'arena', mode: '1v1' })}
+                  className="apple-cta-green w-full h-11 rounded-full flex items-center justify-center gap-2 text-[14px] font-extrabold tracking-wide cursor-pointer active:scale-[0.985] transition-transform"
+                >
+                  <ArenaDuelEmblem className="w-5 h-5" />
+                  <span>Play Ranked Arena</span>
+                </button>
+              </section>
+
+              {/* SCENARIO + LIVING ART 2-COL FEATURE ROW */}
+              <div
+                data-fall-panel="true"
+                className={`grid grid-cols-2 gap-2.5 shrink-0 ${
+                  fallingDash ? 'animate-dash-fall-2 pointer-events-none' : ''
                 }`}
               >
                 <button
                   type="button"
-                  data-testid="twin-vessel-2v2-btn"
-                  aria-label="Enter 2v2 Twin Vessel Co-op Arena"
-                  onClick={() => navigateToWindow({ type: 'arena', mode: '2v2' })}
-                  className="apple-card w-full rounded-[24px] px-4 py-3 flex items-center justify-between gap-3 active:scale-[0.985] transition-transform cursor-pointer"
+                  data-testid="home-scenario-card"
+                  onClick={() => navigateToWindow({ type: 'scenario' }, { fallOff: true })}
+                  className="apple-card rounded-[22px] p-3 text-left flex flex-col justify-between gap-2 cursor-pointer active:scale-[0.98] transition-transform min-h-[104px]"
+                  style={{
+                    background:
+                      'linear-gradient(155deg, rgba(48, 30, 39, 0.94) 0%, rgba(25, 19, 30, 0.98) 100%)',
+                    borderColor: 'rgba(242, 107, 122, 0.34)',
+                  }}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-10 h-10 rounded-[14px] bg-[#2BE07A]/15 border border-[#2BE07A]/35 flex items-center justify-center shrink-0">
-                      <ArenaDuelEmblem className="w-7 h-7" />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="w-8 h-8 rounded-[12px] bg-[#2D1A23] border border-[#F26B7A]/45 flex items-center justify-center shrink-0">
+                      <QuestsBurningScrollEmblem className="w-5 h-5" />
                     </span>
-                    <div className="min-w-0 text-left">
-                      <div className="text-[15px] font-bold text-[#FFF6E9] truncate leading-tight">
-                        2v2 Twin Vessel
-                      </div>
-                      <div className="text-[11px] font-medium text-white/55 truncate mt-0.5">
-                        Co-op Twin Vessel • Allied HP Pool
-                      </div>
-                    </div>
+                    <span className="rounded-full px-2 py-0.5 bg-[#16121A] border border-white/10 text-[9px] font-bold text-[#FFD479] tabular-nums">
+                      D{player.scenarioDay}/{player.scenarioTotalDays}
+                    </span>
                   </div>
-                  <span className="apple-cta-green rounded-full px-3.5 py-2 text-[12px] font-extrabold shrink-0 whitespace-nowrap">
-                    2v2 Clash
-                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-extrabold text-[#FFF6E9] truncate leading-tight">
+                      Scenario &amp; Quests
+                    </p>
+                    <p className="text-[10.5px] font-medium text-white/60 truncate mt-0.5">
+                      {player.scenarioTitle}
+                    </p>
+                  </div>
                 </button>
 
-                {/* 5 Colored Square Action Tiles */}
+                <button
+                  type="button"
+                  data-testid="home-living-art-card"
+                  onClick={() => navigateToWindow({ type: 'store' }, { fallOff: true })}
+                  className="apple-card rounded-[22px] p-3 text-left flex flex-col justify-between gap-2 cursor-pointer active:scale-[0.98] transition-transform min-h-[104px]"
+                  style={{
+                    background:
+                      'linear-gradient(155deg, rgba(31, 44, 48, 0.94) 0%, rgba(23, 19, 30, 0.98) 100%)',
+                    borderColor: player.livingCardArt
+                      ? 'rgba(61, 220, 151, 0.45)'
+                      : 'rgba(245, 185, 74, 0.34)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="w-8 h-8 rounded-[12px] bg-[#192329] border border-[#2BE0C8]/45 flex items-center justify-center overflow-hidden shrink-0">
+                      <PlayerMascotPortraitSvg
+                        rank={player.rank}
+                        living={Boolean(player.livingCardArt)}
+                        className="w-7 h-7"
+                      />
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold tabular-nums ${
+                        livingExpiry.active
+                          ? 'bg-[#173B2C] border border-[#3DDC97]/55 text-[#3DDC97]'
+                          : 'bg-[#3C2914] border border-[#F5B94A]/55 text-[#FFD479]'
+                      }`}
+                    >
+                      {livingExpiry.active ? `${livingExpiry.daysLeft}d Active` : '30d Pass'}
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-extrabold text-[#FFF6E9] truncate leading-tight">
+                      Living Card Art
+                    </p>
+                    <p className="text-[10.5px] font-medium text-white/60 truncate mt-0.5">
+                      {livingExpiry.active ? 'Motion Active' : 'Unlock in Store'}
+                    </p>
+                  </div>
+                </button>
+              </div>
+
+              {/* 5 SQUARE QUICK ACTION TILES */}
+              <section
+                data-fall-panel="true"
+                aria-label="Quick Actions"
+                className={`rpg-contain shrink-0 flex flex-col gap-2 ${
+                  fallingDash ? 'animate-dash-fall-3 pointer-events-none' : ''
+                }`}
+              >
                 <div className="grid grid-cols-5 gap-2" data-testid="dashboard-quick-actions">
                   {(
                     [
@@ -824,7 +1117,7 @@ export default function App() {
           <div className="flex-1 min-h-0 relative" aria-hidden="true" />
         )}
 
-        {/* iPhone-Style Stacked Floating Toasts */}
+        {/* Stacked Floating Toasts */}
         <StackedToastHost toasts={toasts} onDismiss={dismissToast} />
 
         {/* FLOATING SYSTEM WINDOW / SCREEN HOST */}
@@ -880,7 +1173,7 @@ export default function App() {
           onClose={() => setMailboxOpen(false)}
         />
 
-        {/* 4) FLOATING SOFT-PLASTIC CAPSULE BOTTOM DOCK: Base | Arena | Store | Profile */}
+        {/* FLOATING SOFT-PLASTIC CAPSULE BOTTOM DOCK: Base | Arena | Store | Profile */}
         {activeWindow?.type !== 'coliseum' && activeWindow?.type !== 'trial' && (
           <nav
             aria-label="Main navigation"

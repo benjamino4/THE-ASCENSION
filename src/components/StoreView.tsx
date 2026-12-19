@@ -230,26 +230,26 @@ export const StoreView: React.FC<StoreViewProps> = ({
       {/* Top Apple Collectible Store Header */}
       <header
         data-fall-panel="true"
-        className="shrink-0 mx-3.5 mt-3 apple-card rounded-[26px] px-4 py-2.5 flex items-center justify-between gap-2"
+        className="shrink-0 mx-3 mt-2.5 apple-card rounded-[24px] px-3.5 py-2.5 flex items-center justify-between gap-2"
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <TelegramStarCoinIcon className="w-7 h-7 shrink-0" />
-          <div className="min-w-0">
-            <h1 className="text-[22px] font-extrabold tracking-tight text-[#FFF6E9] leading-none">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <TelegramStarCoinIcon className="w-6.5 h-6.5 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[20px] font-extrabold tracking-tight text-[#FFF6E9] leading-none truncate">
               Store
             </h1>
-            <p className="text-[11px] font-semibold text-[#F5B94A] truncate mt-0.5">
+            <p className="text-[10.5px] font-semibold text-[#F5B94A] truncate mt-0.5">
               Telegram Stars · Zero Pay-to-Win
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             data-testid="store-open-deck-btn"
             onClick={() => onOpenWindow({ type: 'deck' })}
-            className="rounded-full px-3 py-1.5 bg-[#16121A] border border-white/12 flex items-center gap-1.5 text-[11px] font-bold text-[#FFF6E9] cursor-pointer active:scale-95 transition-transform"
+            className="rounded-full px-2.5 py-1.5 bg-[#16121A] border border-white/12 flex items-center gap-1 text-[11px] font-bold text-[#FFF6E9] cursor-pointer active:scale-95 transition-transform whitespace-nowrap"
           >
             <ShadowDeckEmblem className="w-3.5 h-3.5 shrink-0" />
             <span className="tabular-nums">Deck {equippedCount}/5</span>
@@ -259,16 +259,16 @@ export const StoreView: React.FC<StoreViewProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Store"
-            className="w-9 h-9 rounded-full bg-[#16121A] border border-white/12 flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+            className="w-8.5 h-8.5 rounded-full bg-[#16121A] border border-white/12 flex items-center justify-center cursor-pointer active:scale-90 transition-transform shrink-0"
           >
-            <CloseRuneIcon className="w-4.5 h-4.5" />
+            <CloseRuneIcon className="w-4 h-4" />
           </button>
         </div>
       </header>
 
       {/* Segmented Category Filter + Living Pass Expiry Status */}
-      <div data-fall-panel="true" className="mx-3.5 mt-2.5 shrink-0 flex items-center justify-between gap-2">
-        <div className="inline-flex items-center rounded-full bg-[#16121A]/90 border border-white/10 p-1 gap-1">
+      <div data-fall-panel="true" className="mx-3 mt-2 shrink-0 flex flex-wrap items-center justify-between gap-1.5">
+        <div className="inline-flex items-center rounded-full bg-[#16121A]/90 border border-white/10 p-1 gap-0.5 max-w-full">
           {[
             { id: 'all' as const, label: 'Featured' },
             { id: 'art' as const, label: 'Art & Aura' },
@@ -280,7 +280,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id)}
-                className={`rounded-full px-3 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                   active
                     ? 'bg-[#F5B94A] text-[#1A1104]'
                     : 'text-white/60 hover:text-white'
@@ -295,7 +295,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
         {isLivingCardArtActive(player) && (
           <span
             data-testid="store-living-art-expiry"
-            className="rounded-full px-2.5 py-1 bg-[#2BE07A]/20 border border-[#2BE07A]/55 text-[10px] font-bold text-[#2BE07A] whitespace-nowrap"
+            className="rounded-full px-2 py-0.5 bg-[#2BE07A]/20 border border-[#2BE07A]/55 text-[9.5px] font-bold text-[#2BE07A] whitespace-nowrap"
           >
             {formatLivingArtExpiry(player.livingCardArtExpiresAt).label}
           </span>
@@ -307,16 +307,16 @@ export const StoreView: React.FC<StoreViewProps> = ({
         <div
           data-fall-panel="true"
           data-testid="store-art-preview"
-          className="mx-3.5 mt-2.5 shrink-0 apple-card rounded-[26px] px-4 py-3 flex items-center justify-between gap-3"
+          className="mx-3 mt-2 shrink-0 apple-card rounded-[24px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 overflow-hidden"
         >
           <div className="min-w-0 flex-1">
-            <span className="inline-block rounded-full px-2 py-0.5 bg-[#F5B94A]/18 text-[10px] font-bold uppercase tracking-wide text-[#F5B94A]">
+            <span className="inline-block rounded-full px-2 py-0.5 bg-[#F5B94A]/18 text-[9.5px] font-bold uppercase tracking-wide text-[#F5B94A]">
               Living Card Art Preview
             </span>
-            <p className="text-[16px] font-extrabold text-[#FFF6E9] leading-tight truncate mt-1">
+            <p className="text-[15px] font-extrabold text-[#FFF6E9] leading-tight truncate mt-1">
               {player.deck[0].name}
             </p>
-            <p className="text-[12px] font-medium text-white/60 leading-snug mt-0.5">
+            <p className="text-[11.5px] font-medium text-white/60 leading-snug mt-0.5 line-clamp-2">
               Crisp 2D illustrated cards with breathing animation, blinking eyes &amp; aura.
             </p>
           </div>
@@ -347,7 +347,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
       <div
         data-scrollable="true"
         data-fall-panel="true"
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3.5 py-2.5 flex flex-col gap-3"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3 py-2 flex flex-col gap-2.5"
       >
         {visibleItems.map((item) => {
           const owned = Boolean(item.owned || isStoreItemOwned(player, item.id));
@@ -361,7 +361,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
             <div
               key={item.id}
               data-testid={`store-item-${item.id}`}
-              className="apple-card rounded-[26px] p-3.5 flex items-center justify-between gap-3"
+              className="apple-card rounded-[24px] p-3 flex items-center justify-between gap-2.5 overflow-hidden"
               style={
                 item.id === 'living-card-art'
                   ? {
@@ -371,42 +371,42 @@ export const StoreView: React.FC<StoreViewProps> = ({
                   : undefined
               }
             >
-              <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 <StoreItemArtwork itemId={item.id} owned={owned} />
 
                 <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <h2 className="text-[15px] font-extrabold text-[#FFF6E9] leading-tight truncate">
+                  <div className="flex items-center gap-1 flex-wrap min-w-0">
+                    <h2 className="text-[14px] font-extrabold text-[#FFF6E9] leading-tight truncate max-w-full">
                       {item.title}
                     </h2>
                     {isFreeGift ? (
-                      <span className="rounded-full px-2 py-0.5 bg-[#FF5C7A] text-[10px] font-extrabold text-white whitespace-nowrap">
+                      <span className="rounded-full px-1.5 py-[1px] bg-[#FF5C7A] text-[9.5px] font-extrabold text-white whitespace-nowrap shrink-0">
                         Gifted · Free
                       </span>
                     ) : isPriceless ? (
-                      <span className="rounded-full px-2 py-0.5 bg-[#2BE07A] text-[10px] font-extrabold text-[#0B2014] whitespace-nowrap">
+                      <span className="rounded-full px-1.5 py-[1px] bg-[#2BE07A] text-[9.5px] font-extrabold text-[#0B2014] whitespace-nowrap shrink-0">
                         Priceless
                       </span>
                     ) : item.badge ? (
-                      <span className="rounded-full px-2 py-0.5 bg-[#16121A] border border-[#F5B94A]/45 text-[10px] font-bold text-[#F5B94A] whitespace-nowrap">
+                      <span className="rounded-full px-1.5 py-[1px] bg-[#16121A] border border-[#F5B94A]/45 text-[9.5px] font-bold text-[#F5B94A] whitespace-nowrap shrink-0">
                         {item.badge}
                       </span>
                     ) : null}
                   </div>
-                  <p className="text-[12px] font-medium text-white/60 leading-snug line-clamp-2">
+                  <p className="text-[11.5px] font-medium text-white/60 leading-snug line-clamp-2">
                     {item.subtitle}
                   </p>
                 </div>
               </div>
 
-              <div className="shrink-0 flex flex-col items-end gap-1.5">
+              <div className="shrink-0 max-w-[116px] flex flex-col items-end gap-1">
                 {owned && item.id === 'living-card-art' ? (
                   <>
                     <span
                       data-testid={`store-owned-${item.id}`}
-                      className="rounded-full px-2.5 py-0.5 flex items-center gap-1 text-[10px] font-bold border bg-[#2BE07A]/18 border-[#2BE07A]/55 text-[#2BE07A] whitespace-nowrap"
+                      className="rounded-full px-2 py-0.5 flex items-center gap-1 text-[9.5px] font-bold border bg-[#2BE07A]/18 border-[#2BE07A]/55 text-[#2BE07A] whitespace-nowrap"
                     >
-                      <CheckRuneIcon className="w-3 h-3 text-[#2BE07A]" />
+                      <CheckRuneIcon className="w-2.5 h-2.5 text-[#2BE07A] shrink-0" />
                       <span>{formatLivingArtExpiry(item.expiresAt ?? player.livingCardArtExpiresAt).label}</span>
                     </span>
                     <button
@@ -414,7 +414,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                       data-testid={`store-renew-${item.id}`}
                       disabled={Boolean(busyItemId)}
                       onClick={() => handlePurchase(item, true)}
-                      className="apple-cta-green rounded-full px-3 py-1.5 flex items-center gap-1 text-[11px] font-extrabold cursor-pointer active:scale-95 transition-transform disabled:opacity-50"
+                      className="apple-cta-green rounded-full px-2.5 py-1 flex items-center gap-1 text-[10.5px] font-extrabold cursor-pointer active:scale-95 transition-transform disabled:opacity-50 whitespace-nowrap"
                     >
                       <TelegramStarCoinIcon className="w-3.5 h-3.5 shrink-0" />
                       <span className="tabular-nums">{isBusy ? '...' : `Renew ${stars} ★`}</span>
@@ -423,13 +423,13 @@ export const StoreView: React.FC<StoreViewProps> = ({
                 ) : owned ? (
                   <span
                     data-testid={`store-owned-${item.id}`}
-                    className={`rounded-full px-3 py-1.5 flex items-center gap-1 text-[11px] font-extrabold border ${
+                    className={`rounded-full px-2.5 py-1 flex items-center gap-1 text-[10.5px] font-extrabold border whitespace-nowrap ${
                       gifted
                         ? 'bg-[#FF5C7A]/20 border-[#FF5C7A]/60 text-[#FF8FA3]'
                         : 'bg-[#2BE07A]/20 border-[#2BE07A]/60 text-[#2BE07A]'
                     }`}
                   >
-                    <CheckRuneIcon className={`w-3.5 h-3.5 ${gifted ? 'text-[#FF8FA3]' : 'text-[#2BE07A]'}`} />
+                    <CheckRuneIcon className={`w-3 h-3 shrink-0 ${gifted ? 'text-[#FF8FA3]' : 'text-[#2BE07A]'}`} />
                     <span>{gifted ? 'Gifted' : 'Owned'}</span>
                   </span>
                 ) : (
@@ -438,11 +438,11 @@ export const StoreView: React.FC<StoreViewProps> = ({
                     data-testid={`store-buy-${item.id}`}
                     disabled={Boolean(busyItemId)}
                     onClick={() => handlePurchase(item)}
-                    className={`rounded-full px-3.5 py-2 flex items-center gap-1.5 text-[12px] font-extrabold cursor-pointer active:scale-95 transition-transform disabled:opacity-50 ${
+                    className={`rounded-full px-3 py-1.5 flex items-center gap-1 text-[11px] font-extrabold cursor-pointer active:scale-95 transition-transform disabled:opacity-50 whitespace-nowrap ${
                       isFreeGift || isPriceless ? 'apple-cta-green' : 'df-scenario-slab'
                     }`}
                   >
-                    <TelegramStarCoinIcon className="w-4 h-4 shrink-0" />
+                    <TelegramStarCoinIcon className="w-3.5 h-3.5 shrink-0" />
                     <span className="tabular-nums">
                       {isBusy ? '...' : isPriceless ? 'Claim' : isFreeGift ? 'Claim Free' : item.id === 'living-card-art' ? `${stars} ★ / 30d` : `${stars} ★`}
                     </span>

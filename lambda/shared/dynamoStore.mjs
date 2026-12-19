@@ -185,7 +185,6 @@ function extractConfigPartition(db) {
     db_backups: db.db_backups,
     bot_sessions: db.bot_sessions,
     matchmaking_queue: db.matchmaking_queue,
-    lobbies_2v2: db.lobbies_2v2,
     telegramIndex: db.telegramIndex,
     globalStats: {
       totalPlayers: Object.keys(db.players ?? {}).length,

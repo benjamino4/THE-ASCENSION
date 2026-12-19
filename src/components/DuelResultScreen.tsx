@@ -23,7 +23,6 @@ export interface DuelResultScreenProps {
   isVictory: boolean;
   isDraw: boolean;
   isFinalTrial: boolean;
-  is2v2: boolean;
   coresEarned: number;
   rpSigned: string;
   winRatePct: number;
@@ -33,6 +32,7 @@ export interface DuelResultScreenProps {
   onAriseExtract: () => void;
   onShare: () => void;
   onRetry: () => void;
+  onBase: () => void;
   onClose: () => void;
 }
 
@@ -44,37 +44,41 @@ const SculptedResultCrest: React.FC<{
 
   if (outcome === 'VICTORY') {
     return (
-      <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+      <svg viewBox="0 0 72 72" className={className} aria-hidden="true">
         <defs>
           <linearGradient id={`vc-gold-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#FFF6E9" />
-            <stop offset="32%" stopColor="#FFD479" />
+            <stop offset="30%" stopColor="#FFD479" />
             <stop offset="68%" stopColor="#F5B94A" />
             <stop offset="100%" stopColor="#8C5B14" />
           </linearGradient>
           <radialGradient id={`vc-core-${uid}`} cx="42%" cy="38%" r="58%">
             <stop offset="0%" stopColor="#FFF6E9" />
-            <stop offset="42%" stopColor="#FFD479" />
+            <stop offset="40%" stopColor="#FFD479" />
             <stop offset="82%" stopColor="#FF5C7A" />
             <stop offset="100%" stopColor="#9E2A3B" />
           </radialGradient>
         </defs>
-        <ellipse cx="32" cy="59" rx="18" ry="3.5" fill="rgba(18, 10, 22, 0.72)" />
+        <ellipse cx="36" cy="66" rx="20" ry="3.8" fill="rgba(18, 10, 22, 0.78)" />
+        {/* Engraved outer rune ring */}
+        <circle cx="36" cy="36" r="29" fill="none" stroke="#F5B94A" strokeOpacity="0.45" strokeWidth="2.2" />
         <polygon
-          points="8,24 19,18 25,28 32,8 39,28 45,18 56,24 47,42 32,56 17,42"
+          points="9,26 21,19 28,30 36,7 44,30 51,19 63,26 53,46 36,63 19,46"
           fill="#4F300D"
-          transform="translate(1 2)"
+          transform="translate(1.5 2.5)"
         />
         <polygon
-          points="8,24 19,18 25,28 32,8 39,28 45,18 56,24 47,42 32,56 17,42"
+          points="9,26 21,19 28,30 36,7 44,30 51,19 63,26 53,46 36,63 19,46"
           fill={`url(#vc-gold-${uid})`}
           stroke="#FFF6E9"
-          strokeWidth="1.2"
+          strokeWidth="1.4"
         />
-        <polygon points="18,27 32,16 46,27 41,42 32,50 23,42" fill="#2B1C30" stroke="#8C5B14" strokeWidth="1.2" />
-        <polygon points="32,15 36,30 32,48 28,30" fill={`url(#vc-core-${uid})`} />
-        <polygon points="24,30 32,27 40,30 32,33" fill="#FFF6E9" />
-        <circle cx="32" cy="11" r="2.2" fill="#FFF6E9" />
+        <polygon points="20,29 36,16 52,29 46,47 36,56 26,47" fill="#2B1C30" stroke="#8C5B14" strokeWidth="1.4" />
+        {/* Sun-blade & radiant gem core */}
+        <polygon points="36,15 41,33 36,54 31,33" fill={`url(#vc-core-${uid})`} />
+        <polygon points="24,33 36,29 48,33 36,37" fill="#FFF6E9" />
+        <circle cx="36" cy="33" r="4" fill="#FFF6E9" />
+        <circle cx="36" cy="11" r="2.4" fill="#FFF6E9" />
       </svg>
     );
   }
@@ -83,8 +87,8 @@ const SculptedResultCrest: React.FC<{
     return (
       <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
         <ellipse cx="32" cy="58" rx="16" ry="3" fill="rgba(14, 10, 18, 0.72)" />
-        <polygon points="32,8 52,20 52,44 32,56 12,44 12,20" fill="#1C2230" stroke="#2BE0C8" strokeWidth="2" />
-        <polygon points="32,14 46,23 46,41 32,50 18,41 18,23" fill="#242B3B" stroke="#FFF6E9" strokeWidth="1" />
+        <polygon points="32,8 52,20 52,44 32,56 12,44 12,20" fill="#1C2230" stroke="#2BE0C8" strokeWidth="2.2" />
+        <polygon points="32,14 46,23 46,41 32,50 18,41 18,23" fill="#242B3B" stroke="#FFF6E9" strokeWidth="1.1" />
         <rect x="23" y="29" width="18" height="3" rx="1" fill="#2BE0C8" />
         <rect x="23" y="35" width="18" height="3" rx="1" fill="#F5B94A" />
       </svg>
@@ -92,33 +96,33 @@ const SculptedResultCrest: React.FC<{
   }
 
   return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+    <svg viewBox="0 0 72 72" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={`df-obs-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#5C4E68" />
-          <stop offset="45%" stopColor="#2A2033" />
+          <stop offset="0%" stopColor="#6B5A7A" />
+          <stop offset="45%" stopColor="#2C2136" />
           <stop offset="100%" stopColor="#141117" />
         </linearGradient>
       </defs>
-      <ellipse cx="32" cy="59" rx="17" ry="3.2" fill="rgba(12, 8, 14, 0.86)" />
-      <g transform="translate(-1.5 1.5) rotate(-4 24 32)">
+      <ellipse cx="36" cy="65" rx="19" ry="3.5" fill="rgba(12, 8, 14, 0.88)" />
+      <g transform="translate(-2 1.5) rotate(-5 26 36)">
         <polygon
-          points="12,24 22,16 28,26 30,10 31,28 28,36 31,45 27,54 16,42"
+          points="12,26 24,17 31,28 33,10 34,30 31,39 34,49 29,59 17,46"
           fill={`url(#df-obs-${uid})`}
           stroke="#FFF6E9"
-          strokeOpacity="0.65"
-          strokeWidth="1.2"
+          strokeOpacity="0.68"
+          strokeWidth="1.3"
         />
       </g>
-      <g transform="translate(2 2) rotate(5 40 32)">
+      <g transform="translate(2.5 2.5) rotate(6 44 36)">
         <polygon
-          points="35,13 39,26 45,17 53,24 48,42 35,54 33,44 36,35 33,27"
+          points="39,14 43,28 50,18 59,26 53,46 39,59 37,48 40,38 37,29"
           fill={`url(#df-obs-${uid})`}
           stroke="#FF5C7A"
-          strokeWidth="1.2"
+          strokeWidth="1.3"
         />
       </g>
-      <polygon points="31,20 34,27 30,36 34,45 31,51 29,44 32,35 29,28" fill="#FF5C7A" fillOpacity="0.82" />
+      <polygon points="35,21 38,29 34,39 38,49 35,56 32,48 36,38 33,30" fill="#FF5C7A" fillOpacity="0.86" />
     </svg>
   );
 };
@@ -130,7 +134,6 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
   isVictory,
   isDraw,
   isFinalTrial,
-  is2v2,
   coresEarned,
   rpSigned,
   winRatePct,
@@ -140,51 +143,66 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
   onAriseExtract,
   onShare,
   onRetry,
+  onBase,
   onClose,
 }) => {
   const [burstKey] = useState(() => `${duel.winner}-${duel.turn}-${Date.now()}`);
   const [animRpDelta, setAnimRpDelta] = useState(0);
   const [animCores, setAnimCores] = useState(0);
-  const [animTotalRp, setAnimTotalRp] = useState(() =>
-    Math.max(0, postPlayer.rp - (duel.rpReward || 0)),
-  );
+  const startRpValue = Math.max(0, postPlayer.rp - (duel.rpReward || 0));
+  const [animTotalRp, setAnimTotalRp] = useState(startRpValue);
   const [shareCopied, setShareCopied] = useState(false);
 
-  // Finite count-up animation for RP & Cores (completes in ~700ms; no continuous loop)
+  const nextThreshold =
+    postPlayer.rank === 'ASCENDED'
+      ? null
+      : getNextRankThreshold(postPlayer.rank, postPlayer.rp);
+  const targetRpRatio = nextThreshold
+    ? Math.max(0.05, Math.min(1, nextThreshold.progressRatio))
+    : 1;
+  const startThreshold =
+    postPlayer.rank === 'ASCENDED'
+      ? null
+      : getNextRankThreshold(postPlayer.rank, startRpValue);
+  const startRpRatio = startThreshold
+    ? Math.max(0.04, Math.min(1, startThreshold.progressRatio))
+    : targetRpRatio;
+
+  const [animRpRatio, setAnimRpRatio] = useState<number>(startRpRatio);
+
+  // Sync RP count-up and liquid bar sweep on mount
   useEffect(() => {
     const targetRp = duel.rpReward || 0;
     const targetCores = coresEarned;
-    const startTotalRp = Math.max(0, postPlayer.rp - targetRp);
-    const durationMs = 700;
+    const durationMs = 750;
     const startMs = performance.now();
     let rafId = 0;
+
+    const rafBar = window.setTimeout(() => {
+      setAnimRpRatio(targetRpRatio);
+    }, 60);
 
     const step = (now: number) => {
       const t = Math.min(1, (now - startMs) / durationMs);
       const eased = 1 - Math.pow(1 - t, 3);
       setAnimRpDelta(Math.round(targetRp * eased));
       setAnimCores(Math.round(targetCores * eased));
-      setAnimTotalRp(Math.round(startTotalRp + (postPlayer.rp - startTotalRp) * eased));
+      setAnimTotalRp(Math.round(startRpValue + (postPlayer.rp - startRpValue) * eased));
       if (t < 1) {
         rafId = window.requestAnimationFrame(step);
       }
     };
     rafId = window.requestAnimationFrame(step);
     return () => {
+      window.clearTimeout(rafBar);
       window.cancelAnimationFrame(rafId);
     };
-  }, [duel.rpReward, coresEarned, postPlayer.rp]);
+  }, [duel.rpReward, coresEarned, postPlayer.rp, startRpValue, targetRpRatio]);
 
   const outcome = isVictory ? 'VICTORY' : isDraw ? 'DRAW' : 'DEFEAT';
   const animRpSigned = animRpDelta >= 0 ? `+${animRpDelta}` : `${animRpDelta}`;
   const rankInfo = getRankTierInfo(postPlayer.rank);
-  const nextThreshold =
-    postPlayer.rank === 'ASCENDED'
-      ? null
-      : getNextRankThreshold(postPlayer.rank, postPlayer.rp);
-  const rpRatio = nextThreshold
-    ? Math.max(0.04, Math.min(1, nextThreshold.progressRatio))
-    : 1;
+  const tipPct = Math.min(97, Math.max(4, Math.round(animRpRatio * 100)));
 
   const handleShareClick = () => {
     const summary = isVictory
@@ -200,6 +218,19 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
     onShare();
   };
 
+  const glassStatStyle: React.CSSProperties = {
+    background: isVictory
+      ? 'linear-gradient(165deg, rgba(46, 37, 54, 0.94) 0%, rgba(28, 22, 34, 0.98) 100%)'
+      : 'linear-gradient(165deg, rgba(42, 30, 44, 0.94) 0%, rgba(24, 18, 29, 0.98) 100%)',
+    borderTop: '1.5px solid rgba(255, 246, 233, 0.34)',
+    borderLeft: '1px solid rgba(255, 246, 233, 0.16)',
+    borderRight: isVictory
+      ? '1px solid rgba(245, 185, 74, 0.28)'
+      : '1px solid rgba(242, 107, 122, 0.26)',
+    borderBottom: '2px solid #100C14',
+    boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.16), 0 4px 0 rgba(12, 9, 16, 0.85)',
+  };
+
   return (
     <div
       data-testid="victory-screen"
@@ -212,20 +243,20 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             : 'realm-defeat-dusk'
       }`}
     >
-      {/* Top Result Banner + Live Rank & RP Progress Card */}
-      <div className="relative z-10 flex flex-col gap-2.5 shrink-0">
+      {/* Top Result Banner + Live Rank & Animated Liquid RP Progress */}
+      <div className="relative z-10 flex flex-col gap-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="relative shrink-0 w-12 h-12 flex items-center justify-center">
+            <div className="relative shrink-0 w-13 h-13 flex items-center justify-center">
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 <ShockwaveBurst
                   variant={isVictory ? 'victory' : isDraw ? 'mage' : 'defeat'}
                   triggerKey={burstKey}
-                  className="w-[132px] h-[98px] shrink-0"
+                  className="w-[144px] h-[108px] shrink-0"
                 />
               </div>
               <div className={`relative z-10 ${isVictory ? 'animate-crest-slam' : 'animate-crest-sink'}`}>
-                <SculptedResultCrest outcome={outcome} className="w-11 h-11" />
+                <SculptedResultCrest outcome={outcome} className="w-12 h-12" />
               </div>
             </div>
 
@@ -243,7 +274,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
                         : 'bg-[#FF5C7A] text-white'
                   }`}
                 >
-                  {duel.mode}
+                  1v1 Arena
                 </span>
               </div>
               <p className="text-[12px] font-semibold text-white/75 truncate mt-0.5">
@@ -264,24 +295,35 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
 
           <button
             type="button"
+            data-testid="result-close-arena-btn"
             onClick={() => {
               if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
                 navigator.vibrate(10);
               }
               onClose();
             }}
-            aria-label="Close Result Screen"
+            aria-label="Return to Arena"
             className="apple-card w-9 h-9 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-transform shrink-0"
           >
             <CloseRuneIcon className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Live Rank Crest + RP Progress Bar to Next Rank Threshold */}
+        {/* Live Rank Crest + Animated Liquid RP Trench */}
         <div
           data-testid="victory-rank-progress"
-          className="apple-card rounded-[24px] p-3 flex flex-col gap-2"
+          className="relative overflow-hidden rounded-[24px] p-3 flex flex-col gap-2"
+          style={glassStatStyle}
         >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[2px] left-4 w-2 h-1 rounded-full bg-[#FFF6E9]/70"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[4px] left-7 w-1 h-1 rounded-full bg-[#FFD479]/80"
+          />
+
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-full bg-[#16121A] border border-white/15 flex items-center justify-center shrink-0">
@@ -300,7 +342,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
                     {animTotalRp} RP
                   </span>
                 </div>
-                <p className="text-[11px] font-medium text-white/55 truncate">
+                <p className="text-[11px] font-medium text-white/60 truncate">
                   {postPlayer.username} · {postPlayer.wins}W {postPlayer.losses}L · {winRatePct}% WR · Streak x{postPlayer.streak}
                 </p>
               </div>
@@ -308,7 +350,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
 
             <span
               data-testid="victory-rp-delta"
-              className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold tabular-nums shrink-0 ${
+              className={`animate-point-pop rounded-full px-2.5 py-1 text-[11px] font-extrabold tabular-nums shrink-0 ${
                 duel.rpReward > 0
                   ? 'bg-[#2BE07A]/20 text-[#2BE07A] border border-[#2BE07A]/50'
                   : duel.rpReward < 0
@@ -322,53 +364,74 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
 
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between text-[10.5px] font-bold tabular-nums">
-              <span className="text-white/55 truncate">
+              <span className="text-white/65 truncate">
                 {nextThreshold ? `Next: ${nextThreshold.nextTitle}` : 'Pantheon Eternal'}
               </span>
               <span className="text-[#F5B94A] shrink-0">
                 {nextThreshold ? `${postPlayer.rp} / ${nextThreshold.nextFloor} RP` : `${postPlayer.rp} RP`}
               </span>
             </div>
-            <div className="relative h-2.5 w-full rounded-full bg-[#120E16] p-[2px] overflow-hidden">
+            <div className="df-liquid-channel relative h-3.5 w-full rounded-full p-[2px] overflow-hidden">
               <div
                 className="rpg-bar-fill h-full w-full rounded-full"
                 style={{
-                  transform: `scaleX(${rpRatio})`,
-                  background: 'linear-gradient(90deg, #2BE07A 0%, #F5B94A 65%, #FF5C7A 100%)',
+                  transform: `scaleX(${animRpRatio})`,
+                  transition: 'transform 750ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  background: 'linear-gradient(90deg, #2BE07A 0%, #FFD479 58%, #F5B94A 100%)',
                 }}
+              />
+              {/* 8 Tick notches */}
+              <div className="pointer-events-none absolute inset-0 flex justify-evenly">
+                {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                  <span key={i} className="w-[1px] h-full bg-[#141117]/45" />
+                ))}
+              </div>
+              {/* Meniscus tip + tiny liquid bubbles */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-[2px] bottom-[2px] w-2.5 -translate-x-1/2 rounded-full bg-[#FFF6E9]"
+                style={{ left: `${tipPct}%`, transition: 'left 750ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-[3px] left-[22%] w-1 h-1 rounded-full bg-[#FFF6E9]/65"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-[3px] left-[46%] w-1 h-1 rounded-full bg-[#FFF6E9]/55"
               />
             </div>
           </div>
         </div>
       </div>
 
-      {/* Center Tilted Best Match Card Pedestal */}
+      {/* Larger Center Tilted Best Match Card Pedestal */}
       <div className="relative flex flex-col items-center justify-center my-0.5 shrink-0">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute w-[224px] h-[180px] rounded-full"
+          className="pointer-events-none absolute w-[236px] h-[188px] rounded-full"
           style={{ background: bestCardRadialGlow }}
         />
 
-        <div className="relative w-[220px] h-[184px] flex items-center justify-center">
+        <div className="relative w-[228px] h-[188px] flex items-center justify-center">
           <AscendedEngravedWatermarkSvg
             isVictory={isVictory || isDraw}
-            className="pointer-events-none absolute inset-0 m-auto w-[220px] h-[170px]"
+            className="pointer-events-none absolute inset-0 m-auto w-[228px] h-[178px]"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-[4px] left-1/2 -translate-x-1/2 w-[124px] h-[10px] rounded-full bg-[#09070D]/80"
+            className="pointer-events-none absolute bottom-[2px] left-1/2 -translate-x-1/2 w-[132px] h-[10px] rounded-full bg-[#09070D]/80"
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none select-none absolute -bottom-1 inset-x-0 text-center text-[9px] font-extrabold tracking-[0.18em] uppercase text-white/45"
+            className="pointer-events-none select-none absolute -bottom-1 inset-x-0 text-center text-[9px] font-extrabold tracking-[0.18em] uppercase text-white/50"
           >
             {isVictory ? 'Best Match Card' : 'Last Vanguard Vessel'}
           </span>
 
           {bestCard && (
             <div
-              className={`relative z-10 scale-[0.84] origin-center overflow-hidden rounded-[18px] ${
+              className={`relative z-10 scale-[0.9] origin-center overflow-hidden rounded-[18px] ${
                 isVictory ? 'rotate-2' : '-rotate-2 opacity-90'
               }`}
             >
@@ -406,43 +469,58 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
         </div>
       </div>
 
-      {/* Clean Apple-Card Stat Rows (Player HP vs Card HP clearly labeled) */}
+      {/* Larger Liquid-Glass Stat Rows */}
       <div className="relative z-10 flex flex-col gap-1.5 shrink-0">
-        <div className="apple-card rounded-[20px] px-3.5 py-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <TrophySolidIcon className="w-4 h-4 shrink-0" />
+        <div
+          className="relative overflow-hidden rounded-[20px] px-3.5 h-[50px] flex items-center justify-between gap-2"
+          style={glassStatStyle}
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-3 right-8 h-[2px] rounded-full bg-gradient-to-r from-[#FFF6E9]/70 via-[#FFD479]/35 to-transparent"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[5px] left-5 w-1.5 h-[2.5px] rounded-full bg-[#FFF6E9]/75"
+          />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <TrophySolidIcon className="w-4.5 h-4.5 shrink-0" />
             <div className="min-w-0">
-              <p className="text-[12px] font-bold text-[#FFF6E9] leading-tight truncate">
-                {isFinalTrial ? 'Pantheon Trial Reward' : is2v2 ? 'Team Battle Reward' : 'Battle Reward'}
+              <p className="text-[12.5px] font-bold text-[#FFF6E9] leading-tight truncate">
+                {isFinalTrial ? 'Pantheon Trial Reward' : 'Battle Reward'}
               </p>
-              <p className="text-[10px] font-medium text-white/55 truncate">
+              <p className="text-[10px] font-medium text-white/60 truncate">
                 {duel.rpBreakdown?.upsetBonus ? 'Upset Bonus' : rankInfo.title}
                 {(duel.rpBreakdown?.streakBonus ?? 0) > 0 ? ` · Streak +${duel.rpBreakdown?.streakBonus}` : ''}
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 text-[13px] font-extrabold text-[#F5B94A] tabular-nums shrink-0">
+          <span className="inline-flex items-center gap-1 text-[13.5px] font-extrabold text-[#F5B94A] tabular-nums shrink-0">
             <CoreCoinIcon className="w-4 h-4" /> +{animCores}
           </span>
         </div>
 
         <div className="grid grid-cols-2 gap-1.5">
-          <div className="apple-card rounded-[18px] px-3 py-1.5 flex items-center justify-between gap-1.5">
+          <div
+            className="relative overflow-hidden rounded-[18px] px-3 h-[44px] flex items-center justify-between gap-1.5"
+            style={glassStatStyle}
+          >
             <div className="flex items-center gap-1.5 min-w-0">
               <HeartSolidIcon className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[11px] font-bold text-white/80 truncate">
-                {is2v2 ? 'Team Player HP' : 'Player HP'}
-              </span>
+              <span className="text-[11px] font-bold text-white/85 truncate">Player HP</span>
             </div>
-            <span className="text-[12px] font-extrabold text-[#2BE0C8] tabular-nums shrink-0">
+            <span className="text-[12.5px] font-extrabold text-[#2BE0C8] tabular-nums shrink-0">
               {duel.playerHp}/{duel.playerMaxHp}
             </span>
           </div>
 
-          <div className="apple-card rounded-[18px] px-3 py-1.5 flex items-center justify-between gap-1.5">
+          <div
+            className="relative overflow-hidden rounded-[18px] px-3 h-[44px] flex items-center justify-between gap-1.5"
+            style={glassStatStyle}
+          >
             <div className="flex items-center gap-1.5 min-w-0">
               <SkullSolidIcon className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[11px] font-bold text-white/80 truncate">
+              <span className="text-[11px] font-bold text-white/85 truncate">
                 {duel.playerGraveyard.length > 0 ? 'Graveyard' : 'Deployed'}
               </span>
             </div>
@@ -465,7 +543,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
                   />
                 ))}
               </div>
-              <span className="text-[12px] font-extrabold text-[#FFF6E9] tabular-nums">
+              <span className="text-[12.5px] font-extrabold text-[#FFF6E9] tabular-nums">
                 {duel.playerGraveyard.length > 0 ? duel.playerGraveyard.length : duel.playedCards.length}
               </span>
             </div>
@@ -473,27 +551,38 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
         </div>
 
         <div className="grid grid-cols-2 gap-1.5">
-          <div className="apple-card rounded-[18px] px-3 py-1.5 flex items-center justify-between">
+          <div
+            className="relative overflow-hidden rounded-[18px] px-3 h-[44px] flex items-center justify-between"
+            style={glassStatStyle}
+          >
             <div className="flex items-center gap-1.5 min-w-0">
               <HammerSolidIcon className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[11px] font-bold text-white/80 truncate">Dmg Dealt</span>
+              <span className="text-[11px] font-bold text-white/85 truncate">Dmg Dealt</span>
             </div>
-            <span className="text-[12px] font-extrabold text-[#F5B94A] tabular-nums">{duel.totalDamageDealt}</span>
+            <span className="text-[12.5px] font-extrabold text-[#F5B94A] tabular-nums">
+              {duel.totalDamageDealt}
+            </span>
           </div>
-          <div className="apple-card rounded-[18px] px-3 py-1.5 flex items-center justify-between">
+          <div
+            className="relative overflow-hidden rounded-[18px] px-3 h-[44px] flex items-center justify-between"
+            style={glassStatStyle}
+          >
             <div className="flex items-center gap-1.5 min-w-0">
               <ShieldSolidIcon className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[11px] font-bold text-white/80 truncate">Dmg Taken</span>
+              <span className="text-[11px] font-bold text-white/85 truncate">Dmg Taken</span>
             </div>
-            <span className="text-[12px] font-extrabold text-[#2BE0C8] tabular-nums">{duel.totalDamageTaken}</span>
+            <span className="text-[12.5px] font-extrabold text-[#2BE0C8] tabular-nums">
+              {duel.totalDamageTaken}
+            </span>
           </div>
         </div>
 
         <div
           data-testid="victory-damaged-cards-row"
-          className="apple-card rounded-[18px] px-3 py-1.5 flex items-center justify-between gap-2"
+          className="relative overflow-hidden rounded-[18px] px-3 h-[40px] flex items-center justify-between gap-2"
+          style={glassStatStyle}
         >
-          <span className="text-[11px] font-bold text-white/80 shrink-0">
+          <span className="text-[11px] font-bold text-white/85 shrink-0">
             Card HP Damaged ({duel.damagedCards?.length ?? 0})
           </span>
           <div className="flex items-center gap-1 overflow-hidden">
@@ -544,16 +633,15 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
           <button
             type="button"
             onClick={onRetry}
-            className={`h-11 rounded-full text-[12px] font-extrabold cursor-pointer active:scale-95 transition-transform ${
-              isVictory ? 'apple-cta-coral' : 'apple-cta-coral'
-            }`}
+            className="apple-cta-coral h-11 rounded-full text-[12px] font-extrabold cursor-pointer active:scale-95 transition-transform"
           >
             Retry Duel
           </button>
 
           <button
             type="button"
-            onClick={onClose}
+            data-testid="result-base-btn"
+            onClick={onBase}
             className="apple-cta-green h-11 rounded-full text-[12px] font-extrabold cursor-pointer active:scale-95 transition-transform"
           >
             Base

@@ -1,7 +1,6 @@
 import {
   ACTIVE_HAND_LIMIT,
   ROLE_SLOTS,
-  acceptPartnerOffer,
   advanceAfterClash,
   applyFlexCardSwap,
   applyFlexCardTribute,
@@ -9,13 +8,10 @@ import {
   createInitialColiseumState,
   doesCardMatchRole,
   isCardAssignedToSlot,
-  resolveClaimLeadershipClash,
   resolveFormationClash,
-  resolvePreMatchCoinFlip,
   unassignRoleSlot,
   type ArenaBalanceConfig,
   type ArenaCard,
-  type CoinFace,
   type ColiseumDuelState,
   type DynamicEffectDef,
   type FormationSlots,
@@ -140,37 +136,6 @@ export function createBattleStateFromPlayer(opts: {
   });
 }
 
-export function resolveSeededPreMatchLeader(
-  state: ColiseumDuelState,
-  seed: string,
-  nonce: string,
-  opts: {
-    method: 'COIN_FLIP' | 'AUTO_CHOOSE' | 'CLAIM_CLASH';
-    call?: CoinFace;
-  },
-): ColiseumDuelState {
-  if (state.phase !== 'PRE_MATCH') return state;
-  if (opts.method === 'CLAIM_CLASH') {
-    return resolveClaimLeadershipClash(state, { bothClaim: true });
-  }
-  const rng = createSeededRng(seed, nonce, 10);
-  const coinResult: CoinFace = rng.next() < 0.5 ? 'HEADS' : 'TAILS';
-  if (opts.method === 'AUTO_CHOOSE') {
-    const forceWinner = rng.next() < 0.5 ? 'PLAYER' : 'PARTNER';
-    return resolvePreMatchCoinFlip(state, {
-      call: opts.call ?? 'HEADS',
-      coinResult,
-      autoChoose: true,
-      forceWinner,
-    });
-  }
-  return resolvePreMatchCoinFlip(state, {
-    call: opts.call ?? 'HEADS',
-    coinResult,
-    autoChoose: false,
-  });
-}
-
 function scoreCardRoleFit(card: ArenaCard, role: RoleSlot): number {
   if (role === 'WARRIOR') {
     const bonus = card.special === 'Double Attack' ? 2.5 : card.special === 'Pierce' ? 2.2 : 0;
@@ -192,27 +157,10 @@ export function autoAssignTimeoutFormation(
   if (state.phase !== 'PLANNING') return state;
   let working = state;
 
-  if (working.mode === '2v2' && working.partnerOffer && !working.partnerOffer.accepted) {
-    const targetRole = working.partnerOffer.targetRole;
-    if (working.playerSlots[targetRole] === null) {
-      working = acceptPartnerOffer(working);
-    }
-  }
-
-  const getAvailablePool = (cur: ColiseumDuelState): ArenaCard[] => {
-    const playerAvail = cur.playerHand.filter(
+  const getAvailablePool = (cur: ColiseumDuelState): ArenaCard[] =>
+    cur.playerHand.filter(
       (c) => !c.defeated && c.currentHp > 0 && isCardAssignedToSlot(cur.playerSlots, c.id) === null,
     );
-    const partnerAvail =
-      cur.mode === '2v2'
-        ? cur.partnerHand.filter(
-            (c) => !c.defeated && c.currentHp > 0 && isCardAssignedToSlot(cur.playerSlots, c.id) === null,
-          )
-        : [];
-    return cur.mode === '2v2' && cur.leaderSide === 'PARTNER'
-      ? [...partnerAvail, ...playerAvail]
-      : [...playerAvail, ...partnerAvail];
-  };
 
   // Pass 1: Globally lock exact native-role matches (Perfect Fit) first.
   for (const role of ROLE_SLOTS) {
@@ -485,9 +433,7 @@ export function applyRequestedFormationSlots(
       continue;
     }
 
-    const availableInHand =
-      working.playerHand.some((c) => c.id === requestedId) ||
-      (working.mode === '2v2' && working.partnerHand.some((c) => c.id === requestedId));
+    const availableInHand = working.playerHand.some((c) => c.id === requestedId);
 
     if (!availableInHand) {
       return {
@@ -544,9 +490,7 @@ export function simulateDeterministicTurn(
     working = applied.nextState;
   }
 
-  const shouldAutoFill =
-    Boolean(opts.allowAutoFill) || (working.mode === '2v2' && working.leaderSide === 'PARTNER');
-  if (shouldAutoFill) {
+  if (opts.allowAutoFill) {
     working = autoAssignTimeoutFormation(working, opts.seed, opts.nonce);
   }
 
@@ -565,9 +509,6 @@ export function simulateDeterministicTurn(
   const nextPlayerHand = working.playerHand
     .filter((c) => !newlyDeployedIds.has(c.id))
     .slice(0, ACTIVE_HAND_LIMIT);
-  const nextPartnerHand = working.partnerHand
-    .filter((c) => !newlyDeployedIds.has(c.id))
-    .slice(0, ACTIVE_HAND_LIMIT);
 
   const newlyDeployedOppIds = new Set(
     ROLE_SLOTS.filter((r) => opponentFormation[r] !== null && !working.opponentSlotsLocked[r]).map(
@@ -580,7 +521,6 @@ export function simulateDeterministicTurn(
     ...working,
     phase: 'REVEAL',
     playerHand: nextPlayerHand,
-    partnerHand: nextPartnerHand,
     opponentPool: nextOppPool,
     pendingPlayerFormation: playerFormation,
     pendingOpponentFormation: opponentFormation,

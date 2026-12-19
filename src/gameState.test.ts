@@ -110,7 +110,7 @@ test('RANK_TIERS & RP thresholds map all 7 ranks cleanly and enforce Final Trial
   assert.equal(nextFromE.nextFloor, 500);
 });
 
-test('calculateRpChange enforces base +20, upset +35, streak cap +15, 2v2 +10, tiered loss, and draw 0', () => {
+test('calculateRpChange enforces base +20, upset +35, streak cap +15, tiered loss, and draw 0', () => {
   const normalWin = calculateRpChange({
     won: true,
     playerRank: 'B',
@@ -124,12 +124,11 @@ test('calculateRpChange enforces base +20, upset +35, streak cap +15, 2v2 +10, t
     playerRank: 'E',
     opponentRank: 'B',
     winStreak: 5,
-    is2v2: true,
   });
   assert.equal(upsetStreakCap.upsetBonus, true);
   assert.equal(upsetStreakCap.streakBonus, 15); // capped at +15
-  assert.equal(upsetStreakCap.teamBonus, 10);
-  assert.equal(upsetStreakCap.rpDelta, 60); // 35 + 15 + 10
+  assert.equal(upsetStreakCap.teamBonus, 0);
+  assert.equal(upsetStreakCap.rpDelta, 50); // 35 + 15
 
   const lossEqual = calculateRpChange({ won: false, playerRank: 'B', opponentRank: 'B', winStreak: 0 });
   const lossHigher = calculateRpChange({ won: false, playerRank: 'E', opponentRank: 'B', winStreak: 0 });

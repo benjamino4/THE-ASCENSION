@@ -21,7 +21,9 @@ import {
   getS_RankLeaderboard,
   isPlayerAscensionEligible,
   isStoreItemOwned,
+  resolveCardEffectInfo,
   type ArenaMode,
+  type CardEffectRegistryEntry,
   type CardFoilId,
   type DivinePantheonRank,
   type DynamicPackConfig,
@@ -124,7 +126,7 @@ export interface BattleRecord {
   duel_state: ColiseumDuelState;
   outcome_hash: string | null;
   used_outcome_hashes: string[];
-  status: 'PRE_MATCH' | 'PLANNING' | 'FINISHED' | 'CANCELLED' | 'FORCE_ENDED';
+  status: 'PLANNING' | 'FINISHED' | 'CANCELLED' | 'FORCE_ENDED';
   created_at: string;
   updated_at: string;
 }
@@ -164,19 +166,6 @@ export interface PackOpeningRecord {
   duplicate_cores: number;
   holo_unlock: CardFoilId | null;
   timestamp: string;
-}
-
-export interface Lobby2v2Record {
-  lobby_id: string;
-  host_player_id: string;
-  partner_player_id: string | null;
-  partner_name: string;
-  mode: '2v2';
-  status: 'WAITING' | 'READY' | 'IN_BATTLE';
-  battle_id: string | null;
-  leader_side: 'PLAYER' | 'PARTNER' | null;
-  coin_result: 'HEADS' | 'TAILS' | null;
-  created_at: string;
 }
 
 export interface AdminAuditLogRecord {
@@ -364,7 +353,6 @@ export interface DatabaseState {
   leaderboard_season: Record<string, LeaderboardSeasonRecord>; // keyed by `${season_id}:${player_id}`
   anticheat_logs: AntiCheatLogRecord[];
   packs_openings: PackOpeningRecord[];
-  lobbies_2v2: Record<string, Lobby2v2Record>;
   global_cards: Record<string, GlobalCardRecord>;
   effect_registry: Record<string, DynamicEffectDef>;
   pack_config: DynamicPackConfig;
@@ -449,7 +437,9 @@ export function hydrateDbDefaults(db: DatabaseState): DatabaseState {
   if (!db.leaderboard_season || typeof db.leaderboard_season !== 'object') db.leaderboard_season = {};
   if (!Array.isArray(db.anticheat_logs)) db.anticheat_logs = [];
   if (!Array.isArray(db.packs_openings)) db.packs_openings = [];
-  if (!db.lobbies_2v2 || typeof db.lobbies_2v2 !== 'object') db.lobbies_2v2 = {};
+  if ('lobbies_2v2' in db) {
+    delete (db as unknown as Record<string, unknown>).lobbies_2v2;
+  }
   if (!db.global_cards || typeof db.global_cards !== 'object' || Object.keys(db.global_cards).length === 0) {
     db.global_cards = createDefaultGlobalCards();
   }
@@ -636,6 +626,7 @@ export function buildAiOpponentPoolForRank(
       sourceCardId: c.sourceCardId ?? c.id,
       artSourceName: c.artSourceName,
       effectId: c.effectId,
+      ...(c.effectParams ? { effectParams: c.effectParams } : {}),
       starTier: c.starTier,
       artMotifKey: c.artMotifKey,
       visualColor: c.visualColor,
@@ -657,7 +648,6 @@ export function createEmptyDb(preserveAuditLogs: AdminAuditLogRecord[] = [], pre
     leaderboard_season: {},
     anticheat_logs: [],
     packs_openings: [],
-    lobbies_2v2: {},
     global_cards: globalCards,
     effect_registry: createDefaultEffectRegistry(),
     pack_config: structuredClone(DEFAULT_PACK_CONFIG),
@@ -723,6 +713,7 @@ export function shadowCardToInventoryRecord(playerId: string, card: ShadowCard):
     penalty_tag: card.penaltyTag,
     art_source_name: card.artSourceName,
     effect_id: card.effectId,
+    ...(card.effectParams ? { effect_params: card.effectParams } : {}),
     source_card_id: card.sourceCardId,
     star_tier: card.starTier,
     art_motif_key: card.artMotifKey,
@@ -764,7 +755,7 @@ export function inventoryRecordToShadowCard(rec: CardInventoryRecord): ShadowCar
     baseAtk: typeof rawStats.baseAtk === 'number' && Number.isFinite(rawStats.baseAtk) ? rawStats.baseAtk : atk,
     baseDef: typeof rawStats.baseDef === 'number' && Number.isFinite(rawStats.baseDef) ? rawStats.baseDef : def,
     baseHp: typeof rawStats.baseHp === 'number' && Number.isFinite(rawStats.baseHp) ? rawStats.baseHp : hp,
-    special: rec.special ?? 'Strike',
+    special: rec.special ?? 'Pierce',
     penaltyTag: rec.penalty_tag,
     mythicPenalty: rec.mythic_penalty,
     upgradeLevel: typeof rec.level === 'number' && Number.isFinite(rec.level) ? rec.level : 0,
@@ -773,6 +764,7 @@ export function inventoryRecordToShadowCard(rec: CardInventoryRecord): ShadowCar
     classType: rec.class,
     starTier: rec.star_tier,
     effectId: rec.effect_id,
+    ...(rec.effect_params ? { effectParams: rec.effect_params } : {}),
     artMotifKey: rec.art_motif_key,
     visualColor: rec.visual_color,
     maxUpgradeCap: rec.max_upgrade_cap,
@@ -1140,8 +1132,17 @@ export function getPlayerCombinedDeck(db: DatabaseState, playerId: string): Shad
   const combined = [...shadows, ...normal].map((c) => {
     const sourceId = c.sourceCardId ?? c.id;
     const gc = db.global_cards?.[sourceId];
+    const effectiveEffectId = c.effectId ?? gc?.effectId;
+    const effectiveParams = c.effectParams ?? gc?.effectParams;
+    const info = resolveCardEffectInfo(
+      { ...c, effectId: effectiveEffectId, effectParams: effectiveParams },
+      db.effect_registry as unknown as Record<string, CardEffectRegistryEntry>,
+    );
     return {
       ...c,
+      effectId: effectiveEffectId,
+      ...(effectiveParams ? { effectParams: effectiveParams } : {}),
+      ...(info.hasEffect ? { effectName: info.effectName, effectSummary: info.effectSummary } : {}),
       maxSupply: gc ? (gc.maxSupply ?? null) : (c.maxSupply ?? null),
       existingCount: gc ? Math.max(0, gc.existingCount ?? gc.mintedCount ?? 0) : c.existingCount,
       equipped: equippedSet.has(c.id),
@@ -1316,6 +1317,23 @@ export function toClientPlayerState(db: DatabaseState, playerId: string): Player
     skillCooldowns: p.skill_cooldowns && typeof p.skill_cooldowns === 'object' ? { ...p.skill_cooldowns } : {},
     rankSkillChoices: p.rank_skill_choices && typeof p.rank_skill_choices === 'object' ? { ...p.rank_skill_choices } : {},
     dynamicSkills: Object.values(db.skill_registry ?? {}).filter((s) => s.active !== false),
+    dynamicEffects: Object.fromEntries(
+      Object.entries(db.effect_registry ?? {})
+        .filter(([, eff]) => eff && eff.enabled !== false)
+        .map(([k, eff]) => [
+          k,
+          {
+            effect_id: eff.effect_id,
+            name: eff.name,
+            description_template: eff.description_template,
+            trigger_phase: eff.trigger_phase,
+            target: eff.target,
+            params: { ...(eff.params ?? {}) },
+            mythic_penalty_params: eff.mythic_penalty_params ? { ...eff.mythic_penalty_params } : undefined,
+            enabled: eff.enabled,
+          } satisfies CardEffectRegistryEntry,
+        ]),
+    ),
     packOpenCount: p.pack_open_count ?? 0,
     livingCardArt: isLivingCardArtActive({
       livingCardArt: Boolean(p.living_card_art || p.unlocked_living_art),
@@ -1757,26 +1775,12 @@ export function repairPlayerCardOnServer(
 export function verifyBattleCardOwnership(
   db: DatabaseState,
   playerId: string,
-  duel: ColiseumDuelState,
+  _duel: ColiseumDuelState,
   cardId: string,
 ): { ok: true } | { ok: false; cardId: string; reason: 'NOT_OWNED' | 'NOT_EQUIPPED'; error: string } {
   const player = db.players[playerId];
   if (!player) {
     return { ok: false, cardId, reason: 'NOT_OWNED', error: 'Player account not found.' };
-  }
-
-  // Allow 2v2 AI partner cards legitimately in partner pools
-  if (duel.mode === '2v2') {
-    const isPartnerCard =
-      duel.partnerHand.some((c) => c.id === cardId) ||
-      duel.partnerReserve.some((c) => c.id === cardId) ||
-      (duel.partnerOffer?.card?.id === cardId && duel.partnerOffer.fromSide === 'PARTNER') ||
-      (['WARRIOR', 'SENTINEL', 'MAGE'] as const).some(
-        (r) => duel.playerSlots[r]?.id === cardId && duel.playerSlots[r]?.ownerSide === 'PARTNER',
-      );
-    if (isPartnerCard) {
-      return { ok: true };
-    }
   }
 
   const ownedNormal = (db.cards_inventory[playerId] ?? []).some((rec) => rec.card_id === cardId);

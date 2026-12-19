@@ -135,8 +135,14 @@ export function createPackOpenHandler(store = createLambdaStore()) {
           drop.card.maxSupply = gc.maxSupply ?? null;
         }
         const effectDef = drop.card.effectId ? db.effect_registry?.[drop.card.effectId] : undefined;
-        if (!drop.card.effectParams && effectDef?.params) {
+        if (!drop.card.effectParams && gc?.effectParams) {
+          drop.card.effectParams = { ...gc.effectParams };
+        } else if (!drop.card.effectParams && effectDef?.params) {
           drop.card.effectParams = { ...effectDef.params };
+        }
+        const deckCopy = packRes.nextState.deck.find((c) => c.id === drop.card.id);
+        if (deckCopy && !deckCopy.effectParams && drop.card.effectParams) {
+          deckCopy.effectParams = { ...drop.card.effectParams };
         }
         if (drop.card.rarity === 'SHADOW' || drop.card.penaltyTag?.includes('FROZEN')) {
           drop.card.frozen = true;

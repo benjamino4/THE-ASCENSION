@@ -6,7 +6,6 @@ import {
   autoAssignTimeoutFormation,
   computePlanChecksum,
   createBattleStateFromPlayer,
-  resolveSeededPreMatchLeader,
   simulateDeterministicTurn,
 } from '../src/gameCore.ts';
 import { INITIAL_DECK, INITIAL_PLAYER_STATE } from '../src/gameState.ts';
@@ -98,7 +97,7 @@ test('gameCore deterministic simulation produces identical outcomes on client & 
   const duelA = createBattleStateFromPlayer({
     deck: INITIAL_DECK,
     shadowMonarchLevel: 2,
-    mode: '2v2',
+    mode: '1v1',
     playerName: '@SungJin',
     playerRank: 'E',
     playerWinStreak: 2,
@@ -106,29 +105,18 @@ test('gameCore deterministic simulation produces identical outcomes on client & 
   const duelB = createBattleStateFromPlayer({
     deck: INITIAL_DECK,
     shadowMonarchLevel: 2,
-    mode: '2v2',
+    mode: '1v1',
     playerName: '@SungJin',
     playerRank: 'E',
     playerWinStreak: 2,
   });
-  // Align hands to simulate identical server->client hydrated state
   const alignedB = structuredClone(duelA);
   assert.ok(duelB);
 
   const seed = 'deadbeef12345678';
   const nonce = '0011223344556677';
-  const leadA = resolveSeededPreMatchLeader(duelA, seed, nonce, {
-    method: 'COIN_FLIP',
-    call: 'HEADS',
-  });
-  const leadB = resolveSeededPreMatchLeader(alignedB, seed, nonce, {
-    method: 'COIN_FLIP',
-    call: 'HEADS',
-  });
-  assert.equal(leadA.leaderSide, leadB.leaderSide);
-  assert.equal(leadA.leaderDecision?.coinResult, leadB.leaderDecision?.coinResult);
-
-  const autoA = autoAssignTimeoutFormation(leadA, seed, nonce);
+  const autoA = autoAssignTimeoutFormation(duelA, seed, nonce);
+  const autoB = autoAssignTimeoutFormation(alignedB, seed, nonce);
   const simA = simulateDeterministicTurn(autoA, {
     seed,
     nonce,
@@ -136,7 +124,7 @@ test('gameCore deterministic simulation produces identical outcomes on client & 
     shadowMonarchLevel: 2,
     sovereignsEchoEquipped: true,
   });
-  const simB = simulateDeterministicTurn(leadB, {
+  const simB = simulateDeterministicTurn(autoB, {
     seed,
     nonce,
     allowAutoFill: true,
@@ -1726,18 +1714,13 @@ test('Phase 2 deck integrity blocks unowned/unequipped Shadow cards across match
     });
     assert.ok(anticheatCount >= 3);
 
-    // 3. Valid 2v2 battle also contains ZERO Shadow cards in player pool
-    const lobby2v2 = await fetch(`${baseUrl}/api/2v2/create`, {
+    // 3. Removed legacy 2v2 route stays unavailable (404)
+    const legacy2v2 = await fetch(`${baseUrl}/api/2v2/create`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ fromScenario: false }),
     });
-    assert.equal(lobby2v2.status, 200);
-    const l2Json = (await lobby2v2.json()) as { duel: ReturnType<typeof createBattleStateFromPlayer> };
-    assert.equal(
-      [...l2Json.duel.playerHand, ...l2Json.duel.playerReserve].some((c) => c.rarity === 'SHADOW'),
-      false,
-    );
+    assert.equal(legacy2v2.status, 404);
 
     // 4. Winning a duel immediately updates RP, rank, and persisted player state
     await store.runTransaction((db) => {

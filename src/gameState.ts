@@ -1,6 +1,6 @@
 export type NavTab = 'base' | 'arena' | 'store' | 'deck' | 'profile';
 export type WindowTheme = 'system' | 'scenario' | 'ascended' | 'danger';
-export type ArenaMode = '1v1' | '2v2';
+export type ArenaMode = '1v1';
 export type CardRarity = 'COMMON' | 'RARE' | 'MYTHIC' | 'EPIC' | 'LEGENDARY' | 'SHADOW';
 export type CardRole = 'STRIKE' | 'GUARD' | 'CHANNEL';
 export type CardSpecial =
@@ -584,9 +584,48 @@ export interface ShadowCard {
   serialNumber?: number;
   shadowExtractable?: boolean;
   frozen?: boolean;
-  effectParams?: Record<string, number>;
+  effectName?: string;
+  effectSummary?: string;
+  effectParams?: CardEffectParams;
   active?: boolean;
   equipped: boolean;
+}
+
+export interface CardEffectParams {
+  atkBoost?: number;
+  atkReduce?: number;
+  defBoost?: number;
+  defReduce?: number;
+  hpDrain?: number;
+  coreHeal?: number;
+  playerHpDamage?: number;
+  cardHeal?: number;
+  cardDamage?: number;
+  shield?: number;
+  piercePct?: number;
+  stealDef?: number;
+  recoil?: number;
+  exposeDef?: number;
+  chainBonus?: number;
+  extractionBoost?: number;
+  onDeathAtkShard?: number;
+  healPlayerHp?: number;
+  damagePlayerHp?: number;
+  healCard?: number;
+}
+
+export interface CardEffectRegistryEntry {
+  effect_id: string;
+  name: string;
+  description_template: string;
+  trigger_phase: 'PHASE_1_AUTO_CLASH' | 'PHASE_2_FLEX' | 'POST_CLASH' | 'ON_DEATH' | 'ON_EXTRACT';
+  target: 'SELF_WARRIOR' | 'SELF_SENTINEL' | 'SELF_MAGE' | 'ENEMY' | 'BOTH';
+  params: CardEffectParams;
+  mythic_penalty_params?: {
+    recoilCore?: number;
+    exposeDef?: number;
+  };
+  enabled: boolean;
 }
 
 export type SkillCategory = 'shadow' | 'oracle' | 'combat' | 'utility';
@@ -961,6 +1000,7 @@ export interface PlayerState {
   skillCooldowns?: Record<string, number>;
   rankSkillChoices?: Record<string, string>;
   dynamicSkills?: DynamicSkillDef[];
+  dynamicEffects?: Record<string, CardEffectRegistryEntry>;
   packOpenCount: number;
   livingCardArt?: boolean;
   livingCardArtExpiresAt?: string | null;
@@ -1037,6 +1077,92 @@ export function getCardEffectText(
     return `${base} · Pack Exclusive`;
   }
   return base;
+}
+
+export function formatEffectParamsSummary(params?: CardEffectParams): string {
+  if (!params) return '';
+  const parts: string[] = [];
+  if (params.atkBoost) parts.push(`+${params.atkBoost} ATK`);
+  if (params.defBoost) parts.push(`+${params.defBoost} DEF`);
+  if (params.shield) parts.push(`+${params.shield} Shield`);
+  if (params.piercePct) parts.push(`${params.piercePct}% Pierce`);
+  if (params.atkReduce) parts.push(`-${params.atkReduce} Enemy ATK`);
+  if (params.defReduce) parts.push(`-${params.defReduce} Enemy DEF`);
+  if (params.cardHeal ?? params.healCard) parts.push(`+${params.cardHeal ?? params.healCard} Card HP`);
+  if (params.cardDamage) parts.push(`-${params.cardDamage} Enemy Card HP`);
+  if (params.coreHeal ?? params.healPlayerHp) parts.push(`+${params.coreHeal ?? params.healPlayerHp} Player HP`);
+  if (params.playerHpDamage ?? params.damagePlayerHp) parts.push(`-${params.playerHpDamage ?? params.damagePlayerHp} Enemy HP`);
+  if (params.hpDrain) parts.push(`Drain ${params.hpDrain} ATK`);
+  if (params.stealDef) parts.push(`Steal ${params.stealDef} DEF`);
+  if (params.chainBonus) parts.push(`+${params.chainBonus} Chain ATK`);
+  if (params.onDeathAtkShard) parts.push(`On Death +${params.onDeathAtkShard} ATK`);
+  if (params.extractionBoost) parts.push(`+${params.extractionBoost}% Extract`);
+  return parts.join(' · ');
+}
+
+export function resolveCardEffectInfo(
+  card: Partial<
+    Pick<
+      ShadowCard,
+      'effectId' | 'effectName' | 'effectSummary' | 'effectParams' | 'special' | 'rarity' | 'mythicPenalty'
+    >
+  >,
+  effectRegistry?: Record<string, CardEffectRegistryEntry>,
+): {
+  hasEffect: boolean;
+  effectId?: string;
+  effectName: string;
+  effectSummary: string;
+  triggerLabel?: string;
+  isRegistryEffect: boolean;
+  params?: CardEffectParams;
+} {
+  const rarity = card.rarity ?? 'COMMON';
+  const special = card.special ?? 'Double Attack';
+  const regEntry = card.effectId ? effectRegistry?.[card.effectId] : undefined;
+  if (card.effectId && (regEntry || card.effectName || card.effectSummary || card.effectParams)) {
+    const mergedParams: CardEffectParams = {
+      ...(regEntry?.params ?? {}),
+      ...(card.effectParams ?? {}),
+    };
+    const customSummary = formatEffectParamsSummary(card.effectParams);
+    const baseSummary =
+      customSummary ||
+      card.effectSummary ||
+      regEntry?.description_template ||
+      formatEffectParamsSummary(mergedParams) ||
+      'Custom Rune Effect';
+    const triggerLabel = regEntry?.trigger_phase
+      ? regEntry.trigger_phase.replace(/_/g, ' ')
+      : 'COMBAT TRIGGER';
+    return {
+      hasEffect: true,
+      effectId: card.effectId,
+      effectName: regEntry?.name || card.effectName || card.effectId,
+      effectSummary:
+        rarity === 'MYTHIC' || rarity === 'EPIC'
+          ? `${baseSummary} · Toll: ${card.mythicPenalty ?? 'Recoil -1 HP'}`
+          : baseSummary,
+      triggerLabel,
+      isRegistryEffect: true,
+      params: mergedParams,
+    };
+  }
+  if (rarity === 'COMMON' || rarity === 'RARE') {
+    return {
+      hasEffect: false,
+      effectName: 'No Effect',
+      effectSummary: 'No Effect · Base combat stats only',
+      isRegistryEffect: false,
+    };
+  }
+  return {
+    hasEffect: true,
+    effectName: special,
+    effectSummary: getCardEffectText(special, rarity, card.mythicPenalty),
+    triggerLabel: 'INNATE RUNE',
+    isRegistryEffect: false,
+  };
 }
 
 export function getCardDisplayHp(card: { atk: number; def: number; hp?: number }): number {
@@ -1403,7 +1529,6 @@ export function calculateRpChange(opts: {
   playerRank: PlayerRank;
   opponentRank: PlayerRank;
   winStreak: number;
-  is2v2?: boolean;
 }): {
   rpDelta: number;
   baseDelta: number;
@@ -1422,13 +1547,12 @@ export function calculateRpChange(opts: {
     const upsetBonus = oIdx > pIdx;
     const baseDelta = upsetBonus ? 35 : 20;
     const streakBonus = Math.min(15, Math.max(0, opts.winStreak) * 5);
-    const teamBonus = opts.is2v2 ? 10 : 0;
     return {
-      rpDelta: baseDelta + streakBonus + teamBonus,
+      rpDelta: baseDelta + streakBonus,
       baseDelta,
       upsetBonus,
       streakBonus,
-      teamBonus,
+      teamBonus: 0,
     };
   }
 
@@ -1596,11 +1720,10 @@ export function applyColiseumOutcome(
           playerRank: state.rank,
           opponentRank: opts.opponentRank ?? 'B',
           winStreak: state.streak,
-          is2v2: opts.mode === '2v2',
         });
 
   const rpDelta = rpCalc.rpDelta;
-  const modeLabel = opts.mode === '2v2' ? '2v2 Twin Vessel' : '@Vex';
+  const modeLabel = '@Vex';
   const rpText = `${rpDelta >= 0 ? '+' : ''}${rpDelta} RP`;
 
   const updated = withUpdatedRpAndRank(
@@ -1915,7 +2038,14 @@ export function sacrificeDeckCard(
     return { nextState: state, sacrificed: null, coresGained: 0 };
   }
   const coresGained = target.rarity === 'SHADOW' ? 35 : 25;
-  const remaining = state.deck.filter((c) => c.id !== cardId);
+  const targetSourceId = target.sourceCardId ?? target.id;
+  const remaining = state.deck
+    .filter((c) => c.id !== cardId)
+    .map((c) => {
+      if ((c.sourceCardId ?? c.id) !== targetSourceId) return c;
+      if (typeof c.existingCount !== 'number') return c;
+      return { ...c, existingCount: Math.max(0, c.existingCount - 1) };
+    });
   const clearedSlots: (string | null)[] = getNormalizedDeckSlots(state).map((id) =>
     id === cardId ? null : id,
   );
@@ -2157,9 +2287,15 @@ export function burnCardToUpgrade(
     upgradeLevel: preview.nextLevel,
   };
 
+  const fodderSourceId = fodder.sourceCardId ?? fodder.id;
   const remainingDeck = state.deck
     .filter((c) => c.id !== fodder.id)
-    .map((c) => (c.id === target.id ? updatedCard : c));
+    .map((c) => {
+      const base = c.id === target.id ? updatedCard : c;
+      if ((base.sourceCardId ?? base.id) !== fodderSourceId) return base;
+      if (typeof base.existingCount !== 'number') return base;
+      return { ...base, existingCount: Math.max(0, base.existingCount - 1) };
+    });
 
   const clearedSlots: (string | null)[] = getNormalizedDeckSlots(state).map((id) =>
     id === fodder.id ? null : id,

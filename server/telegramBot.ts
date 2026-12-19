@@ -6,6 +6,12 @@ import {
   adminCreateCard,
   adminCreateEffect,
   adminCreateSkill,
+  adminDeleteAllBots,
+  adminDeleteAllCards,
+  adminDeleteAllEffects,
+  adminDeleteAllScenarios,
+  adminDeleteAllSkills,
+  adminDeleteAllStoreItems,
   adminDeleteBot,
   adminDeleteCard,
   adminDeleteEffect,
@@ -57,6 +63,7 @@ import { createAntiCheatLog } from './anticheat.ts';
 import { getTelegramBotToken } from './auth.ts';
 import { CARD_STAT_BUDGETS, EFFECT_TEMPLATES } from './registry.ts';
 import {
+  appendAdminAuditLog,
   applyStoreUnlockToPlayerRecord,
   ensureStoreConfig,
   getEffectiveStoreCatalog,
@@ -76,6 +83,7 @@ import {
   computeNormalizedPackOdds,
   formatSkillCooldownDuration,
   getSkillEffectSummary,
+  resolveCardEffectInfo,
   type CardRarity,
   type CardStarTier,
   type DynamicSkillDef,
@@ -215,7 +223,7 @@ function formatSkillsPage(db: DatabaseState, page = 1) {
   const rows = data.skills.map((s, idx) => [
     btn(`${s.active === false ? '🚫' : '⚡'} ${s.name.slice(0, 18)} (${s.effect_type.replace('STANCE_', '')})`, `sk:s:${data.page}:${idx}`),
   ]);
-  rows.push([btn('➕ Create New Skill', 'sk:new')]);
+  rows.push([btn('➕ Create New Skill', 'sk:new'), btn('🗑 DELETE ALL', 'da:skills:1')]);
   return {
     text: `PASSIVE SKILLS (${data.totalSkills} total)\n${lines.join('\n') || 'None'}`,
     replyMarkup: withNav(rows, {
@@ -313,6 +321,26 @@ function tryParseJsonTail(text: string): Record<string, unknown> | null {
   }
 }
 
+function parseEffectParamsText(raw: string): Record<string, number> | null {
+  const trimmed = raw.trim();
+  const json = tryParseJsonTail(trimmed);
+  if (json) {
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(json)) {
+      const n = Number(v);
+      if (Number.isInteger(n) && n >= 0) out[k] = n;
+    }
+    return Object.keys(out).length > 0 ? out : null;
+  }
+  const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(kvs)) {
+    const n = Number(v);
+    if (Number.isInteger(n) && n >= 0) out[k] = n;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 function formatSummaryText(db: DatabaseState): string {
   const s = getAdminSummary(db);
   return [
@@ -378,7 +406,7 @@ function formatCardsPage(db: DatabaseState, page = 1): {
     }
     rows.push(row);
   }
-  rows.push([btn('➕ Create New Card', 'menu:createcard')]);
+  rows.push([btn('➕ Create New Card', 'menu:createcard'), btn('🗑 DELETE ALL', 'da:cards:1')]);
   const text = [
     `GLOBAL CARDS REGISTRY (Page ${res.page}/${res.totalPages} · Total ${res.totalCards})`,
     `Tap a card to inspect or edit:`,
@@ -406,15 +434,26 @@ function formatCardDetail(db: DatabaseState, cardId: string): {
       replyMarkup: withNav([], { back: 'menu:cards:1' }),
     };
   }
-  const supply = c.maxSupply ? `${c.mintedCount ?? 0}/${c.maxSupply}` : `${c.mintedCount ?? 0}/Unlimited`;
+  const existingVal = c.existingCount ?? c.mintedCount ?? 0;
+  const supply = c.maxSupply ? `${existingVal}/${c.maxSupply} (Minted ${c.mintedCount ?? 0})` : `${existingVal}/Unlimited`;
   const inst = adminGetCardInstances(db, cardId);
+  const odds = computeNormalizedPackOdds(Object.values(db.global_cards), db.pack_config);
+  const cardOdds = odds.cards.find((entry) => entry.id === cardId);
+  const effInfo = resolveCardEffectInfo(
+    { effectId: c.effectId, effectParams: c.effectParams },
+    db.effect_registry,
+  );
+  const paramOverrideLine =
+    c.effectParams && Object.keys(c.effectParams).length > 0
+      ? `\nEffect Params Override: ${JSON.stringify(c.effectParams)} (${effInfo.effectSummary})`
+      : '';
   const text = [
     `CARD DETAIL · ${c.name}`,
     `ID: ${c.id}`,
     `Class: ${c.classType} · Rarity: ${c.rarity} · Stars: ${c.starTier}★`,
     `Stats: ATK ${c.atk} / DEF ${c.def} / HP ${c.hp ?? 10}`,
-    `Effect: ${c.effectId ?? 'None'} · Art Motif: ${c.artMotifKey}`,
-    `Weight: ${c.packWeight} · Supply: ${supply} · Active: ${c.active ? 'YES' : 'NO'}`,
+    `Effect: ${c.effectId ?? 'None'}${effInfo.hasEffect ? ` (${effInfo.effectName})` : ''} · Art Motif: ${c.artMotifKey}${paramOverrideLine}`,
+    `Weight: ${c.packWeight} (${cardOdds ? `${cardOdds.overallPct}% pull` : '0% pull'}) · Supply: ${supply} · Active: ${c.active ? 'YES' : 'NO'}`,
     `Live Player Copies: ${inst.instances.length} (Edits sync automatically)`,
   ].join('\n');
   return {
@@ -422,9 +461,11 @@ function formatCardDetail(db: DatabaseState, cardId: string): {
     replyMarkup: withNav(
       [
         [btn('⚔️ Edit Stats', 'cd:st'), btn('⭐ Edit Stars', 'cd:sr')],
+        [btn('🏷 Edit Rarity', 'cd:rr'), btn('⚖️ Pull Weight / %', 'cd:wt')],
         [btn('🎨 Edit Art', 'cd:at:1'), btn('✨ Edit Effect', 'cd:ef:1')],
-        [btn('📦 Edit Supply', 'cd:su'), btn(c.active ? '🚫 Disable Card' : '✅ Enable Card', 'cd:tg')],
-        [btn(`👥 View Instances (${inst.instances.length})`, 'cd:vi'), btn('🗑️ Delete Card', 'cd:dl')],
+        [btn('⚙️ Effect Params', 'cd:ep'), btn('📦 Edit Supply', 'cd:su')],
+        [btn(c.active ? '🚫 Disable Card' : '✅ Enable Card', 'cd:tg'), btn(`👥 Instances (${inst.instances.length})`, 'cd:vi')],
+        [btn('🧬 Duplicate Variant', 'cd:dv'), btn('🗑️ Delete Card', 'cd:dl')],
       ],
       { back: 'menu:cards:1' },
     ),
@@ -581,11 +622,11 @@ function formatBotsPage(db: DatabaseState, page = 1): {
     }
     rows.push(row);
   }
-  rows.push([btn('➕ Create New Bot', 'bt:new')]);
+  rows.push([btn('➕ Create New Bot', 'bt:new'), btn('🗑 DELETE ALL', 'da:bots:1')]);
   return {
     text: [
       `ARENA BOTS ROSTER (Page ${res.page}/${res.totalPages} · Total ${res.totalBots})`,
-      `Active bots serve Matchmaking 20s fallback & rank-scaled duels:`,
+      `Active bots serve Matchmaking 10s fallback & rank-scaled duels:`,
       ...lines,
     ].join('\n'),
     replyMarkup: withNav(rows, {
@@ -707,7 +748,7 @@ function formatEffectsPage(db: DatabaseState, page = 1): {
   const rows: TelegramInlineButton[][] = res.effects.map((e, i) => [
     btn(`${e.enabled ? '✅' : '🚫'} ${e.name.slice(0, 20)} (${e.usedCount} cards)`, `ef:i:${res.page}:${i}`),
   ]);
-  rows.push([btn('➕ Create Custom Effect', 'menu:createeffect')]);
+  rows.push([btn('➕ Create Custom Effect', 'menu:createeffect'), btn('🗑 DELETE ALL', 'da:effects:1')]);
   return {
     text: [
       `EFFECTS REGISTRY (Page ${res.page}/${res.totalPages} · Total ${res.totalEffects})`,
@@ -790,7 +831,7 @@ function buildCreateCardPreviewText(draft: Record<string, unknown>): string {
     `Class: ${String(draft.classType ?? 'WARRIOR')} · Rarity: ${rarity} · Stars: ${stars}★`,
     `Stats: ATK ${atk} / DEF ${def} / HP ${hp}${overCap ? ' ⚡ (Admin Override)' : ''}`,
     `Art Motif: ${String(draft.artMotifKey ?? 'auto')} · Color: ${String(draft.visualColor ?? 'Auto')}`,
-    `Effect: ${String(draft.effectId ?? 'None')}`,
+    `Effect: ${String(draft.effectId ?? 'None')}${draft.effectParams ? ` · Params: ${JSON.stringify(draft.effectParams)}` : ''}`,
     `Pack Weight: ${String(draft.packWeight ?? 10)} · Max Upgrade: ${String(draft.maxUpgradeCap ?? 5)} · Burn Value: ${String(draft.burnValue ?? 15)}`,
     `Shadow Extractable: ${draft.shadowExtractable === false ? 'No' : 'Yes'} · Supply: ${draft.maxSupply ? String(draft.maxSupply) : 'Unlimited'}`,
     draft.mythicPenalty ? `Mythic Penalty: ${String(draft.mythicPenalty)}` : `Mythic Penalty: None`,
@@ -1236,18 +1277,155 @@ export async function handleTelegramWebhookUpdate(opts: {
         );
         return;
       }
-      if (data === 'cd:su' && wiz?.draft.cardId) {
+      if (data === 'cd:rr' && wiz?.draft.cardId) {
         const card = db.global_cards[String(wiz.draft.cardId)];
         if (!card) return;
         reply(
-          `EDIT SUPPLY CAP · ${card.name}\nCurrent: ${card.mintedCount ?? 0} / ${card.maxSupply ?? '∞'}`,
+          `EDIT RARITY · ${card.name} (Current: ${card.rarity})`,
           withNav(
             [
-              [btn('25', 'cd:su:25'), btn('50', 'cd:su:50'), btn('100', 'cd:su:100')],
-              [btn('250', 'cd:su:250'), btn('Unlimited (∞)', 'cd:su:null')],
+              [btn('COMMON', 'cd:rr:COMMON'), btn('RARE', 'cd:rr:RARE')],
+              [btn('MYTHIC', 'cd:rr:MYTHIC'), btn('LEGENDARY', 'cd:rr:LEGENDARY')],
+              [btn('SHADOW', 'cd:rr:SHADOW')],
             ],
             { back: 'cd:d' },
           ),
+        );
+        return;
+      }
+      if (data.startsWith('cd:rr:') && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const rarity = data.slice('cd:rr:'.length);
+        setWizard('editcard', 99, { cardId: card.id, pendingPatch: { rarity }, summary: `Rarity -> ${rarity}` });
+        reply(
+          `CONFIRM CARD EDIT\nCard: ${card.name}\nChange: Rarity -> ${rarity}`,
+          withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data === 'cd:wt' && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const odds = computeNormalizedPackOdds(Object.values(db.global_cards), db.pack_config);
+        const curEntry = odds.cards.find((e) => e.id === card.id);
+        setWizard('editcard', 11, { cardId: card.id });
+        reply(
+          `EDIT PACK WEIGHT / PULL % · ${card.name}\nCurrent Weight: ${card.packWeight} (Est. Pull: ${curEntry ? `${curEntry.overallPct}%` : '0%'})\nTap a preset or reply with a number >= 0 (0 excludes from packs):`,
+          withNav(
+            [
+              [btn('0 (Exclude)', 'cd:wt:0'), btn('5', 'cd:wt:5'), btn('10', 'cd:wt:10')],
+              [btn('25', 'cd:wt:25'), btn('50', 'cd:wt:50'), btn('100', 'cd:wt:100')],
+            ],
+            { back: 'cd:d' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('cd:wt:') && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const packWeight = Math.max(0, Number(data.slice('cd:wt:'.length)) || 0);
+        const previewCards = Object.values(db.global_cards).map((gc) =>
+          gc.id === card.id ? { ...gc, packWeight } : gc,
+        );
+        const previewOdds = computeNormalizedPackOdds(previewCards, db.pack_config);
+        const nextEntry = previewOdds.cards.find((e) => e.id === card.id);
+        setWizard('editcard', 99, {
+          cardId: card.id,
+          pendingPatch: { packWeight },
+          summary: `Pack Weight -> ${packWeight} (~${nextEntry?.overallPct ?? 0}%)`,
+        });
+        reply(
+          `CONFIRM CARD EDIT\nCard: ${card.name}\nPack Weight -> ${packWeight} (Est. Pull Rate: ${nextEntry?.overallPct ?? 0}%)`,
+          withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data === 'cd:ep' && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        if (!card.effectId) {
+          reply(
+            `${card.name} currently has No Effect attached. Attach an Effect first!`,
+            withNav([[btn('✨ Attach Effect', 'cd:ef:1')]], { back: 'cd:d' }),
+          );
+          return;
+        }
+        const eff = db.effect_registry[card.effectId];
+        setWizard('editcard', 12, { cardId: card.id });
+        reply(
+          `EDIT EFFECT PARAMS · ${card.name}\nEffect: ${eff?.name ?? card.effectId}\nDefault Params: ${JSON.stringify(eff?.params ?? {})}\nCurrent Card Override: ${card.effectParams ? JSON.stringify(card.effectParams) : 'None (Using defaults)'}\nTap a preset or reply with "atkBoost=3 piercePct=50" or {"atkBoost":3}:`,
+          withNav(
+            [
+              [btn('atkBoost +2', 'cd:ep:atkBoost:2'), btn('atkBoost +4', 'cd:ep:atkBoost:4')],
+              [btn('defBoost +3', 'cd:ep:defBoost:3'), btn('coreHeal +2', 'cd:ep:coreHeal:2')],
+              [btn('cardHeal +3', 'cd:ep:cardHeal:3'), btn('🔄 Clear Override', 'cd:ep:reset')],
+            ],
+            { back: 'cd:d' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('cd:ep:') && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const rest = data.slice('cd:ep:'.length);
+        let nextParams: Record<string, number> | null = null;
+        if (rest !== 'reset') {
+          const [k, v] = rest.split(':');
+          nextParams = { ...(card.effectParams ?? {}), [k!]: Math.max(0, Number(v) || 0) };
+        }
+        setWizard('editcard', 99, {
+          cardId: card.id,
+          pendingPatch: { effectParams: nextParams ?? {} },
+          summary: nextParams ? `Effect Params -> ${JSON.stringify(nextParams)}` : 'Effect Params -> Default',
+        });
+        reply(
+          `CONFIRM CARD EDIT\nCard: ${card.name}\nChange: ${nextParams ? `Effect Params -> ${JSON.stringify(nextParams)}` : 'Clear Effect Params Override (use Effect defaults)'}`,
+          withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data === 'cd:su' && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const ex = card.existingCount ?? card.mintedCount ?? 0;
+        reply(
+          `EDIT SUPPLY CAP · ${card.name}\nExisting / Max: ${ex} / ${card.maxSupply ?? '∞'} (Total Minted: ${card.mintedCount ?? 0})`,
+          withNav(
+            [
+              [btn('Max 25', 'cd:su:25'), btn('Max 50', 'cd:su:50'), btn('Max 100', 'cd:su:100')],
+              [btn('Max 250', 'cd:su:250'), btn('Unlimited (∞)', 'cd:su:null')],
+              [btn('📊 Edit Existing Count #', 'cd:ec')],
+            ],
+            { back: 'cd:d' },
+          ),
+        );
+        return;
+      }
+      if (data === 'cd:ec' && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        setWizard('editcard', 13, { cardId: card.id });
+        reply(
+          `EDIT EXISTING COUNT · ${card.name}\nCurrent Existing: ${card.existingCount ?? card.mintedCount ?? 0} (Max: ${card.maxSupply ?? '∞'})\nSend a single integer >= 0:`,
+          withNav([[btn('0', 'cd:ecv:0'), btn('10', 'cd:ecv:10'), btn('50', 'cd:ecv:50')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data.startsWith('cd:ecv:') && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const existingCount = Math.max(0, Math.round(Number(data.slice('cd:ecv:'.length)) || 0));
+        setWizard('editcard', 99, {
+          cardId: card.id,
+          pendingPatch: { existingCount },
+          summary: `Existing Count -> ${existingCount}`,
+        });
+        reply(
+          `CONFIRM CARD EDIT\nCard: ${card.name}\nChange: Existing Count -> ${existingCount}`,
+          withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
         );
         return;
       }
@@ -1260,6 +1438,41 @@ export async function handleTelegramWebhookUpdate(opts: {
         reply(
           `CONFIRM CARD EDIT\nCard: ${card.name}\nChange: Max Supply -> ${maxSupply ?? 'Unlimited'}`,
           withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (data === 'cd:dv' && wiz?.draft.cardId) {
+        const orig = db.global_cards[String(wiz.draft.cardId)];
+        if (!orig) return;
+        setWizard('createcard', 200, {
+          name: orig.name,
+          artMotifKey: orig.artMotifKey,
+          visualColor: orig.visualColor,
+          classType: orig.classType,
+          rarity: orig.rarity,
+          starTier: orig.starTier,
+          atk: orig.atk,
+          def: orig.def,
+          hp: orig.hp ?? 10,
+          packWeight: orig.packWeight,
+          maxUpgradeCap: orig.maxUpgradeCap,
+          burnValue: orig.burnValue,
+          shadowExtractable: orig.shadowExtractable,
+          ...(orig.effectId ? { effectId: orig.effectId } : {}),
+          ...(orig.effectParams ? { effectParams: { ...orig.effectParams } } : {}),
+          maxSupply: orig.maxSupply ?? null,
+          adminOverride: true,
+        });
+        reply(
+          `🧬 DUPLICATE VARIANT HUB\nCopied Name & Art: ${orig.name} (${orig.artMotifKey})\nCurrent Variant: ${orig.rarity} ${orig.starTier}★ · ATK ${orig.atk} / DEF ${orig.def} / HP ${orig.hp ?? 10} · W=${orig.packWeight} · Supply ${orig.maxSupply ?? '∞'}\nTap any field to customize or Create Variant:`,
+          withNav(
+            [
+              [btn('🏷 Rarity', 'cw:var:rr'), btn('⭐ Stars', 'cw:var:st'), btn('⚔️ Stats', 'cw:var:stats')],
+              [btn('⚖️ Pull Weight', 'cw:var:pw'), btn('✨ Effect', 'cw:var:ef'), btn('📦 Supply', 'cw:var:ms')],
+              [btn('✅ Create Variant Now', 'cw:ok')],
+            ],
+            { back: 'cd:d' },
+          ),
         );
         return;
       }
@@ -1382,12 +1595,15 @@ export async function handleTelegramWebhookUpdate(opts: {
       };
 
       const sendPackWeightStep = () => {
+        const rows: TelegramInlineButton[][] = [
+          [btn('0', 'cw:pw:0'), btn('5', 'cw:pw:5'), btn('12', 'cw:pw:12'), btn('25', 'cw:pw:25')],
+        ];
+        if (wiz?.draft.effectId) {
+          rows.push([btn('⚙️ Custom Effect Params', 'cw:epm:open:11')]);
+        }
         reply(
           `CREATE CARD (Step 11/16) · Enter Pack Weight (single integer >= 0; 0 = excluded from packs):`,
-          withNav(
-            [[btn('0', 'cw:pw:0'), btn('5', 'cw:pw:5'), btn('12', 'cw:pw:12'), btn('25', 'cw:pw:25')]],
-            { back: 'menu:createcard' },
-          ),
+          withNav(rows, { back: 'menu:createcard' }),
         );
       };
 
@@ -1448,9 +1664,38 @@ export async function handleTelegramWebhookUpdate(opts: {
       };
 
       const sendReviewStep = () => {
+        const rows: TelegramInlineButton[][] = [
+          [btn('✅ Confirm Create Card', 'cw:ok'), btn('❌ Cancel', 'menu:cards:1')],
+        ];
+        if (wiz?.draft.effectId) {
+          rows.unshift([btn('⚙️ Custom Effect Params', 'cw:epm:open:17')]);
+        }
         reply(
           buildCreateCardPreviewText(wiz!.draft),
-          withNav([[btn('✅ Confirm Create Card', 'cw:ok'), btn('❌ Cancel', 'menu:cards:1')]], { back: 'menu:createcard' }),
+          withNav(rows, { back: 'menu:createcard' }),
+        );
+      };
+
+      const sendVariantHub = () => {
+        const d = wiz!.draft;
+        reply(
+          [
+            `🧬 DUPLICATE VARIANT HUB`,
+            `Name: ${String(d.name)} · Motif: ${String(d.artMotifKey)}`,
+            `Rarity: ${String(d.rarity)} · Stars: ${String(d.starTier)}★ · Class: ${String(d.classType)}`,
+            `Stats: ATK ${String(d.atk)} / DEF ${String(d.def)} / HP ${String(d.hp)}`,
+            `Weight: ${String(d.packWeight ?? 10)} · Supply: ${d.maxSupply ? String(d.maxSupply) : '∞'}`,
+            `Effect: ${String(d.effectId ?? 'None')}${d.effectParams ? ` ${JSON.stringify(d.effectParams)}` : ''}`,
+          ].join('\n'),
+          withNav(
+            [
+              [btn('🏷 Rarity', 'cw:var:rr'), btn('⭐ Stars', 'cw:var:st'), btn('⚔️ Stats', 'cw:var:stats')],
+              [btn('⚖️ Pull Weight', 'cw:var:pw'), btn('✨ Effect', 'cw:var:ef'), btn('📦 Supply', 'cw:var:ms')],
+              ...(d.effectId ? [[btn('⚙️ Effect Params', 'cw:epm:open:200')]] : []),
+              [btn('✅ Confirm Create Variant', 'cw:ok')],
+            ],
+            { back: 'menu:cards:1' },
+          ),
         );
       };
 
@@ -1646,9 +1891,161 @@ export async function handleTelegramWebhookUpdate(opts: {
         }
         const c = res.data!.card;
         reply(
-          `✅ Card Registered & Broadcast!\nID: ${c.id}\nName: ${c.name} (${c.rarity} ${c.starTier}★)\nStats: ATK ${c.atk} DEF ${c.def} HP ${c.hp}\nMotif: ${c.artMotifKey} · Supply: ${c.maxSupply ? `0 / ${c.maxSupply}` : '∞'}\nEffect: ${c.effectId ?? 'None'}\nNotified Players: ${res.data!.notifiedPlayers}\nGlobal Pool Count: ${res.data!.totalCards}`,
-          buildAdminMainMenu(),
+          `✅ Card Registered & Broadcast!\nID: ${c.id}\nName: ${c.name} (${c.rarity} ${c.starTier}★)\nStats: ATK ${c.atk} DEF ${c.def} HP ${c.hp}\nMotif: ${c.artMotifKey} · Supply: ${c.maxSupply ? `0 / ${c.maxSupply}` : '∞'}\nEffect: ${c.effectId ?? 'None'}${c.effectParams ? ` ${JSON.stringify(c.effectParams)}` : ''}\nNotified Players: ${res.data!.notifiedPlayers}\nGlobal Pool Count: ${res.data!.totalCards}`,
+          withNav([[btn('🧬 Create Duplicate Variant', `cw:dup:${c.id.slice(0, 48)}`)]], {
+            back: 'menu:cards:1',
+            includeCancel: false,
+          }),
         );
+        return;
+      }
+      if (data.startsWith('cw:dup:')) {
+        const origId = data.slice('cw:dup:'.length);
+        const orig = db.global_cards[origId];
+        if (!orig) {
+          reply(`Original card '${origId}' not found.`, buildAdminMainMenu());
+          return;
+        }
+        setWizard('createcard', 200, {
+          name: orig.name,
+          artMotifKey: orig.artMotifKey,
+          visualColor: orig.visualColor,
+          classType: orig.classType,
+          rarity: orig.rarity,
+          starTier: orig.starTier,
+          atk: orig.atk,
+          def: orig.def,
+          hp: orig.hp ?? 10,
+          packWeight: orig.packWeight,
+          maxUpgradeCap: orig.maxUpgradeCap,
+          burnValue: orig.burnValue,
+          shadowExtractable: orig.shadowExtractable,
+          ...(orig.effectId ? { effectId: orig.effectId } : {}),
+          ...(orig.effectParams ? { effectParams: { ...orig.effectParams } } : {}),
+          maxSupply: orig.maxSupply ?? null,
+          adminOverride: true,
+        });
+        sendVariantHub();
+        return;
+      }
+      if (data.startsWith('cw:epm:') && wiz?.flow === 'createcard') {
+        const parts = data.split(':');
+        const op = parts[2];
+        if (op === 'open') {
+          wiz.draft.epmReturnStep = Number(parts[3]) || 11;
+          wiz.step = 105;
+          const eff = wiz.draft.effectId ? db.effect_registry[String(wiz.draft.effectId)] : undefined;
+          reply(
+            `CUSTOM EFFECT PARAMS · ${String(wiz.draft.effectId ?? 'None')}\nDefaults: ${JSON.stringify(eff?.params ?? {})}\nCurrent Override: ${wiz.draft.effectParams ? JSON.stringify(wiz.draft.effectParams) : 'None'}\nTap a preset, Clear, or send "atkBoost=3 piercePct=50" / JSON:`,
+            withNav(
+              [
+                [btn('atkBoost +2', 'cw:epm:set:atkBoost:2'), btn('atkBoost +4', 'cw:epm:set:atkBoost:4')],
+                [btn('defBoost +3', 'cw:epm:set:defBoost:3'), btn('coreHeal +2', 'cw:epm:set:coreHeal:2')],
+                [btn('cardHeal +3', 'cw:epm:set:cardHeal:3'), btn('🔄 Clear / Defaults', 'cw:epm:clear')],
+                [btn('↩ Done / Back', 'cw:epm:back')],
+              ],
+              { back: 'menu:createcard' },
+            ),
+          );
+          return;
+        }
+        if (op === 'set') {
+          const k = parts[3]!;
+          const v = Math.max(0, Number(parts[4]) || 0);
+          wiz.draft.effectParams = { ...((wiz.draft.effectParams as Record<string, number> | undefined) ?? {}), [k]: v };
+        } else if (op === 'clear') {
+          delete wiz.draft.effectParams;
+        }
+        const ret = Number(wiz.draft.epmReturnStep ?? 11);
+        wiz.step = ret;
+        if (ret === 200) sendVariantHub();
+        else if (ret === 17) sendReviewStep();
+        else sendPackWeightStep();
+        return;
+      }
+      if (data.startsWith('cw:var:') && wiz?.flow === 'createcard') {
+        const sub = data.slice('cw:var:'.length);
+        if (sub === 'hub') {
+          wiz.step = 200;
+          sendVariantHub();
+          return;
+        }
+        if (sub === 'rr') {
+          reply(
+            'VARIANT RARITY · Pick Rarity:',
+            withNav(
+              [
+                [btn('COMMON', 'cw:vr:COMMON'), btn('RARE', 'cw:vr:RARE')],
+                [btn('MYTHIC', 'cw:vr:MYTHIC'), btn('LEGENDARY', 'cw:vr:LEGENDARY')],
+                [btn('SHADOW', 'cw:vr:SHADOW')],
+              ],
+              { back: 'cw:var:hub' },
+            ),
+          );
+          return;
+        }
+        if (sub === 'st') {
+          reply(
+            'VARIANT STARS · Pick Star Tier:',
+            withNav(
+              [
+                [btn('0★', 'cw:vs:0'), btn('1★', 'cw:vs:1'), btn('2★', 'cw:vs:2')],
+                [btn('3★', 'cw:vs:3'), btn('4★', 'cw:vs:4'), btn('5★', 'cw:vs:5')],
+              ],
+              { back: 'cw:var:hub' },
+            ),
+          );
+          return;
+        }
+        if (sub === 'stats') {
+          wiz.step = 201;
+          reply('VARIANT STATS · Reply with "ATK DEF HP" (e.g. "10 5 18"):', withNav([], { back: 'cw:var:hub' }));
+          return;
+        }
+        if (sub === 'pw') {
+          wiz.step = 202;
+          reply(
+            'VARIANT PULL WEIGHT · Reply with integer >= 0 or tap:',
+            withNav([[btn('0', 'cw:vp:0'), btn('5', 'cw:vp:5'), btn('15', 'cw:vp:15'), btn('40', 'cw:vp:40')]], { back: 'cw:var:hub' }),
+          );
+          return;
+        }
+        if (sub === 'ms') {
+          wiz.step = 203;
+          reply(
+            'VARIANT MAX SUPPLY · Reply with integer >= 1 or "unlimited", or tap:',
+            withNav([[btn('25', 'cw:vm:25'), btn('100', 'cw:vm:100'), btn('∞ Unlimited', 'cw:vm:unlimited')]], { back: 'cw:var:hub' }),
+          );
+          return;
+        }
+        if (sub === 'ef') {
+          const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+          const rows = effs.slice(0, 8).map((e, i) => [btn(`${e.name} (${e.trigger_phase})`, `cw:ve:${i}`)]);
+          rows.push([btn('None (No Effect)', 'cw:ve:none')]);
+          reply('VARIANT EFFECT · Choose Effect:', withNav(rows, { back: 'cw:var:hub' }));
+          return;
+        }
+      }
+      if ((data.startsWith('cw:vr:') || data.startsWith('cw:vs:') || data.startsWith('cw:vp:') || data.startsWith('cw:vm:') || data.startsWith('cw:ve:')) && wiz?.flow === 'createcard') {
+        if (data.startsWith('cw:vr:')) wiz.draft.rarity = data.slice('cw:vr:'.length);
+        else if (data.startsWith('cw:vs:')) wiz.draft.starTier = Number(data.slice('cw:vs:'.length));
+        else if (data.startsWith('cw:vp:')) wiz.draft.packWeight = Math.max(0, Number(data.slice('cw:vp:'.length)) || 0);
+        else if (data.startsWith('cw:vm:')) {
+          const v = data.slice('cw:vm:'.length);
+          wiz.draft.maxSupply = v === 'unlimited' ? null : Math.max(1, Number(v) || 1);
+        } else if (data.startsWith('cw:ve:')) {
+          const v = data.slice('cw:ve:'.length);
+          if (v === 'none') {
+            delete wiz.draft.effectId;
+            delete wiz.draft.effectParams;
+          } else {
+            const effs = Object.values(db.effect_registry).filter((e) => e.enabled);
+            const eff = effs[Number(v)];
+            if (eff) wiz.draft.effectId = eff.effect_id;
+          }
+        }
+        wiz.step = 200;
+        sendVariantHub();
         return;
       }
 
@@ -2604,7 +3001,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         const rows = catalog.map((it, idx) => [
           btn(`${it.active ? '✅' : '🚫'} ${it.title} (${it.defaultStars}★)`, `st:i:${idx}`),
         ]);
-        rows.push([btn('➕ Add Store Item', 'st:new')]);
+        rows.push([btn('➕ Add Store Item', 'st:new'), btn('🗑 DELETE ALL', 'da:store:1')]);
         reply(`STORE ITEMS MANAGER\n${lines.join('\n')}`, withNav(rows, { back: 'menu:admin' }));
         return;
       }
@@ -2717,8 +3114,8 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
 
-      // ---- PACK CONFIG BUTTON PRESETS ----
-      if (data === 'menu:packconfig') {
+      // ---- PACK CONFIG BUTTON PRESETS & EDITORS ----
+      const renderPackConfigMenu = () => {
         const p = db.pack_config;
         const odds = computeNormalizedPackOdds(Object.values(db.global_cards), p);
         const modeLabel = odds.weightMode === 'percentage' ? 'Percentage (0.1%-100%)' : 'Relative (Normalized • Rec.)';
@@ -2736,11 +3133,175 @@ export async function handleTelegramWebhookUpdate(opts: {
               ],
               [btn('Price 25', 'pk:p:25'), btn('Price 40', 'pk:p:40'), btn('Price 60', 'pk:p:60')],
               [btn('Holo 15%', 'pk:h:15'), btn('Holo 30%', 'pk:h:30')],
+              [btn('📊 Edit Rarity Pull %', 'pk:rw'), btn('🃏 Card Weight Overrides', 'pk:cw:1')],
               [btn('Standard Odds', 'pk:o:std'), btn('Mythic Festival', 'pk:o:fest')],
               [btn('🗑️ Reset Pack Defaults', 'pk:rst')],
             ],
             { back: 'menu:admin' },
           ),
+        );
+      };
+
+      const renderRarityRatesEditor = (draftRw: Record<string, number>) => {
+        const sum = Math.max(0, Object.values(draftRw).reduce((acc, v) => acc + Number(v || 0), 0));
+        const pct = (r: string) => (sum > 0 ? ((Number(draftRw[r] || 0) / sum) * 100).toFixed(1) : '0.0');
+        reply(
+          [
+            `EDIT RARITY PULL RATES (Raw Sum: ${sum})`,
+            `Live Normalized % Preview (sum > 0 required):`,
+            `• COMMON: ${draftRw.COMMON ?? 0} (${pct('COMMON')}%)`,
+            `• RARE: ${draftRw.RARE ?? 0} (${pct('RARE')}%)`,
+            `• MYTHIC: ${draftRw.MYTHIC ?? 0} (${pct('MYTHIC')}%)`,
+            `• SHADOW: ${draftRw.SHADOW ?? 0} (${pct('SHADOW')}%)`,
+            `• LEGENDARY: ${draftRw.LEGENDARY ?? 0} (${pct('LEGENDARY')}%)`,
+            `Tap a rarity to edit, or reply "COMMON=45 RARE=30 ...":`,
+          ].join('\n'),
+          withNav(
+            [
+              [btn(`COMMON (${pct('COMMON')}%)`, 'pk:rws:COMMON'), btn(`RARE (${pct('RARE')}%)`, 'pk:rws:RARE')],
+              [btn(`MYTHIC (${pct('MYTHIC')}%)`, 'pk:rws:MYTHIC'), btn(`SHADOW (${pct('SHADOW')}%)`, 'pk:rws:SHADOW')],
+              [btn(`LEGENDARY (${pct('LEGENDARY')}%)`, 'pk:rws:LEGENDARY')],
+              [btn('✅ Save Pull Rates', 'pk:rwok')],
+            ],
+            { back: 'menu:packconfig' },
+          ),
+        );
+      };
+
+      if (data === 'menu:packconfig') {
+        clearWizard();
+        renderPackConfigMenu();
+        return;
+      }
+      if (data === 'pk:rw') {
+        const rw = { ...db.pack_config.rarityWeights };
+        setWizard('packconfig', 10, { rw });
+        renderRarityRatesEditor(rw);
+        return;
+      }
+      if (data.startsWith('pk:rws:') && wiz?.flow === 'packconfig') {
+        const rar = data.slice('pk:rws:'.length);
+        const rw = { ...((wiz.draft.rw as Record<string, number>) ?? db.pack_config.rarityWeights) };
+        wiz.draft.selectedRarity = rar;
+        wiz.step = 11;
+        const sum = Math.max(0.001, Object.values(rw).reduce((acc, v) => acc + Number(v || 0), 0));
+        const pct = ((Number(rw[rar] || 0) / sum) * 100).toFixed(1);
+        reply(
+          `ADJUST ${rar} PULL WEIGHT\nCurrent Weight: ${rw[rar] ?? 0} (Normalized: ${pct}%)\nTap +/- or send a number >= 0:`,
+          withNav(
+            [
+              [btn('-10', `pk:rwa:${rar}:-10`), btn('-5', `pk:rwa:${rar}:-5`), btn('-1', `pk:rwa:${rar}:-1`)],
+              [btn('+1', `pk:rwa:${rar}:1`), btn('+5', `pk:rwa:${rar}:5`), btn('+10', `pk:rwa:${rar}:10`)],
+              [btn('↩ Rarity Overview', 'pk:rwv'), btn('✅ Save Pull Rates', 'pk:rwok')],
+            ],
+            { back: 'pk:rwv' },
+          ),
+        );
+        return;
+      }
+      if (data === 'pk:rwv' && wiz?.flow === 'packconfig') {
+        const rw = { ...((wiz.draft.rw as Record<string, number>) ?? db.pack_config.rarityWeights) };
+        wiz.step = 10;
+        renderRarityRatesEditor(rw);
+        return;
+      }
+      if (data.startsWith('pk:rwa:') && wiz?.flow === 'packconfig') {
+        const [, , rar, deltaStr] = data.split(':');
+        const rw = { ...((wiz.draft.rw as Record<string, number>) ?? db.pack_config.rarityWeights) };
+        rw[rar!] = Math.max(0, Number(((rw[rar!] ?? 0) + Number(deltaStr)).toFixed(2)));
+        wiz.draft.rw = rw;
+        const sum = Math.max(0.001, Object.values(rw).reduce((acc, v) => acc + Number(v || 0), 0));
+        const pct = ((Number(rw[rar!] || 0) / sum) * 100).toFixed(1);
+        reply(
+          `ADJUST ${rar} PULL WEIGHT\nNew Weight: ${rw[rar!]} (Normalized: ${pct}%)\nSum: ${sum.toFixed(1)}`,
+          withNav(
+            [
+              [btn('-10', `pk:rwa:${rar}:-10`), btn('-5', `pk:rwa:${rar}:-5`), btn('-1', `pk:rwa:${rar}:-1`)],
+              [btn('+1', `pk:rwa:${rar}:1`), btn('+5', `pk:rwa:${rar}:5`), btn('+10', `pk:rwa:${rar}:10`)],
+              [btn('↩ Rarity Overview', 'pk:rwv'), btn('✅ Save Pull Rates', 'pk:rwok')],
+            ],
+            { back: 'pk:rwv' },
+          ),
+        );
+        return;
+      }
+      if (data === 'pk:rwok' && wiz?.flow === 'packconfig') {
+        const rw = (wiz.draft.rw as Record<string, number>) ?? db.pack_config.rarityWeights;
+        const res = adminUpdatePackConfig(db, actor, {
+          rarityWeights: rw,
+          normalizeRarityWeights: true,
+          adminOverride: true,
+        });
+        clearWizard();
+        reply(
+          res.ok
+            ? `Pull Rates Updated!\nOdds: ${JSON.stringify(res.data!.packConfig.rarityWeights)}${res.data?.warnings?.length ? `\n⚠️ ${res.data.warnings[0]}` : ''}`
+            : `Pull Rates rejected: ${res.error}`,
+          buildAdminMainMenu(),
+        );
+        return;
+      }
+      if (data.startsWith('pk:cw:')) {
+        const pg = Math.max(1, Number(data.slice('pk:cw:'.length)) || 1);
+        const odds = computeNormalizedPackOdds(Object.values(db.global_cards), db.pack_config);
+        const pageRes = adminGetCardsPage(db, pg, 8);
+        const lines = pageRes.cards.map((c, i) => {
+          const ov = db.pack_config.cardWeightOverrides[c.id];
+          const found = odds.cards.find((x) => x.id === c.id);
+          return `${i + 1}. ${c.name} (${c.rarity[0]}) · w=${ov !== undefined ? `${ov} [OVR]` : c.packWeight} → ${found ? `${found.overallPct}%` : '0%'}`;
+        });
+        const rows = pageRes.cards.map((c, i) => [
+          btn(`${c.name.slice(0, 18)} (w=${db.pack_config.cardWeightOverrides[c.id] ?? c.packWeight})`, `pk:cws:${pageRes.page}:${i}`),
+        ]);
+        reply(
+          `PER-CARD PACK WEIGHT OVERRIDES (Page ${pageRes.page}/${pageRes.totalPages})\n${lines.join('\n')}`,
+          withNav(rows, { back: 'menu:packconfig', page: pageRes.page, totalPages: pageRes.totalPages, pagePrefix: 'pk:cw:' }),
+        );
+        return;
+      }
+      if (data.startsWith('pk:cws:')) {
+        const [, , pStr, iStr] = data.split(':');
+        const pageRes = adminGetCardsPage(db, Number(pStr) || 1, 8);
+        const card = pageRes.cards[Number(iStr) || 0];
+        if (!card) return;
+        const curOv = db.pack_config.cardWeightOverrides[card.id];
+        setWizard('packconfig', 20, { cardId: card.id });
+        reply(
+          `CARD WEIGHT OVERRIDE · ${card.name}\nBase Weight: ${card.packWeight} · Override: ${curOv !== undefined ? curOv : 'None'}\nTap an override weight or reply with a number >= 0:`,
+          withNav(
+            [
+              [btn('0 (Exclude)', 'pk:cwk:0'), btn('5', 'pk:cwk:5'), btn('10', 'pk:cwk:10')],
+              [btn('25', 'pk:cwk:25'), btn('50', 'pk:cwk:50'), btn('Clear Override', 'pk:cwk:clear')],
+            ],
+            { back: 'pk:cw:1' },
+          ),
+        );
+        return;
+      }
+      if (data.startsWith('pk:cwk:') && wiz?.flow === 'packconfig' && wiz.draft.cardId) {
+        const cardId = String(wiz.draft.cardId);
+        const raw = data.slice('pk:cwk:'.length);
+        if (raw === 'clear') {
+          delete db.pack_config.cardWeightOverrides[cardId];
+          db.pack_config.updatedAt = new Date().toISOString();
+          appendAdminAuditLog(db, {
+            admin_id: actor.adminId,
+            action: 'UPDATE_PACK_CONFIG',
+            target: `cardWeightOverrides.${cardId}`,
+            payload: { cleared: true },
+            ip: actor.ip,
+            result: 'SUCCESS',
+          });
+          clearWizard();
+          reply(`Cleared weight override for '${cardId}'.`, buildAdminMainMenu());
+          return;
+        }
+        const weight = Math.max(0, Number(raw) || 0);
+        const res = adminUpdatePackConfig(db, actor, { cardWeightOverrides: { [cardId]: weight } });
+        clearWizard();
+        reply(
+          res.ok ? `Set card weight override '${cardId}' = ${weight}` : `Failed: ${res.error}`,
+          buildAdminMainMenu(),
         );
         return;
       }
@@ -2789,6 +3350,106 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
 
+      // ---- BULK DELETE ALL DOUBLE CONFIRMATION FLOWS (da:<entity>:<step>) ----
+      if (data.startsWith('da:')) {
+        const [, entity, step] = data.split(':');
+        const labelMap: Record<string, { title: string; back: string; desc: string }> = {
+          cards: {
+            title: 'CARDS (Non-Starter Pool)',
+            back: 'menu:cards:1',
+            desc: 'Deletes all non-starter global cards, cleans shadow copies & weight overrides (starter cards preserved).',
+          },
+          effects: {
+            title: 'CUSTOM EFFECTS',
+            back: 'ef:p:1',
+            desc: 'Deletes all custom effects and detaches them from cards (built-in seed effects preserved).',
+          },
+          skills: {
+            title: 'ALL PASSIVE SKILLS',
+            back: 'menu:skills:1',
+            desc: 'Clears entire Skill Registry and un-equips/clears skill slots on all players.',
+          },
+          bots: {
+            title: 'ARENA BOTS',
+            back: 'bt:p:1',
+            desc: 'Deletes all Arena Bots except 1 active fallback bot so 10s matchmaking never breaks.',
+          },
+          scenarios: {
+            title: 'SCENARIOS',
+            back: 'menu:scenario',
+            desc: 'Deletes all custom Scenarios except the default active Scenario.',
+          },
+          store: {
+            title: 'CUSTOM / OPTIONAL STORE ITEMS',
+            back: 'st:m',
+            desc: 'Deletes all custom Store items & hides optional extras (core Living Card Art subscription preserved).',
+          },
+        };
+        const meta = entity ? labelMap[entity] : undefined;
+        if (!meta) return;
+        if (step === '1') {
+          reply(
+            `⚠️ DELETE ALL ${meta.title} (Step 1/2)\n${meta.desc}\n\nAll actions are logged in append-only Admin Audit Logs.`,
+            withNav([[btn(`⚠️ Proceed (Step 1/2)`, `da:${entity}:2`)]], { back: meta.back }),
+          );
+          return;
+        }
+        if (step === '2') {
+          const btns =
+            entity === 'cards'
+              ? [
+                  [btn('💎 CONFIRM: Refund Cores & Delete All', `da:cards:cores`)],
+                  [btn('🗑 CONFIRM DELETE ALL CARDS', `da:cards:ok`)],
+                ]
+              : [[btn(`🗑 CONFIRM DELETE ALL ${entity.toUpperCase()}`, `da:${entity}:ok`)]];
+          reply(
+            `🛑 FINAL CONFIRMATION (Step 2/2)\nDelete all ${meta.title}? This cannot be undone.`,
+            withNav(btns, { back: meta.back }),
+          );
+          return;
+        }
+        if (step === 'ok' || (entity === 'cards' && step === 'cores')) {
+          clearWizard();
+          let outText = 'Completed.';
+          if (entity === 'cards') {
+            const res = adminDeleteAllCards(db, actor, {
+              confirm: true,
+              mode: step === 'cores' ? 'convert_cores' : 'remove',
+            });
+            outText = res.ok
+              ? `Deleted ${res.data!.deletedCards} non-starter cards (preserved ${res.data!.preservedStarterCount} starters, removed ${res.data!.removedInstances} copies, refunded ${res.data!.coresRefunded} Cores).`
+              : `Bulk delete failed: ${res.error}`;
+          } else if (entity === 'effects') {
+            const res = adminDeleteAllEffects(db, actor, { confirm: true });
+            outText = res.ok
+              ? `Deleted ${res.data!.deletedEffects} custom effects (${res.data!.preservedBuiltinCount} built-ins kept, detached ${res.data!.detachedCards} cards).`
+              : `Bulk delete failed: ${res.error}`;
+          } else if (entity === 'skills') {
+            const res = adminDeleteAllSkills(db, actor, { confirm: true });
+            outText = res.ok
+              ? `Deleted all ${res.data!.deletedSkills} skills (cleaned ${res.data!.cleanedPlayers} player profiles).`
+              : `Bulk delete failed: ${res.error}`;
+          } else if (entity === 'bots') {
+            const res = adminDeleteAllBots(db, actor, { confirm: true });
+            outText = res.ok
+              ? `Deleted ${res.data!.deletedBots} bots (preserved fallback ${res.data!.preservedFallbackBotId ?? 'none'}).`
+              : `Bulk delete failed: ${res.error}`;
+          } else if (entity === 'scenarios') {
+            const res = adminDeleteAllScenarios(db, actor, { confirm: true });
+            outText = res.ok
+              ? `Deleted ${res.data!.deletedScenarios} scenarios (preserved ${res.data!.preservedDefaultId ?? 'none'}).`
+              : `Bulk delete failed: ${res.error}`;
+          } else if (entity === 'store') {
+            const res = adminDeleteAllStoreItems(db, actor, { confirm: true });
+            outText = res.ok
+              ? `Deleted ${res.data!.deletedCustomItems} custom store items (hid ${res.data!.hiddenOptionalBuiltins} optional built-ins).`
+              : `Bulk delete failed: ${res.error}`;
+          }
+          reply(outText, buildAdminMainMenu());
+          return;
+        }
+      }
+
       // ---- SCENARIOS LIST & TOGGLE ----
       if (data === 'menu:scenario') {
         const all = Object.values(db.scenarios);
@@ -2799,6 +3460,7 @@ export async function handleTelegramWebhookUpdate(opts: {
           btn(`${sc.active ? '✅' : '🚫'} Toggle: ${sc.title.slice(0, 14)}`, `sc:t:${i}`),
           btn('🗑️ Delete', `sc:d:${i}`),
         ]);
+        rows.push([btn('🗑 DELETE ALL Scenarios', 'da:scenarios:1')]);
         setWizard('scenario', 1, {});
         reply(
           `SCENARIOS\n${lines.join('\n') || 'None'}\n\nTap to toggle/delete or enter Title to create a Scenario:`,
@@ -3349,10 +4011,13 @@ export async function handleTelegramWebhookUpdate(opts: {
           if (kvs.effectId !== undefined) patch.effectId = kvs.effectId === 'none' ? undefined : kvs.effectId;
           if (kvs.motif) patch.artMotifKey = kvs.motif;
           if (kvs.color) patch.visualColor = kvs.color;
-          if (kvs.weight) patch.packWeight = Number(kvs.weight);
+          if (kvs.weight !== undefined) patch.packWeight = Number(kvs.weight);
           if (kvs.supply !== undefined || kvs.maxSupply !== undefined) {
             const rawSup = kvs.supply ?? kvs.maxSupply;
             patch.maxSupply = rawSup === 'unlimited' || rawSup === 'null' ? null : Number(rawSup);
+          }
+          if (kvs.existing !== undefined || kvs.existingCount !== undefined) {
+            patch.existingCount = Number(kvs.existing ?? kvs.existingCount);
           }
           if (kvs.cap) patch.maxUpgradeCap = Number(kvs.cap);
           if (kvs.burn) patch.burnValue = Number(kvs.burn);
@@ -4009,6 +4674,115 @@ export async function handleTelegramWebhookUpdate(opts: {
         );
         return;
       }
+      if (wiz.step === 105) {
+        const parsed = parseEffectParamsText(trimmed);
+        if (!parsed) {
+          reply('Send key=value pairs (e.g. "atkBoost=3 piercePct=50") or JSON like {"atkBoost":3}:');
+          return;
+        }
+        wiz.draft.effectParams = parsed;
+        const ret = Number(wiz.draft.epmReturnStep ?? 11);
+        wiz.step = ret;
+        if (ret === 200) {
+          reply(
+            `Saved effectParams: ${JSON.stringify(parsed)}`,
+            withNav([[btn('🧬 Back to Variant Hub', 'cw:var:hub')], [btn('✅ Confirm Create Variant', 'cw:ok')]], { back: 'cw:var:hub' }),
+          );
+        } else if (ret === 17) {
+          reply(
+            `Saved effectParams: ${JSON.stringify(parsed)}\n\n${buildCreateCardPreviewText(wiz.draft)}`,
+            withNav([[btn('✅ Confirm Create Card', 'cw:ok'), btn('❌ Cancel', 'menu:cards:1')]], { back: 'menu:createcard' }),
+          );
+        } else {
+          reply(
+            `Saved effectParams: ${JSON.stringify(parsed)}\n\nCREATE CARD (Step 11/16) · Enter Pack Weight (single integer >= 0):`,
+            withNav([[btn('0', 'cw:pw:0'), btn('5', 'cw:pw:5'), btn('12', 'cw:pw:12'), btn('25', 'cw:pw:25')]], { back: 'menu:createcard' }),
+          );
+        }
+        return;
+      }
+      if (wiz.step === 201) {
+        const nums = trimmed.split(/\s+/).map(Number);
+        if (nums.length !== 3 || !nums.every((n) => Number.isInteger(n) && n >= 1)) {
+          reply('Send three positive integers "ATK DEF HP" (e.g. "10 5 18"):');
+          return;
+        }
+        wiz.draft.atk = nums[0];
+        wiz.draft.def = nums[1];
+        wiz.draft.hp = nums[2];
+        wiz.step = 200;
+        reply(
+          `Updated Variant Stats -> ATK ${nums[0]} / DEF ${nums[1]} / HP ${nums[2]}`,
+          withNav([[btn('🧬 Back to Variant Hub', 'cw:var:hub')], [btn('✅ Confirm Create Variant', 'cw:ok')]], { back: 'cw:var:hub' }),
+        );
+        return;
+      }
+      if (wiz.step === 202) {
+        const pw = parseSingleInt(trimmed, 0);
+        if (pw === null) {
+          reply('Send a single integer >= 0 for Pack Weight:');
+          return;
+        }
+        wiz.draft.packWeight = pw;
+        wiz.step = 200;
+        reply(
+          `Updated Variant Pack Weight -> ${pw}`,
+          withNav([[btn('🧬 Back to Variant Hub', 'cw:var:hub')], [btn('✅ Confirm Create Variant', 'cw:ok')]], { back: 'cw:var:hub' }),
+        );
+        return;
+      }
+      if (wiz.step === 203) {
+        wiz.draft.maxSupply =
+          trimmed.toLowerCase() === 'unlimited' || trimmed.toLowerCase() === 'none' || trimmed === '∞'
+            ? null
+            : parseSingleInt(trimmed, 1);
+        if (wiz.draft.maxSupply === null && !['unlimited', 'none', '∞'].includes(trimmed.toLowerCase())) {
+          reply('Send a positive integer >= 1 or "unlimited":');
+          return;
+        }
+        wiz.step = 200;
+        reply(
+          `Updated Variant Max Supply -> ${wiz.draft.maxSupply ?? '∞'}`,
+          withNav([[btn('🧬 Back to Variant Hub', 'cw:var:hub')], [btn('✅ Confirm Create Variant', 'cw:ok')]], { back: 'cw:var:hub' }),
+        );
+        return;
+      }
+    }
+
+    if (wiz.flow === 'packconfig') {
+      if (wiz.step === 10 || wiz.step === 11) {
+        const rw = { ...((wiz.draft.rw as Record<string, number>) ?? db.pack_config.rarityWeights) };
+        const selectedRar = wiz.draft.selectedRarity ? String(wiz.draft.selectedRarity) : '';
+        if (wiz.step === 11 && selectedRar && /^\d+(\.\d+)?$/.test(trimmed)) {
+          rw[selectedRar] = Math.max(0, Number(trimmed));
+        } else {
+          const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
+          for (const k of ['COMMON', 'RARE', 'MYTHIC', 'SHADOW', 'LEGENDARY']) {
+            if (kvs[k] !== undefined && Number.isFinite(Number(kvs[k]))) {
+              rw[k] = Math.max(0, Number(kvs[k]));
+            }
+          }
+        }
+        wiz.draft.rw = rw;
+        const sum = Math.max(0.001, Object.values(rw).reduce((acc, v) => acc + Number(v || 0), 0));
+        reply(
+          `Updated Draft Rarity Weights (Sum: ${sum.toFixed(1)})\nC ${(rw.COMMON / sum * 100).toFixed(1)}% / R ${(rw.RARE / sum * 100).toFixed(1)}% / M ${(rw.MYTHIC / sum * 100).toFixed(1)}% / S ${(rw.SHADOW / sum * 100).toFixed(1)}% / L ${(rw.LEGENDARY / sum * 100).toFixed(1)}%`,
+          withNav([[btn('✅ Save Pull Rates', 'pk:rwok')], [btn('↩ Edit Another Rarity', 'pk:rwv')]], { back: 'menu:packconfig' }),
+        );
+        return;
+      }
+      if (wiz.step === 20 && wiz.draft.cardId) {
+        const cardId = String(wiz.draft.cardId);
+        const w = Number(trimmed);
+        if (!Number.isFinite(w) || w < 0) {
+          reply('Send a number >= 0 for card weight override:');
+          return;
+        }
+        const res = adminUpdatePackConfig(db, actor, { cardWeightOverrides: { [cardId]: w } });
+        clearWizard();
+        reply(res.ok ? `Set card weight override '${cardId}' = ${w}` : `Failed: ${res.error}`, buildAdminMainMenu());
+        return;
+      }
     }
 
     if (wiz.flow === 'editcard') {
@@ -4028,6 +4802,57 @@ export async function handleTelegramWebhookUpdate(opts: {
           return;
         }
       }
+      if (wiz.step === 11) {
+        const w = Number(trimmed);
+        if (!Number.isFinite(w) || w < 0) {
+          reply('Please send a number >= 0 for Pack Weight:');
+          return;
+        }
+        setWizard('editcard', 99, {
+          cardId,
+          pendingPatch: { packWeight: w },
+          summary: `Pack Weight -> ${w}`,
+        });
+        reply(
+          `CONFIRM CARD EDIT\nCard: ${cardId}\nPack Weight -> ${w}`,
+          withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (wiz.step === 12) {
+        const parsed = parseEffectParamsText(trimmed);
+        if (!parsed) {
+          reply('Send key=value pairs (e.g. "atkBoost=3 piercePct=50") or JSON {"atkBoost":3}:');
+          return;
+        }
+        setWizard('editcard', 99, {
+          cardId,
+          pendingPatch: { effectParams: parsed },
+          summary: `Effect Params -> ${JSON.stringify(parsed)}`,
+        });
+        reply(
+          `CONFIRM CARD EDIT\nCard: ${cardId}\nEffect Params -> ${JSON.stringify(parsed)}`,
+          withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
+      if (wiz.step === 13) {
+        if (!/^\d+$/.test(trimmed)) {
+          reply('Please send a single integer >= 0 for Existing Count:');
+          return;
+        }
+        const existingCount = Number(trimmed);
+        setWizard('editcard', 99, {
+          cardId,
+          pendingPatch: { existingCount },
+          summary: `Existing Count -> ${existingCount}`,
+        });
+        reply(
+          `CONFIRM CARD EDIT\nCard: ${cardId}\nExisting Count -> ${existingCount}`,
+          withNav([[btn('✅ Confirm Edit', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
       const jsonPayload = tryParseJsonTail(trimmed);
       const patch = jsonPayload ?? (() => {
         const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
@@ -4035,10 +4860,13 @@ export async function handleTelegramWebhookUpdate(opts: {
         if (kvs.atk) out.atk = Number(kvs.atk);
         if (kvs.def) out.def = Number(kvs.def);
         if (kvs.hp) out.hp = Number(kvs.hp);
-        if (kvs.weight) out.packWeight = Number(kvs.weight);
+        if (kvs.weight !== undefined) out.packWeight = Number(kvs.weight);
         if (kvs.rarity) out.rarity = kvs.rarity.toUpperCase();
         if (kvs.stars) out.starTier = Number(kvs.stars);
         if (kvs.motif) out.artMotifKey = kvs.motif;
+        if (kvs.existing !== undefined || kvs.existingCount !== undefined) {
+          out.existingCount = Number(kvs.existing ?? kvs.existingCount);
+        }
         if (kvs.supply !== undefined || kvs.maxSupply !== undefined) {
           const rawSup = kvs.supply ?? kvs.maxSupply;
           out.maxSupply = rawSup === 'unlimited' || rawSup === 'null' ? null : Number(rawSup);
