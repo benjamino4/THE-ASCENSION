@@ -223,8 +223,8 @@ test('initTelegramMiniApp invokes Telegram WebApp lock methods', () => {
     'ready',
     'expand',
     'disableVerticalSwipes',
-    'header:#080516',
-    'bg:#080516',
+    'header:#141117',
+    'bg:#141117',
   ]);
   assert.equal(safeParseTelegramPayload('!internal_telegram_ping'), null);
   assert.equal(safeParseTelegramPayload('not valid json'), null);

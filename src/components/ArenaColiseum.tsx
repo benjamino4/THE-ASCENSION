@@ -125,31 +125,31 @@ const ROLE_META: Record<
   WARRIOR: {
     title: 'WARRIOR',
     hint: 'STRIKE',
-    rimAccent: '#F97316',
-    plaqueBg: 'linear-gradient(180deg, rgba(185, 28, 28, 0.92) 0%, rgba(127, 29, 29, 0.96) 100%)',
-    plaqueBorder: 'rgba(248, 113, 113, 0.45)',
-    wellGlow: 'radial-gradient(circle at 50% 42%, rgba(249, 115, 22, 0.16), rgba(9, 7, 14, 0.88) 78%)',
-    textColor: '#FED7AA',
+    rimAccent: '#F26B7A',
+    plaqueBg: 'linear-gradient(180deg, #F26B7A 0%, #B83A4E 100%)',
+    plaqueBorder: 'rgba(255, 212, 121, 0.52)',
+    wellGlow: 'radial-gradient(circle at 50% 42%, rgba(242, 107, 122, 0.24), #1A1420 78%)',
+    textColor: '#FFF6E9',
     Icon: StrikeSwordIcon,
   },
   SENTINEL: {
     title: 'SENTINEL',
     hint: 'GUARD',
-    rimAccent: '#3B82F6',
-    plaqueBg: 'linear-gradient(180deg, rgba(37, 99, 235, 0.92) 0%, rgba(30, 58, 138, 0.96) 100%)',
-    plaqueBorder: 'rgba(96, 165, 250, 0.45)',
-    wellGlow: 'radial-gradient(circle at 50% 42%, rgba(37, 99, 235, 0.18), rgba(7, 10, 20, 0.88) 78%)',
-    textColor: '#DBEAFE',
+    rimAccent: '#6BCBEF',
+    plaqueBg: 'linear-gradient(180deg, #6BCBEF 0%, #2B7FA3 100%)',
+    plaqueBorder: 'rgba(255, 246, 233, 0.45)',
+    wellGlow: 'radial-gradient(circle at 50% 42%, rgba(107, 203, 239, 0.22), #1A1420 78%)',
+    textColor: '#FFF6E9',
     Icon: GuardShieldIcon,
   },
   MAGE: {
     title: 'MAGE',
     hint: 'CHANNEL',
-    rimAccent: '#8B5CF6',
-    plaqueBg: 'linear-gradient(180deg, rgba(124, 58, 237, 0.92) 0%, rgba(76, 29, 149, 0.96) 100%)',
-    plaqueBorder: 'rgba(167, 139, 250, 0.45)',
-    wellGlow: 'radial-gradient(circle at 50% 42%, rgba(124, 58, 237, 0.18), rgba(10, 7, 18, 0.88) 78%)',
-    textColor: '#EDE9FE',
+    rimAccent: '#3DDC97',
+    plaqueBg: 'linear-gradient(180deg, #3DDC97 0%, #229265 100%)',
+    plaqueBorder: 'rgba(255, 246, 233, 0.45)',
+    wellGlow: 'radial-gradient(circle at 50% 42%, rgba(61, 220, 151, 0.22), #1A1420 78%)',
+    textColor: '#FFF6E9',
     Icon: ChannelEyeIcon,
   },
 };
@@ -166,75 +166,75 @@ const CarvedEmptySocketWell: React.FC<{
     role === 'WARRIOR'
       ? highlighted
         ? isPerfect
-          ? 'linear-gradient(145deg, #FFFBEB 0%, #F59E0B 48%, #7F1D1D 100%)'
-          : 'linear-gradient(145deg, #FCA5A5 0%, #DC2626 48%, #450A0A 100%)'
-        : 'linear-gradient(145deg, #B91C1C 0%, #450A0A 52%, #18060A 100%)'
+          ? 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 48%, #8C273A 100%)'
+          : 'linear-gradient(145deg, #FFD479 0%, #F26B7A 48%, #6E2233 100%)'
+        : 'linear-gradient(145deg, #B83A4E 0%, #5B2433 52%, #231C2A 100%)'
       : role === 'SENTINEL'
         ? highlighted
           ? isPerfect
-            ? 'linear-gradient(145deg, #FFFBEB 0%, #F59E0B 48%, #1E3A8A 100%)'
-            : 'linear-gradient(145deg, #7DD3FC 0%, #2563EB 48%, #172554 100%)'
-          : 'linear-gradient(145deg, #2563EB 0%, #172554 52%, #070B1A 100%)'
+            ? 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 48%, #2B7FA3 100%)'
+            : 'linear-gradient(145deg, #FFF6E9 0%, #6BCBEF 48%, #1D4D68 100%)'
+          : 'linear-gradient(145deg, #4A95BA 0%, #23495E 52%, #1A1420 100%)'
         : highlighted
           ? isPerfect
-            ? 'linear-gradient(145deg, #FFFBEB 0%, #F59E0B 48%, #4C1D95 100%)'
-            : 'linear-gradient(145deg, #E9D5FF 0%, #9333EA 48%, #2E1065 100%)'
-          : 'linear-gradient(145deg, #7C3AED 0%, #2E1065 52%, #0C0518 100%)';
+            ? 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 48%, #229265 100%)'
+            : 'linear-gradient(145deg, #FFF6E9 0%, #3DDC97 48%, #1A5C43 100%)'
+          : 'linear-gradient(145deg, #329C71 0%, #224B3E 52%, #1A1420 100%)';
 
   return (
     <div
-      className="relative w-[78px] h-[100px] rounded-[13px] p-[3px] flex flex-col items-center justify-center transition-transform"
+      className="relative w-[78px] h-[100px] rounded-[16px] p-[3px] flex flex-col items-center justify-center transition-transform"
       style={{
         background: rimGrad,
         boxShadow: highlighted
-          ? `inset 0 1px 0 rgba(255,255,255,0.45), 0 0 0 2px ${isPerfect ? '#FDE047' : meta.rimAccent}, 0 5px 12px rgba(0,0,0,0.9)`
-          : 'inset 0 1px 0 rgba(255,255,255,0.28), 0 4px 10px rgba(0,0,0,0.88)',
+          ? `inset 0 1px 0 rgba(255,246,233,0.48), 0 0 0 2px ${isPerfect ? '#FFD479' : meta.rimAccent}, 0 4px 0 #100C14`
+          : 'inset 0 1px 0 rgba(255,246,233,0.28), 0 4px 0 #100C14',
       }}
     >
-      {/* Chiseled recessed stone/metal socket well */}
+      {/* Warm cocoa collectible socket tray */}
       <div
-        className="relative w-full h-full rounded-[10px] flex flex-col items-center justify-between py-2 px-1.5 overflow-hidden"
+        className="relative w-full h-full rounded-[13px] flex flex-col items-center justify-between py-2 px-1.5 overflow-hidden"
         style={{
           background: highlighted
             ? meta.wellGlow
-            : 'linear-gradient(168deg, #120F20 0%, #07050D 58%, #020105 100%)',
-          boxShadow: 'inset 0 4px 9px rgba(0,0,0,0.96), inset 0 -1px 0 rgba(255,255,255,0.08)',
+            : 'linear-gradient(168deg, #231C2A 0%, #1A1420 58%, #141117 100%)',
+          boxShadow: 'inset 0 3px 6px rgba(16,12,20,0.86), inset 0 -1px 0 rgba(255,246,233,0.08)',
         }}
       >
-        {/* Corner rivets + chiseled notches + embossed card silhouette */}
+        {/* Warm embossed card silhouette & corner pins */}
         <svg viewBox="0 0 74 96" fill="none" className="pointer-events-none absolute inset-0 w-full h-full" aria-hidden="true">
-          <circle cx="7" cy="7" r="1.6" fill="#CBD5E1" fillOpacity="0.6" />
-          <circle cx="67" cy="7" r="1.6" fill="#64748B" fillOpacity="0.52" />
-          <circle cx="7" cy="89" r="1.6" fill="#64748B" fillOpacity="0.52" />
-          <circle cx="67" cy="89" r="1.6" fill="#334155" fillOpacity="0.55" />
+          <circle cx="7" cy="7" r="1.6" fill="#FFF6E9" fillOpacity="0.55" />
+          <circle cx="67" cy="7" r="1.6" fill="#B8A9C9" fillOpacity="0.48" />
+          <circle cx="7" cy="89" r="1.6" fill="#B8A9C9" fillOpacity="0.48" />
+          <circle cx="67" cy="89" r="1.6" fill="#6E5D7E" fillOpacity="0.55" />
           <rect
             x="10"
             y="11"
             width="54"
             height="68"
-            rx="7"
-            fill="#06050B"
-            fillOpacity="0.82"
-            stroke={highlighted ? (isPerfect ? '#FDE047' : meta.rimAccent) : '#FFFFFF'}
-            strokeOpacity={highlighted ? '0.52' : '0.1'}
+            rx="9"
+            fill="#141117"
+            fillOpacity="0.72"
+            stroke={highlighted ? (isPerfect ? '#FFD479' : meta.rimAccent) : '#FFF6E9'}
+            strokeOpacity={highlighted ? '0.62' : '0.14'}
             strokeWidth="1.2"
           />
-          <path d="M16 11L10 17M58 11L64 17M10 73L16 79M64 73L58 79" stroke={meta.rimAccent} strokeOpacity="0.45" strokeWidth="1.2" strokeLinecap="round" />
+          <path d="M16 11L10 17M58 11L64 17M10 73L16 79M64 73L58 79" stroke={meta.rimAccent} strokeOpacity="0.52" strokeWidth="1.2" strokeLinecap="round" />
         </svg>
 
         <div className="relative z-10 flex flex-col items-center gap-1 pt-1">
           <div
-            className="w-7 h-7 rounded-full flex items-center justify-center bg-[#06060C]/90"
+            className="w-7 h-7 rounded-full flex items-center justify-center bg-[#1A1420]"
             style={{
-              boxShadow: `inset 0 2px 4px rgba(0,0,0,0.92), 0 0 0 1px ${meta.rimAccent}55`,
+              boxShadow: `inset 0 2px 3px rgba(16,12,20,0.88), 0 0 0 1.5px ${meta.rimAccent}66`,
             }}
           >
-            <Icon className="w-4 h-4 opacity-90" />
+            <Icon className="w-4 h-4 opacity-95" />
           </div>
           {highlighted && (
             <span
-              className={`rounded px-1 py-[1px] text-[6px] font-black tracking-wider uppercase leading-none whitespace-nowrap ${
-                isPerfect ? 'bg-[#451A03] text-[#FDE68A]' : 'bg-[#0F172A] text-[#BAE6FD]'
+              className={`rounded-md px-1 py-[1px] text-[6px] font-black tracking-wider uppercase leading-none whitespace-nowrap ${
+                isPerfect ? 'bg-[#5A3A12] text-[#FFD479]' : 'bg-[#231C2A] text-[#FFF6E9]'
               }`}
             >
               {isPerfect ? 'PERFECT +1' : 'PLACE'}
@@ -243,13 +243,13 @@ const CarvedEmptySocketWell: React.FC<{
         </div>
 
         <div
-          className="relative z-10 rounded-md px-2 py-[2.5px] text-center"
+          className="relative z-10 rounded-lg px-2 py-[2.5px] text-center"
           style={{
             background: meta.plaqueBg,
-            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.28), 0 1.5px 0 rgba(0,0,0,0.9)',
+            boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.35), 0 2px 0 #100C14',
           }}
         >
-          <span className="block text-[6.5px] font-black tracking-[0.08em] text-[#FFFFFF] uppercase leading-none whitespace-nowrap">
+          <span className="block text-[6.5px] font-black tracking-[0.08em] text-[#FFF6E9] uppercase leading-none whitespace-nowrap">
             {meta.title}
           </span>
         </div>
@@ -305,14 +305,14 @@ const LivingBoardCardDisplay: React.FC<{
     >
       {/* Floating Buff Plaque Above Card */}
       {clashFx?.buffLabel && (
-        <span className="pointer-events-none absolute -top-4 z-35 rounded-full px-1.5 py-[1px] bg-[#1E1038] border border-[#E9D5FF] text-[5.8px] font-black tracking-wider text-[#FFFFFF] uppercase whitespace-nowrap">
+        <span className="pointer-events-none absolute -top-4 z-35 rounded-full px-1.5 py-[1px] bg-[#231C2A] border border-[#FFD479] text-[5.8px] font-black tracking-wider text-[#FFF6E9] uppercase whitespace-nowrap">
           {clashFx.buffLabel}
         </span>
       )}
 
       {/* Floating -X HP Damage Pop on Hit */}
       {Boolean(clashFx?.hitFlashCrimson) && (clashFx?.damageDelta ?? 0) > 0 && (
-        <span className="pointer-events-none absolute -top-4 right-0 z-40 rounded-full px-1.5 py-[1px] bg-[#7F1D1D] border border-[#FCA5A5] text-[7.5px] font-black text-white tabular-nums animate-float-dmg">
+        <span className="pointer-events-none absolute -top-4 right-0 z-40 rounded-full px-1.5 py-[1px] bg-[#6E2233] border border-[#FF8FA3] text-[7.5px] font-black text-[#FFF6E9] tabular-nums animate-float-dmg">
           -{clashFx?.damageDelta} HP
         </span>
       )}
@@ -350,7 +350,7 @@ const LivingBoardCardDisplay: React.FC<{
       {/* Ground Contact Oval Shadow */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-[66px] h-[9px] rounded-full bg-[#020106]/85"
+        className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-[66px] h-[9px] rounded-full bg-[#100C14]/85"
       />
 
       {/* Living Card Frame With Zoomed Breathing / Attacking / Hit Artwork */}
@@ -383,7 +383,7 @@ const LivingBoardCardDisplay: React.FC<{
         {clashFx?.shatteringNow && (
           <div className="pointer-events-none absolute -inset-3 z-30 flex flex-col items-center justify-center">
             <ShatterShardsBurstSvg className="w-[84px] h-[94px]" />
-            <span className="rounded-full px-1.5 py-[1px] bg-[#030305] border border-[#FF4D5A] text-[5.8px] font-black tracking-wider text-[#FECACA] uppercase">
+            <span className="rounded-full px-1.5 py-[1px] bg-[#141117] border border-[#F26B7A] text-[5.8px] font-black tracking-wider text-[#FFF6E9] uppercase">
               GRAVEYARD
             </span>
           </div>
@@ -392,11 +392,11 @@ const LivingBoardCardDisplay: React.FC<{
 
       {/* Role / Off-Role / Replace Tag Cleanly Beneath Card (Zero Card Overlap) */}
       {subLabel ? (
-        <span className="relative z-20 mt-1 rounded-full px-1.5 py-[1px] bg-[#051B1E]/95 border border-[#2DD4BF]/70 text-[5.2px] font-black tracking-wider text-[#CCFBF1] uppercase leading-none whitespace-nowrap">
+        <span className="relative z-20 mt-1 rounded-full px-1.5 py-[1px] bg-[#16362C] border border-[#3DDC97]/80 text-[5.2px] font-black tracking-wider text-[#FFF6E9] uppercase leading-none whitespace-nowrap">
           {subLabel}
         </span>
       ) : getNativeRoleSlot(card) !== role && card.rarity !== 'SHADOW' ? (
-        <span className="relative z-20 mt-1 rounded-full px-1.5 py-[1px] bg-[#0B0714]/90 border border-white/20 text-[5px] font-bold tracking-wider text-white/75 uppercase leading-none whitespace-nowrap">
+        <span className="relative z-20 mt-1 rounded-full px-1.5 py-[1px] bg-[#231C2A] border border-[#FFF6E9]/22 text-[5px] font-bold tracking-wider text-[#FFF6E9]/85 uppercase leading-none whitespace-nowrap">
           Off-Role
         </span>
       ) : (
@@ -531,12 +531,12 @@ const PlayerRoleSocket: React.FC<{
                 <ShockwaveBurst variant={isPerfect ? 'victory' : 'mage'} className="w-[116px] h-[88px]" triggerKey={card.id} />
               </div>
               <div
-                className="rounded-[11px] p-[2px]"
+                className="rounded-[12px] p-[2px]"
                 style={{
                   background: isPerfect
-                    ? 'linear-gradient(145deg, #FFFBEB 0%, #F59E0B 55%, #78350F 100%)'
-                    : 'linear-gradient(145deg, #E0F2FE 0%, #38BDF8 50%, #4C1D95 100%)',
-                  boxShadow: '0 4px 10px rgba(0,0,0,0.88)',
+                    ? 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 55%, #8B511D 100%)'
+                    : 'linear-gradient(145deg, #FFF6E9 0%, #6BCBEF 50%, #3E2D4C 100%)',
+                  boxShadow: '0 4px 0 #100C14',
                 }}
               >
                 <LivingBoardCardDisplay
@@ -623,7 +623,7 @@ const OpponentRoleSocket: React.FC<{
       <div className="relative flex flex-col items-center">
         <ArenaHiddenCardBackSvg side="opponent" className="w-[78px] h-[102px]" />
         <span
-          className="mt-1 rounded-full px-1.5 py-[1px] border text-[5.2px] font-black tracking-wider text-[#FFFFFF] uppercase leading-none"
+          className="mt-1 rounded-full px-1.5 py-[1px] border text-[5.2px] font-black tracking-wider text-[#FFF6E9] uppercase leading-none"
           style={{ background: meta.plaqueBg, borderColor: meta.plaqueBorder }}
         >
           {role}
@@ -643,13 +643,13 @@ const TimerRingBadge: React.FC<{
   const pct = active ? Math.max(0, Math.min(1, secondsLeft / maxSeconds)) : 0;
   const rightDeg = pct > 0.5 ? (pct - 0.5) * 360 : 0;
   const leftDeg = pct >= 0.5 ? 180 : pct * 360;
-  const ringColor = secondsLeft <= 8 ? '#FF4D5A' : tone === 'amber' ? '#FFB84D' : '#2DD4BF';
+  const ringColor = secondsLeft <= 8 ? '#F26B7A' : tone === 'amber' ? '#FFD479' : '#3DDC97';
 
   return (
-    <div className="relative w-8 h-8 flex items-center justify-center shrink-0 rounded-full bg-[#030305]">
+    <div className="relative w-8 h-8 flex items-center justify-center shrink-0 rounded-full bg-[#231C2A]" style={{ boxShadow: '0 2px 0 #100C14' }}>
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-full border border-white/15"
+        className="pointer-events-none absolute inset-0 rounded-full border border-[#FFF6E9]/20"
       />
       {active && (
         <>
@@ -852,28 +852,29 @@ const GraveyardOverlay: React.FC<{
   return (
     <div
       data-testid="graveyard-overlay"
-      className="absolute inset-0 z-50 bg-[#04020B]/88 flex items-center justify-center p-3.5 animate-window-enter"
+      className="absolute inset-0 z-50 bg-[#141117]/88 flex items-center justify-center p-3.5 animate-window-enter"
       onClick={onClose}
     >
-      {/* Rounded Dark-Glass Overlay With Liquid-Glass Depth (Zero Blur Filters) */}
+      {/* Warm Cocoa Collectible Graveyard Tray */}
       <div
-        className="relative w-full max-w-[366px] rounded-[24px] bg-[#080614]/96 overflow-hidden flex flex-col p-3.5"
+        className="relative w-full max-w-[366px] rounded-[24px] overflow-hidden flex flex-col p-3.5"
         style={{
-          borderTop: '1.5px solid rgba(248, 250, 252, 0.36)',
-          borderLeft: '1.5px solid rgba(167, 139, 250, 0.28)',
-          borderRight: '1.5px solid rgba(244, 63, 94, 0.28)',
-          borderBottom: '2px solid rgba(2, 1, 7, 0.96)',
-          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 18px 40px rgba(1, 0, 5, 0.94)',
+          background: 'linear-gradient(168deg, #272030 0%, #231C2A 55%, #1A1420 100%)',
+          borderTop: '2px solid rgba(255, 246, 233, 0.34)',
+          borderLeft: '1.5px solid rgba(255, 246, 233, 0.2)',
+          borderRight: '1.5px solid rgba(242, 107, 122, 0.28)',
+          borderBottom: '2.5px solid #100C14',
+          boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.18), 0 8px 0 #100C14',
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Meniscus Highlight + Subtle Drifting Caustic Glow */}
+        {/* Top Highlight Rim + Warm Corner Blooms */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute top-0 left-[6%] right-[18%] h-[2px] rounded-full"
           style={{
             background:
-              'linear-gradient(90deg, rgba(255,255,255,0.58) 0%, rgba(192,132,252,0.35) 55%, transparent 100%)',
+              'linear-gradient(90deg, rgba(255,246,233,0.65) 0%, rgba(255,212,121,0.38) 55%, transparent 100%)',
           }}
         />
         <div
@@ -881,7 +882,7 @@ const GraveyardOverlay: React.FC<{
           className="df-caustic-blob-a pointer-events-none absolute -top-8 -left-10 w-44 h-28 rounded-full"
           style={{
             background:
-              'radial-gradient(circle, rgba(168, 85, 247, 0.28) 0%, rgba(56, 189, 248, 0.08) 55%, transparent 75%)',
+              'radial-gradient(circle, rgba(245, 185, 74, 0.18) 0%, rgba(242, 107, 122, 0.08) 55%, transparent 75%)',
           }}
         />
         <div
@@ -889,19 +890,19 @@ const GraveyardOverlay: React.FC<{
           className="df-caustic-blob-b pointer-events-none absolute -bottom-10 -right-8 w-44 h-28 rounded-full"
           style={{
             background:
-              'radial-gradient(circle, rgba(239, 68, 68, 0.24) 0%, rgba(168, 85, 247, 0.08) 55%, transparent 75%)',
+              'radial-gradient(circle, rgba(242, 107, 122, 0.2) 0%, rgba(245, 185, 74, 0.06) 55%, transparent 75%)',
           }}
         />
 
         {/* Header */}
-        <div className="relative z-10 flex items-center justify-between pb-2.5 border-b border-white/12">
+        <div className="relative z-10 flex items-center justify-between pb-2.5 border-b border-[#FFF6E9]/12">
           <div className="flex items-center gap-2.5">
             <GraveyardSkullIcon className="w-7 h-7 shrink-0" />
             <div>
-              <h2 className="rpg-engraved-title text-[13.5px] font-black tracking-wider text-[#F8FAFC] uppercase leading-tight">
+              <h2 className="rpg-engraved-title text-[13.5px] font-black tracking-wider text-[#FFF6E9] uppercase leading-tight">
                 {title}
               </h2>
-              <p className="text-[10px] font-bold text-[#94A3B8]">
+              <p className="text-[10px] font-bold text-[#B8A9C9]">
                 {entries.length} shattered vessel{entries.length === 1 ? '' : 's'} · Swipe row
               </p>
             </div>
@@ -921,7 +922,7 @@ const GraveyardOverlay: React.FC<{
           </button>
         </div>
 
-        {/* Horizontal Swipeable Glassy Row */}
+        {/* Horizontal Swipeable Row */}
         <div
           data-scrollable="true"
           className="relative z-10 mt-3 flex flex-row gap-3 overflow-x-auto snap-x snap-mandatory pb-2 items-stretch min-h-[196px]"
@@ -929,8 +930,8 @@ const GraveyardOverlay: React.FC<{
           {entries.length === 0 ? (
             <div className="w-full flex flex-col items-center justify-center text-center px-4 py-6">
               <GraveyardSkullIcon className="w-12 h-12 opacity-45 mb-2" />
-              <p className="text-xs font-extrabold text-[#CBD5E1]">No cards lost yet.</p>
-              <p className="mt-1 text-[10.5px] text-[#94A3B8]">
+              <p className="text-xs font-extrabold text-[#FFF6E9]">No cards lost yet.</p>
+              <p className="mt-1 text-[10.5px] text-[#B8A9C9]">
                 Cards reduced to 0 HP shatter into the Graveyard.
               </p>
             </div>
@@ -938,45 +939,45 @@ const GraveyardOverlay: React.FC<{
             entries.map((entry, idx) => {
               const roleRim =
                 entry.role === 'WARRIOR'
-                  ? '#F97316'
+                  ? '#F26B7A'
                   : entry.role === 'SENTINEL'
-                    ? '#38BDF8'
-                    : '#A855F7';
+                    ? '#6BCBEF'
+                    : '#3DDC97';
               return (
                 <div
                   key={`${entry.card.id}-${idx}`}
-                  className="snap-center shrink-0 w-[132px] rounded-[16px] bg-[#0D091D]/92 p-2 flex flex-col justify-between gap-1.5 relative overflow-hidden"
+                  className="snap-center shrink-0 w-[132px] rounded-[18px] bg-[#1E1726] p-2 flex flex-col justify-between gap-1.5 relative overflow-hidden"
                   style={{
-                    borderTop: `1.5px solid ${roleRim}`,
-                    borderLeft: '1px solid rgba(255,255,255,0.2)',
-                    borderRight: '1px solid rgba(168,85,247,0.3)',
-                    borderBottom: '2px solid rgba(2,1,7,0.95)',
-                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.2), 0 6px 14px rgba(0,0,0,0.65)',
+                    borderTop: `2px solid ${roleRim}`,
+                    borderLeft: '1px solid rgba(255,246,233,0.18)',
+                    borderRight: '1px solid rgba(255,246,233,0.12)',
+                    borderBottom: '2px solid #100C14',
+                    boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.15), 0 4px 0 #100C14',
                   }}
                 >
-                  {/* Diagonal Glassy Reflective Sheen */}
+                  {/* Warm Gloss Polygon */}
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute -top-4 -left-4 w-[140%] h-12 -rotate-12"
                     style={{
                       background:
-                        'linear-gradient(180deg, rgba(255,255,255,0.14) 0%, transparent 100%)',
+                        'linear-gradient(180deg, rgba(255,246,233,0.12) 0%, transparent 100%)',
                     }}
                   />
 
                   <div className="relative flex items-center justify-between text-[7.5px] font-black uppercase">
                     <span
-                      className="rounded-full px-1.5 py-[1px] text-white"
-                      style={{ backgroundColor: 'rgba(15, 23, 42, 0.85)', border: `1px solid ${roleRim}` }}
+                      className="rounded-full px-1.5 py-[1px] text-[#FFF6E9]"
+                      style={{ backgroundColor: '#2B2235', border: `1px solid ${roleRim}` }}
                     >
                       {entry.role.slice(0, 3)}
                     </span>
-                    <span className="text-[#FDE68A] tabular-nums">Turn {entry.turnLost}</span>
+                    <span className="text-[#FFD479] tabular-nums">Turn {entry.turnLost}</span>
                   </div>
 
                   {/* Mini Card Artwork Window */}
                   <div
-                    className="relative w-full h-[84px] rounded-[10px] overflow-hidden border bg-[#05030B]"
+                    className="relative w-full h-[84px] rounded-[12px] overflow-hidden border bg-[#141117]"
                     style={{ borderColor: roleRim }}
                   >
                     <CardVectorIllustration
@@ -986,19 +987,19 @@ const GraveyardOverlay: React.FC<{
                       artMotifKey={entry.card.artMotifKey}
                       className="w-full h-full object-cover"
                     />
-                    <span className="absolute top-1 right-1 rounded px-1 py-[1px] bg-[#450A0A]/95 border border-[#EF4444]/70 text-[6.5px] font-black text-[#FECACA] uppercase">
+                    <span className="absolute top-1 right-1 rounded-md px-1 py-[1px] bg-[#6E2233] border border-[#FF8FA3]/80 text-[6.5px] font-black text-[#FFF6E9] uppercase">
                       0 HP
                     </span>
                   </div>
 
                   <div className="min-w-0">
-                    <p className="text-[10.5px] font-black text-[#F8FAFC] truncate leading-tight">
+                    <p className="text-[10.5px] font-black text-[#FFF6E9] truncate leading-tight">
                       {entry.card.name}
                     </p>
-                    <p className="text-[8.5px] font-bold text-[#93C5FD] tabular-nums mt-0.5 truncate">
+                    <p className="text-[8.5px] font-bold text-[#6BCBEF] tabular-nums mt-0.5 truncate">
                       ATK {entry.card.atk} · DEF {entry.card.def}
                     </p>
-                    <p className="mt-1 rounded-md bg-[#450A0A]/55 border border-[#EF4444]/35 px-1.5 py-0.5 text-[8px] font-semibold text-[#FCA5A5] leading-tight line-clamp-2">
+                    <p className="mt-1 rounded-lg bg-[#5A202D] border border-[#F26B7A]/45 px-1.5 py-0.5 text-[8px] font-semibold text-[#FFF6E9] leading-tight line-clamp-2">
                       {entry.causeOfDeath}
                     </p>
                   </div>
@@ -2028,24 +2029,24 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       data-mode={duel.mode}
       className="rpg-contain absolute inset-0 bottom-0 z-50 h-[100dvh] w-full overflow-hidden"
       style={{
-        backgroundColor: '#040408',
+        backgroundColor: '#141117',
         backgroundImage: [
-          'radial-gradient(circle at 50% 50%, transparent 45%, rgba(2, 2, 6, 0.84) 100%)',
-          'radial-gradient(ellipse 96% 36% at 50% 8%, rgba(154, 85, 24, 0.42), transparent 72%)',
-          'radial-gradient(ellipse 88% 40% at 50% 46%, rgba(109, 40, 217, 0.34), transparent 72%)',
-          'radial-gradient(ellipse 98% 42% at 50% 94%, rgba(22, 78, 99, 0.54), rgba(30, 27, 75, 0.44) 48%, transparent 78%)',
-          'linear-gradient(180deg, #040408 0%, #070610 50%, #04050C 100%)',
+          'radial-gradient(circle at 50% 50%, transparent 48%, rgba(16, 12, 20, 0.72) 100%)',
+          'radial-gradient(ellipse 96% 36% at 50% 8%, rgba(245, 185, 74, 0.24), transparent 72%)',
+          'radial-gradient(ellipse 88% 40% at 50% 46%, rgba(242, 107, 122, 0.16), transparent 72%)',
+          'radial-gradient(ellipse 98% 42% at 50% 94%, rgba(61, 220, 151, 0.18), rgba(35, 28, 42, 0.42) 48%, transparent 78%)',
+          'linear-gradient(180deg, #141117 0%, #1C1422 50%, #15111A 100%)',
         ].join(', '),
       }}
     >
-      {/* SCREEN-EDGE CRIMSON VIGNETTE PULSE ON CORE DAMAGE */}
+      {/* SCREEN-EDGE CORAL VIGNETTE PULSE ON CORE DAMAGE */}
       {(playerHit || oppHit) && (
         <div
           aria-hidden="true"
           className="animate-core-vignette pointer-events-none absolute inset-0 z-45"
           style={{
             background:
-              'radial-gradient(ellipse 78% 78% at 50% 50%, transparent 56%, rgba(220, 38, 38, 0.56) 100%)',
+              'radial-gradient(ellipse 78% 78% at 50% 50%, transparent 56%, rgba(242, 107, 122, 0.56) 100%)',
           }}
         />
       )}
@@ -2123,15 +2124,15 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           {/* CENTER CLASH RUNE SEAM BREATHING ZONE */}
           <div className="relative z-30 w-full flex-1 min-h-[40px] flex flex-col items-center justify-center gap-1">
             {isRevealing ? (
-              <div className="arena-turn-pill rounded-full px-3.5 py-0.5 border border-[#FFE08A]/75 text-[9px] font-black tracking-[0.16em] text-[#FFFFFF] uppercase">
+              <div className="arena-turn-pill rounded-full px-3.5 py-0.5 border border-[#FFD479]/80 text-[9px] font-black tracking-[0.16em] text-[#FFF6E9] uppercase">
                 REVEALING CARDS...
               </div>
             ) : isResolving && activeClash ? (
               <div
                 aria-live="polite"
-                className="arena-turn-pill rounded-full px-3 py-0.5 border border-white/15 max-w-[290px] text-center"
+                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#FFF6E9]/20 max-w-[290px] text-center"
               >
-                <p className="text-[8.5px] font-bold text-[#FFFFFF] truncate">
+                <p className="text-[8.5px] font-bold text-[#FFF6E9] truncate">
                   {activeClash.clashWinner === 'PLAYER'
                     ? `CLASH WON · ${activeClash.mageBreakdown.summaryLine}`
                     : activeClash.clashWinner === 'OPPONENT'
@@ -2146,21 +2147,21 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     type="button"
                     data-testid="accept-partner-offer-btn"
                     onClick={handleAcceptPartnerOffer}
-                    className="rounded-full px-2.5 py-[2px] bg-gradient-to-r from-[#0F766E] via-[#7C3AED] to-[#C97A16] border border-[#FFFFFF] text-[8px] font-black tracking-wider text-white uppercase cursor-pointer active:scale-95 whitespace-nowrap"
+                    className="rounded-full px-2.5 py-[2px] bg-gradient-to-r from-[#2ABF84] via-[#F5B94A] to-[#F26B7A] border border-[#FFF6E9] text-[8px] font-black tracking-wider text-[#141117] uppercase cursor-pointer active:scale-95 whitespace-nowrap"
                   >
                     ACCEPT {duel.partnerName} OFFER: {duel.partnerOffer.card.name.split(',')[0]} → {duel.partnerOffer.targetRole} (+1)
                   </button>
                 ) : (
                   <div
                     data-testid="partner-offer-pending-badge"
-                    className="rounded-full px-2.5 py-[2px] bg-[#040407] border border-[#2DD4BF] text-[8px] font-black text-[#FFFFFF] uppercase whitespace-nowrap"
+                    className="rounded-full px-2.5 py-[2px] bg-[#231C2A] border border-[#3DDC97] text-[8px] font-black text-[#FFF6E9] uppercase whitespace-nowrap"
                   >
                     OFFERED → {duel.partnerOffer.targetRole} (+1 RESONANCE)
                   </div>
                 )}
               </div>
             ) : escalationActive ? (
-              <span className="rounded-full px-2 py-[1px] bg-[#631107]/90 border border-[#FFE08A]/55 text-[7px] font-black text-[#FFFFFF] uppercase whitespace-nowrap">
+              <span className="rounded-full px-2 py-[1px] bg-[#6E2233] border border-[#FFD479]/65 text-[7px] font-black text-[#FFF6E9] uppercase whitespace-nowrap">
                 ESCALATION · T3 +2 WAR · +1 MAG · +2 SEN
               </span>
             ) : null}
@@ -2278,15 +2279,15 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           className="absolute z-30 flex items-center gap-2"
           style={{ top: 12, left: 12 }}
         >
-          <div className="w-10 h-10 rounded-full bg-[#090612]/95 border-2 border-[#F59E0B]/75 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-full bg-[#231C2A] border-2 border-[#F5B94A]/85 flex items-center justify-center shrink-0" style={{ boxShadow: '0 3px 0 #100C14' }}>
             <VexBossCrestSvg className="w-6 h-6" />
           </div>
 
-          <div className="arena-capsule-opp rounded-[14px] px-2.5 py-1 flex flex-col gap-0.5">
+          <div className="arena-capsule-opp rounded-[16px] px-2.5 py-1 flex flex-col gap-0.5">
             <div className="flex items-center gap-1.5 text-[9.5px] leading-none whitespace-nowrap">
-              <span className="font-black text-[#FFFFFF]">{duel.opponentName}</span>
-              <span className="text-white/35" aria-hidden="true">·</span>
-              <span className="font-bold text-[#FBBF24]">{oppRankTitle}</span>
+              <span className="font-black text-[#FFF6E9]">{duel.opponentName}</span>
+              <span className="text-[#FFF6E9]/35" aria-hidden="true">·</span>
+              <span className="font-bold text-[#FFD479]">{oppRankTitle}</span>
             </div>
             <HpArcGauge
               hp={displayedOpponentHp}
@@ -2325,13 +2326,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               {oppGraveBounce && (
                 <span
                   aria-hidden="true"
-                  className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#EF4444]"
+                  className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#F26B7A]"
                 />
               )}
               <GraveyardSkullIcon className="w-8 h-8" activeGlow={oppGraveBounce} />
               <span
-                className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#1C0B16] border border-[#F43F5E]/80 flex items-center justify-center text-[8.5px] font-black text-[#FFFFFF] tabular-nums leading-none"
-                style={{ boxShadow: '0 2px 4px rgba(0,0,0,0.9)' }}
+                className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#3A1E2E] border border-[#F26B7A]/85 flex items-center justify-center text-[8.5px] font-black text-[#FFF6E9] tabular-nums leading-none"
+                style={{ boxShadow: '0 2px 0 #100C14' }}
               >
                 {duel.opponentGraveyard.length}
               </span>
@@ -2357,7 +2358,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               data-testid="twin-vessel-banner"
               className="flex flex-col items-end gap-1"
             >
-              <span className="rounded-full px-2 py-[2px] bg-[#090612]/90 border border-[#FFB84D]/55 text-[7px] font-black text-[#FFE08A] whitespace-nowrap">
+              <span className="rounded-full px-2 py-[2px] bg-[#231C2A] border border-[#F5B94A]/65 text-[7px] font-black text-[#FFD479] whitespace-nowrap">
                 {banner.leaderText}
               </span>
               <div className="flex items-center gap-1">
@@ -2372,8 +2373,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                       onClick={() => handleSendPing(ping.id)}
                       className={`rounded-full px-1.5 py-[1.5px] text-[6.5px] font-black uppercase cursor-pointer border ${
                         active
-                          ? 'bg-[#3A1D06] border-[#FFB84D] text-[#FFFFFF]'
-                          : 'bg-[#07070C]/85 border-white/15 text-[#94A3B8]'
+                          ? 'bg-[#5A3A12] border-[#F5B94A] text-[#FFF6E9]'
+                          : 'bg-[#231C2A] border-[#FFF6E9]/16 text-[#B8A9C9]'
                       }`}
                     >
                       {ping.shortLabel}
@@ -2411,13 +2412,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               <RankCrestShield rank={player.rank} className="relative z-10 w-5 h-6" />
             </TimerRingBadge>
 
-            <div className="arena-capsule-player rounded-[14px] px-2 py-1 flex flex-col gap-0.5">
+            <div className="arena-capsule-player rounded-[16px] px-2 py-1 flex flex-col gap-0.5">
               <div className="flex items-center gap-1 text-[8.5px] leading-none whitespace-nowrap">
-                <span className="font-black text-[#FFFFFF] max-w-[68px] truncate">
+                <span className="font-black text-[#FFF6E9] max-w-[68px] truncate">
                   {is2v2 ? `${player.username} & ${duel.partnerName}` : player.username}
                 </span>
-                <span className="text-white/35" aria-hidden="true">·</span>
-                <span className="font-extrabold text-[#99F6E4] tabular-nums">
+                <span className="text-[#FFF6E9]/35" aria-hidden="true">·</span>
+                <span className="font-extrabold text-[#3DDC97] tabular-nums">
                   T{duel.turn} · {assignedCount}/3
                 </span>
               </div>
@@ -2454,13 +2455,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               {playerGraveBounce && (
                 <span
                   aria-hidden="true"
-                  className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#A855F7]"
+                  className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#3DDC97]"
                 />
               )}
               <GraveyardSkullIcon className="w-8 h-8" activeGlow={playerGraveBounce} />
               <span
-                className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#110C22] border border-[#A855F7]/85 flex items-center justify-center text-[8.5px] font-black text-[#FFFFFF] tabular-nums leading-none"
-                style={{ boxShadow: '0 2px 4px rgba(0,0,0,0.9)' }}
+                className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#231C2A] border border-[#3DDC97]/85 flex items-center justify-center text-[8.5px] font-black text-[#FFF6E9] tabular-nums leading-none"
+                style={{ boxShadow: '0 2px 0 #100C14' }}
               >
                 {duel.playerGraveyard.length}
               </span>
@@ -2471,9 +2472,9 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               data-testid="flex-drawer-btn"
               onClick={() => setFlexDrawerOpen((cur) => !cur)}
               aria-label={`Tactical Flex Reserve ${activeReserveCount} cards`}
-              className="arena-ao-well h-8 px-2.5 rounded-full border border-[#A855F7]/55 flex items-center gap-1 cursor-pointer active:scale-95"
+              className="arena-ao-well h-8 px-2.5 rounded-full border border-[#FFD479]/55 flex items-center gap-1 cursor-pointer active:scale-95"
             >
-              <span className="text-[8.5px] font-black text-[#D8B4FE] uppercase tabular-nums">
+              <span className="text-[8.5px] font-black text-[#FFD479] uppercase tabular-nums">
                 FLEX R{activeReserveCount}
               </span>
             </button>
@@ -2485,7 +2486,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 onClick={() =>
                   setActiveHandTab((cur) => (cur === 'PLAYER' ? 'PARTNER' : 'PLAYER'))
                 }
-                className="arena-ao-well h-8 px-2 rounded-full border border-[#2DD4BF]/55 text-[8px] font-black text-[#99F6E4] uppercase cursor-pointer active:scale-95"
+                className="arena-ao-well h-8 px-2 rounded-full border border-[#3DDC97]/55 text-[8px] font-black text-[#3DDC97] uppercase cursor-pointer active:scale-95"
               >
                 {activeHandTab === 'PLAYER' ? `→ ${duel.partnerName}` : '→ MY HAND'}
               </button>
@@ -2517,15 +2518,15 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             className="relative rounded-full px-3 py-[4px] flex items-center gap-1.5 whitespace-nowrap overflow-hidden"
             style={{
               background: isPhase2FlexDisplay
-                ? 'radial-gradient(ellipse at 25% 20%, rgba(168, 85, 247, 0.28), rgba(9, 7, 18, 0.96) 72%)'
-                : 'radial-gradient(ellipse at 25% 20%, rgba(245, 158, 11, 0.26), rgba(9, 7, 18, 0.96) 72%)',
+                ? 'linear-gradient(180deg, #2D2138 0%, #1F1727 100%)'
+                : 'linear-gradient(180deg, #2C2230 0%, #1D1622 100%)',
               borderTop: isPhase2FlexDisplay
-                ? '1px solid rgba(216, 180, 254, 0.62)'
-                : '1px solid rgba(253, 230, 138, 0.62)',
-              borderLeft: '1px solid rgba(255, 255, 255, 0.22)',
-              borderRight: '1px solid rgba(15, 23, 42, 0.85)',
-              borderBottom: '1.5px solid rgba(2, 1, 7, 0.95)',
-              boxShadow: 'inset 0 1.5px 2px rgba(0,0,0,0.85), 0 3px 8px rgba(0,0,0,0.75)',
+                ? '1px solid rgba(107, 203, 239, 0.62)'
+                : '1px solid rgba(255, 212, 121, 0.62)',
+              borderLeft: '1px solid rgba(255, 246, 233, 0.22)',
+              borderRight: '1px solid rgba(26, 20, 32, 0.85)',
+              borderBottom: '2px solid #100C14',
+              boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.16), 0 3px 0 #100C14',
             }}
           >
             <span
@@ -2534,16 +2535,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 isPlanning ? 'animate-search-pulse' : ''
               }`}
               style={{
-                backgroundColor: isPhase2FlexDisplay ? '#C084FC' : '#FBBF24',
+                backgroundColor: isPhase2FlexDisplay ? '#6BCBEF' : '#F5B94A',
               }}
             />
-            <span className="text-[8px] font-black tracking-wide text-[#FFFFFF] tabular-nums">
+            <span className="text-[8px] font-black tracking-wide text-[#FFF6E9] tabular-nums">
               {isPhase2FlexDisplay ? 'Phase 2: Tactical Flex' : 'Phase 1: Clash'}
             </span>
-            <span className="text-white/30" aria-hidden="true">·</span>
+            <span className="text-[#FFF6E9]/30" aria-hidden="true">·</span>
             <span
               className={`text-[8.5px] font-black tabular-nums ${
-                secondsLeft <= 8 && isPlanning ? 'text-[#FCA5A5]' : 'text-[#FFE08A]'
+                secondsLeft <= 8 && isPlanning ? 'text-[#FF8FA3]' : 'text-[#FFD479]'
               }`}
             >
               {isPreMatch || isPlanning ? `${secondsLeft}s` : 'LOCK'}
@@ -2589,7 +2590,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 type="button"
                 data-testid="offer-to-leader-btn"
                 onClick={handleOfferSelectedCard}
-                className="rounded-full px-2.5 py-0.5 bg-gradient-to-r from-[#0F766E] to-[#7C3AED] border border-[#2DD4BF] text-[8px] font-black text-white uppercase cursor-pointer active:scale-95"
+                className="rounded-full px-2.5 py-0.5 bg-gradient-to-r from-[#2ABF84] to-[#F5B94A] border border-[#FFF6E9] text-[8px] font-black text-[#141117] uppercase cursor-pointer active:scale-95"
               >
                 OFFER {selectedHandCard.name.split(',')[0]} → {getNativeRoleSlot(selectedHandCard)} (+1)
               </button>
@@ -2650,7 +2651,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     selected={isSelected}
                   />
                   {assignedRole && (
-                    <span className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2 z-30 rounded-full bg-[#030305]/95 border border-[#2DD4BF]/85 py-[2px] text-center text-[6px] font-black tracking-wider text-[#FFFFFF] uppercase">
+                    <span className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2 z-30 rounded-full bg-[#231C2A] border border-[#3DDC97]/85 py-[2px] text-center text-[6px] font-black tracking-wider text-[#FFF6E9] uppercase">
                       {assignedRole}
                     </span>
                   )}
@@ -2667,18 +2668,18 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             className="absolute inset-0 z-40 flex flex-col items-center justify-between px-4 py-6 text-center animate-window-enter"
             style={{
               background:
-                'radial-gradient(ellipse 80% 50% at 50% 34%, rgba(124, 58, 237, 0.24), transparent 72%), #05040A',
+                'radial-gradient(ellipse 80% 50% at 50% 34%, rgba(245, 185, 74, 0.2), transparent 72%), #141117',
             }}
           >
             <div className="flex flex-col items-center gap-0.5">
-              <span className="text-[9.5px] font-black tracking-[0.2em] text-[#2DD4BF] uppercase">
+              <span className="text-[9.5px] font-black tracking-[0.2em] text-[#3DDC97] uppercase">
                 2v2 TWIN VESSEL · LEADER COIN TOSS ({secondsLeft}S)
               </span>
-              <h2 className="rpg-engraved-title text-[16px] font-black text-[#FFFFFF] uppercase tracking-wide leading-tight">
+              <h2 className="rpg-engraved-title text-[16px] font-black text-[#FFF6E9] uppercase tracking-wide leading-tight">
                 {duel.playerName.replace(/^@/, '')} &amp; {duel.partnerName.replace(/^@/, '')} vs{' '}
                 {duel.opponentName.replace(/@/g, '')}
               </h2>
-              <p className="text-[9.5px] font-semibold text-[#CBD5E1] max-w-[300px] leading-tight">
+              <p className="text-[9.5px] font-semibold text-[#B8A9C9] max-w-[300px] leading-tight">
                 Shared 12/12 Team Core HP • Call the 2-sided Gate Coin or Auto-Choose Commander.
               </p>
             </div>
@@ -2696,16 +2697,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 >
                   <div
                     data-testid="coin-leader-banner"
-                    className="w-full rounded-xl px-3 py-1.5 bg-gradient-to-r from-[#78350F] via-[#B45309] to-[#78350F] border border-[#FFE08A] text-[10.5px] font-black tracking-wider text-[#FFFBEB] uppercase"
-                    style={{ boxShadow: '2px 3px 0 #020105' }}
+                    className="w-full rounded-xl px-3 py-1.5 bg-gradient-to-r from-[#8B511D] via-[#D88B28] to-[#8B511D] border border-[#FFD479] text-[10.5px] font-black tracking-wider text-[#FFF6E9] uppercase"
+                    style={{ boxShadow: '2px 3px 0 #100C14' }}
                   >
                     ★ LEADER:{' '}
                     {coinResultLeaderSide === 'PLAYER' ? duel.playerName : duel.partnerName} — COMMANDER
                   </div>
                   <div
                     data-testid="coin-partner-banner"
-                    className="w-full rounded-xl px-3 py-1 bg-gradient-to-r from-[#064E3B] via-[#0F766E] to-[#064E3B] border border-[#2DD4BF] text-[9.5px] font-black tracking-wider text-[#ECFEFF] uppercase"
-                    style={{ boxShadow: '2px 2px 0 #020105' }}
+                    className="w-full rounded-xl px-3 py-1 bg-gradient-to-r from-[#1A5C43] via-[#229265] to-[#1A5C43] border border-[#3DDC97] text-[9.5px] font-black tracking-wider text-[#FFF6E9] uppercase"
+                    style={{ boxShadow: '2px 2px 0 #100C14' }}
                   >
                     PARTNER:{' '}
                     {coinResultLeaderSide === 'PLAYER' ? duel.partnerName : duel.playerName} — TACTICIAN
@@ -2714,11 +2715,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               ) : (
                 <span
                   data-testid="coin-status-label"
-                  className="mt-6 min-h-[16px] text-[10px] font-black tracking-wider uppercase text-[#FFE08A]"
+                  className="mt-6 min-h-[16px] text-[10px] font-black tracking-wider uppercase text-[#FFD479]"
                 >
                   {coinPhase === 'FLIPPING'
                     ? `CALLED ${coinCall} · SPINNING GATE COIN...`
-                    : coinLandedText ?? 'HEADS = MONARCH CREST • TAILS = ASTRAL EYE'}
+                    : coinLandedText ?? 'HEADS = MONARCH CREST • TAILS = CROWN SIGIL'}
                 </span>
               )}
             </div>
@@ -2740,7 +2741,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     data-testid="coin-heads-btn"
                     disabled={coinFlipping}
                     onClick={() => handleCoinFlipChoice('HEADS')}
-                    className="h-10 rounded-xl bg-gradient-to-b from-[#38BDF8] to-[#1D4ED8] border-t border-[#FFFFFF] border-b-2 border-[#0F2B6B] text-xs font-black tracking-wider text-white uppercase cursor-pointer active:scale-95 disabled:opacity-50"
+                    className="h-10 rounded-xl bg-gradient-to-b from-[#6BCBEF] to-[#2B7FA3] border-t border-[#FFF6E9] border-b-2 border-[#100C14] text-xs font-black tracking-wider text-[#141117] uppercase cursor-pointer active:scale-95 disabled:opacity-50"
                   >
                     HEADS
                   </button>
@@ -2749,7 +2750,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     data-testid="coin-tails-btn"
                     disabled={coinFlipping}
                     onClick={() => handleCoinFlipChoice('TAILS')}
-                    className="h-10 rounded-xl bg-gradient-to-b from-[#A855F7] to-[#4C1D95] border-t border-[#FFFFFF] border-b-2 border-[#2E1065] text-xs font-black tracking-wider text-white uppercase cursor-pointer active:scale-95 disabled:opacity-50"
+                    className="h-10 rounded-xl bg-gradient-to-b from-[#F26B7A] to-[#B83A4E] border-t border-[#FFF6E9] border-b-2 border-[#100C14] text-xs font-black tracking-wider text-[#FFF6E9] uppercase cursor-pointer active:scale-95 disabled:opacity-50"
                   >
                     TAILS
                   </button>
@@ -2770,7 +2771,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   data-testid="claim-leadership-btn"
                   disabled={coinFlipping}
                   onClick={handleClaimLeadershipClash}
-                  className="w-full h-8 rounded-xl bg-[#07070C] border border-[#2DD4BF]/65 text-[10px] font-black tracking-wider text-[#2DD4BF] uppercase cursor-pointer active:scale-95 disabled:opacity-50"
+                  className="w-full h-8 rounded-xl bg-[#231C2A] border border-[#3DDC97]/65 text-[10px] font-black tracking-wider text-[#3DDC97] uppercase cursor-pointer active:scale-95 disabled:opacity-50"
                 >
                   CLAIM LEADERSHIP (1-CARD CLASH)
                 </button>
@@ -2784,20 +2785,20 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       {flexDrawerOpen && (
         <div
           data-testid="flex-reserve-tray"
-          className="absolute inset-0 z-[60] touch-manipulation bg-[#04030A]/82 flex items-center justify-center p-4 animate-window-enter"
+          className="absolute inset-0 z-[60] touch-manipulation bg-[#141117]/84 flex items-center justify-center p-4 animate-window-enter"
           onClick={() => setFlexDrawerOpen(false)}
         >
           <div
-            className="w-full max-w-[334px] rounded-[18px] bg-[#0B0718] border border-[#A855F7]/65 p-3.5 flex flex-col gap-2.5 touch-manipulation"
-            style={{ boxShadow: '0 8px 0 rgba(2,1,7,0.86)' }}
+            className="w-full max-w-[334px] rounded-[22px] bg-[#231C2A] border border-[#FFD479]/55 p-3.5 flex flex-col gap-2.5 touch-manipulation"
+            style={{ boxShadow: '0 8px 0 #100C14, inset 0 1px 0 rgba(255,246,233,0.18)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-xs font-black text-[#FFFFFF] uppercase tracking-wider">
+                <h3 className="text-xs font-black text-[#FFF6E9] uppercase tracking-wider">
                   Phase 2: Tactical Flex ({duel.playerReserve.length})
                 </h3>
-                <p className="text-[9.5px] text-[#94A3B8]">
+                <p className="text-[9.5px] text-[#B8A9C9]">
                   Swap with hand, Tribute for +1 Core HP, or Hold.
                 </p>
               </div>
@@ -2818,7 +2819,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
             <div className="flex items-center gap-2">
               {flexCards.length === 0 ? (
-                <p className="text-[10px] font-bold text-[#64748B] py-2">
+                <p className="text-[10px] font-bold text-[#B8A9C9] py-2">
                   No reserve cards remaining.
                 </p>
               ) : (
@@ -2833,14 +2834,14 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                       }
                       className={`flex-1 rounded-xl p-2 border text-left cursor-pointer transition-transform active:scale-95 touch-manipulation ${
                         isFlexSelected
-                          ? 'bg-[#2E1065] border-[#FFE08A]'
-                          : 'bg-[#120D24] border-white/15'
+                          ? 'bg-[#362943] border-[#FFD479]'
+                          : 'bg-[#1A1420] border-[#FFF6E9]/14'
                       }`}
                     >
-                      <span className="block text-[10px] font-black text-white truncate">
+                      <span className="block text-[10px] font-black text-[#FFF6E9] truncate">
                         {fc.name.split(',')[0]}
                       </span>
-                      <span className="block text-[8.5px] font-bold text-[#93C5FD] tabular-nums mt-0.5">
+                      <span className="block text-[8.5px] font-bold text-[#6BCBEF] tabular-nums mt-0.5">
                         A{fc.atk} · D{fc.def} · {fc.currentHp} HP
                       </span>
                     </button>
@@ -2851,7 +2852,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
             {flexCards.length > 0 && duel.playerHand.length > 0 && (
               <div className="flex flex-col gap-1">
-                <span className="text-[8px] font-black uppercase tracking-wider text-[#94A3B8]">
+                <span className="text-[8px] font-black uppercase tracking-wider text-[#B8A9C9]">
                   Replace Hand Card:
                 </span>
                 <div className="flex items-center gap-1 overflow-x-auto scrollbar-none pb-0.5">
@@ -2869,8 +2870,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                         onClick={() => setDuel((cur) => ({ ...cur, selectedHandCardId: hc.id }))}
                         className={`shrink-0 rounded-lg px-2 py-1 border text-[8.5px] font-extrabold cursor-pointer touch-manipulation ${
                           isTarget
-                            ? 'bg-[#0C4A6E] border-[#67E8F9] text-white'
-                            : 'bg-[#120D24] border-white/12 text-[#CBD5E1]'
+                            ? 'bg-[#23495E] border-[#6BCBEF] text-[#FFF6E9]'
+                            : 'bg-[#1A1420] border-[#FFF6E9]/14 text-[#B8A9C9]'
                         }`}
                       >
                         {hc.name.split(',')[0].slice(0, 10)}{slotTag ? ` (${slotTag[0]})` : ''}
@@ -2890,7 +2891,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   handleFlexSwap();
                   if (isPlanning && flexCards.length > 0) setFlexDrawerOpen(false);
                 }}
-                className={`h-9 rounded-full bg-[#162038] border border-[#38BDF8]/75 text-[9.5px] font-black text-[#E0F2FE] uppercase cursor-pointer active:scale-95 touch-manipulation ${
+                className={`h-9 rounded-full bg-[#23495E] border border-[#6BCBEF]/80 text-[9.5px] font-black text-[#FFF6E9] uppercase cursor-pointer active:scale-95 touch-manipulation ${
                   !isPlanning || flexCards.length === 0 ? 'opacity-45' : ''
                 }`}
               >
@@ -2904,7 +2905,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   handleFlexTribute();
                   if (isPlanning && flexCards.length > 0) setFlexDrawerOpen(false);
                 }}
-                className={`h-9 rounded-full bg-[#0B2E26] border border-[#34D399]/75 text-[9.5px] font-black text-[#A7F3D0] uppercase cursor-pointer active:scale-95 touch-manipulation ${
+                className={`h-9 rounded-full bg-[#1A4D39] border border-[#3DDC97]/80 text-[9.5px] font-black text-[#FFF6E9] uppercase cursor-pointer active:scale-95 touch-manipulation ${
                   !isPlanning || flexCards.length === 0 ? 'opacity-45' : ''
                 }`}
               >
@@ -2918,7 +2919,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   handleFlexHold();
                   if (isPlanning) setFlexDrawerOpen(false);
                 }}
-                className={`h-9 rounded-full bg-[#24163D] border border-[#A855F7]/75 text-[9.5px] font-black text-[#F3E8FF] uppercase cursor-pointer active:scale-95 touch-manipulation ${
+                className={`h-9 rounded-full bg-[#362943] border border-[#FFD479]/70 text-[9.5px] font-black text-[#FFF6E9] uppercase cursor-pointer active:scale-95 touch-manipulation ${
                   !isPlanning ? 'opacity-45' : ''
                 }`}
               >
@@ -2982,7 +2983,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
       {/* ARISE SHATTER -> GREY DRAIN TORN-PAPER REVEAL */}
       {duel.phase === 'ARISE_SHATTER' && (
-        <div className="absolute inset-0 z-50 bg-[#080414]/95 flex flex-col items-center justify-center gap-3 text-center">
+        <div className="absolute inset-0 z-50 bg-[#141117]/95 flex flex-col items-center justify-center gap-3 text-center">
           {duel.extractedShadow && (
             <TornPaperRip
               direction="left-to-right"
@@ -3023,7 +3024,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               }
             />
           )}
-          <p className="text-xs font-black tracking-[0.22em] text-[#E4E4E7] uppercase">
+          <p className="text-xs font-black tracking-[0.22em] text-[#FFF6E9] uppercase">
             Extracting Shadow Vessel...
           </p>
         </div>
@@ -3036,10 +3037,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           className="absolute inset-0 z-50 flex flex-col items-center justify-center p-4 text-center gap-4 animate-window-enter"
           style={{
             background:
-              'radial-gradient(circle at 50% 42%, rgba(82,82,91,0.45), rgba(5,5,7,0.98) 72%)',
+              'radial-gradient(circle at 50% 42%, rgba(184, 169, 201, 0.2), rgba(20, 17, 23, 0.98) 72%)',
           }}
         >
-          <span className="text-xs font-black tracking-[0.22em] text-[#E4E4E7] uppercase">
+          <span className="text-xs font-black tracking-[0.22em] text-[#FFD479] uppercase">
             Shadow Extracted · Sovereign&apos;s Echo
           </span>
           <div className="animate-arise-erupt">
@@ -3082,7 +3083,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 onNotice(`Shadow Extracted & Equipped: ${extracted.name}`);
                 onClose();
               }}
-              className="rounded-full px-5 h-11 bg-gradient-to-r from-[#27272A] to-[#09090B] border border-[#E4E4E7]/75 text-xs font-black tracking-wider text-white uppercase cursor-pointer"
+              className="rounded-full px-5 h-11 bg-gradient-to-b from-[#3A2E47] to-[#231C2A] border border-[#FFD479]/80 text-xs font-black tracking-wider text-[#FFF6E9] uppercase cursor-pointer"
+              style={{ boxShadow: '0 4px 0 #100C14' }}
             >
               Equip Shadow
             </button>
@@ -3093,7 +3095,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 onNotice(`Stored Shadow: ${extracted.name} in Arsenal`);
                 onClose();
               }}
-              className="rounded-full px-5 h-11 bg-[#18181B]/90 border border-white/25 text-xs font-bold text-[#E4E4E7] uppercase cursor-pointer"
+              className="rounded-full px-5 h-11 bg-[#231C2A] border border-[#FFF6E9]/25 text-xs font-bold text-[#B8A9C9] uppercase cursor-pointer"
+              style={{ boxShadow: '0 4px 0 #100C14' }}
             >
               Store &amp; Exit
             </button>

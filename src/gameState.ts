@@ -787,6 +787,15 @@ export interface RankTransitionNotice {
   type: 'PROMOTION' | 'DEMOTION';
 }
 
+export interface RecentRivalEntry {
+  id: string;
+  name: string;
+  rank: PlayerRank;
+  won: boolean;
+  isBot?: boolean;
+  playedAt: string;
+}
+
 export interface PlayerState {
   username: string;
   avatarUrl?: string | null;
@@ -836,6 +845,7 @@ export interface PlayerState {
   eliteAuraUnlocked?: boolean;
   emotePackUnlocked?: boolean;
   founderBundleUnlocked?: boolean;
+  recentRivals?: RecentRivalEntry[];
 }
 
 export interface TelegramWebApp {
@@ -1207,8 +1217,8 @@ export function initTelegramMiniApp(tg?: TelegramWebApp): string | null {
     if (tg.disableVerticalSwipes) {
       tg.disableVerticalSwipes();
     }
-    tg.setHeaderColor?.('#080516');
-    tg.setBackgroundColor?.('#080516');
+    tg.setHeaderColor?.('#141117');
+    tg.setBackgroundColor?.('#141117');
   } catch {
     // Ignore malformed WebView bridge calls
   }

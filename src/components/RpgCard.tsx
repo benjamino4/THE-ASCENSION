@@ -63,12 +63,12 @@ const CardStarOrnaments: React.FC<{
     <div
       data-testid="card-star-ornaments"
       aria-label={`${count} Star Card`}
-      className={`absolute top-1 left-1 z-20 flex items-center rounded-md bg-[#060312]/88 border ${
+      className={`absolute top-1 left-1 z-20 flex items-center rounded-md bg-[#1A1420]/94 border ${
         tiny ? 'px-[2.5px] py-[1px] gap-[0.5px]' : compact ? 'px-[3px] py-[1.5px] gap-[1px]' : 'px-1 py-[2px] gap-[1.5px]'
       }`}
       style={{
-        borderColor: `${borderCol}88`,
-        boxShadow: '1px 1.5px 0 rgba(2, 1, 7, 0.9)',
+        borderColor: `${borderCol}99`,
+        boxShadow: '1px 1.5px 0 rgba(20, 17, 23, 0.9)',
       }}
     >
       {Array.from({ length: count }, (_, idx) => {
@@ -125,70 +125,70 @@ export const RARITY_THEME: Record<
   }
 > = {
   COMMON: {
-    metalTop: '#E2E8F0',
-    metalMid: '#64748B',
-    metalBot: '#1E293B',
-    rimTop: 'rgba(226, 232, 240, 0.52)',
-    rimBottom: 'rgba(15, 23, 42, 0.85)',
-    accentHex: '#94A3B8',
-    plateBg: 'linear-gradient(180deg, rgba(15,23,42,0.88) 0%, rgba(7,10,20,0.96) 100%)',
-    textAccent: 'text-[#E2E8F0]',
-    haloBg: 'linear-gradient(180deg, #E2E8F0 0%, #64748B 55%, #1E293B 100%)',
+    metalTop: '#FFF6E9',
+    metalMid: '#B8A9C9',
+    metalBot: '#463854',
+    rimTop: 'rgba(255, 246, 233, 0.54)',
+    rimBottom: 'rgba(20, 17, 23, 0.9)',
+    accentHex: '#B8A9C9',
+    plateBg: 'linear-gradient(180deg, rgba(43,33,55,0.92) 0%, rgba(22,17,29,0.98) 100%)',
+    textAccent: 'text-[#FFF6E9]',
+    haloBg: 'linear-gradient(180deg, #FFF6E9 0%, #B8A9C9 55%, #463854 100%)',
   },
   RARE: {
-    metalTop: '#E0F2FE',
-    metalMid: '#0EA5E9',
-    metalBot: '#003B99',
-    rimTop: 'rgba(165, 243, 252, 0.72)',
-    rimBottom: 'rgba(12, 74, 110, 0.9)',
-    accentHex: '#38BDF8',
-    plateBg: 'linear-gradient(180deg, rgba(13,58,117,0.9) 0%, rgba(6,26,58,0.98) 100%)',
-    textAccent: 'text-[#BAE6FD]',
-    haloBg: 'linear-gradient(180deg, #BAE6FD 0%, #38BDF8 55%, #1E3A8A 100%)',
+    metalTop: '#ECFEFF',
+    metalMid: '#6BCBEF',
+    metalBot: '#1D4ED8',
+    rimTop: 'rgba(107, 203, 239, 0.78)',
+    rimBottom: 'rgba(15, 37, 94, 0.92)',
+    accentHex: '#6BCBEF',
+    plateBg: 'linear-gradient(180deg, rgba(20,56,112,0.94) 0%, rgba(12,28,62,0.98) 100%)',
+    textAccent: 'text-[#ECFEFF]',
+    haloBg: 'linear-gradient(180deg, #ECFEFF 0%, #6BCBEF 55%, #1D4ED8 100%)',
   },
   MYTHIC: {
-    metalTop: '#E9D5FF',
-    metalMid: '#9333EA',
-    metalBot: '#3B0764',
-    rimTop: 'rgba(233, 213, 255, 0.92)',
-    rimBottom: '#3B0764',
-    accentHex: '#34D399',
-    plateBg: 'linear-gradient(180deg, rgba(88,28,135,0.92) 0%, rgba(28,7,54,0.98) 100%)',
-    textAccent: 'text-[#34D399]',
-    haloBg: 'linear-gradient(180deg, #E9D5FF 0%, #9333EA 55%, #34D399 100%)',
+    metalTop: '#F5E8FF',
+    metalMid: '#C084FC',
+    metalBot: '#5B21B6',
+    rimTop: 'rgba(245, 232, 255, 0.92)',
+    rimBottom: '#3B1564',
+    accentHex: '#3DDC97',
+    plateBg: 'linear-gradient(180deg, rgba(78,34,116,0.94) 0%, rgba(36,15,58,0.98) 100%)',
+    textAccent: 'text-[#3DDC97]',
+    haloBg: 'linear-gradient(180deg, #F5E8FF 0%, #A855F7 55%, #3DDC97 100%)',
   },
   EPIC: {
-    metalTop: '#E9D5FF',
-    metalMid: '#9333EA',
-    metalBot: '#3B0764',
-    rimTop: 'rgba(233, 213, 255, 0.88)',
-    rimBottom: '#3B0764',
-    accentHex: '#34D399',
-    plateBg: 'linear-gradient(180deg, rgba(88,28,135,0.92) 0%, rgba(28,7,54,0.98) 100%)',
-    textAccent: 'text-[#E9D5FF]',
-    haloBg: 'linear-gradient(180deg, #E9D5FF 0%, #9333EA 55%, #3B0764 100%)',
+    metalTop: '#F5E8FF',
+    metalMid: '#C084FC',
+    metalBot: '#5B21B6',
+    rimTop: 'rgba(245, 232, 255, 0.88)',
+    rimBottom: '#3B1564',
+    accentHex: '#3DDC97',
+    plateBg: 'linear-gradient(180deg, rgba(78,34,116,0.94) 0%, rgba(36,15,58,0.98) 100%)',
+    textAccent: 'text-[#F5E8FF]',
+    haloBg: 'linear-gradient(180deg, #F5E8FF 0%, #A855F7 55%, #3B1564 100%)',
   },
   LEGENDARY: {
-    metalTop: '#FDE68A',
-    metalMid: '#F59E0B',
-    metalBot: '#EA580C',
-    rimTop: 'rgba(254, 243, 199, 0.96)',
-    rimBottom: '#9A3412',
-    accentHex: '#F59E0B',
-    plateBg: 'linear-gradient(180deg, rgba(124,45,18,0.94) 0%, rgba(45,15,5,0.98) 100%)',
-    textAccent: 'text-[#18181B]',
-    haloBg: 'linear-gradient(180deg, #FEF08A 0%, #F59E0B 55%, #EA580C 100%)',
+    metalTop: '#FFF6E9',
+    metalMid: '#F5B94A',
+    metalBot: '#C76D28',
+    rimTop: 'rgba(255, 246, 233, 0.96)',
+    rimBottom: '#7C3C14',
+    accentHex: '#FFD479',
+    plateBg: 'linear-gradient(180deg, rgba(112,56,22,0.94) 0%, rgba(48,22,9,0.98) 100%)',
+    textAccent: 'text-[#24160A]',
+    haloBg: 'linear-gradient(180deg, #FFF6E9 0%, #F5B94A 55%, #C76D28 100%)',
   },
   SHADOW: {
-    metalTop: '#F4F4F5',
-    metalMid: '#27272A',
-    metalBot: '#09090B',
-    rimTop: 'rgba(244, 244, 245, 0.78)',
-    rimBottom: '#09090B',
-    accentHex: '#FF2A5F',
-    plateBg: 'linear-gradient(180deg, rgba(24,24,27,0.96) 0%, rgba(9,9,11,0.99) 100%)',
-    textAccent: 'text-[#F4F4F5]',
-    haloBg: 'linear-gradient(180deg, #F4F4F5 0%, #FF2A5F 52%, #09090B 100%)',
+    metalTop: '#FFF6E9',
+    metalMid: '#4B4154',
+    metalBot: '#141117',
+    rimTop: 'rgba(255, 246, 233, 0.72)',
+    rimBottom: '#141117',
+    accentHex: '#F26B7A',
+    plateBg: 'linear-gradient(180deg, rgba(35,28,42,0.96) 0%, rgba(20,17,23,0.99) 100%)',
+    textAccent: 'text-[#FFF6E9]',
+    haloBg: 'linear-gradient(180deg, #FFF6E9 0%, #F26B7A 52%, #141117 100%)',
   },
 };
 
@@ -207,36 +207,36 @@ export const ROLE_BODY_THEME: Record<
   }
 > = {
   STRIKE: {
-    gradient: 'linear-gradient(155deg, #FB923C 0%, #EA580C 48%, #9A3412 100%)',
-    panelBg: 'linear-gradient(180deg, rgba(114, 29, 10, 0.92) 0%, rgba(36, 9, 4, 0.98) 100%)',
-    headerBg: 'linear-gradient(180deg, rgba(67, 16, 5, 0.56) 0%, rgba(124, 34, 12, 0.34) 100%)',
-    badgeBg: '#FFEDD5',
-    badgeText: '#7C2D12',
-    borderTop: 'rgba(255, 237, 213, 0.78)',
-    borderBot: '#571A08',
-    haloGradient: 'linear-gradient(180deg, #FDBA74 0%, #F97316 55%, #9A3412 100%)',
+    gradient: 'linear-gradient(155deg, #F5846F 0%, #E05355 52%, #9E3436 100%)',
+    panelBg: 'linear-gradient(180deg, rgba(112, 34, 34, 0.94) 0%, rgba(44, 14, 18, 0.98) 100%)',
+    headerBg: 'linear-gradient(180deg, rgba(74, 18, 22, 0.56) 0%, rgba(126, 36, 38, 0.34) 100%)',
+    badgeBg: '#FFF6E9',
+    badgeText: '#8E292E',
+    borderTop: 'rgba(255, 246, 233, 0.82)',
+    borderBot: '#571A1D',
+    haloGradient: 'linear-gradient(180deg, #FFD479 0%, #F26B7A 55%, #9E3436 100%)',
     subtitle: 'WARRIOR',
   },
   GUARD: {
-    gradient: 'linear-gradient(155deg, #0284C7 0%, #1E40AF 100%)',
-    panelBg: 'linear-gradient(180deg, rgba(15, 38, 92, 0.95) 0%, rgba(7, 18, 48, 0.98) 100%)',
-    headerBg: 'linear-gradient(180deg, rgba(8, 25, 68, 0.62) 0%, rgba(30, 64, 175, 0.36) 100%)',
-    badgeBg: '#F0F9FF',
+    gradient: 'linear-gradient(155deg, #6BCBEF 0%, #3B82F6 54%, #1E40AF 100%)',
+    panelBg: 'linear-gradient(180deg, rgba(20, 48, 104, 0.95) 0%, rgba(10, 22, 56, 0.98) 100%)',
+    headerBg: 'linear-gradient(180deg, rgba(12, 32, 76, 0.62) 0%, rgba(30, 64, 175, 0.36) 100%)',
+    badgeBg: '#ECFEFF',
     badgeText: '#1E40AF',
-    borderTop: 'rgba(224, 242, 254, 0.85)',
-    borderBot: '#0F255E',
-    haloGradient: 'linear-gradient(180deg, #7DD3FC 0%, #0284C7 55%, #1E40AF 100%)',
+    borderTop: 'rgba(255, 246, 233, 0.85)',
+    borderBot: '#132864',
+    haloGradient: 'linear-gradient(180deg, #ECFEFF 0%, #6BCBEF 55%, #1E40AF 100%)',
     subtitle: 'SENTINEL',
   },
   CHANNEL: {
-    gradient: 'linear-gradient(155deg, #9333EA 0%, #581C87 60%, #3B0764 100%)',
-    panelBg: 'linear-gradient(180deg, rgba(58, 12, 92, 0.95) 0%, rgba(22, 4, 42, 0.98) 100%)',
-    headerBg: 'linear-gradient(180deg, rgba(34, 6, 60, 0.62) 0%, rgba(88, 28, 135, 0.38) 100%)',
-    badgeBg: '#E9D5FF',
-    badgeText: '#3B0764',
-    borderTop: 'rgba(233, 213, 255, 0.85)',
-    borderBot: '#290549',
-    haloGradient: 'linear-gradient(180deg, #E9D5FF 0%, #9333EA 55%, #34D399 100%)',
+    gradient: 'linear-gradient(155deg, #B56BF2 0%, #7C3AED 58%, #4C1D95 100%)',
+    panelBg: 'linear-gradient(180deg, rgba(64, 24, 102, 0.95) 0%, rgba(28, 11, 52, 0.98) 100%)',
+    headerBg: 'linear-gradient(180deg, rgba(40, 14, 68, 0.62) 0%, rgba(92, 34, 148, 0.38) 100%)',
+    badgeBg: '#F5E8FF',
+    badgeText: '#4C1D95',
+    borderTop: 'rgba(255, 246, 233, 0.85)',
+    borderBot: '#2E1059',
+    haloGradient: 'linear-gradient(180deg, #F5E8FF 0%, #A855F7 55%, #3DDC97 100%)',
     subtitle: 'MAGE',
   },
 };
@@ -421,81 +421,81 @@ export const RpgCard: React.FC<RpgCardProps> = ({
     lowerName.includes('imp');
 
   const cardBg = isShadow
-    ? 'linear-gradient(155deg, #27272A 0%, #09090B 100%)'
+    ? 'linear-gradient(155deg, #3A3142 0%, #231C2A 54%, #141117 100%)'
     : isLegendary
-      ? 'linear-gradient(155deg, #F59E0B 0%, #EA580C 100%)'
+      ? 'linear-gradient(155deg, #FFD479 0%, #F5B94A 48%, #C76D28 100%)'
       : isMythic
-        ? 'linear-gradient(155deg, #9333EA 0%, #581C87 60%, #3B0764 100%)'
+        ? 'linear-gradient(155deg, #C084FC 0%, #7C3AED 56%, #4C1D95 100%)'
         : role === 'GUARD'
-          ? 'linear-gradient(155deg, #0284C7 0%, #1E40AF 100%)'
+          ? 'linear-gradient(155deg, #6BCBEF 0%, #3B82F6 54%, #1E40AF 100%)'
           : isToxicCursed
-            ? 'linear-gradient(155deg, #059669 0%, #064E3B 100%)'
+            ? 'linear-gradient(155deg, #3DDC97 0%, #10B981 52%, #065F46 100%)'
             : isCelestialDivine
-              ? 'linear-gradient(155deg, #DB2777 0%, #831843 100%)'
+              ? 'linear-gradient(155deg, #FF8FA3 0%, #F26B7A 52%, #9F1239 100%)'
               : roleStyle.gradient;
 
   const panelBg = isShadow
-    ? 'linear-gradient(180deg, rgba(24,24,27,0.96) 0%, rgba(9,9,11,0.99) 100%)'
+    ? 'linear-gradient(180deg, rgba(35,28,42,0.96) 0%, rgba(20,17,23,0.99) 100%)'
     : isLegendary
-      ? 'linear-gradient(180deg, rgba(124,45,18,0.94) 0%, rgba(45,15,5,0.98) 100%)'
+      ? 'linear-gradient(180deg, rgba(112,56,22,0.94) 0%, rgba(48,22,9,0.98) 100%)'
       : isMythic
-        ? 'linear-gradient(180deg, rgba(88,28,135,0.94) 0%, rgba(28,7,54,0.98) 100%)'
+        ? 'linear-gradient(180deg, rgba(78,34,116,0.94) 0%, rgba(36,15,58,0.98) 100%)'
         : isToxicCursed
-          ? 'linear-gradient(180deg, rgba(6,78,59,0.94) 0%, rgba(2,44,34,0.98) 100%)'
+          ? 'linear-gradient(180deg, rgba(10,76,56,0.94) 0%, rgba(5,40,30,0.98) 100%)'
           : isCelestialDivine
-            ? 'linear-gradient(180deg, rgba(131,24,67,0.94) 0%, rgba(62,10,32,0.98) 100%)'
+            ? 'linear-gradient(180deg, rgba(120,24,52,0.94) 0%, rgba(54,10,24,0.98) 100%)'
             : roleStyle.panelBg;
 
   const headerBg = isShadow
-    ? 'linear-gradient(180deg, rgba(9,9,11,0.78) 0%, rgba(24,24,27,0.52) 100%)'
+    ? 'linear-gradient(180deg, rgba(20,17,23,0.72) 0%, rgba(35,28,42,0.48) 100%)'
     : isLegendary
-      ? 'linear-gradient(180deg, rgba(254,243,199,0.62) 0%, rgba(245,158,11,0.34) 100%)'
+      ? 'linear-gradient(180deg, rgba(255,246,233,0.58) 0%, rgba(245,185,74,0.34) 100%)'
       : isToxicCursed
-        ? 'linear-gradient(180deg, rgba(4,47,36,0.62) 0%, rgba(5,150,105,0.32) 100%)'
+        ? 'linear-gradient(180deg, rgba(5,40,30,0.6) 0%, rgba(16,185,129,0.3) 100%)'
         : isCelestialDivine
-          ? 'linear-gradient(180deg, rgba(80,7,36,0.56) 0%, rgba(219,39,119,0.32) 100%)'
+          ? 'linear-gradient(180deg, rgba(78,12,32,0.56) 0%, rgba(242,107,122,0.32) 100%)'
           : roleStyle.headerBg;
 
-  const roundedClass = isLarge || isPack ? 'rounded-[15px]' : isClash ? 'rounded-[13px]' : 'rounded-[11px]';
+  const roundedClass = isLarge || isPack ? 'rounded-[18px]' : isClash ? 'rounded-[14px]' : 'rounded-[12px]';
 
   const topRimColor = isWounded
-    ? 'rgba(252, 165, 165, 0.92)'
+    ? 'rgba(255, 143, 163, 0.92)'
     : isShadow
-      ? 'rgba(244, 244, 245, 0.72)'
+      ? 'rgba(255, 246, 233, 0.7)'
       : isMythic
-        ? '#E9D5FF'
+        ? '#F5E8FF'
         : isLegendary
-          ? '#FEF3C7'
+          ? '#FFF6E9'
           : isToxicCursed
-            ? '#A3E635'
+            ? '#A7F3D0'
             : isCelestialDivine
-              ? '#FDE68A'
+              ? '#FFD479'
               : roleStyle.borderTop;
 
   const bottomEdgeColor = isWounded
     ? '#7F1D1D'
     : isShadow
-      ? '#09090B'
+      ? '#141117'
       : isLegendary
-        ? '#9A3412'
+        ? '#7C3C14'
         : isMythic
-          ? '#3B0764'
+          ? '#3B1564'
           : isToxicCursed
-            ? '#022C22'
+            ? '#053B2C'
             : isCelestialDivine
-              ? '#500724'
+              ? '#681229'
               : roleStyle.borderBot;
 
   const haloGradient = isShadow
-    ? 'linear-gradient(180deg, #F4F4F5 0%, #FF2A5F 52%, #09090B 100%)'
+    ? 'linear-gradient(180deg, #FFF6E9 0%, #F26B7A 52%, #141117 100%)'
     : isMythic
-      ? 'linear-gradient(180deg, #E9D5FF 0%, #9333EA 55%, #34D399 100%)'
+      ? 'linear-gradient(180deg, #F5E8FF 0%, #A855F7 55%, #3DDC97 100%)'
       : isLegendary
-        ? 'linear-gradient(180deg, #FEF08A 0%, #F59E0B 55%, #EA580C 100%)'
+        ? 'linear-gradient(180deg, #FFF6E9 0%, #F5B94A 55%, #C76D28 100%)'
         : isToxicCursed
-          ? 'linear-gradient(180deg, #A3E635 0%, #059669 55%, #064E3B 100%)'
+          ? 'linear-gradient(180deg, #A7F3D0 0%, #3DDC97 55%, #065F46 100%)'
           : isCelestialDivine
-            ? 'linear-gradient(180deg, #FDE68A 0%, #DB2777 55%, #831843 100%)'
+            ? 'linear-gradient(180deg, #FFD479 0%, #F26B7A 55%, #9F1239 100%)'
             : roleStyle.haloGradient;
 
   const headerNameClass = isLegendary ? 'text-[#18181B]' : 'text-[#FFFFFF]';
@@ -853,7 +853,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
 
             {/* 2) DEEP RECESSED ART WINDOW WITH INNER BEVEL, AO SHADOW & DIAGONAL GLOSS */}
             <div
-              className={`relative w-full overflow-hidden flex items-center justify-center bg-[#06040D] shrink-0 border border-[#030208] ${
+              className={`relative w-full overflow-hidden flex items-center justify-center bg-[#16111C] shrink-0 border border-[#141117] ${
                 isSlot
                   ? 'h-[43px] rounded-[6px]'
                   : isHand6
@@ -1126,7 +1126,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
 
           {/* 4) LIQUID PILL HP BAR + CLEAN NON-OVERLAPPING FOOTER */}
           <div
-            className={`relative z-10 w-full shrink-0 bg-[#05030D]/95 border-t border-black/85 ${
+            className={`relative z-10 w-full shrink-0 bg-[#1A1420]/95 border-t border-[#141117]/85 ${
               showFooterBarMeta
                 ? isLarge
                   ? 'px-2 pt-[4px] pb-[5px] flex flex-col gap-[3px]'
@@ -1142,7 +1142,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
               <div className="flex items-center justify-between leading-none tabular-nums">
                 <span
                   data-testid="card-serial-supply"
-                  className={`font-extrabold tracking-[0.11em] uppercase text-white/65 truncate ${
+                  className={`font-extrabold tracking-[0.11em] uppercase text-[#FFF6E9]/72 truncate ${
                     isLarge ? 'text-[6.2px]' : isPack ? 'text-[5.2px]' : 'text-[4.5px]'
                   }`}
                 >
@@ -1155,14 +1155,14 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                 <span
                   className={`font-black ${
                     isLowHp || isWounded
-                      ? 'text-[#FCA5A5]'
+                      ? 'text-[#FF8FA3]'
                       : isShadow
-                        ? 'text-[#E4E4E7]'
+                        ? 'text-[#FFF6E9]'
                         : role === 'STRIKE'
-                          ? 'text-[#FED7AA]'
+                          ? 'text-[#FFD479]'
                           : role === 'GUARD'
-                            ? 'text-[#BAE6FD]'
-                            : 'text-[#E9D5FF]'
+                            ? 'text-[#9CE3FB]'
+                            : 'text-[#A7F3D0]'
                   } ${isLarge ? 'text-[6.8px]' : isPack ? 'text-[5.8px]' : 'text-[5px]'}`}
                 >
                   HP {displayHp}/{effectiveMaxHp}
@@ -1173,7 +1173,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             {/* Liquid Pill Capsule Well */}
             <div
               aria-label={`Card HP ${displayHp} of ${effectiveMaxHp}`}
-              className={`relative w-full rounded-full bg-[#030108] overflow-hidden p-[1px] ${
+              className={`relative w-full rounded-full bg-[#141117] overflow-hidden p-[1px] ${
                 isLarge
                   ? 'h-[9px]'
                   : isPack || isClash
@@ -1184,7 +1184,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
               }`}
               style={{
                 boxShadow:
-                  'inset 0 1.5px 2px rgba(0, 0, 0, 0.94), inset 0 -0.5px 0 rgba(255, 255, 255, 0.12)',
+                  'inset 0 1.5px 2px rgba(10, 7, 14, 0.94), inset 0 -0.5px 0 rgba(255, 246, 233, 0.14)',
               }}
             >
               {/* Liquid Fill Gradient */}
@@ -1199,14 +1199,14 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   background: isShattered
                     ? '#450A0A'
                     : isLowHp
-                      ? 'linear-gradient(90deg, #450A0A 0%, #B91C1C 45%, #EF4444 82%, #FCA5A5 100%)'
+                      ? 'linear-gradient(90deg, #6E1726 0%, #E03E52 50%, #FF8FA3 100%)'
                       : isShadow
-                        ? 'linear-gradient(90deg, #27272A 0%, #71717A 52%, #D4D4D8 86%, #FFFFFF 100%)'
+                        ? 'linear-gradient(90deg, #3A3142 0%, #7C6E8C 52%, #FFF6E9 100%)'
                         : role === 'STRIKE'
-                          ? 'linear-gradient(90deg, #7C2D12 0%, #EA580C 48%, #F97316 82%, #FDBA74 100%)'
+                          ? 'linear-gradient(90deg, #A63B3A 0%, #F26B7A 48%, #FFD479 100%)'
                           : role === 'GUARD'
-                            ? 'linear-gradient(90deg, #0C4A6E 0%, #0284C7 48%, #22D3EE 84%, #BAE6FD 100%)'
-                            : 'linear-gradient(90deg, #4C1D95 0%, #7C3AED 48%, #A855F7 84%, #E9D5FF 100%)',
+                            ? 'linear-gradient(90deg, #1E40AF 0%, #3B82F6 48%, #6BCBEF 100%)'
+                            : 'linear-gradient(90deg, #5B21B6 0%, #A855F7 52%, #3DDC97 100%)',
                 }}
               >
                 {/* Tiny Solid Liquid Bubbles / Ripple Highlights */}

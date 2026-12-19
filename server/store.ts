@@ -32,6 +32,7 @@ import {
   type MatchmakingOpponentInfo,
   type PlayerRank,
   type PlayerState,
+  type RecentRivalEntry,
   type ShadowCard,
   type StoreItemDef,
   type StoreItemId,
@@ -1236,6 +1237,40 @@ export function toClientPlayerState(db: DatabaseState, playerId: string): Player
     return id;
   });
 
+  const recentRivals: RecentRivalEntry[] = Object.values(db.battles ?? {})
+    .filter((b) => b.status === 'FINISHED' && Array.isArray(b.player_ids) && b.player_ids.includes(playerId))
+    .sort(
+      (a, b) =>
+        Date.parse(b.updated_at || b.created_at || '0') -
+        Date.parse(a.updated_at || a.created_at || '0'),
+    )
+    .slice(0, 8)
+    .map((b) => {
+      const isHost = b.player_ids[0] === playerId;
+      const duel = b.duel_state;
+      const won = isHost ? duel?.winner === 'PLAYER' : duel?.winner === 'OPPONENT';
+      const oppRankRaw = duel?.opponentRank;
+      const validRank: PlayerRank =
+        oppRankRaw === 'D' ||
+        oppRankRaw === 'C' ||
+        oppRankRaw === 'B' ||
+        oppRankRaw === 'A' ||
+        oppRankRaw === 'S' ||
+        oppRankRaw === 'ASCENDED'
+          ? oppRankRaw
+          : 'E';
+      return {
+        id: b.battle_id,
+        name: duel?.opponentName || '@Vex',
+        rank: validRank,
+        won: Boolean(won),
+        isBot: Boolean(
+          (duel?.opponentRankLabel ?? '').includes('BOT') || b.player_ids.length <= 1,
+        ),
+        playedAt: b.updated_at || b.created_at,
+      };
+    });
+
   return {
     username: p.username || '@Hunter',
     avatarUrl: p.avatar_url ?? null,
@@ -1291,6 +1326,7 @@ export function toClientPlayerState(db: DatabaseState, playerId: string): Player
     eliteAuraUnlocked: Boolean(p.elite_aura_unlocked),
     emotePackUnlocked: Boolean(p.emote_pack_unlocked),
     founderBundleUnlocked: Boolean(p.founder_bundle_unlocked),
+    recentRivals,
   };
 }
 

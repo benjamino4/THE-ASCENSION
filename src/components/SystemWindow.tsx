@@ -14,36 +14,36 @@ const THEME_STYLES: Record<
   }
 > = {
   system: {
-    accent: '#67E8F9',
-    bounce: '#7C3AED',
-    rimTopLeft: '#E0F2FE',
-    headerText: 'text-[#F8FAFC]',
-    nodeFill: '#06B6D4',
-    nodeRim: '#E0F2FE',
+    accent: '#FFD479',
+    bounce: '#F26B7A',
+    rimTopLeft: '#FFF6E9',
+    headerText: 'text-[#FFF6E9]',
+    nodeFill: '#F5B94A',
+    nodeRim: '#FFF6E9',
   },
   scenario: {
-    accent: '#A78BFA',
-    bounce: '#991B1B',
-    rimTopLeft: '#E9D5FF',
-    headerText: 'text-[#F8FAFC]',
-    nodeFill: '#8B5CF6',
-    nodeRim: '#DDD6FE',
+    accent: '#F5B94A',
+    bounce: '#F26B7A',
+    rimTopLeft: '#FFF6E9',
+    headerText: 'text-[#FFD479]',
+    nodeFill: '#F26B7A',
+    nodeRim: '#FFF6E9',
   },
   ascended: {
-    accent: '#FDE68A',
-    bounce: '#7C3AED',
-    rimTopLeft: '#FEF3C7',
-    headerText: 'text-[#FDE68A]',
-    nodeFill: '#F59E0B',
-    nodeRim: '#FFFBEB',
+    accent: '#FFD479',
+    bounce: '#3DDC97',
+    rimTopLeft: '#FFF6E9',
+    headerText: 'text-[#FFD479]',
+    nodeFill: '#F5B94A',
+    nodeRim: '#FFF6E9',
   },
   danger: {
-    accent: '#FCA5A5',
-    bounce: '#5B21B6',
-    rimTopLeft: '#FEE2E2',
-    headerText: 'text-[#F8FAFC]',
-    nodeFill: '#EF4444',
-    nodeRim: '#FECACA',
+    accent: '#FF8FA3',
+    bounce: '#F26B7A',
+    rimTopLeft: '#FFF6E9',
+    headerText: 'text-[#FFF6E9]',
+    nodeFill: '#F26B7A',
+    nodeRim: '#FFF6E9',
   },
 };
 
@@ -82,8 +82,8 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className={`rpg-contain absolute inset-0 z-40 flex items-center justify-center bg-[#060312]/90 ${
-        compactArena ? 'p-1.5 pb-[60px]' : 'p-3 pb-[64px]'
+      className={`rpg-contain absolute inset-0 z-40 flex items-center justify-center bg-[#141117]/92 ${
+        compactArena ? 'p-1.5 pb-[62px]' : 'p-2.5 pb-[66px]'
       }`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -94,39 +94,38 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
           noScrollBody ? 'h-full flex flex-col' : 'max-h-full'
         }`}
       >
-        {/* Soft cast shadow polygon offset down-right */}
+        {/* Solid cast shadow offset down-right */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 translate-x-[4px] translate-y-[6px] rounded-2xl bg-[#020108]/95"
+          className="pointer-events-none absolute inset-0 translate-x-[4px] translate-y-[6px] rounded-[26px] bg-[#0D0A10]/95"
         />
 
-        {/* Clean Rounded Dark-Violet Panel (hairline 1px metallic rim, NO backdrop-filter) */}
+        {/* Warm Cocoa/Plum Rounded Panel */}
         <div
-          className={`rpg-reliquary-panel relative w-full rounded-2xl flex flex-col overflow-hidden ${
+          className={`rpg-reliquary-panel relative w-full rounded-[26px] flex flex-col overflow-hidden ${
             noScrollBody ? 'flex-1 min-h-0' : 'max-h-[calc(100dvh-78px)]'
           }`}
           style={{
-            background: `radial-gradient(circle at 14% 8%, ${palette.accent}1A, transparent 48%), radial-gradient(circle at 92% 94%, ${palette.bounce}24, transparent 52%), linear-gradient(172deg, #170E36 0%, #0D0722 58%, #070414 100%)`,
-            border: `1px solid ${palette.accent}45`,
-            borderTopColor: `${palette.rimTopLeft}88`,
+            background: `radial-gradient(circle at 14% 8%, ${palette.accent}1C, transparent 48%), radial-gradient(circle at 92% 94%, ${palette.bounce}1A, transparent 52%), linear-gradient(172deg, #271E30 0%, #1F1826 58%, #18121E 100%)`,
+            border: '1.5px solid rgba(255, 246, 233, 0.16)',
+            boxShadow: 'inset 1px 1.5px 0 rgba(255, 246, 233, 0.2)',
           }}
         >
-          {/* Sleek Header Rail */}
+          {/* Sleek Warm Header Rail */}
           <div
-            className="relative z-20 shrink-0 h-10 px-4 flex items-center justify-between border-b border-white/10"
+            className="relative z-20 shrink-0 h-11 px-4 flex items-center justify-between border-b border-[#FFF6E9]/10"
             style={{
               background:
-                'linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(16,9,38,0.65) 100%)',
+                'linear-gradient(180deg, rgba(255,246,233,0.06) 0%, rgba(26,20,32,0.68) 100%)',
             }}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <svg viewBox="0 0 16 16" fill="none" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
-                <polygon points="8,1 15,8 8,15 1,8" fill="#060312" stroke={palette.nodeRim} strokeWidth="1" />
-                <polygon points="8,3 13,8 8,13 3,8" fill={palette.nodeFill} />
-                <polygon points="8,3 8,8 3,8" fill="#FFFFFF" fillOpacity="0.65" />
+              <svg viewBox="0 0 16 16" fill="none" className="w-4 h-4 shrink-0" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.8" fill={palette.nodeFill} stroke="#141117" strokeWidth="1.8" />
+                <circle cx="6.2" cy="6.2" r="2" fill={palette.nodeRim} fillOpacity="0.85" />
               </svg>
               <span
-                className={`rpg-engraved-title text-xs font-black tracking-[0.18em] uppercase truncate ${palette.headerText}`}
+                className={`rpg-display-font text-[13px] font-black tracking-[0.06em] uppercase truncate ${palette.headerText}`}
               >
                 {title}
               </span>
@@ -139,7 +138,7 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
                 onClose();
               }}
               aria-label="Close system window"
-              className="btn-close-rune w-7.5 h-7.5 -mr-1 rounded-full flex items-center justify-center text-[#E2E8F0] hover:text-[#FFFFFF] hover:brightness-125 cursor-pointer"
+              className="btn-close-rune w-8 h-8 -mr-1 rounded-full flex items-center justify-center text-[#FFF6E9] hover:brightness-110 cursor-pointer active:scale-95 transition-transform"
             >
               <CloseRuneIcon className="w-6 h-6" />
             </button>
@@ -148,7 +147,7 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
           {backgroundSigil && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-35 z-0"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-25 z-0"
             >
               {backgroundSigil}
             </div>

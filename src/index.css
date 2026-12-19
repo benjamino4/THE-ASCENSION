@@ -15,8 +15,8 @@
     width: 100%;
     overflow: hidden;
     overscroll-behavior: none;
-    background-color: #0A0A0E;
-    color: #F8FAFC;
+    background-color: #141117;
+    color: #FFF6E9;
     font-family: var(--font-sans);
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
@@ -472,19 +472,24 @@
     contain: layout paint;
   }
 
-  /* 2D Liquid-in-Glass Material System (ZERO backdrop-filter, ZERO blur/feTurbulence) */
+  /* 2D Warm Collectible Surface System (ZERO backdrop-filter, ZERO blur/feTurbulence) */
   .rpg-liquid-glass {
     position: relative;
     overflow: hidden;
-    background:
-      radial-gradient(ellipse 52% 42% at 14% 16%, rgba(103, 232, 249, 0.18) 0%, transparent 72%),
-      radial-gradient(ellipse 56% 46% at 88% 86%, rgba(139, 92, 246, 0.22) 0%, transparent 74%),
-      linear-gradient(155deg, rgba(26, 16, 48, 0.82) 0%, rgba(12, 8, 26, 0.92) 100%);
-    border-top: 1px solid rgba(103, 232, 249, 0.52);
-    border-left: 1px solid rgba(103, 232, 249, 0.36);
-    border-right: 1px solid rgba(139, 92, 246, 0.44);
-    border-bottom: 1.5px solid rgba(139, 92, 246, 0.58);
-    box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.32);
+    background-color: #1C1422;
+    background-image:
+      repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.024) 0px, rgba(255, 246, 233, 0.024) 1px, transparent 1px, transparent 5px),
+      radial-gradient(ellipse 56% 44% at 14% 14%, rgba(245, 185, 74, 0.14) 0%, transparent 72%),
+      radial-gradient(ellipse 58% 48% at 88% 86%, rgba(242, 107, 122, 0.12) 0%, transparent 74%),
+      linear-gradient(160deg, #251D2C 0%, #1A1420 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.34);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.28);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2px solid rgba(10, 6, 14, 0.94);
+    box-shadow:
+      inset 1px 1px 0 rgba(255, 246, 233, 0.24),
+      inset -1px -2px 0 rgba(10, 6, 14, 0.52),
+      4px 5px 0 rgba(10, 6, 14, 0.72);
   }
 
   .rpg-liquid-glass::before {
@@ -492,11 +497,11 @@
     position: absolute;
     inset: 0 0 auto 0;
     height: 36%;
-    border-radius: 0 0 58% 42% / 0 0 16px 10px;
+    clip-path: polygon(0 0, 82% 0, 48% 100%, 0 78%);
     background: linear-gradient(
       172deg,
-      rgba(255, 255, 255, 0.15) 0%,
-      rgba(224, 242, 254, 0.06) 54%,
+      rgba(255, 246, 233, 0.11) 0%,
+      rgba(255, 212, 121, 0.04) 54%,
       transparent 100%
     );
     pointer-events: none;
@@ -511,8 +516,8 @@
     right: 6px;
     height: 8px;
     background:
-      radial-gradient(circle at 3px 3px, rgba(255, 255, 255, 0.88) 0 1.4px, transparent 1.7px),
-      radial-gradient(circle at calc(100% - 4px) 3.5px, rgba(224, 242, 254, 0.78) 0 1.1px, transparent 1.4px);
+      radial-gradient(circle at 3px 3px, rgba(255, 246, 233, 0.76) 0 1.4px, transparent 1.7px),
+      radial-gradient(circle at calc(100% - 4px) 3.5px, rgba(255, 212, 121, 0.62) 0 1.1px, transparent 1.4px);
     pointer-events: none;
     z-index: 1;
   }
@@ -522,19 +527,24 @@
     z-index: 2;
   }
 
-  /* Deck 2D Liquid-Glass System (thick glass body, wet meniscus rim, gloss sheen, corner droplets, zero blur) */
+  /* Warm Cocoa Collectible Panel System (paper grain, cream inner rim, zero blur) */
   .df-liquid-panel {
     position: relative;
     overflow: hidden;
-    background: linear-gradient(155deg, rgba(20, 14, 38, 0.84) 0%, rgba(8, 6, 18, 0.94) 100%);
-    border-top: 1px solid rgba(254, 243, 199, 0.62);
-    border-left: 1px solid rgba(253, 230, 138, 0.42);
-    border-right: 1px solid rgba(139, 92, 246, 0.56);
-    border-bottom: 1.5px solid rgba(103, 232, 249, 0.48);
+    background-color: #1E1624;
+    background-image:
+      repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.026) 0px, rgba(255, 246, 233, 0.026) 1px, transparent 1px, transparent 5px),
+      radial-gradient(ellipse 62% 48% at 12% 10%, rgba(245, 185, 74, 0.14) 0%, transparent 70%),
+      radial-gradient(ellipse 56% 48% at 90% 90%, rgba(242, 107, 122, 0.11) 0%, transparent 72%),
+      linear-gradient(160deg, #271E30 0%, #1A1420 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.42);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.3);
+    border-right: 1.5px solid rgba(12, 8, 16, 0.88);
+    border-bottom: 2.5px solid rgba(10, 6, 14, 0.94);
     box-shadow:
-      inset 0 1.5px 0 rgba(255, 247, 237, 0.34),
-      inset 1.5px 0 0 rgba(253, 230, 138, 0.28),
-      0 7px 0 rgba(4, 2, 12, 0.62);
+      inset 1.5px 1.5px 0 rgba(255, 246, 233, 0.24),
+      inset -1.5px -2px 0 rgba(10, 6, 14, 0.56),
+      4px 6px 0 rgba(10, 6, 14, 0.78);
   }
 
   .df-liquid-panel::before {
@@ -545,8 +555,8 @@
     clip-path: polygon(0 0, 88% 0, 56% 100%, 0 74%);
     background: linear-gradient(
       168deg,
-      rgba(255, 255, 255, 0.13) 0%,
-      rgba(254, 243, 199, 0.05) 52%,
+      rgba(255, 246, 233, 0.11) 0%,
+      rgba(255, 212, 121, 0.04) 52%,
       transparent 100%
     );
     pointer-events: none;
@@ -561,8 +571,8 @@
     right: 7px;
     height: 7px;
     background:
-      radial-gradient(ellipse 4px 2px at 4px 3px, rgba(255, 255, 255, 0.94) 0 78%, transparent 100%),
-      radial-gradient(ellipse 3px 1.6px at calc(100% - 4px) 3.5px, rgba(254, 243, 199, 0.86) 0 78%, transparent 100%);
+      radial-gradient(ellipse 4px 2px at 4px 3px, rgba(255, 246, 233, 0.82) 0 78%, transparent 100%),
+      radial-gradient(ellipse 3px 1.6px at calc(100% - 4px) 3.5px, rgba(255, 212, 121, 0.72) 0 78%, transparent 100%);
     pointer-events: none;
     z-index: 2;
   }
@@ -577,16 +587,16 @@
     overflow: hidden;
     border-radius: 50%;
     background:
-      radial-gradient(ellipse 68% 60% at 50% 42%, rgba(44, 28, 78, 0.55) 0%, rgba(10, 6, 22, 0.94) 84%),
-      linear-gradient(170deg, rgba(22, 15, 42, 0.9) 0%, rgba(6, 4, 14, 0.98) 100%);
-    border-top: 1.5px solid rgba(254, 243, 199, 0.72);
-    border-left: 1px solid rgba(253, 230, 138, 0.46);
-    border-right: 1px solid rgba(139, 92, 246, 0.58);
-    border-bottom: 2px solid rgba(103, 232, 249, 0.48);
+      radial-gradient(ellipse 68% 60% at 50% 42%, rgba(245, 185, 74, 0.24) 0%, rgba(35, 28, 42, 0.96) 78%),
+      linear-gradient(170deg, #2D2336 0%, #16101B 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.56);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.38);
+    border-right: 1.5px solid rgba(242, 107, 122, 0.34);
+    border-bottom: 2.5px solid rgba(10, 6, 14, 0.95);
     box-shadow:
-      inset 0 2px 0 rgba(255, 247, 237, 0.36),
-      inset 0 -3px 0 rgba(3, 1, 10, 0.65),
-      0 6px 0 rgba(3, 1, 10, 0.9);
+      inset 0 2px 0 rgba(255, 246, 233, 0.28),
+      inset 0 -3px 0 rgba(10, 6, 14, 0.72),
+      0 5px 0 rgba(10, 6, 14, 0.9);
   }
 
   .df-liquid-pedestal::before {
@@ -595,7 +605,7 @@
     inset: 2px 24px auto 24px;
     height: 46%;
     border-radius: 50%;
-    background: linear-gradient(176deg, rgba(255, 255, 255, 0.19) 0%, transparent 100%);
+    background: linear-gradient(176deg, rgba(255, 246, 233, 0.16) 0%, transparent 100%);
     pointer-events: none;
     z-index: 1;
   }
@@ -608,8 +618,8 @@
     right: 44px;
     height: 6px;
     background:
-      radial-gradient(ellipse 4.5px 1.8px at 6px 2.5px, rgba(255, 255, 255, 0.94) 0 78%, transparent 100%),
-      radial-gradient(ellipse 3.2px 1.5px at calc(100% - 8px) 3px, rgba(254, 243, 199, 0.88) 0 78%, transparent 100%);
+      radial-gradient(ellipse 4.5px 1.8px at 6px 2.5px, rgba(255, 246, 233, 0.86) 0 78%, transparent 100%),
+      radial-gradient(ellipse 3.2px 1.5px at calc(100% - 8px) 3px, rgba(255, 212, 121, 0.78) 0 78%, transparent 100%);
     pointer-events: none;
     z-index: 2;
   }
@@ -618,9 +628,9 @@
     position: relative;
     overflow: hidden;
     box-shadow:
-      inset 0 1.5px 0 rgba(255, 247, 237, 0.32),
-      inset 1px 0 0 rgba(253, 230, 138, 0.22),
-      0 5px 0 rgba(4, 2, 12, 0.78);
+      inset 0 1.5px 0 rgba(255, 246, 233, 0.32),
+      inset 1px 0 0 rgba(255, 212, 121, 0.22),
+      3px 4px 0 rgba(10, 6, 14, 0.82);
   }
 
   .df-liquid-row::before {
@@ -629,7 +639,7 @@
     inset: 0 0 auto 0;
     height: 42%;
     clip-path: polygon(0 0, 74% 0, 38% 100%, 0 100%);
-    background: linear-gradient(170deg, rgba(255, 255, 255, 0.13) 0%, transparent 100%);
+    background: linear-gradient(170deg, rgba(255, 246, 233, 0.13) 0%, transparent 100%);
     pointer-events: none;
     z-index: 1;
   }
@@ -642,8 +652,8 @@
     right: 8px;
     height: 6px;
     background:
-      radial-gradient(ellipse 3.5px 1.8px at 3px 2.5px, rgba(255, 255, 255, 0.9) 0 78%, transparent 100%),
-      radial-gradient(ellipse 2.5px 1.4px at calc(100% - 4px) 2.5px, rgba(224, 242, 254, 0.82) 0 78%, transparent 100%);
+      radial-gradient(ellipse 3.5px 1.8px at 3px 2.5px, rgba(255, 246, 233, 0.82) 0 78%, transparent 100%),
+      radial-gradient(ellipse 2.5px 1.4px at calc(100% - 4px) 2.5px, rgba(255, 212, 121, 0.72) 0 78%, transparent 100%);
     pointer-events: none;
     z-index: 2;
   }
@@ -653,343 +663,365 @@
     z-index: 3;
   }
 
-  /* Clean dark-violet reliquary panel (2D liquid-glass rim, ZERO backdrop-filter) */
+  /* Warm cocoa collectible card & tray panels (zero blur) */
   .rpg-reliquary-panel {
-    background:
-      radial-gradient(ellipse 46% 36% at 14% 12%, rgba(103, 232, 249, 0.14) 0%, transparent 70%),
-      radial-gradient(ellipse 52% 40% at 88% 90%, rgba(139, 92, 246, 0.2) 0%, transparent 72%),
-      linear-gradient(
-        165deg,
-        rgba(26, 16, 56, 0.96) 0%,
-        rgba(13, 8, 32, 0.98) 58%,
-        rgba(7, 4, 18, 0.99) 100%
-      );
-    border-top: 1px solid rgba(103, 232, 249, 0.48);
-    border-left: 1px solid rgba(103, 232, 249, 0.28);
-    border-right: 1px solid rgba(139, 92, 246, 0.48);
-    border-bottom: 1.5px solid rgba(139, 92, 246, 0.52);
-    box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.26);
+    background-color: #1D1523;
+    background-image:
+      repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.024) 0px, rgba(255, 246, 233, 0.024) 1px, transparent 1px, transparent 5px),
+      radial-gradient(ellipse 52% 40% at 14% 10%, rgba(245, 185, 74, 0.14) 0%, transparent 70%),
+      radial-gradient(ellipse 54% 42% at 88% 90%, rgba(242, 107, 122, 0.12) 0%, transparent 72%),
+      linear-gradient(165deg, #271E2F 0%, #1B1422 58%, #15101A 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.36);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.28);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.86);
+    border-bottom: 2.5px solid rgba(10, 6, 14, 0.94);
+    box-shadow:
+      inset 1px 1px 0 rgba(255, 246, 233, 0.24),
+      4px 6px 0 rgba(10, 6, 14, 0.78);
   }
 
   .rpg-reliquary-tablet {
     position: relative;
     overflow: hidden;
-    background:
-      radial-gradient(ellipse 48% 42% at 15% 18%, rgba(103, 232, 249, 0.14) 0%, transparent 72%),
-      radial-gradient(ellipse 52% 44% at 86% 84%, rgba(139, 92, 246, 0.18) 0%, transparent 72%),
-      linear-gradient(
-        155deg,
-        rgba(26, 16, 48, 0.84) 0%,
-        rgba(12, 8, 26, 0.94) 100%
-      );
-    border-top: 1px solid rgba(103, 232, 249, 0.46);
-    border-left: 1px solid rgba(103, 232, 249, 0.3);
-    border-right: 1px solid rgba(139, 92, 246, 0.44);
-    border-bottom: 1.5px solid rgba(139, 92, 246, 0.54);
-    box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.28);
+    background-color: #201827;
+    background-image:
+      repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.022) 0px, rgba(255, 246, 233, 0.022) 1px, transparent 1px, transparent 5px),
+      radial-gradient(ellipse 54% 42% at 14% 16%, rgba(245, 185, 74, 0.13) 0%, transparent 72%),
+      radial-gradient(ellipse 52% 44% at 86% 84%, rgba(242, 107, 122, 0.11) 0%, transparent 72%),
+      linear-gradient(155deg, #281F31 0%, #1B1422 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.32);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.24);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.82);
+    border-bottom: 2px solid rgba(10, 6, 14, 0.92);
+    box-shadow:
+      inset 1px 1px 0 rgba(255, 246, 233, 0.2),
+      2px 4px 0 rgba(10, 6, 14, 0.68);
   }
 
   .rpg-reliquary-chamfer-sm {
-    clip-path: polygon(
-      8px 0,
-      calc(100% - 8px) 0,
-      100% 8px,
-      100% calc(100% - 8px),
-      calc(100% - 8px) 100%,
-      8px 100%,
-      0 calc(100% - 8px),
-      0 8px
-    );
+    border-radius: 16px;
   }
 
   .rpg-obsidian-frame {
-    background: linear-gradient(168deg, rgba(18, 11, 42, 0.97) 0%, rgba(7, 4, 18, 0.99) 100%);
-    border: 1px solid rgba(167, 139, 250, 0.5);
+    background: linear-gradient(168deg, #251D2C 0%, #17111D 100%);
+    border: 1.5px solid rgba(255, 212, 121, 0.34);
   }
 
   .rpg-orb-chamfer {
-    clip-path: polygon(
-      10px 0,
-      calc(100% - 10px) 0,
-      100% 10px,
-      100% calc(100% - 10px),
-      calc(100% - 10px) 100%,
-      10px 100%,
-      0 calc(100% - 10px),
-      0 10px
-    );
+    border-radius: 20px;
   }
 
   .rpg-keystone-slab {
-    clip-path: polygon(18px 0, calc(100% - 18px) 0, 100% 42%, calc(100% - 12px) 100%, 12px 100%, 0 42%);
-    background: linear-gradient(176deg, #2B2452 0%, #120B2B 48%, #070414 100%);
+    border-radius: 20px;
+    background: linear-gradient(176deg, #2B2134 0%, #1E1626 52%, #15101B 100%);
   }
 
   .rpg-blade-plate {
-    clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+    border-radius: 18px;
     background:
-      radial-gradient(circle at 18% 50%, rgba(239, 68, 68, 0.28), transparent 52%),
-      radial-gradient(circle at 86% 50%, rgba(139, 92, 246, 0.24), transparent 54%),
-      linear-gradient(175deg, rgba(28, 15, 42, 0.96) 0%, rgba(8, 5, 22, 0.99) 100%);
+      radial-gradient(circle at 18% 50%, rgba(242, 107, 122, 0.22), transparent 52%),
+      radial-gradient(circle at 86% 50%, rgba(245, 185, 74, 0.18), transparent 54%),
+      linear-gradient(175deg, #281D2E 0%, #19131F 100%);
   }
 
   .rpg-bevel-cta {
-    clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
-    border-top: 1px solid rgba(224, 242, 254, 0.45);
-    border-left: 1px solid rgba(103, 232, 249, 0.28);
-    border-right: 1px solid rgba(124, 58, 237, 0.35);
-    border-bottom: 2px solid rgba(4, 3, 12, 0.95);
+    border-radius: 18px;
+    border-top: 1.5px solid rgba(255, 246, 233, 0.45);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.32);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2.5px solid rgba(10, 6, 14, 0.95);
   }
 
-  /* DARK-FANTASY MULTI-REALM SCULPTED MATERIAL SYSTEM (ZERO BLUR, ZERO backdrop-filter) */
+  /* WARM MODERN COLLECTIBLE REALMS (ZERO BLUR, ZERO backdrop-filter) */
   .realm-abyssal-rift {
-    background:
-      radial-gradient(ellipse 72% 48% at 50% 42%, rgba(255, 42, 95, 0.22), transparent 62%),
-      radial-gradient(ellipse 78% 54% at 62% 38%, rgba(139, 92, 246, 0.22), transparent 70%),
-      radial-gradient(ellipse 46% 32% at 50% 44%, rgba(255, 183, 3, 0.14), transparent 72%),
-      repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 1px, transparent 1px, transparent 4px),
-      linear-gradient(180deg, #09090D 0%, #0A0A0E 55%, #07070B 100%);
+    background-color: #141117;
+    background-image:
+      radial-gradient(ellipse 74% 48% at 14% 10%, rgba(245, 185, 74, 0.18), transparent 64%),
+      radial-gradient(ellipse 68% 48% at 52% 44%, rgba(242, 107, 122, 0.16), transparent 66%),
+      radial-gradient(ellipse 66% 42% at 86% 86%, rgba(61, 220, 151, 0.10), transparent 70%),
+      radial-gradient(ellipse 56% 42% at 84% 18%, rgba(107, 203, 239, 0.09), transparent 68%),
+      repeating-linear-gradient(45deg, rgba(255, 246, 233, 0.014) 0px, rgba(255, 246, 233, 0.014) 1px, transparent 1px, transparent 5px),
+      linear-gradient(180deg, #16121A 0%, #1C1422 52%, #141117 100%);
   }
 
   .realm-collectors-vault {
-    background:
-      radial-gradient(ellipse 85% 42% at 50% 8%, rgba(16, 185, 129, 0.11), transparent 68%),
-      radial-gradient(ellipse 75% 46% at 80% 90%, rgba(147, 51, 234, 0.1), transparent 72%),
-      linear-gradient(180deg, #111115 0%, #0D0D11 100%);
+    background-color: #141117;
+    background-image:
+      radial-gradient(ellipse 80% 42% at 18% 8%, rgba(245, 185, 74, 0.15), transparent 66%),
+      radial-gradient(ellipse 72% 44% at 82% 88%, rgba(61, 220, 151, 0.11), transparent 70%),
+      repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.012) 0px, rgba(255, 246, 233, 0.012) 1px, transparent 1px, transparent 5px),
+      linear-gradient(180deg, #18131E 0%, #1C1422 52%, #141117 100%);
   }
 
   .vault-deck-tray {
     position: relative;
-    background: linear-gradient(180deg, #18181F 0%, #121218 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.14);
-    border-left: 1px solid rgba(255, 255, 255, 0.06);
-    border-right: 1px solid rgba(0, 0, 0, 0.72);
-    border-bottom: 1.5px solid rgba(0, 0, 0, 0.9);
+    background-color: #211928;
+    background-image:
+      repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.022) 0px, rgba(255, 246, 233, 0.022) 1px, transparent 1px, transparent 5px),
+      linear-gradient(180deg, #271E2E 0%, #1A1420 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.3);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.22);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2.5px solid rgba(10, 6, 14, 0.94);
     box-shadow:
-      inset 0 4px 12px rgba(0, 0, 0, 0.7),
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      0 6px 14px rgba(0, 0, 0, 0.55);
+      inset 1px 1px 0 rgba(255, 246, 233, 0.18),
+      inset 0 -3px 0 rgba(10, 6, 14, 0.55),
+      4px 5px 0 rgba(10, 6, 14, 0.78);
   }
 
   .wallet-stack-card {
-    border-radius: 16px;
-    border-top: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 20px;
+    border-top: 1.5px solid rgba(255, 246, 233, 0.42);
     box-shadow:
-      0 -10px 22px rgba(0, 0, 0, 0.75),
-      inset 0 1px 0 rgba(255, 255, 255, 0.24),
-      0 4px 0 rgba(4, 4, 8, 0.85);
+      0 -8px 0 rgba(10, 6, 14, 0.45),
+      inset 0 1px 0 rgba(255, 246, 233, 0.26),
+      3px 5px 0 rgba(10, 6, 14, 0.86);
   }
 
   .realm-royal-treasury {
-    background:
-      radial-gradient(ellipse 78% 42% at 18% 12%, rgba(251, 191, 36, 0.12), transparent 68%),
-      radial-gradient(ellipse 72% 46% at 86% 86%, rgba(99, 102, 241, 0.11), transparent 72%),
-      linear-gradient(180deg, #0D0D12 0%, #09090D 100%);
+    background-color: #141117;
+    background-image:
+      radial-gradient(ellipse 78% 42% at 18% 12%, rgba(245, 185, 74, 0.18), transparent 68%),
+      radial-gradient(ellipse 72% 46% at 86% 86%, rgba(242, 107, 122, 0.13), transparent 72%),
+      repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.012) 0px, rgba(255, 246, 233, 0.012) 1px, transparent 1px, transparent 5px),
+      linear-gradient(180deg, #19141F 0%, #1C1422 50%, #141117 100%);
   }
 
-  .realm-victory-aurora {
-    background: linear-gradient(170deg, #3B0764 0%, #9D174D 45%, #E11D48 75%, #F59E0B 100%);
+  .realm-victory-aurora,
+  .realm-victory-triumph {
+    background-color: #2B1520;
+    background-image:
+      radial-gradient(ellipse 76% 48% at 22% 16%, rgba(255, 212, 121, 0.44), transparent 66%),
+      radial-gradient(ellipse 72% 52% at 78% 36%, rgba(242, 107, 122, 0.36), transparent 68%),
+      linear-gradient(168deg, #7A371E 0%, #A93E4D 38%, #4F1F3A 76%, #1D1322 100%);
+  }
+
+  .realm-defeat-dusk {
+    background-color: #141117;
+    background-image:
+      radial-gradient(ellipse 70% 48% at 50% 22%, rgba(184, 169, 201, 0.12), transparent 68%),
+      radial-gradient(ellipse 64% 48% at 80% 82%, rgba(242, 107, 122, 0.10), transparent 72%),
+      linear-gradient(172deg, #24192E 0%, #1A1320 56%, #141117 100%);
   }
 
   .df-capsule {
     position: relative;
-    background:
-      radial-gradient(ellipse 68% 48% at 10% 8%, rgba(255, 183, 3, 0.12), transparent 64%),
-      radial-gradient(ellipse 62% 48% at 92% 92%, rgba(139, 92, 246, 0.14), transparent 68%),
-      linear-gradient(156deg, #1E1E26 0%, #121218 56%, #09090D 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.24);
-    border-left: 1px solid rgba(255, 183, 3, 0.26);
-    border-right: 1px solid rgba(139, 92, 246, 0.26);
-    border-bottom: 2px solid rgba(4, 4, 7, 0.96);
+    background-color: #231C2A;
+    background-image:
+      repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.022) 0px, rgba(255, 246, 233, 0.022) 1px, transparent 1px, transparent 5px),
+      radial-gradient(ellipse 68% 48% at 10% 8%, rgba(245, 185, 74, 0.15), transparent 64%),
+      radial-gradient(ellipse 62% 48% at 92% 92%, rgba(242, 107, 122, 0.11), transparent 68%),
+      linear-gradient(156deg, #2A2133 0%, #201827 58%, #18121E 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.34);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.28);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2.5px solid rgba(10, 6, 14, 0.94);
     box-shadow:
-      3px 4px 0 rgba(3, 3, 6, 0.68),
-      inset 0 1px 0 rgba(255, 255, 255, 0.16),
-      inset 0 4px 10px rgba(0, 0, 0, 0.35);
+      3px 4px 0 rgba(10, 6, 14, 0.72),
+      inset 1px 1px 0 rgba(255, 246, 233, 0.2),
+      inset -1px -1px 0 rgba(10, 6, 14, 0.5);
   }
 
   .df-mini-well {
-    background: linear-gradient(160deg, #09090D 0%, #121218 72%, #18181F 100%);
-    border-top: 1px solid rgba(3, 3, 6, 0.95);
-    border-left: 1px solid rgba(3, 3, 6, 0.9);
-    border-right: 1px solid rgba(255, 255, 255, 0.1);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    background: linear-gradient(160deg, #120E16 0%, #191320 72%, #211929 100%);
+    border-top: 1px solid rgba(8, 5, 12, 0.95);
+    border-left: 1px solid rgba(8, 5, 12, 0.9);
+    border-right: 1px solid rgba(255, 246, 233, 0.12);
+    border-bottom: 1px solid rgba(255, 246, 233, 0.16);
     box-shadow:
-      inset 0 2px 6px rgba(0, 0, 0, 0.78),
-      inset -1px -1px 0 rgba(255, 255, 255, 0.08);
+      inset 1px 2px 0 rgba(8, 5, 12, 0.78),
+      inset -1px -1px 0 rgba(255, 246, 233, 0.08);
   }
 
   .df-progress-pill {
     position: relative;
-    background:
-      radial-gradient(ellipse 64% 52% at 8% 10%, rgba(255, 183, 3, 0.1), transparent 65%),
-      radial-gradient(ellipse 64% 52% at 94% 90%, rgba(139, 92, 246, 0.14), transparent 68%),
-      linear-gradient(160deg, #1E1E26 0%, #121218 54%, #09090D 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.22);
-    border-left: 1px solid rgba(255, 183, 3, 0.28);
-    border-right: 1px solid rgba(139, 92, 246, 0.28);
-    border-bottom: 2px solid rgba(4, 4, 8, 0.95);
+    background-color: #231C2A;
+    background-image:
+      repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.022) 0px, rgba(255, 246, 233, 0.022) 1px, transparent 1px, transparent 5px),
+      radial-gradient(ellipse 64% 52% at 8% 10%, rgba(245, 185, 74, 0.16), transparent 65%),
+      radial-gradient(ellipse 64% 52% at 94% 90%, rgba(242, 107, 122, 0.12), transparent 68%),
+      linear-gradient(160deg, #2A2133 0%, #1D1624 58%, #16111B 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.36);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.32);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2.5px solid rgba(10, 6, 14, 0.94);
     box-shadow:
-      3px 4px 0 rgba(3, 3, 6, 0.65),
-      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      4px 5px 0 rgba(10, 6, 14, 0.78),
+      inset 1px 1px 0 rgba(255, 246, 233, 0.18);
   }
 
   .df-ao-channel {
-    background: linear-gradient(180deg, #050508 0%, #0E0E14 100%);
-    border-top: 1.5px solid #020205;
-    border-left: 1px solid #020205;
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.88);
+    background: linear-gradient(180deg, #100C14 0%, #18121E 100%);
+    border-top: 1.5px solid #09060D;
+    border-left: 1px solid #09060D;
+    border-right: 1px solid rgba(255, 246, 233, 0.1);
+    border-bottom: 1px solid rgba(255, 246, 233, 0.14);
+    box-shadow: inset 1px 2px 0 rgba(8, 5, 12, 0.88);
   }
 
   .df-rule-capsule {
-    background: linear-gradient(155deg, #1D1D25 0%, #111117 58%, #09090D 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.26);
-    border-left: 1px solid rgba(255, 42, 95, 0.35);
-    border-right: 1px solid rgba(139, 92, 246, 0.38);
-    border-bottom: 2px solid rgba(4, 4, 8, 0.94);
+    background: linear-gradient(155deg, #292031 0%, #1D1624 58%, #16111C 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.3);
+    border-left: 1.5px solid rgba(242, 107, 122, 0.36);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2px solid rgba(10, 6, 14, 0.94);
     box-shadow:
-      2px 3px 0 rgba(3, 3, 6, 0.65),
-      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      2px 3px 0 rgba(10, 6, 14, 0.72),
+      inset 1px 1px 0 rgba(255, 246, 233, 0.16);
   }
 
   .df-scenario-slab {
-    background: linear-gradient(135deg, #FDE047 0%, #FFB703 44%, #F59E0B 100%);
-    border-top: 1.5px solid rgba(255, 255, 255, 0.82);
-    border-left: 1.5px solid rgba(255, 247, 214, 0.68);
-    border-right: 2px solid #92400E;
-    border-bottom: 3px solid #78350F;
-    color: #110C02;
+    background: linear-gradient(160deg, #FFD479 0%, #F5B94A 52%, #DF8D24 100%);
+    border-top: 2px solid #FFF6E9;
+    border-left: 1.5px solid #FFE8B6;
+    border-right: 2px solid #8F5111;
+    border-bottom: 3.5px solid #6E3B08;
+    color: #201204;
     box-shadow:
-      4px 6px 0 rgba(3, 3, 6, 0.72),
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.56),
-      inset 0 -2px 0 rgba(146, 64, 14, 0.45);
+      3px 5px 0 rgba(10, 6, 14, 0.84),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.58),
+      inset 0 -2px 0 rgba(143, 81, 17, 0.42);
   }
 
   .df-arena-banner {
-    background:
-      radial-gradient(ellipse 46% 88% at 14% 24%, rgba(225, 29, 72, 0.28), transparent 68%),
-      radial-gradient(ellipse 50% 88% at 86% 78%, rgba(139, 92, 246, 0.2), transparent 72%),
-      linear-gradient(164deg, #27131B 0%, #161016 54%, #0C090E 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.22);
-    border-left: 1px solid rgba(225, 29, 72, 0.48);
-    border-right: 1px solid rgba(139, 92, 246, 0.28);
-    border-bottom: 2.5px solid rgba(4, 4, 7, 0.96);
+    background-color: #261B26;
+    background-image:
+      repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.022) 0px, rgba(255, 246, 233, 0.022) 1px, transparent 1px, transparent 5px),
+      radial-gradient(ellipse 46% 88% at 14% 24%, rgba(242, 107, 122, 0.24), transparent 68%),
+      radial-gradient(ellipse 50% 88% at 86% 78%, rgba(245, 185, 74, 0.16), transparent 72%),
+      linear-gradient(164deg, #311D2B 0%, #231826 56%, #18121D 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.3);
+    border-left: 1.5px solid rgba(242, 107, 122, 0.46);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.86);
+    border-bottom: 3px solid rgba(10, 6, 14, 0.94);
     box-shadow:
-      3px 4px 0 rgba(3, 3, 6, 0.66),
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      inset 0 -2px 0 rgba(136, 19, 55, 0.42);
+      3px 5px 0 rgba(10, 6, 14, 0.76),
+      inset 1px 1px 0 rgba(255, 246, 233, 0.18),
+      inset 0 -2px 0 rgba(148, 36, 59, 0.36);
   }
 
   .df-dock-tile {
-    background:
-      radial-gradient(ellipse 70% 50% at 14% 12%, rgba(255, 255, 255, 0.08), transparent 68%),
-      radial-gradient(ellipse 70% 50% at 88% 88%, rgba(139, 92, 246, 0.12), transparent 70%),
-      linear-gradient(156deg, #1F1F28 0%, #121218 58%, #09090D 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.22);
-    border-left: 1px solid rgba(255, 255, 255, 0.14);
-    border-right: 1px solid rgba(0, 0, 0, 0.72);
-    border-bottom: 2.5px solid #050508;
+    background-color: #231C2A;
+    background-image:
+      repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.02) 0px, rgba(255, 246, 233, 0.02) 1px, transparent 1px, transparent 5px),
+      radial-gradient(ellipse 70% 50% at 14% 12%, rgba(255, 212, 121, 0.1), transparent 68%),
+      radial-gradient(ellipse 70% 50% at 88% 88%, rgba(242, 107, 122, 0.1), transparent 70%),
+      linear-gradient(156deg, #2A2133 0%, #1F1827 58%, #17121E 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.3);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.2);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.84);
+    border-bottom: 3px solid #0C0810;
     box-shadow:
-      3px 4px 0 rgba(3, 3, 6, 0.65),
-      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      3px 4px 0 rgba(10, 6, 14, 0.74),
+      inset 1px 1px 0 rgba(255, 246, 233, 0.18);
   }
 
   .df-dock-well {
-    border-top: 1.5px solid rgba(3, 3, 6, 0.92);
-    border-left: 1.5px solid rgba(3, 3, 6, 0.86);
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.82);
+    border-top: 1.5px solid rgba(8, 5, 12, 0.92);
+    border-left: 1.5px solid rgba(8, 5, 12, 0.86);
+    border-right: 1px solid rgba(255, 246, 233, 0.1);
+    border-bottom: 1px solid rgba(255, 246, 233, 0.16);
+    box-shadow: inset 1px 2px 0 rgba(8, 5, 12, 0.84);
   }
 
   .df-nav-dock {
     background:
-      radial-gradient(ellipse 72% 42% at 22% 0%, rgba(255, 183, 3, 0.08), transparent 72%),
-      radial-gradient(ellipse 72% 42% at 82% 100%, rgba(139, 92, 246, 0.12), transparent 74%),
-      linear-gradient(180deg, #1A1A22 0%, #101015 52%, #08080B 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.18);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 4px 8px rgba(0, 0, 0, 0.45);
+      radial-gradient(ellipse 72% 46% at 22% 0%, rgba(245, 185, 74, 0.14), transparent 72%),
+      radial-gradient(ellipse 72% 46% at 82% 100%, rgba(242, 107, 122, 0.12), transparent 74%),
+      linear-gradient(180deg, #292032 0%, #1E1626 56%, #15101B 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.28);
+    border-left: 1px solid rgba(255, 246, 233, 0.16);
+    border-right: 1px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2.5px solid rgba(10, 6, 14, 0.95);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 246, 233, 0.18),
+      0 5px 0 rgba(10, 6, 14, 0.84);
   }
 
-  /* ARENA BORDERLESS TCG PLAYMAT & CLEAN DARK-GLASS CAPSULE SYSTEM */
+  /* WARM TABLETOP COLLECTIBLE ARENA CAPSULES */
   .arena-capsule-opp {
     background:
-      radial-gradient(ellipse 62% 72% at 12% 14%, rgba(154, 85, 24, 0.22), transparent 72%),
-      linear-gradient(164deg, rgba(18, 15, 24, 0.92) 0%, rgba(10, 9, 16, 0.96) 56%, rgba(5, 5, 10, 0.98) 100%);
-    border-top: 1px solid rgba(255, 224, 138, 0.26);
-    border-left: 1px solid rgba(255, 224, 138, 0.16);
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
-    border-bottom: 1.5px solid rgba(2, 2, 6, 0.92);
+      radial-gradient(ellipse 62% 72% at 12% 14%, rgba(242, 107, 122, 0.22), transparent 72%),
+      radial-gradient(ellipse 56% 70% at 88% 86%, rgba(245, 185, 74, 0.14), transparent 72%),
+      linear-gradient(164deg, #2A1D29 0%, #1D1521 56%, #141018 100%);
+    border-top: 1.5px solid rgba(255, 143, 163, 0.42);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.28);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2.5px solid rgba(10, 6, 14, 0.94);
     box-shadow:
-      0 6px 14px rgba(2, 2, 6, 0.56),
-      inset 0 1px 0 rgba(255, 247, 237, 0.12);
+      3px 4px 0 rgba(10, 6, 14, 0.72),
+      inset 1px 1px 0 rgba(255, 246, 233, 0.16);
   }
 
   .arena-capsule-player {
     background:
-      radial-gradient(ellipse 62% 72% at 12% 14%, rgba(22, 78, 99, 0.24), transparent 72%),
-      radial-gradient(ellipse 56% 70% at 88% 86%, rgba(109, 40, 217, 0.16), transparent 72%),
-      linear-gradient(164deg, rgba(14, 17, 28, 0.92) 0%, rgba(8, 10, 18, 0.96) 58%, rgba(4, 5, 10, 0.98) 100%);
-    border-top: 1px solid rgba(103, 232, 249, 0.24);
-    border-left: 1px solid rgba(103, 232, 249, 0.16);
-    border-right: 1px solid rgba(139, 92, 246, 0.18);
-    border-bottom: 1.5px solid rgba(2, 2, 6, 0.92);
+      radial-gradient(ellipse 62% 72% at 12% 14%, rgba(61, 220, 151, 0.2), transparent 72%),
+      radial-gradient(ellipse 56% 70% at 88% 86%, rgba(107, 203, 239, 0.15), transparent 72%),
+      linear-gradient(164deg, #1E252A 0%, #191724 58%, #13111A 100%);
+    border-top: 1.5px solid rgba(61, 220, 151, 0.42);
+    border-left: 1.5px solid rgba(107, 203, 239, 0.28);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2.5px solid rgba(10, 6, 14, 0.94);
     box-shadow:
-      0 6px 14px rgba(2, 2, 6, 0.58),
-      inset 0 1px 0 rgba(224, 242, 254, 0.12);
+      3px 4px 0 rgba(10, 6, 14, 0.72),
+      inset 1px 1px 0 rgba(255, 246, 233, 0.16);
   }
 
   .arena-ao-well {
-    background: linear-gradient(180deg, rgba(3, 4, 9, 0.95) 0%, rgba(8, 9, 16, 0.92) 100%);
-    border-top: 1px solid rgba(0, 0, 0, 0.9);
-    border-left: 1px solid rgba(0, 0, 0, 0.8);
-    border-right: 1px solid rgba(255, 255, 255, 0.08);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: inset 1px 2px 0 rgba(0, 0, 0, 0.88);
+    background: linear-gradient(180deg, #100C15 0%, #18121E 100%);
+    border-top: 1px solid rgba(8, 5, 12, 0.92);
+    border-left: 1px solid rgba(8, 5, 12, 0.84);
+    border-right: 1px solid rgba(255, 246, 233, 0.1);
+    border-bottom: 1px solid rgba(255, 246, 233, 0.16);
+    box-shadow: inset 1px 2px 0 rgba(8, 5, 12, 0.88);
   }
 
   .arena-ribbon-glass {
     background:
-      radial-gradient(ellipse 46% 80% at 12% 15%, rgba(255, 224, 138, 0.12), transparent 65%),
-      radial-gradient(ellipse 46% 80% at 88% 85%, rgba(45, 212, 191, 0.12), transparent 65%),
-      linear-gradient(180deg, rgba(14, 13, 22, 0.94) 0%, rgba(6, 6, 11, 0.96) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 3px 8px rgba(2, 2, 6, 0.52);
+      radial-gradient(ellipse 46% 80% at 12% 15%, rgba(245, 185, 74, 0.16), transparent 65%),
+      radial-gradient(ellipse 46% 80% at 88% 85%, rgba(61, 220, 151, 0.14), transparent 65%),
+      linear-gradient(180deg, #271E2E 0%, #1A1420 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.34);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.24);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2px solid rgba(10, 6, 14, 0.94);
+    box-shadow: 2px 4px 0 rgba(10, 6, 14, 0.72);
   }
 
   .arena-turn-pill {
     background:
-      radial-gradient(ellipse 52% 90% at 14% 12%, rgba(255, 224, 138, 0.08), transparent 65%),
-      radial-gradient(ellipse 48% 90% at 88% 88%, rgba(109, 40, 217, 0.14), transparent 68%),
-      linear-gradient(175deg, rgba(16, 14, 26, 0.92) 0%, rgba(7, 7, 13, 0.96) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+      radial-gradient(ellipse 52% 90% at 14% 12%, rgba(245, 185, 74, 0.12), transparent 65%),
+      radial-gradient(ellipse 48% 90% at 88% 88%, rgba(242, 107, 122, 0.12), transparent 68%),
+      linear-gradient(175deg, #281F31 0%, #1B1422 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.28);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.2);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2px solid rgba(10, 6, 14, 0.94);
     box-shadow:
-      0 3px 8px rgba(2, 2, 6, 0.56),
-      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      2px 3px 0 rgba(10, 6, 14, 0.68),
+      inset 0 1px 0 rgba(255, 246, 233, 0.14);
   }
 
   .arena-lock-cta {
-    background: linear-gradient(180deg, #FFE49E 0%, #FBBF24 26%, #D97706 72%, #78350F 100%);
-    border-top: 1.5px solid #FFFBEB;
-    border-left: 1px solid #FDE68A;
-    border-right: 1px solid #92400E;
-    border-bottom: 2px solid #451A03;
-    color: #1A0B02;
+    background: linear-gradient(180deg, #FFD479 0%, #F5B94A 46%, #D9851C 100%);
+    border-top: 2px solid #FFF6E9;
+    border-left: 1.5px solid #FFE8B6;
+    border-right: 1.5px solid #8F5111;
+    border-bottom: 3px solid #613407;
+    color: #201204;
     box-shadow:
-      0 4px 10px rgba(2, 2, 6, 0.72),
-      0 2px 0 #040208,
-      inset 0 1px 0 rgba(255, 255, 255, 0.65);
+      3px 4px 0 rgba(10, 6, 14, 0.84),
+      inset 0 1px 0 rgba(255, 255, 255, 0.68);
   }
 
   .arena-lock-cta-disabled {
-    background: linear-gradient(180deg, rgba(22, 23, 34, 0.92) 0%, rgba(11, 12, 20, 0.95) 55%, rgba(6, 7, 12, 0.98) 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.14);
-    border-left: 1px solid rgba(255, 255, 255, 0.08);
-    border-right: 1px solid rgba(255, 255, 255, 0.06);
-    border-bottom: 1.5px solid rgba(2, 2, 6, 0.9);
-    color: #94A3B8;
-    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.48);
+    background: linear-gradient(180deg, #261E2D 0%, #1A1420 60%, #141019 100%);
+    border-top: 1px solid rgba(255, 246, 233, 0.16);
+    border-left: 1px solid rgba(255, 246, 233, 0.1);
+    border-right: 1px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2px solid rgba(10, 6, 14, 0.94);
+    color: #B8A9C9;
+    box-shadow: 2px 3px 0 rgba(10, 6, 14, 0.6);
   }
 
   .arena-hand-tray {
@@ -1000,58 +1032,71 @@
 
   .arena-nav-deep {
     background:
-      radial-gradient(ellipse 72% 48% at 50% 0%, rgba(22, 78, 99, 0.16), transparent 72%),
-      linear-gradient(180deg, #070811 0%, #05050B 56%, #030306 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.11);
-    box-shadow: inset 0 1px 0 rgba(255, 224, 138, 0.08);
+      radial-gradient(ellipse 72% 48% at 50% 0%, rgba(245, 185, 74, 0.12), transparent 72%),
+      linear-gradient(180deg, #231B2A 0%, #191320 56%, #141019 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.24);
+    box-shadow: inset 0 1px 0 rgba(255, 246, 233, 0.14);
   }
 
   .df-match-capsule {
     background:
-      radial-gradient(ellipse 60% 60% at 12% 10%, rgba(255, 224, 138, 0.1), transparent 68%),
-      radial-gradient(ellipse 60% 60% at 88% 90%, rgba(168, 85, 247, 0.14), transparent 70%),
-      linear-gradient(164deg, #1C162E 0%, #100C1C 58%, #07050E 100%);
-    border-top: 1.5px solid rgba(255, 226, 168, 0.44);
-    border-left: 1px solid rgba(255, 226, 168, 0.24);
-    border-right: 1px solid rgba(168, 85, 247, 0.34);
-    border-bottom: 2px solid #040208;
+      radial-gradient(ellipse 60% 60% at 12% 10%, rgba(245, 185, 74, 0.14), transparent 68%),
+      radial-gradient(ellipse 60% 60% at 88% 90%, rgba(242, 107, 122, 0.12), transparent 70%),
+      linear-gradient(164deg, #2A2133 0%, #1D1624 58%, #15101A 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.38);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.26);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+    border-bottom: 2.5px solid #0A060E;
     box-shadow:
-      2px 3px 0 rgba(3, 2, 8, 0.72),
-      inset 0 1px 0 rgba(255, 250, 235, 0.14);
+      3px 4px 0 rgba(10, 6, 14, 0.78),
+      inset 1px 1px 0 rgba(255, 246, 233, 0.18);
   }
 
   .df-bronze-cta {
-    background: linear-gradient(180deg, #FFF3C4 0%, #FBBF24 22%, #D97706 68%, #78350F 100%);
-    border-top: 2px solid #FFFFFF;
-    border-left: 1.5px solid #FEF3C7;
-    border-right: 1.5px solid #92400E;
-    border-bottom: 3px solid #451A03;
-    color: #1A0B02;
+    background: linear-gradient(180deg, #FFD479 0%, #F5B94A 46%, #D9851C 100%);
+    border-top: 2px solid #FFF6E9;
+    border-left: 1.5px solid #FFE8B6;
+    border-right: 1.5px solid #8F5111;
+    border-bottom: 3.5px solid #613407;
+    color: #201204;
     box-shadow:
-      3px 5px 0 #020105,
-      inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
-      inset 0 -2px 0 rgba(69, 26, 3, 0.65);
+      3px 5px 0 rgba(10, 6, 14, 0.88),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.7),
+      inset 0 -2px 0 rgba(97, 52, 7, 0.45);
   }
 
-  /* Drawn Sculpted Dark-Glass Tablets & Recessed Liquid Channels (Zero Wireframes, Zero Blur) */
+  /* Warm Collectible Cocoa Panels & Recessed Wells (Zero Wireframes, Zero Blur) */
   .df-sculpted-tablet {
     position: relative;
     overflow: hidden;
-    background:
-      radial-gradient(ellipse 68% 48% at 12% 10%, rgba(255, 226, 168, 0.14), transparent 65%),
-      radial-gradient(ellipse 64% 52% at 90% 90%, rgba(139, 92, 246, 0.2), transparent 70%),
-      linear-gradient(164deg, #271E3E 0%, #150F27 56%, #090614 100%);
+    background-color: #211A28;
+    background-image:
+      repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.022) 0px, rgba(255, 246, 233, 0.022) 1px, transparent 1px, transparent 5px),
+      radial-gradient(ellipse 68% 48% at 12% 10%, rgba(245, 185, 74, 0.14), transparent 65%),
+      radial-gradient(ellipse 64% 52% at 90% 90%, rgba(242, 107, 122, 0.12), transparent 70%),
+      linear-gradient(164deg, #2A2133 0%, #1E1726 56%, #17121E 100%);
+    border-top: 1.5px solid rgba(255, 246, 233, 0.28);
+    border-left: 1.5px solid rgba(255, 212, 121, 0.22);
+    border-right: 1.5px solid rgba(10, 6, 14, 0.82);
+    border-bottom: 2.5px solid rgba(10, 6, 14, 0.92);
     box-shadow:
-      0 5px 0 rgba(3, 2, 8, 0.88),
-      inset 1.5px 1.5px 0 rgba(255, 232, 184, 0.22),
-      inset -2px -3px 0 rgba(3, 1, 10, 0.92);
+      3px 4px 0 rgba(10, 6, 14, 0.76),
+      inset 1px 1px 0 rgba(255, 246, 233, 0.18),
+      inset -1px -2px 0 rgba(10, 6, 14, 0.56);
   }
 
   .df-liquid-channel {
-    background: linear-gradient(180deg, #04020A 0%, #0C0818 100%);
+    background: linear-gradient(180deg, #100C15 0%, #191320 100%);
     box-shadow:
-      inset 1.5px 2px 3px rgba(1, 0, 4, 0.96),
-      inset -1px -1px 0 rgba(255, 232, 184, 0.14);
+      inset 1.5px 2px 0 rgba(8, 5, 12, 0.92),
+      inset -1px -1px 0 rgba(255, 246, 233, 0.14);
+  }
+
+  .badge-enamel-pin {
+    border: 2.5px solid #141117;
+    box-shadow:
+      inset 0 1.5px 0 rgba(255, 246, 233, 0.52),
+      2px 3px 0 rgba(10, 6, 14, 0.88);
   }
 }
 
@@ -3699,42 +3744,44 @@
   animation: clashVsOvershoot 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Pure 2D Liquid-in-Glass Panel (ZERO blur, ZERO backdrop-filter) */
+/* Warm Collectible Result Panels (ZERO blur, ZERO backdrop-filter) */
 .liq-glass-panel {
   position: relative;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse 80% 52% at 14% 8%, rgba(255, 250, 235, 0.14), transparent 62%),
-    radial-gradient(ellipse 68% 64% at 88% 92%, rgba(124, 58, 237, 0.16), transparent 68%),
-    linear-gradient(168deg, rgba(24, 16, 38, 0.88) 0%, rgba(11, 9, 22, 0.92) 56%, rgba(6, 5, 14, 0.96) 100%);
-  border-top: 1px solid rgba(255, 255, 255, 0.34);
-  border-left: 1px solid rgba(103, 232, 249, 0.24);
-  border-right: 1px solid rgba(244, 114, 182, 0.22);
-  border-bottom: 1.5px solid rgba(2, 1, 8, 0.95);
+  background-color: #231C2A;
+  background-image:
+    repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.022) 0px, rgba(255, 246, 233, 0.022) 1px, transparent 1px, transparent 5px),
+    radial-gradient(ellipse 80% 52% at 14% 8%, rgba(245, 185, 74, 0.14), transparent 62%),
+    radial-gradient(ellipse 68% 64% at 88% 92%, rgba(242, 107, 122, 0.12), transparent 68%),
+    linear-gradient(168deg, #2A2133 0%, #1D1624 56%, #15101A 100%);
+  border-top: 1.5px solid rgba(255, 246, 233, 0.38);
+  border-left: 1.5px solid rgba(255, 212, 121, 0.28);
+  border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+  border-bottom: 2.5px solid rgba(10, 6, 14, 0.95);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    inset 0 -2px 6px rgba(2, 1, 8, 0.72),
-    0 5px 12px rgba(2, 1, 8, 0.56);
+    inset 0 1px 0 rgba(255, 246, 233, 0.22),
+    inset 0 -2px 0 rgba(10, 6, 14, 0.72),
+    3px 5px 0 rgba(10, 6, 14, 0.78);
 }
 
 .liq-glass-victory {
   background:
-    radial-gradient(ellipse 82% 54% at 14% 8%, rgba(254, 240, 138, 0.18), transparent 64%),
-    radial-gradient(ellipse 64% 64% at 88% 92%, rgba(244, 114, 182, 0.16), transparent 68%),
-    linear-gradient(168deg, rgba(34, 14, 44, 0.86) 0%, rgba(17, 8, 28, 0.92) 58%, rgba(8, 4, 16, 0.96) 100%);
-  border-top: 1px solid rgba(254, 249, 195, 0.48);
-  border-left: 1px solid rgba(253, 224, 71, 0.28);
-  border-right: 1px solid rgba(244, 114, 182, 0.26);
+    radial-gradient(ellipse 82% 54% at 14% 8%, rgba(255, 212, 121, 0.22), transparent 64%),
+    radial-gradient(ellipse 64% 64% at 88% 92%, rgba(242, 107, 122, 0.18), transparent 68%),
+    linear-gradient(168deg, #33202E 0%, #231726 58%, #18111D 100%);
+  border-top: 1.5px solid rgba(255, 246, 233, 0.48);
+  border-left: 1.5px solid rgba(255, 212, 121, 0.34);
+  border-right: 1.5px solid rgba(10, 6, 14, 0.85);
 }
 
 .liq-glass-defeat {
   background:
-    radial-gradient(ellipse 82% 54% at 14% 8%, rgba(148, 163, 184, 0.14), transparent 64%),
-    radial-gradient(ellipse 64% 64% at 88% 92%, rgba(159, 18, 57, 0.18), transparent 68%),
-    linear-gradient(168deg, rgba(16, 17, 34, 0.9) 0%, rgba(10, 10, 22, 0.94) 58%, rgba(5, 5, 13, 0.98) 100%);
-  border-top: 1px solid rgba(203, 213, 225, 0.26);
-  border-left: 1px solid rgba(99, 102, 241, 0.22);
-  border-right: 1px solid rgba(225, 29, 72, 0.22);
+    radial-gradient(ellipse 82% 54% at 14% 8%, rgba(184, 169, 201, 0.14), transparent 64%),
+    radial-gradient(ellipse 64% 64% at 88% 92%, rgba(242, 107, 122, 0.14), transparent 68%),
+    linear-gradient(168deg, #251C2D 0%, #1B1422 58%, #14101A 100%);
+  border-top: 1.5px solid rgba(255, 246, 233, 0.26);
+  border-left: 1.5px solid rgba(184, 169, 201, 0.22);
+  border-right: 1.5px solid rgba(10, 6, 14, 0.88);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3886,15 +3933,19 @@
 /* Pure 2D gradients + transforms ONLY. ZERO blur, ZERO backdrop-filter. */
 /* ===================================================================== */
 :root {
-  --realm-obsidian: #08080D;
-  --realm-emerald: #10B981;
-  --realm-cyan: #00F0FF;
-  --realm-violet: #8B5CF6;
-  --realm-magenta: #C026D3;
-  --realm-gold: #FFB703;
-  --realm-amber: #F59E0B;
-  --realm-crimson: #E11D48;
-  --realm-ruby: #FF2A5F;
+  --realm-obsidian: #141117;
+  --realm-plum: #1C1422;
+  --realm-cocoa: #231C2A;
+  --realm-emerald: #3DDC97;
+  --realm-cyan: #6BCBEF;
+  --realm-violet: #A855F7;
+  --realm-magenta: #F26B7A;
+  --realm-gold: #F5B94A;
+  --realm-amber: #FFD479;
+  --realm-crimson: #F26B7A;
+  --realm-ruby: #FF8FA3;
+  --realm-cream: #FFF6E9;
+  --realm-muted: #B8A9C9;
 }
 
 /* Pause ALL CSS animations whenever tab / WebView is hidden */
@@ -3904,89 +3955,101 @@ html[data-tab-hidden="true"] *::after {
   animation-play-state: paused !important;
 }
 
-/* Heavy obsidian matte base + multi-realm corner blooms (ZERO blur filter) */
+/* Warm charcoal-espresso base + gentle amber/coral/mint corner blooms (ZERO blur filter) */
 .obsidian-multi-realm-bg {
-  background-color: #08080D;
+  background-color: #141117;
   background-image:
-    radial-gradient(ellipse 68% 42% at 6% 8%, rgba(245, 158, 11, 0.16) 0%, rgba(16, 185, 129, 0.08) 42%, transparent 74%),
-    radial-gradient(ellipse 72% 48% at 0% 54%, rgba(16, 185, 129, 0.24) 0%, rgba(0, 240, 255, 0.11) 40%, transparent 74%),
-    radial-gradient(ellipse 66% 50% at 50% 42%, rgba(139, 92, 246, 0.30) 0%, rgba(192, 38, 211, 0.16) 44%, transparent 76%),
-    radial-gradient(ellipse 70% 48% at 100% 56%, rgba(225, 29, 72, 0.25) 0%, rgba(255, 42, 95, 0.10) 42%, transparent 74%),
-    radial-gradient(ellipse 84% 38% at 50% 100%, rgba(192, 38, 211, 0.14) 0%, rgba(8, 8, 13, 0.96) 72%);
+    radial-gradient(ellipse 68% 44% at 8% 10%, rgba(245, 185, 74, 0.18) 0%, rgba(255, 212, 121, 0.06) 44%, transparent 74%),
+    radial-gradient(ellipse 70% 48% at 0% 54%, rgba(61, 220, 151, 0.14) 0%, rgba(107, 203, 239, 0.07) 42%, transparent 74%),
+    radial-gradient(ellipse 66% 50% at 50% 42%, rgba(242, 107, 122, 0.16) 0%, rgba(245, 185, 74, 0.08) 44%, transparent 76%),
+    radial-gradient(ellipse 70% 48% at 100% 56%, rgba(242, 107, 122, 0.18) 0%, rgba(255, 143, 163, 0.08) 42%, transparent 74%),
+    linear-gradient(180deg, #16121A 0%, #1C1422 52%, #141117 100%);
 }
 
-/* Astral Gate crisp separated 3-realm stage (#07070C anchor, electric cyan-emerald / royal violet+gold / crimson-ruby) */
+/* Warm tabletop stage for Matchmaking Dueling Totems */
 .astral-gate-realm-bg {
-  background-color: #07070C;
+  background-color: #141117;
   background-image:
-    radial-gradient(ellipse 38% 44% at 50% 42%, rgba(255, 183, 3, 0.30) 0%, rgba(192, 38, 211, 0.28) 38%, rgba(124, 58, 237, 0.22) 64%, transparent 86%),
-    radial-gradient(ellipse 46% 62% at 13% 46%, rgba(0, 240, 255, 0.24) 0%, rgba(16, 185, 129, 0.30) 36%, rgba(6, 78, 59, 0.28) 64%, transparent 84%),
-    radial-gradient(ellipse 46% 62% at 87% 46%, rgba(255, 42, 95, 0.24) 0%, rgba(225, 29, 72, 0.30) 36%, rgba(76, 5, 25, 0.30) 64%, transparent 84%),
-    linear-gradient(180deg, #07070C 0%, #090813 54%, #06060A 100%);
+    radial-gradient(ellipse 42% 46% at 50% 42%, rgba(245, 185, 74, 0.24) 0%, rgba(242, 107, 122, 0.16) 42%, transparent 82%),
+    radial-gradient(ellipse 48% 62% at 14% 48%, rgba(61, 220, 151, 0.2) 0%, rgba(107, 203, 239, 0.14) 44%, transparent 82%),
+    radial-gradient(ellipse 48% 62% at 86% 48%, rgba(242, 107, 122, 0.22) 0%, rgba(245, 185, 74, 0.12) 44%, transparent 82%),
+    repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.012) 0px, rgba(255, 246, 233, 0.012) 1px, transparent 1px, transparent 5px),
+    linear-gradient(180deg, #17131B 0%, #1C1422 54%, #141117 100%);
 }
 
-/* Split-stage Clash Reveal battlefield backdrop (no thin vertical line) */
+/* Warm Split-stage Clash Reveal tabletop backdrop */
 .clash-split-stage-bg {
-  background-color: #08080D;
+  background-color: #141117;
   background-image:
-    radial-gradient(ellipse 68% 54% at 14% 46%, rgba(16, 185, 129, 0.34) 0%, rgba(0, 240, 255, 0.16) 42%, transparent 76%),
-    radial-gradient(ellipse 68% 54% at 86% 46%, rgba(225, 29, 72, 0.36) 0%, rgba(245, 158, 11, 0.16) 42%, transparent 76%),
-    radial-gradient(ellipse 52% 42% at 50% 45%, rgba(255, 183, 3, 0.34) 0%, rgba(139, 92, 246, 0.32) 38%, rgba(192, 38, 211, 0.14) 58%, transparent 78%),
-    linear-gradient(125deg, rgba(6, 28, 30, 0.94) 0%, rgba(14, 10, 26, 0.96) 44%, rgba(36, 10, 24, 0.94) 100%);
+    radial-gradient(ellipse 68% 54% at 14% 46%, rgba(61, 220, 151, 0.26) 0%, rgba(107, 203, 239, 0.12) 42%, transparent 76%),
+    radial-gradient(ellipse 68% 54% at 86% 46%, rgba(242, 107, 122, 0.28) 0%, rgba(245, 185, 74, 0.14) 42%, transparent 76%),
+    radial-gradient(ellipse 52% 42% at 50% 45%, rgba(245, 185, 74, 0.24) 0%, rgba(242, 107, 122, 0.16) 44%, transparent 78%),
+    linear-gradient(125deg, #172022 0%, #1E1624 46%, #281722 100%);
 }
 
-/* Heavy beveled sculpted liquid-glass panel (zero backdrop-filter, zero blur) */
+/* Warm cocoa collectible card panel (zero backdrop-filter, zero blur) */
 .sculpted-glass-panel {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 24%, rgba(8, 8, 15, 0.94) 100%),
-    linear-gradient(135deg, rgba(26, 20, 48, 0.98) 0%, rgba(9, 9, 17, 0.99) 100%);
-  border: 1.5px solid rgba(253, 230, 138, 0.38);
+  background-color: #231C2A;
+  background-image:
+    repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.022) 0px, rgba(255, 246, 233, 0.022) 1px, transparent 1px, transparent 5px),
+    linear-gradient(180deg, rgba(255, 246, 233, 0.12) 0%, rgba(255, 246, 233, 0.02) 26%, rgba(20, 16, 24, 0.94) 100%),
+    linear-gradient(140deg, #2B2134 0%, #1A1420 100%);
+  border-top: 1.5px solid rgba(255, 246, 233, 0.38);
+  border-left: 1.5px solid rgba(255, 212, 121, 0.32);
+  border-right: 1.5px solid rgba(10, 6, 14, 0.85);
+  border-bottom: 2.5px solid rgba(10, 6, 14, 0.94);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    inset 0 -2px 0 rgba(0, 0, 0, 0.80),
-    0 5px 0 rgba(3, 3, 8, 0.92);
+    inset 0 1px 0 rgba(255, 246, 233, 0.24),
+    inset 0 -2px 0 rgba(10, 6, 14, 0.65),
+    4px 5px 0 rgba(10, 6, 14, 0.86);
 }
 
-/* Deeply recessed beveled socket well (replaces all dashed/wireframe empty slots) */
+/* Deeply recessed cocoa socket well */
 .sculpted-socket-well {
   background:
-    radial-gradient(ellipse 90% 60% at 50% 20%, rgba(139, 92, 246, 0.14) 0%, rgba(8, 8, 14, 0.98) 76%),
-    linear-gradient(180deg, #05050A 0%, #0E0B1A 55%, #161128 100%);
-  border: 1.5px solid rgba(245, 198, 109, 0.26);
+    radial-gradient(ellipse 90% 60% at 50% 20%, rgba(245, 185, 74, 0.12) 0%, rgba(18, 13, 22, 0.98) 76%),
+    linear-gradient(180deg, #110D16 0%, #1B1523 55%, #231C2A 100%);
+  border: 1.5px solid rgba(255, 212, 121, 0.28);
   box-shadow:
-    inset 0 3px 0 rgba(0, 0, 0, 0.92),
-    inset 0 -1px 0 rgba(253, 230, 138, 0.16),
-    0 3px 0 rgba(3, 3, 8, 0.85);
+    inset 1px 2px 0 rgba(8, 5, 12, 0.9),
+    inset -1px -1px 0 rgba(255, 246, 233, 0.14),
+    0 3px 0 rgba(10, 6, 14, 0.82);
 }
 
-/* Golden beveled ingot primary action button */
+/* Warm amber-gold collectible action ingot */
 .sculpted-gold-ingot {
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0) 28%),
-    linear-gradient(180deg, #FDE047 0%, #F59E0B 48%, #B45309 100%);
-  border: 1.5px solid #FEF08A;
-  color: #160A02;
+    linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0) 28%),
+    linear-gradient(180deg, #FFD479 0%, #F5B94A 52%, #D9851C 100%);
+  border-top: 2px solid #FFF6E9;
+  border-left: 1.5px solid #FFE8B6;
+  border-right: 1.5px solid #8F5111;
+  border-bottom: 3px solid #613407;
+  color: #201204;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.72),
-    inset 0 -2px 0 rgba(120, 53, 15, 0.85),
-    0 4px 0 rgba(69, 26, 3, 0.96);
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -2px 0 rgba(97, 52, 7, 0.45),
+    3px 4px 0 rgba(10, 6, 14, 0.9);
 }
 .sculpted-gold-ingot:active:not(:disabled) {
   transform: translateY(2px) scale(0.975);
 }
 
-/* Sculpted crimson/obsidian cancel pill with top-left highlight & rim flash */
+/* Warm coral-cocoa cancel pill */
 .btn-cancel-crimson {
   position: relative;
   overflow: hidden;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.03) 26%, transparent 55%),
-    linear-gradient(180deg, #881337 0%, #4C0519 52%, #1C040A 100%);
-  border: 1.5px solid rgba(255, 42, 95, 0.84);
+    linear-gradient(180deg, rgba(255, 246, 233, 0.18) 0%, rgba(255, 246, 233, 0.02) 28%, transparent 55%),
+    linear-gradient(180deg, #A3374B 0%, #6E2232 54%, #3D121D 100%);
+  border-top: 1.5px solid #FF8FA3;
+  border-left: 1.5px solid #F26B7A;
+  border-right: 1.5px solid #2A0A13;
+  border-bottom: 2.5px solid #1C060D;
   box-shadow:
-    inset 0 1px 0 rgba(255, 228, 230, 0.52),
-    inset 0 -2px 0 rgba(20, 2, 8, 0.92),
-    0 5px 0 rgba(6, 2, 4, 0.96);
+    inset 0 1px 0 rgba(255, 246, 233, 0.36),
+    inset 0 -2px 0 rgba(20, 6, 10, 0.72),
+    3px 4px 0 rgba(10, 6, 14, 0.88);
   transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
 }
 .btn-cancel-crimson::after {

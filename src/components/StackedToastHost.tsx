@@ -62,17 +62,17 @@ const ToastIcon: React.FC<{ kind: ToastKind }> = ({ kind }) => {
   if (kind === 'gem') {
     return (
       <svg viewBox="0 0 24 24" fill="none" className="w-5 h-5 shrink-0" aria-hidden="true">
-        <polygon points="12,2 21,12 12,22 3,12" fill="#0891B2" stroke="#E0F2FE" strokeWidth="1.5" strokeLinejoin="round" />
-        <polygon points="12,5 16.5,12 12,19 7.5,12" fill="#67E8F9" />
+        <polygon points="12,2 21,12 12,22 3,12" fill="#237294" stroke="#FFF6E9" strokeWidth="1.5" strokeLinejoin="round" />
+        <polygon points="12,5 16.5,12 12,19 7.5,12" fill="#6BCBEF" />
       </svg>
     );
   }
   if (kind === 'warn') {
     return (
       <svg viewBox="0 0 28 28" fill="none" className="w-6 h-6 shrink-0" aria-hidden="true">
-        <polygon points="14,3 26,24 2,24" fill="#9F1239" stroke="#FECACA" strokeWidth="1.6" strokeLinejoin="round" />
-        <rect x="13" y="10" width="2" height="7" rx="1" fill="#FFF1F2" />
-        <circle cx="14" cy="20" r="1.2" fill="#FFF1F2" />
+        <polygon points="14,3 26,24 2,24" fill="#9E2A3B" stroke="#FFF6E9" strokeWidth="1.6" strokeLinejoin="round" />
+        <rect x="13" y="10" width="2" height="7" rx="1" fill="#FFF6E9" />
+        <circle cx="14" cy="20" r="1.2" fill="#FFF6E9" />
       </svg>
     );
   }
@@ -116,32 +116,32 @@ export const StackedToastHost: React.FC<{
                 opacity,
                 background:
                   toast.kind === 'warn'
-                    ? 'linear-gradient(168deg, rgba(69, 10, 26, 0.98) 0%, rgba(28, 7, 16, 0.98) 60%, rgba(12, 4, 10, 0.99) 100%)'
-                    : 'linear-gradient(168deg, rgba(35, 22, 68, 0.98) 0%, rgba(18, 12, 38, 0.98) 58%, rgba(9, 6, 20, 0.99) 100%)',
+                    ? 'linear-gradient(168deg, #4A1826 0%, #2E121D 60%, #1F0E16 100%)'
+                    : 'linear-gradient(168deg, #271E30 0%, #201828 58%, #1A1420 100%)',
                 boxShadow:
-                  '0 6px 0 rgba(3, 2, 8, 0.92), inset 0 1px 0 rgba(255, 232, 184, 0.32), inset 0 -2px 0 rgba(3, 2, 8, 0.9)',
+                  '2px 5px 0 rgba(12, 8, 16, 0.9), inset 0 1px 0 rgba(255, 246, 233, 0.34), inset 0 -2px 0 rgba(12, 8, 16, 0.85)',
                 border:
-                  toast.kind === 'star'
-                    ? '1px solid rgba(253, 224, 71, 0.45)'
+                  toast.kind === 'star' || toast.kind === 'coin'
+                    ? '1px solid rgba(255, 212, 121, 0.55)'
                     : toast.kind === 'warn'
-                      ? '1px solid rgba(252, 165, 165, 0.45)'
-                      : '1px solid rgba(192, 132, 252, 0.36)',
+                      ? '1px solid rgba(255, 143, 163, 0.55)'
+                      : '1px solid rgba(255, 246, 233, 0.32)',
               }}
             >
               <div className="df-mini-well w-8 h-8 rounded-full flex items-center justify-center shrink-0">
                 <ToastIcon kind={toast.kind} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[11.5px] font-black text-[#FFFFFF] truncate leading-tight">
+                <p className="text-[11.5px] font-black text-[#FFF6E9] truncate leading-tight">
                   {toast.title}
                 </p>
                 {toast.subtitle && (
-                  <p className="text-[9.5px] font-semibold text-[#C9C1E6] truncate leading-tight mt-0.5">
+                  <p className="text-[9.5px] font-semibold text-[#B8A9C9] truncate leading-tight mt-0.5">
                     {toast.subtitle}
                   </p>
                 )}
               </div>
-              <span className="text-[9px] font-extrabold text-[#9F96BA] shrink-0">
+              <span className="text-[9px] font-extrabold text-[#B8A9C9] shrink-0">
                 {idx === 0 && visible.length > 1 ? `+${visible.length - 1}` : '✕'}
               </span>
             </button>

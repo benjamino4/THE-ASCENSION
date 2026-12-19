@@ -407,54 +407,66 @@ export default function App() {
 
   return (
     <div
-      className="fixed inset-0 h-[100dvh] w-screen flex flex-col overflow-hidden bg-[#0A0A0E] text-[#F8FAFC]"
+      className="fixed inset-0 h-[100dvh] w-screen flex flex-col overflow-hidden bg-[#141117] text-[#FFF6E9]"
       data-testid="locked-shell"
     >
       <div
-        className="realm-abyssal-rift w-full max-w-[430px] h-full mx-auto flex flex-col overflow-hidden relative md:border-x md:border-white/10"
+        className="realm-abyssal-rift w-full max-w-[430px] h-full mx-auto flex flex-col overflow-hidden relative md:border-x md:border-[#FFF6E9]/10"
       >
         {!authBootReady ? (
           <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
             <RankCrestShield rank={player.rank} className="w-12 h-14" />
-            <p className="text-xs font-black tracking-[0.2em] uppercase text-[#E9D5FF]">
+            <p className="text-xs font-black tracking-[0.18em] uppercase text-[#FFD479]">
               Synchronizing Arsenal...
             </p>
           </div>
         ) : !isWindowOpen ? (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
-            {/* 1) COMPACT TOP IDENTITY CAPSULE + INTERACTIVE CURRENCY BAR + CARVED SEASON MEDALLION */}
+            {/* 1) SOFT WARM PROFILE CAPSULE + CURRENCY + SEASON MEDALLION + MAILBOX + SETTINGS */}
             <header
               data-fall-panel="true"
               className={`rpg-contain shrink-0 px-3 pt-2.5 pb-1 flex flex-col gap-1.5 z-20 relative ${
                 fallingDash ? 'animate-dash-fall-1 pointer-events-none' : ''
               }`}
             >
-              <div className="df-capsule rounded-[20px] px-2.5 py-2 flex items-center justify-between gap-1.5">
+              <div className="df-capsule rounded-[22px] px-2.5 py-2 flex items-center justify-between gap-1.5">
                 <button
                   type="button"
                   onClick={() => navigateToWindow({ type: 'status' })}
                   aria-label="Open Status Window"
                   className="flex flex-1 items-center gap-2 min-w-0 text-left cursor-pointer group"
                 >
-                  <RankCrestShield rank={player.rank} className="w-9 h-10 -ml-0.5 shrink-0" />
+                  {player.avatarUrl ? (
+                    <div className="relative w-9 h-9 shrink-0">
+                      <img
+                        src={player.avatarUrl}
+                        alt={player.username}
+                        className="w-9 h-9 rounded-full object-cover border-2 border-[#FFD479]"
+                      />
+                      <div className="absolute -bottom-1 -right-1">
+                        <RankCrestShield rank={player.rank} className="w-4 h-4" />
+                      </div>
+                    </div>
+                  ) : (
+                    <RankCrestShield rank={player.rank} className="w-9 h-10 -ml-0.5 shrink-0" />
+                  )}
                   <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                    <span className="text-[13px] font-extrabold tracking-tight text-[#F8F5FF] truncate leading-tight">
+                    <span className="text-[13px] font-extrabold tracking-tight text-[#FFF6E9] truncate leading-tight">
                       {player.username}
                     </span>
                     <div className="flex items-center gap-1 min-w-0">
-                      <span className="df-mini-well rounded-full px-1.5 py-[1px] text-[9px] font-bold text-[#D9D2EE] whitespace-nowrap truncate">
+                      <span className="df-mini-well rounded-full px-1.5 py-[1px] text-[9px] font-bold text-[#FFD479] whitespace-nowrap truncate">
                         {rankInfo.title}
                       </span>
-                      <span className="df-mini-well rounded-full px-1.5 py-[1px] text-[9px] font-bold text-[#FFE2A8] whitespace-nowrap shrink-0 tabular-nums">
+                      <span className="df-mini-well rounded-full px-1.5 py-[1px] text-[9px] font-bold text-[#3DDC97] whitespace-nowrap shrink-0 tabular-nums">
                         {player.wins}W • {player.losses}L
                       </span>
                     </div>
                   </div>
                 </button>
 
-                {/* Redesigned Interactive Currency Bar + Floating Season Medallion + Mailbox + Settings */}
                 <div className="flex items-center gap-1 shrink-0">
-                  <div className="df-mini-well rounded-full px-1.5 py-1 flex items-center gap-1">
+                  <div className="df-mini-well rounded-full px-2 py-1 flex items-center gap-1">
                     <button
                       type="button"
                       data-testid="currency-core-btn"
@@ -475,20 +487,20 @@ export default function App() {
                       >
                         <CoreCoinIcon className="w-4 h-4 shrink-0" />
                       </span>
-                      <span className="text-[11px] font-extrabold text-[#FFF4DF] tabular-nums leading-none">
+                      <span className="text-[11px] font-extrabold text-[#FFF6E9] tabular-nums leading-none">
                         {player.cores}
                       </span>
                     </button>
                   </div>
 
-                  {/* Carved Season Rune Medallion Button (expands Floating Season Pill) */}
+                  {/* Season Rune Medallion Button */}
                   <button
                     type="button"
                     data-testid="season-pill-btn"
                     aria-expanded={seasonOpen}
                     aria-label={`Season ${player.seasonNumber} Day ${player.seasonDay}`}
                     onClick={() => setSeasonOpen((v) => !v)}
-                    className="df-mini-well h-7 rounded-full px-1.5 flex items-center gap-0.5 text-[9px] font-black text-[#FFE2A8] cursor-pointer active:scale-95 transition-transform"
+                    className="df-mini-well h-7 rounded-full px-1.5 flex items-center gap-0.5 text-[9px] font-black text-[#FFD479] cursor-pointer active:scale-95 transition-transform"
                   >
                     <SeasonRuneMedallionIcon className="w-3.5 h-3.5 shrink-0" />
                     <span className="tabular-nums">
@@ -509,13 +521,13 @@ export default function App() {
                       setMailboxOpen(true);
                       void handleRefreshMailbox();
                     }}
-                    className="df-mini-well relative w-7 h-7 rounded-full flex items-center justify-center text-[#FFE2A8] cursor-pointer active:scale-95 transition-transform"
+                    className="df-mini-well relative w-7 h-7 rounded-full flex items-center justify-center text-[#FFD479] cursor-pointer active:scale-95 transition-transform"
                   >
                     <MailboxEnvelopeIcon unread={mailboxUnreadCount > 0} className="w-4 h-4" />
                     {mailboxUnreadCount > 0 && (
                       <span
                         data-testid="mailbox-unread-badge"
-                        className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#DC2626] border border-[#FFFBEB] text-[8px] font-black text-white flex items-center justify-center tabular-nums leading-none"
+                        className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#F26B7A] border border-[#FFF6E9] text-[8px] font-black text-[#141117] flex items-center justify-center tabular-nums leading-none"
                       >
                         {mailboxUnreadCount > 9 ? '9+' : mailboxUnreadCount}
                       </span>
@@ -526,14 +538,14 @@ export default function App() {
                     type="button"
                     onClick={() => navigateToWindow({ type: 'settings' })}
                     aria-label="Settings"
-                    className="df-mini-well w-7 h-7 rounded-full flex items-center justify-center text-[#D8D0EB] hover:text-[#FFF4DF] cursor-pointer active:scale-95 transition-transform"
+                    className="df-mini-well w-7 h-7 rounded-full flex items-center justify-center text-[#D9CCE6] hover:text-[#FFF6E9] cursor-pointer active:scale-95 transition-transform"
                   >
                     <GearIcon className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
 
-              {/* FLOATING SEASON PILL POPOVER (expandable on tap, zero permanent clutter) */}
+              {/* FLOATING SEASON PILL POPOVER */}
               {seasonOpen && (
                 <>
                   <button
@@ -546,17 +558,17 @@ export default function App() {
                     role="dialog"
                     aria-label="Season Progress Details"
                     data-testid="floating-season-pill"
-                    className="df-progress-pill animate-season-pill relative z-30 rounded-[18px] px-3 py-2 flex flex-col gap-1.5"
+                    className="df-progress-pill animate-season-pill relative z-30 rounded-[20px] px-3.5 py-2.5 flex flex-col gap-1.5"
                     style={{
-                      boxShadow: '0 8px 0 rgba(3, 2, 8, 0.88)',
+                      boxShadow: '0 8px 0 rgba(14, 10, 18, 0.9)',
                     }}
                   >
                     <div className="flex items-center justify-between gap-2 leading-none">
-                      <span className="text-[10.5px] font-black text-[#FFE2A8] tabular-nums truncate">
+                      <span className="text-[10.5px] font-black text-[#FFD479] tabular-nums truncate">
                         Season {player.seasonNumber} • Day {player.seasonDay}/{player.seasonTotalDays}
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[10.5px] font-extrabold text-[#E9D5FF] tabular-nums">
+                        <span className="text-[10.5px] font-extrabold text-[#FFF6E9] tabular-nums">
                           {nextThreshold
                             ? `${player.rp} / ${nextThreshold.nextFloor} RP`
                             : `${player.rp} RP`}
@@ -574,20 +586,20 @@ export default function App() {
 
                     <div className="df-liquid-channel relative h-[10px] w-full rounded-full p-[1.5px] overflow-hidden">
                       <div
-                        className="rpg-bar-fill h-full w-full rounded-full bg-gradient-to-r from-[#7A4A16] via-[#E0A24A] to-[#A855F7]"
+                        className="rpg-bar-fill h-full w-full rounded-full bg-gradient-to-r from-[#F5B94A] via-[#FFD479] to-[#F26B7A]"
                         style={{ transform: `scaleX(${rpRatio})` }}
                       />
                       {rpRatio > 0.03 && (
                         <span
                           aria-hidden="true"
-                          className="pointer-events-none absolute top-[1.5px] bottom-[1.5px] w-2.5 -translate-x-1/2 rounded-full bg-[#FFF7ED]"
+                          className="pointer-events-none absolute top-[1.5px] bottom-[1.5px] w-2.5 -translate-x-1/2 rounded-full bg-[#FFF6E9]"
                           style={{ left: `${rpFillTipLeftPct}%` }}
                         />
                       )}
                     </div>
 
                     <div className="flex items-center justify-between gap-2 text-[9.5px] font-bold">
-                      <span className="text-[#C4B5FD] truncate">
+                      <span className="text-[#B8A9C9] truncate">
                         {ascensionEligible
                           ? 'Ascension Eligible'
                           : nextThreshold
@@ -600,7 +612,7 @@ export default function App() {
                           setSeasonOpen(false);
                           navigateToWindow({ type: 'ladder' });
                         }}
-                        className="rounded-full px-2.5 py-0.5 bg-[#3B1764] text-[#FFE2A8] font-black uppercase tracking-wider cursor-pointer active:scale-95"
+                        className="rounded-full px-2.5 py-0.5 bg-[#362542] border border-[#FFD479]/35 text-[#FFD479] font-black uppercase tracking-wider cursor-pointer active:scale-95"
                       >
                         Ladder &amp; Pantheon
                       </button>
@@ -610,7 +622,7 @@ export default function App() {
               )}
             </header>
 
-            {/* 2) LIVING ABYSSAL PORTAL + BOTTOM TACTICAL DOCK */}
+            {/* 2) HERO SCENARIO CARD + ARENA DUEL BANNER + 5 ENAMEL QUICK-ACTION TILES */}
             <main className="flex-1 min-h-0 overflow-hidden px-3 pb-1.5 flex flex-col justify-between z-10 relative">
               <div
                 data-fall-panel="true"
@@ -636,43 +648,42 @@ export default function App() {
                   type="button"
                   aria-label={`Arena Duel Streak x${player.streak} Engage`}
                   onClick={() => navigateToWindow({ type: 'arena' })}
-                  className="df-arena-banner relative overflow-hidden h-[50px] rounded-[18px] px-3.5 flex items-center justify-between active:scale-[0.985] transition-transform cursor-pointer"
+                  className="df-arena-banner relative overflow-hidden h-[50px] rounded-[20px] px-3.5 flex items-center justify-between active:scale-[0.985] transition-transform cursor-pointer"
                 >
-                  {/* 2 Subtle Drifting Ember Sparks (GPU transform & opacity only) */}
                   <span
                     aria-hidden="true"
-                    className="animate-ember-mote pointer-events-none absolute left-[28%] bottom-1.5 w-1.5 h-1.5 rounded-full bg-[#FDE047]"
+                    className="animate-ember-mote pointer-events-none absolute left-[28%] bottom-1.5 w-1.5 h-1.5 rounded-full bg-[#FFD479]"
                   />
                   <span
                     aria-hidden="true"
-                    className="animate-ember-mote pointer-events-none absolute right-[30%] bottom-2 w-1 h-1 rounded-full bg-[#FB7185]"
+                    className="animate-ember-mote pointer-events-none absolute right-[30%] bottom-2 w-1 h-1 rounded-full bg-[#FF8FA3]"
                     style={{ animationDelay: '-1.2s' }}
                   />
 
                   <div className="relative z-10 flex items-center gap-2.5 min-w-0">
                     <ArenaDuelEmblem className="w-8 h-8 shrink-0" />
                     <span
-                      className="rpg-display-font text-[15px] font-black tracking-[0.03em] text-[#FFF4DF] truncate"
-                      style={{ textShadow: '0 2px 0 rgba(3, 2, 8, 0.92)' }}
+                      className="rpg-display-font text-[15px] font-black tracking-[0.02em] text-[#FFF6E9] truncate"
+                      style={{ textShadow: '0 2px 0 #141117' }}
                     >
                       Arena Duel
                     </span>
-                    <span className="rounded-full bg-[#2A140B] border border-[#E0A24A]/70 px-2 py-0.5 text-[10px] font-extrabold text-[#FFE2A8] shrink-0 tabular-nums">
+                    <span className="rounded-full bg-[#24161D] border border-[#FFD479]/55 px-2 py-0.5 text-[10px] font-extrabold text-[#FFD479] shrink-0 tabular-nums">
                       Streak x{player.streak}
                     </span>
                   </div>
                   <span
-                    className="relative z-10 rounded-full px-3.5 py-1 text-[11px] font-black text-[#FFF1F2] shrink-0 border-t border-[#FFE4E6]/65 border-b border-[#4C0519]"
+                    className="relative z-10 rounded-full px-3.5 py-1 text-[11px] font-black text-[#FFF6E9] shrink-0 border-t border-[#FFF6E9]/45 border-b border-[#681229]"
                     style={{
-                      background: 'linear-gradient(165deg, #FF2A5F 0%, #E11D48 56%, #9F1239 100%)',
-                      boxShadow: '2px 3px 0 rgba(3, 3, 6, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.32)',
+                      background: 'linear-gradient(165deg, #FF8FA3 0%, #F26B7A 56%, #B83349 100%)',
+                      boxShadow: '2px 3px 0 rgba(14, 10, 18, 0.78)',
                     }}
                   >
                     Engage
                   </span>
                 </button>
 
-                {/* 5 Rounded Organic Carved Stone/Metal Quick-Action Tiles (Deck, Store, Packs, Skills, Quests) */}
+                {/* 5 Rounded Warm Collectible Enamel Quick-Action Tiles */}
                 <div className="grid grid-cols-5 gap-1.5 px-0.5" data-testid="dashboard-quick-actions">
                   {(
                     [
@@ -681,7 +692,7 @@ export default function App() {
                         label: 'Deck',
                         win: { type: 'deck' } as ActiveWindow,
                         wellBg:
-                          'radial-gradient(circle at 36% 28%, rgba(168, 85, 247, 0.28), #0B0716 78%)',
+                          'radial-gradient(circle at 36% 28%, rgba(168, 85, 247, 0.28), #1C1524 78%)',
                         Icon: ShadowDeckEmblem,
                       },
                       {
@@ -689,7 +700,7 @@ export default function App() {
                         label: 'Store',
                         win: { type: 'store' } as ActiveWindow,
                         wellBg:
-                          'radial-gradient(circle at 36% 28%, rgba(250, 204, 21, 0.28), #0D0816 78%)',
+                          'radial-gradient(circle at 36% 28%, rgba(242, 107, 122, 0.28), #1F1522 78%)',
                         Icon: StoreEmblemIcon,
                       },
                       {
@@ -697,7 +708,7 @@ export default function App() {
                         label: 'Packs',
                         win: { type: 'packs' } as ActiveWindow,
                         wellBg:
-                          'radial-gradient(circle at 36% 28%, rgba(224, 162, 74, 0.28), #0C0814 78%)',
+                          'radial-gradient(circle at 36% 28%, rgba(245, 185, 74, 0.3), #211820 78%)',
                         Icon: SummonPackEmblem,
                       },
                       {
@@ -705,7 +716,7 @@ export default function App() {
                         label: 'Skills',
                         win: { type: 'skills' } as ActiveWindow,
                         wellBg:
-                          'radial-gradient(circle at 36% 28%, rgba(240, 171, 252, 0.24), #0B0716 78%)',
+                          'radial-gradient(circle at 36% 28%, rgba(61, 220, 151, 0.26), #152124 78%)',
                         Icon: SkillsConstellationEmblem,
                       },
                       {
@@ -713,7 +724,7 @@ export default function App() {
                         label: 'Quests',
                         win: { type: 'quests' } as ActiveWindow,
                         wellBg:
-                          'radial-gradient(circle at 36% 28%, rgba(190, 24, 93, 0.28), #0D0714 78%)',
+                          'radial-gradient(circle at 36% 28%, rgba(107, 203, 239, 0.26), #161D28 78%)',
                         Icon: QuestsBurningScrollEmblem,
                       },
                     ] as const
@@ -725,22 +736,22 @@ export default function App() {
                       aria-label={aria}
                       disabled={fallingDash}
                       onClick={() => navigateToWindow(win, { fallOff: true })}
-                      className="df-dock-tile rounded-[16px] p-1 flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform disabled:pointer-events-none"
+                      className="df-dock-tile rounded-[18px] p-1 flex flex-col items-center gap-1 group cursor-pointer active:scale-95 transition-transform disabled:pointer-events-none"
                     >
                       <span
-                        className="df-dock-well w-full h-[38px] rounded-[12px] flex items-center justify-center"
+                        className="df-dock-well w-full h-[38px] rounded-[13px] flex items-center justify-center"
                         style={{ background: wellBg }}
                       >
                         <Icon className="w-6 h-6" />
                       </span>
-                      <span className="text-[10px] font-bold text-[#DED6F2] group-hover:text-[#FFF4DF] leading-none pb-0.5">
+                      <span className="text-[10px] font-bold text-[#D9CCE6] group-hover:text-[#FFF6E9] leading-none pb-0.5">
                         {label}
                       </span>
                     </button>
                   ))}
                 </div>
 
-                {/* Compact Non-Blocking API Preview Notice (zero push-down) */}
+                {/* Compact Non-Blocking API Preview Notice */}
                 {!apiConfigured && (
                   <button
                     type="button"
@@ -752,7 +763,7 @@ export default function App() {
                         kind: 'shield',
                       })
                     }
-                    className="self-center rounded-full px-2.5 py-[1px] bg-[#160E2B]/90 border border-[#C084FC]/30 text-[8.5px] font-bold text-[#C9C1E6] cursor-pointer active:scale-95"
+                    className="self-center rounded-full px-2.5 py-[1px] bg-[#231C2A]/95 border border-[#FFD479]/30 text-[8.5px] font-bold text-[#B8A9C9] cursor-pointer active:scale-95"
                   >
                     Offline Preview Mode · Tap for details
                   </button>
@@ -820,13 +831,13 @@ export default function App() {
           onClose={() => setMailboxOpen(false)}
         />
 
-        {/* 4) SLEEK DARK-METAL BOTTOM NAV DOCK: Base | Arena | Store | Profile */}
+        {/* 4) FLOATING SOFT-PLASTIC CAPSULE BOTTOM DOCK: Base | Arena | Store | Profile */}
         {activeWindow?.type !== 'coliseum' && activeWindow?.type !== 'trial' && (
           <nav
             aria-label="Main navigation"
             className={`${
               activeDock === 'arena' ? 'arena-nav-deep' : 'df-nav-dock'
-            } rpg-contain h-[58px] shrink-0 grid grid-cols-4 items-center px-2 z-45`}
+            } rpg-contain h-[54px] shrink-0 mx-2.5 mb-2 rounded-[24px] grid grid-cols-4 items-center px-2 z-45`}
           >
             {(
               [
@@ -845,20 +856,18 @@ export default function App() {
                   aria-label={label}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => navigateToWindow(win)}
-                  className={`relative h-12 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                    active ? 'text-[#FFFFFF]' : 'text-[#9F96BA] hover:text-[#F8F5FF]'
+                  className={`relative h-11 rounded-[18px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                    active ? 'text-[#FFF6E9] bg-[#FFF6E9]/[0.07]' : 'text-[#B8A9C9] hover:text-[#FFF6E9]'
                   }`}
                 >
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="df-mini-well absolute top-[2px] w-14 h-2 rounded-full flex items-center justify-center px-1.5"
-                    >
-                      <span className="w-full h-[3px] rounded-full bg-gradient-to-r from-[#FFB84D] via-[#FFFFFF] to-[#FFE08A]" />
-                    </span>
+                      className="absolute top-[2px] w-10 h-[3.5px] rounded-full bg-gradient-to-r from-[#F5B94A] via-[#FFD479] to-[#F26B7A]"
+                    />
                   )}
-                  <Icon className={active ? 'w-6 h-6' : 'w-[22px] h-[22px]'} />
-                  <span className={`text-[9.5px] font-bold leading-none ${active ? 'text-[#FFE08A]' : ''}`}>
+                  <Icon className={active ? 'w-5 h-5' : 'w-[20px] h-[20px]'} />
+                  <span className={`text-[9.5px] font-bold leading-none ${active ? 'text-[#FFD479]' : ''}`}>
                     {label}
                   </span>
                 </button>
@@ -868,15 +877,15 @@ export default function App() {
         )}
       </div>
 
-      {/* Global dark vignette + Abyssal Rift top-left Solar Gold rim & bottom-right Ultraviolet bounce */}
+      {/* Warm Espresso-Plum Ambient Bloom */}
       <div
         aria-hidden="true"
         className="fixed inset-0 z-50 pointer-events-none"
         style={{
           backgroundImage: [
-            'radial-gradient(circle at 50% 46%, transparent 54%, rgba(3, 3, 6, 0.68) 100%)',
-            'linear-gradient(135deg, rgba(255, 183, 3, 0.06) 0%, transparent 28%)',
-            'radial-gradient(ellipse 64% 52% at 92% 92%, rgba(139, 92, 246, 0.08), rgba(255, 42, 95, 0.05) 44%, transparent 72%)',
+            'radial-gradient(circle at 50% 46%, transparent 56%, rgba(16, 12, 20, 0.56) 100%)',
+            'linear-gradient(135deg, rgba(245, 185, 74, 0.06) 0%, transparent 30%)',
+            'radial-gradient(ellipse 64% 52% at 92% 92%, rgba(242, 107, 122, 0.06), rgba(61, 220, 151, 0.03) 44%, transparent 72%)',
           ].join(', '),
         }}
       />

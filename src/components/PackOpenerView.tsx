@@ -153,43 +153,43 @@ const ObsidianRunePackGraphic: React.FC<{
     >
       <defs>
         <linearGradient id={`obsFoil-${uid}`} x1="24" y1="16" x2="220" y2="296" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2E1659" />
-          <stop offset="0.34" stopColor="#16092E" />
-          <stop offset="0.68" stopColor="#0E051F" />
-          <stop offset="100%" stopColor="#070212" />
+          <stop offset="0%" stopColor="#3B2B45" />
+          <stop offset="0.34" stopColor="#261B2E" />
+          <stop offset="0.68" stopColor="#1B1322" />
+          <stop offset="100%" stopColor="#120C17" />
         </linearGradient>
         <linearGradient id={`goldFrame-${uid}`} x1="22" y1="14" x2="222" y2="298" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFFBEB" />
-          <stop offset="0.24" stopColor="#F59E0B" />
-          <stop offset="0.54" stopColor="#B45309" />
-          <stop offset="0.8" stopColor="#FDE68A" />
-          <stop offset="100%" stopColor="#78350F" />
+          <stop offset="0%" stopColor="#FFF6E9" />
+          <stop offset="0.24" stopColor="#FFD479" />
+          <stop offset="0.54" stopColor="#F5B94A" />
+          <stop offset="0.8" stopColor="#FFD479" />
+          <stop offset="100%" stopColor="#9C6419" />
         </linearGradient>
         <linearGradient id={`crimpMetal-${uid}`} x1="22" y1="6" x2="222" y2="38" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#5B3B16" />
-          <stop offset="0.28" stopColor="#D97706" />
-          <stop offset="0.5" stopColor="#FEF3C7" />
-          <stop offset="0.72" stopColor="#B45309" />
-          <stop offset="100%" stopColor="#451A03" />
+          <stop offset="0%" stopColor="#6D4415" />
+          <stop offset="0.28" stopColor="#F5B94A" />
+          <stop offset="0.5" stopColor="#FFF6E9" />
+          <stop offset="0.72" stopColor="#C98223" />
+          <stop offset="100%" stopColor="#4F300D" />
         </linearGradient>
         <linearGradient id={`innerWell-${uid}`} x1="48" y1="54" x2="196" y2="258" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#1A0C3A" />
-          <stop offset="0.5" stopColor="#0C051C" />
-          <stop offset="100%" stopColor="#05020C" />
+          <stop offset="0%" stopColor="#281D32" />
+          <stop offset="0.5" stopColor="#1A1322" />
+          <stop offset="100%" stopColor="#110B16" />
         </linearGradient>
         <linearGradient id={`sigilGold-${uid}`} x1="86" y1="98" x2="158" y2="212" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFFBEB" />
-          <stop offset="0.4" stopColor="#FDE047" />
-          <stop offset="0.78" stopColor="#D97706" />
-          <stop offset="100%" stopColor="#78350F" />
+          <stop offset="0%" stopColor="#FFF6E9" />
+          <stop offset="0.4" stopColor="#FFD479" />
+          <stop offset="0.78" stopColor="#F5B94A" />
+          <stop offset="100%" stopColor="#8C5B14" />
         </linearGradient>
         <pattern id={`foilHatch-${uid}`} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
-          <line x1="0" y1="0" x2="0" y2="10" stroke="#C084FC" strokeOpacity="0.14" strokeWidth="1" />
-          <line x1="5" y1="0" x2="5" y2="10" stroke="#FDE68A" strokeOpacity="0.08" strokeWidth="0.75" />
+          <line x1="0" y1="0" x2="0" y2="10" stroke="#F26B7A" strokeOpacity="0.13" strokeWidth="1" />
+          <line x1="5" y1="0" x2="5" y2="10" stroke="#FFD479" strokeOpacity="0.09" strokeWidth="0.75" />
         </pattern>
         <pattern id={`microDiamond-${uid}`} width="16" height="16" patternUnits="userSpaceOnUse">
-          <path d="M8 1L15 8L8 15L1 8Z" stroke="#A855F7" strokeOpacity="0.2" strokeWidth="0.7" fill="none" />
-          <circle cx="8" cy="8" r="0.9" fill="#FDE68A" fillOpacity="0.28" />
+          <path d="M8 1L15 8L8 15L1 8Z" stroke="#FFD479" strokeOpacity="0.18" strokeWidth="0.7" fill="none" />
+          <circle cx="8" cy="8" r="0.9" fill="#FFF6E9" fillOpacity="0.26" />
         </pattern>
         {part === 'top' && (
           <clipPath id={`packTopClip-${uid}`}>
@@ -205,10 +205,10 @@ const ObsidianRunePackGraphic: React.FC<{
 
       <g clipPath={clipId ? `url(#${clipId})` : undefined}>
         {part === 'full' && (
-          <rect x="30" y="22" width="200" height="284" rx="4" fill="#030109" fillOpacity="0.88" />
+          <rect x="30" y="22" width="200" height="284" rx="4" fill="#0E0A12" fillOpacity="0.88" />
         )}
 
-        <path d={bodyPath} fill={`url(#obsFoil-${uid})`} stroke="#04010A" strokeWidth="3.5" strokeLinejoin="round" />
+        <path d={bodyPath} fill={`url(#obsFoil-${uid})`} stroke="#0E0A12" strokeWidth="3.5" strokeLinejoin="round" />
 
         <rect x="24" y="34" width="196" height="244" fill={`url(#microDiamond-${uid})`} />
         <rect x="24" y="34" width="196" height="244" fill={`url(#foilHatch-${uid})`} />
@@ -335,24 +335,24 @@ const ObsidianRunePackGraphic: React.FC<{
         ))}
 
         <g transform="translate(122, 158)">
-          <circle cx="0" cy="0" r="54" fill="#170936" stroke="#6D28D9" strokeWidth="2.2" />
-          <circle cx="0" cy="0" r="47" fill="none" stroke="#F59E0B" strokeWidth="1.4" strokeDasharray="6 3" />
-          <polygon points="0,-46 39,23 -39,23" fill="none" stroke="#A855F7" strokeOpacity="0.65" strokeWidth="1.4" />
-          <polygon points="0,46 39,-23 -39,-23" fill="none" stroke="#FDE68A" strokeOpacity="0.55" strokeWidth="1.2" />
-          <polygon points="0,-40 28,-8 18,34 0,44 -18,34 -28,-8" fill="#090315" stroke="#05020A" strokeWidth="3" />
-          <polygon points="0,-38 25,-8 15,31 0,40 -15,31 -25,-8" fill={`url(#sigilGold-${uid})`} stroke="#FFFBEB" strokeWidth="1.2" />
-          <polygon points="0,-24 14,0 0,24 -14,0" fill="#12062B" stroke="#FDE68A" strokeWidth="1.3" />
-          <polygon points="0,-17 8,0 0,17 -8,0" fill="#7C3AED" />
-          <polygon points="0,-13 3.5,0 0,13 -3.5,0" fill="#FFFBEB" />
-          <polygon points="-16,-33 -8,-48 0,-36 8,-48 16,-33 10,-28 -10,-28" fill={`url(#sigilGold-${uid})`} stroke="#451A03" strokeWidth="1.2" />
+          <circle cx="0" cy="0" r="54" fill="#2A1C34" stroke="#F5B94A" strokeWidth="2.2" />
+          <circle cx="0" cy="0" r="47" fill="none" stroke="#FFD479" strokeWidth="1.4" strokeDasharray="6 3" />
+          <polygon points="0,-46 39,23 -39,23" fill="none" stroke="#F26B7A" strokeOpacity="0.7" strokeWidth="1.4" />
+          <polygon points="0,46 39,-23 -39,-23" fill="none" stroke="#FFD479" strokeOpacity="0.6" strokeWidth="1.2" />
+          <polygon points="0,-40 28,-8 18,34 0,44 -18,34 -28,-8" fill="#181120" stroke="#0E0A12" strokeWidth="3" />
+          <polygon points="0,-38 25,-8 15,31 0,40 -15,31 -25,-8" fill={`url(#sigilGold-${uid})`} stroke="#FFF6E9" strokeWidth="1.2" />
+          <polygon points="0,-24 14,0 0,24 -14,0" fill="#22172C" stroke="#FFD479" strokeWidth="1.3" />
+          <polygon points="0,-17 8,0 0,17 -8,0" fill="#F26B7A" />
+          <polygon points="0,-13 3.5,0 0,13 -3.5,0" fill="#FFF6E9" />
+          <polygon points="-16,-33 -8,-48 0,-36 8,-48 16,-33 10,-28 -10,-28" fill={`url(#sigilGold-${uid})`} stroke="#4F300D" strokeWidth="1.2" />
         </g>
 
-        <polygon points="64,66 180,66 174,84 70,84" fill="#120726" stroke="#F59E0B" strokeWidth="1.2" />
+        <polygon points="64,66 180,66 174,84 70,84" fill="#1C1422" stroke="#F5B94A" strokeWidth="1.2" />
         <text
           x="122"
           y="78.5"
           textAnchor="middle"
-          fill="#FEF3C7"
+          fill="#FFF6E9"
           fontSize="9.5"
           fontWeight="900"
           letterSpacing="2.4"
@@ -361,12 +361,12 @@ const ObsidianRunePackGraphic: React.FC<{
           THE ASCENDED
         </text>
 
-        <polygon points="72,226 172,226 178,244 66,244" fill="#120726" stroke="#A855F7" strokeWidth="1.2" />
+        <polygon points="72,226 172,226 178,244 66,244" fill="#1C1422" stroke="#F26B7A" strokeWidth="1.2" />
         <text
           x="122"
           y="238.5"
           textAnchor="middle"
-          fill="#E9D5FF"
+          fill="#FFD479"
           fontSize="8.5"
           fontWeight="900"
           letterSpacing="2"
@@ -376,13 +376,13 @@ const ObsidianRunePackGraphic: React.FC<{
 
         <path
           d="M24,108 L58,104 L88,116 L122,98 L156,118 L184,102 L220,108"
-          stroke="#05020A"
+          stroke="#0E0A12"
           strokeWidth={seamGlow ? 5 : 2.8}
           strokeLinejoin="round"
         />
         <path
           d="M24,108 L58,104 L88,116 L122,98 L156,118 L184,102 L220,108"
-          stroke={seamGlow ? '#FFFBEB' : '#FDE047'}
+          stroke={seamGlow ? '#FFF6E9' : '#FFD479'}
           strokeOpacity={seamGlow ? 1 : 0.85}
           strokeWidth={seamGlow ? 2.6 : 1.5}
           strokeLinejoin="round"
@@ -390,7 +390,7 @@ const ObsidianRunePackGraphic: React.FC<{
         {part === 'full' && (
           <path
             d="M24,108 L58,104 L88,116 L122,98 L156,118 L184,102 L220,108"
-            stroke="#C084FC"
+            stroke="#F26B7A"
             strokeOpacity="0.6"
             strokeWidth="4.2"
             strokeLinejoin="round"
@@ -398,22 +398,22 @@ const ObsidianRunePackGraphic: React.FC<{
           />
         )}
 
-        <polygon points="27,39 138,39 68,272 27,272" fill="#FFFFFF" fillOpacity="0.09" />
-        <polygon points="56,39 94,39 42,190 27,190" fill="#FEF3C7" fillOpacity="0.11" />
-        <polygon points="168,39 217,39 217,272 118,272" fill="#030109" fillOpacity="0.24" />
+        <polygon points="27,39 138,39 68,272 27,272" fill="#FFF6E9" fillOpacity="0.09" />
+        <polygon points="56,39 94,39 42,190 27,190" fill="#FFD479" fillOpacity="0.11" />
+        <polygon points="168,39 217,39 217,272 118,272" fill="#0E0A12" fillOpacity="0.24" />
 
         <path
           d="M28,270 L28,41 L216,41"
-          stroke="#FFFBEB"
+          stroke="#FFF6E9"
           strokeOpacity="0.65"
           strokeWidth="1"
           strokeLinecap="round"
         />
 
-        <circle cx="68" cy="116" r="1.8" fill="#FEF3C7" />
-        <circle cx="176" cy="134" r="2.1" fill="#C084FC" />
-        <circle cx="74" cy="198" r="1.6" fill="#67E8F9" />
-        <circle cx="174" cy="204" r="1.9" fill="#FDE047" />
+        <circle cx="68" cy="116" r="1.8" fill="#FFF6E9" />
+        <circle cx="176" cy="134" r="2.1" fill="#F26B7A" />
+        <circle cx="74" cy="198" r="1.6" fill="#6BCBEF" />
+        <circle cx="174" cy="204" r="1.9" fill="#FFD479" />
       </g>
     </svg>
   );
@@ -421,12 +421,12 @@ const ObsidianRunePackGraphic: React.FC<{
 
 const SculptedProgressRingSvg: React.FC = () => (
   <svg viewBox="0 0 64 64" fill="none" className="w-12 h-12 animate-pack-ring-spin" aria-hidden="true">
-    <circle cx="32" cy="32" r="25" stroke="#1E103A" strokeWidth="5" />
+    <circle cx="32" cy="32" r="25" stroke="#261C31" strokeWidth="5" />
     <circle
       cx="32"
       cy="32"
       r="25"
-      stroke="#FDE047"
+      stroke="#FFD479"
       strokeWidth="4.5"
       strokeLinecap="round"
       strokeDasharray="68 92"
@@ -435,7 +435,7 @@ const SculptedProgressRingSvg: React.FC = () => (
       cx="32"
       cy="32"
       r="19"
-      stroke="#67E8F9"
+      stroke="#6BCBEF"
       strokeWidth="2.2"
       strokeLinecap="round"
       strokeDasharray="34 86"
@@ -675,17 +675,17 @@ export const PackOpenerView: React.FC<{
       className="rpg-contain absolute inset-0 bottom-[58px] z-40 flex flex-col justify-between overflow-hidden animate-window-enter select-none"
       style={{
         background:
-          'radial-gradient(ellipse 85% 44% at 22% 14%, rgba(245, 158, 11, 0.2), transparent 68%), radial-gradient(ellipse 85% 48% at 84% 84%, rgba(139, 92, 246, 0.28), transparent 70%), #090416',
+          'radial-gradient(ellipse 85% 44% at 22% 14%, rgba(245, 185, 74, 0.2), transparent 68%), radial-gradient(ellipse 85% 48% at 84% 84%, rgba(242, 107, 122, 0.2), transparent 70%), linear-gradient(180deg, #141117 0%, #1C1422 100%)',
       }}
     >
-      {/* Top Sculpted Dark-Glass Header */}
-      <header className="shrink-0 mx-3 mt-2.5 df-capsule rounded-[18px] px-3 py-1.5 flex items-center justify-between gap-2">
+      {/* Top Warm Collectible Header */}
+      <header className="shrink-0 mx-3 mt-2.5 df-capsule rounded-[22px] px-3 py-1.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span
-            className="w-2.5 h-2.5 rotate-45 bg-[#F59E0B] border border-[#FEF3C7] shrink-0"
+            className="w-2.5 h-2.5 rotate-45 bg-[#F5B94A] border border-[#FFF6E9] shrink-0"
             aria-hidden="true"
           />
-          <span className="rpg-engraved-title text-[11px] font-black tracking-[0.2em] text-[#FDE68A] uppercase truncate">
+          <span className="rpg-engraved-title text-[11px] font-black tracking-[0.2em] text-[#FFD479] uppercase truncate">
             SUMMON SANCTUARY
           </span>
         </div>
@@ -693,7 +693,7 @@ export const PackOpenerView: React.FC<{
         <div className="flex items-center gap-2 shrink-0">
           <div className="df-mini-well h-7 px-2.5 rounded-full flex items-center gap-1.5">
             <CoreCoinIcon className="w-4 h-4 shrink-0" />
-            <span data-testid="pack-cores-balance" className="text-xs font-black text-white tabular-nums">
+            <span data-testid="pack-cores-balance" className="text-xs font-black text-[#FFF6E9] tabular-nums">
               {player.cores}
             </span>
           </div>
@@ -719,7 +719,7 @@ export const PackOpenerView: React.FC<{
         <h1
           className="rpg-engraved-title text-[21px] leading-none font-black tracking-[0.12em] uppercase"
           style={{
-            background: 'linear-gradient(180deg, #FFFBEB 0%, #FDE68A 48%, #D97706 100%)',
+            background: 'linear-gradient(180deg, #FFF6E9 0%, #FFD479 52%, #F5B94A 100%)',
             WebkitBackgroundClip: 'text',
             WebkitTextFillColor: 'transparent',
           }}
@@ -734,7 +734,7 @@ export const PackOpenerView: React.FC<{
                   ? 'TAP CARDS TO UNSEAL'
                   : 'PACK UNSEALED'}
         </h1>
-        <p className="text-[11px] font-bold text-[#C4B5FD]">
+        <p className="text-[11px] font-bold text-[#B8A9C9]">
           {stage === 'idle'
             ? 'Swipe across seal or tap Unseal • 2 Vessels inside'
             : stage === 'requesting'
@@ -755,9 +755,9 @@ export const PackOpenerView: React.FC<{
           className="pointer-events-none absolute bottom-1 w-[320px] h-[64px]"
           aria-hidden="true"
         >
-          <ellipse cx="170" cy="46" rx="146" ry="18" fill="#030109" fillOpacity="0.96" />
-          <ellipse cx="170" cy="36" rx="132" ry="14" fill="#170A33" stroke="#6D28D9" strokeOpacity="0.6" strokeWidth="1.5" />
-          <ellipse cx="170" cy="34" rx="108" ry="9" fill="#090316" stroke="#F59E0B" strokeOpacity="0.4" strokeWidth="1.1" />
+          <ellipse cx="170" cy="46" rx="146" ry="18" fill="#0E0A12" fillOpacity="0.96" />
+          <ellipse cx="170" cy="36" rx="132" ry="14" fill="#261C31" stroke="#F26B7A" strokeOpacity="0.55" strokeWidth="1.5" />
+          <ellipse cx="170" cy="34" rx="108" ry="9" fill="#18121E" stroke="#F5B94A" strokeOpacity="0.5" strokeWidth="1.1" />
         </svg>
 
         {/* STAGE 0 & 1: Idle / Requesting Pack */}
@@ -788,9 +788,9 @@ export const PackOpenerView: React.FC<{
 
             {stage === 'requesting' && (
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2">
-                <div className="rounded-2xl bg-[#090418]/92 border border-[#FDE047]/65 px-4 py-3 flex flex-col items-center gap-1.5">
+                <div className="rounded-[22px] bg-[#231C2A] border border-[#FFD479]/65 px-4 py-3 flex flex-col items-center gap-1.5 shadow-[4px_6px_0_rgba(12,8,16,0.9)]">
                   <SculptedProgressRingSvg />
-                  <span className="text-[10px] font-black tracking-[0.16em] text-[#FEF3C7] uppercase">
+                  <span className="text-[10px] font-black tracking-[0.16em] text-[#FFF6E9] uppercase">
                     Unsealing...
                   </span>
                 </div>
@@ -921,31 +921,31 @@ export const PackOpenerView: React.FC<{
 
                   <div className="relative z-10 mt-2 min-h-[38px] flex flex-col items-center gap-1">
                     {!isFlipped ? (
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#1C0F3E] border border-[#FDE68A]/45 text-[9px] font-black tracking-[0.14em] text-[#FDE68A] uppercase">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#231C2A] border border-[#FFD479]/55 text-[9px] font-black tracking-[0.14em] text-[#FFD479] uppercase">
                         Tap to Reveal
                       </span>
                     ) : (
                       <>
                         <div className="flex items-center gap-1">
                           <CardRarityGem rarity={drop.card.rarity} className="w-3.5 h-3.5" />
-                          <span className="text-[10px] font-black tracking-[0.12em] text-white uppercase">
+                          <span className="text-[10px] font-black tracking-[0.12em] text-[#FFF6E9] uppercase">
                             {drop.card.rarity === 'SHADOW' ? 'SPECIAL • SHADOW' : drop.card.rarity}
                           </span>
                         </div>
                         {drop.isDuplicate ? (
                           <span
                             data-testid={`duplicate-pill-${idx}`}
-                            className="px-2 py-0.5 rounded-full bg-gradient-to-r from-[#78350F] to-[#B45309] border border-[#FEF3C7] flex items-center gap-1 text-[9px] font-black text-[#FFFBEB] whitespace-nowrap"
+                            className="px-2 py-0.5 rounded-full bg-gradient-to-r from-[#8C5B14] to-[#D98E26] border border-[#FFF6E9] flex items-center gap-1 text-[9px] font-black text-[#FFF6E9] whitespace-nowrap"
                           >
                             <CoreCoinIcon className="w-3 h-3" />+{drop.duplicateCores} Cores (Duplicate)
                           </span>
                         ) : (
                           <div className="flex items-center gap-1">
-                            <span className="px-2 py-0.5 rounded-full bg-[#0E2B4B] border border-[#67E8F9]/60 text-[8.5px] font-black tracking-wider text-[#67E8F9] uppercase">
+                            <span className="px-2 py-0.5 rounded-full bg-[#192A38] border border-[#6BCBEF]/70 text-[8.5px] font-black tracking-wider text-[#CFEFFF] uppercase">
                               New Vessel
                             </span>
                             {(drop.card.frozen || drop.card.rarity === 'SHADOW') && (
-                              <span className="px-1.5 py-0.5 rounded-full bg-[#1E1038] border border-[#C084FC]/60 text-[8px] font-black text-[#E9D5FF] uppercase">
+                              <span className="px-1.5 py-0.5 rounded-full bg-[#3A1822] border border-[#F26B7A]/65 text-[8px] font-black text-[#FFD3DA] uppercase">
                                 Frozen
                               </span>
                             )}
@@ -965,11 +965,11 @@ export const PackOpenerView: React.FC<{
       <footer className="shrink-0 px-3.5 pb-3 pt-1 flex flex-col gap-2">
         {(stage === 'idle' || stage === 'requesting') && (
           <>
-            <div className="flex items-center justify-center gap-2 text-xs font-black text-[#FDE68A]">
+            <div className="flex items-center justify-center gap-2 text-xs font-black text-[#FFD479]">
               <CoreCoinIcon className="w-5 h-5" />
               <span>{displayPackPrice} Cores</span>
-              <span className="text-[#94A3B8] font-bold">·</span>
-              <span className="text-[#E9D5FF] font-extrabold">2 Vessels</span>
+              <span className="text-[#B8A9C9] font-bold">·</span>
+              <span className="text-[#FFF6E9] font-extrabold">2 Vessels</span>
             </div>
 
             <button
@@ -979,11 +979,11 @@ export const PackOpenerView: React.FC<{
               onClick={() => {
                 void handleUnsealPack();
               }}
-              className={`rpg-bevel-cta w-full h-12 flex items-center justify-center gap-2 text-xs font-black tracking-[0.16em] text-[#1A0D02] uppercase cursor-pointer active:scale-[0.98] transition-transform disabled:opacity-65 ${
+              className={`rpg-bevel-cta w-full h-12 flex items-center justify-center gap-2 text-xs font-black tracking-[0.16em] text-[#231407] uppercase cursor-pointer active:scale-[0.98] transition-transform disabled:opacity-65 ${
                 player.cores < displayPackPrice ? 'opacity-60' : ''
               }`}
               style={{
-                background: 'linear-gradient(180deg, #FEF3C7 0%, #F59E0B 45%, #B45309 100%)',
+                background: 'linear-gradient(180deg, #FFF6E9 0%, #FFD479 28%, #F5B94A 68%, #C98223 100%)',
               }}
             >
               <span>
@@ -996,17 +996,17 @@ export const PackOpenerView: React.FC<{
             <button
               type="button"
               onClick={onOpenDeck}
-              className="rpg-liquid-glass rounded-xl h-9 px-3 flex items-center justify-between text-[10.5px] font-black text-[#E9D5FF] cursor-pointer active:scale-[0.99]"
+              className="rpg-liquid-glass rounded-xl h-9 px-3 flex items-center justify-between text-[10.5px] font-black text-[#FFF6E9] cursor-pointer active:scale-[0.99]"
             >
               <span>View Shadow Arsenal</span>
-              <span className="text-[#CBD5E1] tabular-nums">{player.deck.length} Cards</span>
+              <span className="text-[#B8A9C9] tabular-nums">{player.deck.length} Cards</span>
             </button>
           </>
         )}
 
         {stage === 'tearing' && (
           <div className="h-[88px] flex items-center justify-center">
-            <span className="text-[11px] font-black tracking-[0.2em] text-[#FDE68A] uppercase">
+            <span className="text-[11px] font-black tracking-[0.2em] text-[#FFD479] uppercase">
               {tearPhase === 'shake' ? 'Shattering Seal Ward...' : 'Splitting Obsidian Foil...'}
             </span>
           </div>
@@ -1015,7 +1015,7 @@ export const PackOpenerView: React.FC<{
         {(stage === 'deal' || stage === 'flipping' || stage === 'revealed') && (
           <div className="h-[88px] flex items-center justify-center">
             <div className="rpg-liquid-glass rounded-xl w-full py-2.5 px-4 text-center">
-              <p className="text-[11px] font-extrabold text-[#E9D5FF]">
+              <p className="text-[11px] font-extrabold text-[#FFF6E9]">
                 {flipped[0] && flipped[1]
                   ? 'Both vessels unsealed — finalizing transfer...'
                   : `Tap each face-down vessel to break its ward (${Number(flipped[0]) + Number(flipped[1])}/2)`}
@@ -1027,12 +1027,12 @@ export const PackOpenerView: React.FC<{
         {stage === 'summary' && opened && (
           <div data-testid="pack-stage-summary" className="flex flex-col gap-2">
             <div className="rpg-liquid-glass rounded-xl px-3.5 py-2 flex items-center justify-between text-[11px] font-black">
-              <span className="text-[#E9D5FF]">
+              <span className="text-[#FFF6E9]">
                 {opened.totalDuplicateCores > 0
                   ? `2 Cards Added • Duplicates: +${opened.totalDuplicateCores} Cores`
                   : '2 New Cards Added to Arsenal'}
               </span>
-              <span className="text-[#FDE68A] tabular-nums">{player.deck.length} Total</span>
+              <span className="text-[#FFD479] tabular-nums">{player.deck.length} Total</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -1043,11 +1043,11 @@ export const PackOpenerView: React.FC<{
                 onClick={() => {
                   void handleUnsealPack();
                 }}
-                className={`rpg-bevel-cta h-11 px-2 flex items-center justify-center gap-1.5 text-[10.5px] font-black tracking-[0.1em] text-[#1A0D02] uppercase cursor-pointer active:scale-[0.98] ${
+                className={`rpg-bevel-cta h-11 px-2 flex items-center justify-center gap-1.5 text-[10.5px] font-black tracking-[0.1em] text-[#231407] uppercase cursor-pointer active:scale-[0.98] ${
                   player.cores < displayPackPrice ? 'opacity-60' : ''
                 }`}
                 style={{
-                  background: 'linear-gradient(180deg, #FEF3C7 0%, #F59E0B 50%, #B45309 100%)',
+                  background: 'linear-gradient(180deg, #FFF6E9 0%, #FFD479 28%, #F5B94A 70%, #C98223 100%)',
                 }}
               >
                 <CoreCoinIcon className="w-4 h-4 shrink-0" />
@@ -1059,9 +1059,9 @@ export const PackOpenerView: React.FC<{
                 data-testid="collect-all-btn"
                 disabled={collecting}
                 onClick={handleCollectAll}
-                className="rpg-bevel-cta h-11 px-3 flex items-center justify-center text-[11px] font-black tracking-[0.14em] text-white uppercase cursor-pointer active:scale-[0.98]"
+                className="rpg-bevel-cta h-11 px-3 flex items-center justify-center text-[11px] font-black tracking-[0.14em] text-[#11241B] uppercase cursor-pointer active:scale-[0.98]"
                 style={{
-                  background: 'linear-gradient(180deg, #8B5CF6 0%, #6D28D9 55%, #4C1D95 100%)',
+                  background: 'linear-gradient(180deg, #A3F3CF 0%, #3DDC97 48%, #2ABF84 100%)',
                 }}
               >
                 <span>{collecting ? 'STORING...' : 'COLLECT ALL'}</span>

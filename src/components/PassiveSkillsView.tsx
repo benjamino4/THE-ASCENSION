@@ -32,26 +32,26 @@ const CATEGORY_STYLE: Record<
   shadow: {
     label: 'SHADOW',
     rimHex: '#C084FC',
-    badgeBg: '#3B0764',
+    badgeBg: '#2C1D3B',
     badgeText: '#E9D5FF',
   },
   oracle: {
     label: 'ORACLE',
-    rimHex: '#67E8F9',
-    badgeBg: '#082F49',
-    badgeText: '#A5F3FC',
+    rimHex: '#6BCBEF',
+    badgeBg: '#192A38',
+    badgeText: '#CFEFFF',
   },
   combat: {
     label: 'COMBAT',
-    rimHex: '#F87171',
-    badgeBg: '#450A0A',
-    badgeText: '#FECACA',
+    rimHex: '#F26B7A',
+    badgeBg: '#3A1822',
+    badgeText: '#FFD3DA',
   },
   utility: {
     label: 'UTILITY',
-    rimHex: '#FBBF24',
-    badgeBg: '#451A03',
-    badgeText: '#FDE68A',
+    rimHex: '#F5B94A',
+    badgeBg: '#352514',
+    badgeText: '#FFD479',
   },
 };
 
@@ -221,17 +221,17 @@ export const PassiveSkillsView: React.FC<{
       className="rpg-contain absolute inset-0 bottom-[58px] z-40 flex flex-col overflow-hidden animate-window-enter select-none"
       style={{
         background:
-          'radial-gradient(ellipse 90% 42% at 24% 12%, rgba(6, 182, 212, 0.16), transparent 66%), radial-gradient(ellipse 90% 46% at 80% 86%, rgba(139, 92, 246, 0.26), transparent 70%), #0D061C',
+          'radial-gradient(ellipse 90% 42% at 20% 10%, rgba(245, 185, 74, 0.16), transparent 66%), radial-gradient(ellipse 90% 46% at 84% 86%, rgba(242, 107, 122, 0.16), transparent 70%), linear-gradient(180deg, #141117 0%, #1C1422 100%)',
       }}
     >
-      {/* Top Sculpted Header */}
-      <header className="shrink-0 mx-3 mt-2.5 df-capsule rounded-[18px] px-3 py-1.5 flex items-center justify-between gap-2">
+      {/* Top Warm Collectible Header */}
+      <header className="shrink-0 mx-3 mt-2.5 df-capsule rounded-[22px] px-3 py-1.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span
             aria-hidden="true"
-            className="w-2.5 h-2.5 rotate-45 bg-[#67E8F9] border border-[#FFFFFF]"
+            className="w-2.5 h-2.5 rotate-45 bg-[#FFD479] border border-[#FFF6E9]"
           />
-          <h1 className="rpg-engraved-title text-[15px] font-black tracking-[0.14em] text-[#F8FAFC] uppercase">
+          <h1 className="rpg-engraved-title text-[15px] font-black tracking-[0.14em] text-[#FFF6E9] uppercase">
             PASSIVE SKILLS
           </h1>
         </div>
@@ -239,7 +239,7 @@ export const PassiveSkillsView: React.FC<{
         <div className="flex items-center gap-2">
           <div className="df-mini-well h-7 px-2.5 rounded-full flex items-center gap-1.5">
             <CoreCoinIcon className="w-4 h-4 shrink-0" />
-            <span data-testid="skills-cores-balance" className="text-xs font-black text-white tabular-nums">
+            <span data-testid="skills-cores-balance" className="text-xs font-black text-[#FFF6E9] tabular-nums">
               {player.cores}
             </span>
           </div>
@@ -304,7 +304,7 @@ export const PassiveSkillsView: React.FC<{
                   <span
                     key={pulsedSlot?.tick}
                     aria-hidden="true"
-                    className="animate-slot-flash pointer-events-none absolute inset-0 rounded-2xl border-2 border-[#FFFFFF] bg-[#67E8F9]/30"
+                    className="animate-slot-flash pointer-events-none absolute inset-0 rounded-2xl border-2 border-[#FFF6E9] bg-[#FFD479]/25"
                   />
                 )}
 
@@ -320,23 +320,23 @@ export const PassiveSkillsView: React.FC<{
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <span className="block text-[8px] font-black tracking-[0.14em] text-[#67E8F9] uppercase leading-none">
+                      <span className="block text-[8px] font-black tracking-[0.14em] text-[#FFD479] uppercase leading-none">
                         MAIN SLOT {slotIdx + 1}
                       </span>
-                      <span className="mt-1 block text-[10.5px] font-black text-white truncate leading-tight">
+                      <span className="mt-1 block text-[10.5px] font-black text-[#FFF6E9] truncate leading-tight">
                         {def.name}
                       </span>
-                      <span className="mt-0.5 inline-block text-[8.5px] font-black text-[#FDE68A] tabular-nums leading-none">
+                      <span className="mt-0.5 inline-block text-[8.5px] font-black text-[#3DDC97] tabular-nums leading-none">
                         Tier {lv}{def.rarity === 'LEGENDARY' ? ' · SPECIAL' : ''}
                       </span>
                     </div>
                   </>
                 ) : (
                   <div className="w-full flex flex-col items-center justify-center gap-1">
-                    <div className="w-8 h-8 rounded-full bg-[#080314]/85 border border-white/20 flex items-center justify-center text-base font-black text-white/45">
+                    <div className="w-8 h-8 rounded-full bg-[#17111D] border border-[#FFF6E9]/22 flex items-center justify-center text-base font-black text-[#B8A9C9]">
                       +
                     </div>
-                    <span className="text-[8.5px] font-extrabold tracking-wider text-white/55 uppercase">
+                    <span className="text-[8.5px] font-extrabold tracking-wider text-[#B8A9C9] uppercase">
                       MAIN SLOT {slotIdx + 1}
                     </span>
                   </div>
@@ -348,7 +348,7 @@ export const PassiveSkillsView: React.FC<{
 
         <p
           data-testid="main-skill-slots-label"
-          className="text-center text-[10px] font-black tracking-[0.18em] text-[#67E8F9] uppercase"
+          className="text-center text-[10px] font-black tracking-[0.18em] text-[#FFD479] uppercase"
         >
           {equippedIds.length}/{MAX_MAIN_SKILL_SLOTS} MAIN SKILL SLOTS ACTIVE
         </p>
@@ -363,10 +363,10 @@ export const PassiveSkillsView: React.FC<{
         {showRankPicker && (
           <div
             data-testid="rank-skill-picker"
-            className="rpg-liquid-glass shrink-0 rounded-2xl p-2.5 border border-[#FDE68A]/65 flex flex-col gap-2"
+            className="rpg-liquid-glass shrink-0 rounded-[22px] p-2.5 border border-[#F5B94A]/65 flex flex-col gap-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-black tracking-[0.14em] text-[#FDE68A] uppercase">
+              <span className="text-[10px] font-black tracking-[0.14em] text-[#FFD479] uppercase">
                 Rank {player.rank} Skill Choice (Pick 1 Permanently)
               </span>
             </div>
@@ -378,7 +378,7 @@ export const PassiveSkillsView: React.FC<{
                   data-testid={`pick-rank-skill-${sk.skill_id}`}
                   disabled={pendingAction}
                   onClick={() => handlePickRankSkill(sk)}
-                  className="rounded-xl p-1.5 bg-[#12082A] border border-white/25 flex flex-col items-center gap-1 cursor-pointer active:scale-95 transition-transform"
+                  className="rounded-xl p-1.5 bg-[#231C2A] border border-[#FFF6E9]/25 flex flex-col items-center gap-1 cursor-pointer active:scale-95 transition-transform"
                 >
                   <SkillEffectIconSvg
                     effectType={sk.effect_type}
@@ -386,10 +386,10 @@ export const PassiveSkillsView: React.FC<{
                     originType={sk.type}
                     className="w-10 h-10"
                   />
-                  <span className="text-[8.5px] font-black text-white leading-tight text-center line-clamp-1">
+                  <span className="text-[8.5px] font-black text-[#FFF6E9] leading-tight text-center line-clamp-1">
                     {sk.name}
                   </span>
-                  <span className="text-[7px] font-bold text-[#67E8F9] leading-tight text-center line-clamp-2">
+                  <span className="text-[7px] font-bold text-[#6BCBEF] leading-tight text-center line-clamp-2">
                     {getSkillEffectSummary(sk)}
                   </span>
                 </button>
@@ -401,15 +401,15 @@ export const PassiveSkillsView: React.FC<{
         {dynamicSkills.length === 0 ? (
           <div
             data-testid="skills-empty-state"
-            className="df-sculpted-tablet rounded-2xl px-5 py-8 flex flex-col items-center text-center gap-2.5 mt-2"
+            className="df-sculpted-tablet rounded-[22px] px-5 py-8 flex flex-col items-center text-center gap-2.5 mt-2"
           >
-            <div className="w-14 h-14 rounded-full bg-[#120828] border border-[#67E8F9]/35 flex items-center justify-center">
-              <SkillEffectIconSvg effectType="BOOSTER" iconKey="boost-chevron" className="w-10 h-10 opacity-45" />
+            <div className="w-14 h-14 rounded-full bg-[#1C1422] border border-[#F5B94A]/40 flex items-center justify-center">
+              <SkillEffectIconSvg effectType="BOOSTER" iconKey="boost-chevron" className="w-10 h-10 opacity-55" />
             </div>
-            <h2 className="rpg-engraved-title text-[13px] font-black tracking-[0.12em] text-[#FDE68A] uppercase">
+            <h2 className="rpg-engraved-title text-[13px] font-black tracking-[0.12em] text-[#FFD479] uppercase">
               No Passive Skills Forged Yet
             </h2>
-            <p className="text-[10.5px] font-semibold text-[#CBD5E1] leading-relaxed max-w-[260px]">
+            <p className="text-[10.5px] font-semibold text-[#B8A9C9] leading-relaxed max-w-[260px]">
               Default presets have been removed. Only skills crafted by the Admin through the Skill, Quest, and Scenario builder appear here to equip.
             </p>
           </div>
@@ -429,12 +429,12 @@ export const PassiveSkillsView: React.FC<{
             const isTapped = tappedIconId?.id === sk.skill_id;
             const effectBadge =
               sk.effect_type === 'HEALING'
-                ? { label: 'HEALING', bg: '#064E3B', text: '#6EE7B7', rim: '#34D399' }
+                ? { label: 'HEALING', bg: '#153328', text: '#B7F7DC', rim: '#3DDC97' }
                 : sk.effect_type === 'BOOSTER'
-                  ? { label: 'BOOSTER', bg: '#451A03', text: '#FDE68A', rim: '#FBBF24' }
+                  ? { label: 'BOOSTER', bg: '#352514', text: '#FFD479', rim: '#F5B94A' }
                   : sk.effect_type === 'STANCE_SWAP'
-                    ? { label: 'SWAP', bg: '#3B0764', text: '#F5D0FE', rim: '#E879F9' }
-                    : { label: 'NERF', bg: '#450A0A', text: '#FECACA', rim: '#F87171' };
+                    ? { label: 'SWAP', bg: '#2C1D3B', text: '#E9D5FF', rim: '#C084FC' }
+                    : { label: 'NERF', bg: '#3A1822', text: '#FFD3DA', rim: '#F26B7A' };
 
             return (
               <div
@@ -455,10 +455,10 @@ export const PassiveSkillsView: React.FC<{
                     setSwapPickerForId(null);
                   }
                 }}
-                className="rpg-liquid-glass shrink-0 min-h-[70px] rounded-2xl px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer transition-transform active:scale-[0.99]"
+                className="rpg-liquid-glass shrink-0 min-h-[70px] rounded-[20px] px-2.5 py-2 flex items-center justify-between gap-2 cursor-pointer transition-transform active:scale-[0.99]"
                 style={{
-                  borderTop: `1px solid ${isEquipped ? effectBadge.rim : 'rgba(103,232,249,0.42)'}`,
-                  borderLeft: `1px solid ${isEquipped ? effectBadge.rim : 'rgba(103,232,249,0.28)'}`,
+                  borderTop: `1.5px solid ${isEquipped ? effectBadge.rim : 'rgba(255,246,233,0.34)'}`,
+                  borderLeft: `1px solid ${isEquipped ? effectBadge.rim : 'rgba(255,246,233,0.22)'}`,
                   opacity: isOwned ? 1 : 0.72,
                 }}
               >
@@ -467,7 +467,7 @@ export const PassiveSkillsView: React.FC<{
                     <span
                       key={tappedIconId.tick}
                       aria-hidden="true"
-                      className="animate-slot-flash pointer-events-none absolute -inset-1 rounded-full border border-[#FEF3C7]"
+                      className="animate-slot-flash pointer-events-none absolute -inset-1 rounded-full border border-[#FFF6E9]"
                     />
                   )}
                   <SkillEffectIconSvg
@@ -480,7 +480,7 @@ export const PassiveSkillsView: React.FC<{
                 </div>
                 <div className="min-w-0 flex-1 text-left">
                   <div className="flex items-center gap-1 min-w-0">
-                    <span className="text-[12px] font-black text-white truncate leading-tight">
+                    <span className="text-[12px] font-black text-[#FFF6E9] truncate leading-tight">
                       {sk.name}
                     </span>
                   </div>
@@ -498,12 +498,12 @@ export const PassiveSkillsView: React.FC<{
                       {sk.type === 'SPECIAL' ? 'SPECIAL' : `RANK ${sk.unlock_source?.rank ?? 'E'}`}
                     </span>
                     {sk.cooldown_seconds > 0 && (
-                      <span className="shrink-0 rounded px-1 py-[0.5px] bg-[#1E1B4B] border border-[#FDE68A]/55 text-[7px] font-black text-[#FDE68A] tabular-nums leading-none">
+                      <span className="shrink-0 rounded px-1 py-[0.5px] bg-[#231C2A] border border-[#F5B94A]/55 text-[7px] font-black text-[#FFD479] tabular-nums leading-none">
                         {cd.onCooldown ? `CD ${cd.label}` : `CD ${formatSkillCooldownDuration(sk.cooldown_seconds)}`}
                       </span>
                     )}
                   </div>
-                  <p className="mt-0.5 text-[9.5px] font-semibold text-white/85 truncate leading-tight">
+                  <p className="mt-0.5 text-[9.5px] font-semibold text-[#B8A9C9] truncate leading-tight">
                     {getSkillEffectSummary(sk)}
                   </p>
                 </div>
@@ -521,31 +521,31 @@ export const PassiveSkillsView: React.FC<{
                         void handleEquipOrSwap(sk.skill_id);
                       }
                     }}
-                    className="h-[26px] w-full px-1.5 rounded-lg text-[7.8px] font-black tracking-wider uppercase cursor-pointer disabled:opacity-45 active:scale-95 whitespace-nowrap flex items-center justify-center gap-1"
+                    className="h-[26px] w-full px-1.5 rounded-xl text-[7.8px] font-black tracking-wider uppercase cursor-pointer disabled:opacity-45 active:scale-95 whitespace-nowrap flex items-center justify-center gap-1"
                     style={
                       isEquipped
                         ? {
-                            background: 'linear-gradient(135deg, rgba(6,182,212,0.34), rgba(16,185,129,0.22))',
+                            background: 'linear-gradient(135deg, rgba(61,220,151,0.28), rgba(245,185,74,0.2))',
                             border: `1px solid ${effectBadge.rim}`,
-                            color: '#ECFEFF',
+                            color: '#FFF6E9',
                           }
                         : slotsFull
                           ? {
-                              background: '#221145',
-                              border: '1px solid rgba(192,132,252,0.55)',
-                              color: '#E9D5FF',
+                              background: '#2C1F38',
+                              border: '1px solid rgba(255,212,121,0.55)',
+                              color: '#FFD479',
                             }
                           : {
-                              background: 'linear-gradient(135deg, #6D28D9, #4C1D95)',
-                              border: '1px solid #DDD6FE',
-                              color: '#FFFFFF',
+                              background: 'linear-gradient(135deg, #FFD479, #F5B94A)',
+                              border: '1px solid #FFF6E9',
+                              color: '#231407',
                             }
                     }
                   >
-                    {isEquipped && <CheckRuneIcon className="w-2.5 h-2.5 text-[#67E8F9]" />}
+                    {isEquipped && <CheckRuneIcon className="w-2.5 h-2.5 text-[#3DDC97]" />}
                     <span>{!isOwned && !isEquipped ? 'LOCKED' : isEquipped ? 'EQUIPPED' : slotsFull ? 'SWAP MAIN' : 'EQUIP'}</span>
                   </button>
-                  <span className="text-center text-[7px] font-bold text-[#94A3B8] uppercase leading-none">
+                  <span className="text-center text-[7px] font-bold text-[#B8A9C9]/80 uppercase leading-none">
                     {sk.frequency === 'ONCE_PER_DUEL' ? '1× / DUEL' : '1× / PHASE'}
                   </span>
                 </div>
@@ -561,7 +561,7 @@ export const PassiveSkillsView: React.FC<{
           role="region"
           aria-label={`${selectedDef.name} Details`}
           data-testid="skill-detail-overlay"
-          className="rpg-liquid-glass shrink-0 mx-3 mb-2.5 rounded-2xl p-3 animate-window-enter flex flex-col gap-2"
+          className="rpg-liquid-glass shrink-0 mx-3 mb-2.5 rounded-[22px] p-3 animate-window-enter flex flex-col gap-2"
           style={{
             borderTop: `1.5px solid ${CATEGORY_STYLE[selectedDef.category].rimHex}`,
           }}
@@ -577,21 +577,21 @@ export const PassiveSkillsView: React.FC<{
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <h2 className="text-xs font-black text-white uppercase tracking-wide truncate">
+                <h2 className="text-xs font-black text-[#FFF6E9] uppercase tracking-wide truncate">
                   {selectedDef.name} • TIER {selectedLevel}
                 </h2>
                 {selectedDef.rarity === 'LEGENDARY' && (
-                  <span className="shrink-0 rounded px-1.5 py-[1px] bg-[#451A03] border border-[#FDE68A] text-[8px] font-black text-[#FEF3C7] uppercase">
+                  <span className="shrink-0 rounded-full px-1.5 py-[1px] bg-[#352514] border border-[#F5B94A] text-[8px] font-black text-[#FFD479] uppercase">
                     SPECIAL
                   </span>
                 )}
               </div>
-              <p className="mt-0.5 text-[10px] font-bold text-[#67E8F9] truncate">
+              <p className="mt-0.5 text-[10px] font-bold text-[#6BCBEF] truncate">
                 {selectedIsMax
                   ? `${selectedDef.effectValue(selectedLevel)} (MAX)`
                   : `${selectedDef.effectValue(selectedLevel)} -> ${selectedDef.effectValue(selectedLevel + 1)}`}
               </p>
-              <div className="mt-1 flex items-center gap-1 text-[10px] font-extrabold text-[#FDE68A]">
+              <div className="mt-1 flex items-center gap-1 text-[10px] font-extrabold text-[#FFD479]">
                 <CoreCoinIcon className="w-3.5 h-3.5" />
                 <span>{selectedIsMax ? 'Max Rank Achieved' : `Upgrade Cost: ${selectedUpgradeCost} Cores`}</span>
               </div>
@@ -621,7 +621,7 @@ export const PassiveSkillsView: React.FC<{
                     type="button"
                     data-testid={`swap-into-slot-${slotIdx}`}
                     onClick={() => void handleEquipOrSwap(selectedDef.id, slotIdx)}
-                    className="h-9 px-2.5 rounded-xl bg-gradient-to-r from-[#5B21B6] to-[#3B0764] border border-[#E9D5FF]/60 text-[9.5px] font-black text-white uppercase truncate cursor-pointer active:scale-95"
+                    className="h-9 px-2.5 rounded-xl bg-gradient-to-r from-[#30223A] to-[#231C2A] border border-[#FFD479]/65 text-[9.5px] font-black text-[#FFF6E9] uppercase truncate cursor-pointer active:scale-95"
                   >
                     Replace S{slotIdx + 1}: {occupyingDef?.name ?? 'Slot'}
                   </button>
@@ -632,15 +632,15 @@ export const PassiveSkillsView: React.FC<{
             <div className="flex items-center justify-end gap-2 pt-0.5">
               {selectedEquipped ? (
                 <>
-                  <span className="h-9 px-3 rounded-xl bg-[#082F49] border border-[#67E8F9]/60 flex items-center gap-1.5 text-[10px] font-black text-[#ECFEFF] uppercase">
-                    <CheckRuneIcon className="w-3.5 h-3.5 text-[#67E8F9]" />
+                  <span className="h-9 px-3 rounded-xl bg-[#153328] border border-[#3DDC97]/70 flex items-center gap-1.5 text-[10px] font-black text-[#B7F7DC] uppercase">
+                    <CheckRuneIcon className="w-3.5 h-3.5 text-[#3DDC97]" />
                     EQUIPPED (S{selectedSlotIdx + 1})
                   </span>
                   <button
                     type="button"
                     data-testid="overlay-unequip-btn"
                     onClick={() => void handleUnequip(selectedDef.id)}
-                    className="h-9 px-2.5 rounded-xl bg-[#270A18] border border-[#FB7185]/45 text-[9.5px] font-black text-[#FECDD3] uppercase cursor-pointer active:scale-95"
+                    className="h-9 px-2.5 rounded-xl bg-[#3A1822] border border-[#F26B7A]/60 text-[9.5px] font-black text-[#FFD3DA] uppercase cursor-pointer active:scale-95"
                   >
                     UNEQUIP
                   </button>
@@ -650,7 +650,7 @@ export const PassiveSkillsView: React.FC<{
                   type="button"
                   data-testid="overlay-swap-btn"
                   onClick={() => setSwapPickerForId(selectedDef.id)}
-                  className="h-9 px-3 rounded-xl bg-gradient-to-r from-[#6D28D9] to-[#4C1D95] border border-[#E9D5FF]/70 text-[10px] font-black text-white uppercase cursor-pointer active:scale-95"
+                  className="h-9 px-3 rounded-xl bg-gradient-to-r from-[#30223A] to-[#231C2A] border border-[#FFD479]/70 text-[10px] font-black text-[#FFF6E9] uppercase cursor-pointer active:scale-95"
                 >
                   SWAP MAIN SKILL
                 </button>
@@ -659,7 +659,7 @@ export const PassiveSkillsView: React.FC<{
                   type="button"
                   data-testid="overlay-equip-btn"
                   onClick={() => void handleEquipOrSwap(selectedDef.id)}
-                  className="h-9 px-3 rounded-xl bg-gradient-to-r from-[#0284C7] to-[#6D28D9] border border-[#67E8F9] text-[10px] font-black text-white uppercase cursor-pointer active:scale-95"
+                  className="h-9 px-3 rounded-xl bg-gradient-to-r from-[#3DDC97] to-[#2ABF84] border border-[#FFF6E9] text-[10px] font-black text-[#11241B] uppercase cursor-pointer active:scale-95"
                 >
                   EQUIP MAIN
                 </button>
@@ -670,7 +670,7 @@ export const PassiveSkillsView: React.FC<{
                 data-testid="overlay-upgrade-btn"
                 disabled={selectedIsMax || player.cores < selectedUpgradeCost}
                 onClick={() => void handleUpgrade(selectedDef.id)}
-                className="h-9 px-3 rounded-xl bg-gradient-to-b from-[#FEF3C7] via-[#F59E0B] to-[#B45309] border border-[#FEF3C7] text-[10px] font-black text-[#1A0D02] uppercase cursor-pointer disabled:opacity-40 active:scale-95 flex items-center gap-1 tabular-nums"
+                className="h-9 px-3 rounded-xl bg-gradient-to-b from-[#FFD479] via-[#F5B94A] to-[#D98E26] border border-[#FFF6E9] text-[10px] font-black text-[#231407] uppercase cursor-pointer disabled:opacity-40 active:scale-95 flex items-center gap-1 tabular-nums"
               >
                 {selectedIsMax ? (
                   <span>MAX</span>

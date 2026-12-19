@@ -27,40 +27,40 @@ export const CoreCoinIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => 
     <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={`coinEdge-${uid}`} x1="6" y1="6" x2="29" y2="29" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#7A4A16" />
-          <stop offset="55%" stopColor="#3B1D0A" />
-          <stop offset="100%" stopColor="#07050E" />
+          <stop offset="0%" stopColor="#A66424" />
+          <stop offset="55%" stopColor="#693C14" />
+          <stop offset="100%" stopColor="#2A1708" />
         </linearGradient>
         <linearGradient id={`coinRim-${uid}`} x1="4" y1="4" x2="26" y2="26" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFF7ED" />
-          <stop offset="0.22" stopColor="#FFE2A8" />
-          <stop offset="0.54" stopColor="#E0A24A" />
-          <stop offset="0.82" stopColor="#7A4A16" />
-          <stop offset="1" stopColor="#4C1D95" />
+          <stop offset="0%" stopColor="#FFF6E9" />
+          <stop offset="0.24" stopColor="#FFD479" />
+          <stop offset="0.58" stopColor="#F5B94A" />
+          <stop offset="1" stopColor="#B87324" />
         </linearGradient>
         <linearGradient id={`coinWell-${uid}`} x1="6" y1="6" x2="24" y2="24" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#07050E" />
-          <stop offset="0.55" stopColor="#1B1226" />
-          <stop offset="100%" stopColor="#381E14" />
+          <stop offset="0%" stopColor="#5C3412" />
+          <stop offset="0.55" stopColor="#8B511D" />
+          <stop offset="100%" stopColor="#B87324" />
         </linearGradient>
       </defs>
 
       {/* Solid down-right cast shadow */}
-      <circle cx="17.8" cy="18.2" r="12.4" fill="#030208" fillOpacity="0.62" />
+      <circle cx="17.8" cy="18.2" r="12.4" fill="#141117" fillOpacity="0.72" />
 
-      {/* 2.5D Physical Coin Thickness Rim */}
-      <circle cx="16.4" cy="16.6" r="12.3" fill={`url(#coinEdge-${uid})`} stroke="#2B1608" strokeWidth="0.7" />
+      {/* 2.5D Physical Coin Thickness Rim with thick dark enamel outline */}
+      <circle cx="16.2" cy="16.4" r="12.3" fill={`url(#coinEdge-${uid})`} stroke="#141117" strokeWidth="1.8" />
 
-      {/* Main Minted Coin Face & Outer Chamfered Bevel */}
-      <circle cx="14.8" cy="14.8" r="12.2" fill={`url(#coinRim-${uid})`} stroke="#FFF7ED" strokeOpacity="0.65" strokeWidth="0.6" />
+      {/* Main Carved Gold/Wood Medallion Face */}
+      <circle cx="14.8" cy="14.8" r="12.1" fill={`url(#coinRim-${uid})`} stroke="#141117" strokeWidth="1.6" />
+      <path d="M5.5 14.8A9.5 9.5 0 0 1 18.8 6.1" stroke="#FFF6E9" strokeOpacity="0.88" strokeWidth="1.5" strokeLinecap="round" />
 
-      {/* Milled / Ridged Outer Edge Notches */}
+      {/* Milled Notches */}
       {MILL_ANGLES.map((deg, idx) => {
         const rad = (deg * Math.PI) / 180;
         const x1 = 14.8 + Math.cos(rad) * 10.6;
         const y1 = 14.8 + Math.sin(rad) * 10.6;
-        const x2 = 14.8 + Math.cos(rad) * 12.2;
-        const y2 = 14.8 + Math.sin(rad) * 12.2;
+        const x2 = 14.8 + Math.cos(rad) * 12;
+        const y2 = 14.8 + Math.sin(rad) * 12;
         const isLit = deg >= 165 || deg <= 15;
         return (
           <line
@@ -69,43 +69,30 @@ export const CoreCoinIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => 
             y1={y1.toFixed(2)}
             x2={x2.toFixed(2)}
             y2={y2.toFixed(2)}
-            stroke={isLit ? '#FFF7ED' : '#451A03'}
-            strokeOpacity={isLit ? 0.72 : 0.75}
-            strokeWidth="1.2"
+            stroke={isLit ? '#FFF6E9' : '#693C14'}
+            strokeOpacity={isLit ? 0.78 : 0.7}
+            strokeWidth="1.15"
           />
         );
       })}
 
       {/* Recessed Inner Face Dish */}
-      <circle cx="14.8" cy="14.8" r="9.3" fill={`url(#coinWell-${uid})`} stroke="#04020A" strokeWidth="0.9" />
+      <circle cx="14.8" cy="14.8" r="9.1" fill={`url(#coinWell-${uid})`} stroke="#45250B" strokeWidth="1.1" />
+      <path d="M6.6 18.2A9 9 0 0 1 18.2 6.6A8.1 8.1 0 0 0 6.6 18.2Z" fill="#2A1708" fillOpacity="0.62" />
 
-      {/* Inner Rim Ambient Occlusion Shadow (Top-Left) + Royal Violet Bounce (Bottom-Right) */}
-      <path
-        d="M6.2 18.4A9.3 9.3 0 0 1 18.4 6.2A8.4 8.4 0 0 0 6.2 18.4Z"
-        fill="#020106"
-        fillOpacity="0.88"
-      />
-      <path
-        d="M23.2 11.2A9.3 9.3 0 0 1 11.2 23.2A8.4 8.4 0 0 0 23.2 11.2Z"
-        fill="#A855F7"
-        fillOpacity="0.34"
-      />
+      {/* Central Carved Gold Diamond Emblem */}
+      <polygon points="15.8,8.8 20.8,15.6 15.8,22.4 10.8,15.6" fill="#2A1708" fillOpacity="0.68" />
+      <polygon points="14.8,7.4 14.8,14.8 9.6,14.8" fill="#FFF6E9" />
+      <polygon points="14.8,7.4 20,14.8 14.8,14.8" fill="#FFD479" />
+      <polygon points="9.6,14.8 14.8,14.8 14.8,22.2" fill="#F5B94A" />
+      <polygon points="14.8,14.8 20,14.8 14.8,22.2" fill="#B87324" />
+      <polygon points="14.8,7.4 20,14.8 14.8,22.2 9.6,14.8" stroke="#141117" strokeWidth="1.15" strokeLinejoin="round" />
+      <polygon points="14.8,10.8 17.2,14.8 14.8,18.8 12.4,14.8" fill="#FFF6E9" fillOpacity="0.72" />
 
-      {/* Cast Shadow Below Central Embossed Rune */}
-      <polygon points="15.8,8.5 21.1,15.8 15.8,23.1 10.5,15.8" fill="#020107" fillOpacity="0.85" />
-
-      {/* Embossed Burnished Gold Rune */}
-      <polygon points="14.8,7.3 14.8,14.8 9.4,14.8" fill="#FFF7ED" />
-      <polygon points="14.8,7.3 20.2,14.8 14.8,14.8" fill="#FFE2A8" />
-      <polygon points="9.4,14.8 14.8,14.8 14.8,22.3" fill="#E0A24A" />
-      <polygon points="14.8,14.8 20.2,14.8 14.8,22.3" fill="#7A4A16" />
-      <polygon points="14.8,10.6 17.4,14.8 14.8,19 12.2,14.8" fill="#FDE68A" fillOpacity="0.68" />
-      <polygon points="14.8,10.6 17.4,14.8 14.8,14.8" fill="#FFFFFF" fillOpacity="0.92" />
-
-      {/* Top-Left Specular Glint */}
+      {/* Specular Glint */}
       <g className="animate-icon-twinkle">
-        <circle cx="9.2" cy="9.2" r="1.25" fill="#FFF7ED" fillOpacity="0.96" />
-        <polygon points="9.2,6.8 9.8,8.6 11.6,9.2 9.8,9.8 9.2,11.6 8.6,9.8 6.8,9.2 8.6,8.6" fill="#FFF7ED" fillOpacity="0.82" />
+        <circle cx="9.2" cy="9.2" r="1.25" fill="#FFF6E9" fillOpacity="0.96" />
+        <polygon points="9.2,7 9.8,8.6 11.4,9.2 9.8,9.8 9.2,11.4 8.6,9.8 7,9.2 8.6,8.6" fill="#FFF6E9" fillOpacity="0.86" />
       </g>
     </svg>
   );
@@ -132,80 +119,80 @@ const CREST_PALETTE: Record<
   }
 > = {
   E: {
-    rim0: '#F6E8D2',
-    rim1: '#8D86A3',
-    rim2: '#5B4E73',
-    rim3: '#1B1429',
-    field0: '#2A2438',
-    field1: '#141020',
-    field2: '#07050E',
-    accent: '#A855F7',
+    rim0: '#FFF6E9',
+    rim1: '#C8B8D8',
+    rim2: '#7D6C91',
+    rim3: '#3A2E47',
+    field0: '#352A40',
+    field1: '#231C2A',
+    field2: '#17121D',
+    accent: '#B8A9C9',
     glyphLabel: 'E',
   },
   D: {
-    rim0: '#FEF3C7',
-    rim1: '#F59E0B',
-    rim2: '#B45309',
-    rim3: '#451A03',
-    field0: '#451A03',
-    field1: '#1F100B',
-    field2: '#080506',
-    accent: '#FBBF24',
+    rim0: '#FFF6E9',
+    rim1: '#FFD479',
+    rim2: '#F5B94A',
+    rim3: '#8B511D',
+    field0: '#5C3814',
+    field1: '#331F0E',
+    field2: '#1C1108',
+    accent: '#FFD479',
     glyphLabel: 'D',
   },
   C: {
-    rim0: '#ECFEFF',
-    rim1: '#67E8F9',
-    rim2: '#0284C7',
-    rim3: '#082F49',
-    field0: '#0C4A6E',
-    field1: '#0B1D3A',
-    field2: '#040814',
-    accent: '#67E8F9',
+    rim0: '#FFF6E9',
+    rim1: '#9CE3FB',
+    rim2: '#6BCBEF',
+    rim3: '#1D628B',
+    field0: '#1D5275',
+    field1: '#14334C',
+    field2: '#0D1E2E',
+    accent: '#6BCBEF',
     glyphLabel: 'C',
   },
   B: {
-    rim0: '#EDE9FE',
-    rim1: '#A78BFA',
-    rim2: '#6D28D9',
-    rim3: '#2E1065',
-    field0: '#3B0764',
-    field1: '#1D0E4A',
-    field2: '#060314',
-    accent: '#C084FC',
+    rim0: '#FFF6E9',
+    rim1: '#A7F3D0',
+    rim2: '#3DDC97',
+    rim3: '#157A54',
+    field0: '#145C44',
+    field1: '#113A2E',
+    field2: '#0A221C',
+    accent: '#3DDC97',
     glyphLabel: 'B',
   },
   A: {
-    rim0: '#FEF3C7',
-    rim1: '#F59E0B',
-    rim2: '#DC2626',
-    rim3: '#450A0A',
-    field0: '#7F1D1D',
-    field1: '#310B17',
-    field2: '#08020A',
-    accent: '#FCA5A5',
+    rim0: '#FFF6E9',
+    rim1: '#FF8FA3',
+    rim2: '#F26B7A',
+    rim3: '#8C273A',
+    field0: '#6E2233',
+    field1: '#3D1520',
+    field2: '#220C14',
+    accent: '#FF8FA3',
     glyphLabel: 'A',
   },
   S: {
-    rim0: '#FFFFFF',
-    rim1: '#FEF3C7',
-    rim2: '#F59E0B',
-    rim3: '#1E1B4B',
-    field0: '#1E1B4B',
-    field1: '#090718',
-    field2: '#020206',
-    accent: '#FEF3C7',
+    rim0: '#FFF6E9',
+    rim1: '#FFD479',
+    rim2: '#F5B94A',
+    rim3: '#9A4B24',
+    field0: '#4F283A',
+    field1: '#2B1826',
+    field2: '#180E17',
+    accent: '#FFD479',
     glyphLabel: 'S',
   },
   ASCENDED: {
-    rim0: '#FFFFFF',
-    rim1: '#67E8F9',
-    rim2: '#E879F9',
-    rim3: '#F59E0B',
-    field0: '#31105E',
-    field1: '#0B1838',
-    field2: '#04020C',
-    accent: '#67E8F9',
+    rim0: '#FFF6E9',
+    rim1: '#FFD479',
+    rim2: '#FF8FA3',
+    rim3: '#3DDC97',
+    field0: '#452459',
+    field1: '#251836',
+    field2: '#150E20',
+    accent: '#FFD479',
     glyphLabel: '✦',
   },
 };
@@ -238,57 +225,51 @@ export const RankCrestShield: React.FC<{ rank: string; className?: string }> = (
           </linearGradient>
         </defs>
 
-        {/* Wing/Horn flares for A, S, Ascended */}
         {isAOrHigher && (
           <>
-            <polygon points="6,14 1,9 4,21" fill={p.rim1} stroke={p.rim0} strokeWidth="0.7" />
-            <polygon points="42,14 47,9 44,21" fill={p.rim2} stroke={p.rim0} strokeWidth="0.7" />
+            <polygon points="6,14 1,9 4,21" fill={p.rim1} stroke="#141117" strokeWidth="1.5" strokeLinejoin="round" />
+            <polygon points="42,14 47,9 44,21" fill={p.rim2} stroke="#141117" strokeWidth="1.5" strokeLinejoin="round" />
           </>
         )}
         {isSOrAscended && (
-          <polygon points="24,0 28,6 24,8 20,6" fill={isAscended ? '#67E8F9' : '#FEF3C7'} />
+          <polygon points="24,0 28.5,6 24,8.5 19.5,6" fill={isAscended ? '#3DDC97' : '#FFD479'} stroke="#141117" strokeWidth="1.2" />
         )}
 
         {/* Solid down-right cast shadow */}
         <path
-          d="M25.8 4.8C19.6 7.6 12.4 8 7 6.6L8.3 25.8C9.8 37.4 16.6 46.3 25.8 52C35 46.3 41.8 37.4 43.3 25.8L44.6 6.6C39.2 8 32 7.6 25.8 4.8Z"
-          fill="#030208"
-          fillOpacity="0.62"
+          d="M25.8 5.2C19.6 8 12.4 8.4 7 7L8.3 26.2C9.8 37.8 16.6 46.7 25.8 52.4C35 46.7 41.8 37.8 43.3 26.2L44.6 7C39.2 8.4 32 8 25.8 5.2Z"
+          fill="#141117"
+          fillOpacity="0.82"
         />
-        {/* Outer forged metal shield body */}
+        {/* Enamel pin dark outer outline */}
         <path
           d="M24 3C17.8 5.8 10.6 6.2 5.2 4.8L6.5 24C8 35.6 14.8 44.5 24 50.2C33.2 44.5 40 35.6 41.5 24L42.8 4.8C37.4 6.2 30.2 5.8 24 3Z"
-          fill="#0C0915"
-          stroke={`url(#heaterRim-${uid})`}
-          strokeWidth="2.6"
+          fill={`url(#heaterRim-${uid})`}
+          stroke="#141117"
+          strokeWidth="3.2"
           strokeLinejoin="round"
         />
-        {/* Recessed AO trench & field */}
+        {/* Painted crest inner field */}
         <path
-          d="M24 6C18.3 8.4 11.8 8.7 7.4 7.6L8.6 23.8C9.9 34.1 16 42 24 46.8C32 42 38.1 34.1 39.4 23.8L40.6 7.6C36.2 8.7 29.7 8.4 24 6Z"
+          d="M24 6.5C18.3 8.9 11.8 9.2 7.4 8.1L8.6 23.8C9.9 34.1 16 42 24 46.8C32 42 38.1 34.1 39.4 23.8L40.6 8.1C36.2 9.2 29.7 8.9 24 6.5Z"
           fill={`url(#heaterField-${uid})`}
-          stroke="#04020A"
+          stroke="#141117"
           strokeWidth="1.4"
         />
-        {/* Violet inner core glow + top-left matte bevel highlight */}
-        <ellipse cx="24" cy="24" rx="10" ry="12" fill={p.accent} fillOpacity="0.2" />
-        <polygon points="8,16 26,6 34,10 10,25" fill="#FFF7ED" fillOpacity="0.14" />
-        {/* Orbiting rune dots for B+ */}
+        <ellipse cx="24" cy="24" rx="10" ry="12" fill={p.accent} fillOpacity="0.24" />
+        <polygon points="8,16 26,6 34,10 10,25" fill="#FFF6E9" fillOpacity="0.18" />
         {isBOrHigher && (
           <>
-            <circle cx="4.5" cy="27" r="1.5" fill={p.rim1} />
-            <circle cx="43.5" cy="27" r="1.5" fill={p.rim2} />
-            <circle cx="24" cy="49" r="1.5" fill={p.rim0} />
+            <circle cx="4.5" cy="27" r="1.8" fill={p.rim1} stroke="#141117" strokeWidth="0.9" />
+            <circle cx="43.5" cy="27" r="1.8" fill={p.rim2} stroke="#141117" strokeWidth="0.9" />
           </>
         )}
-        {/* Riveted corners */}
-        <circle cx="10.8" cy="10.5" r="1.35" fill={p.rim0} stroke="#07050E" strokeWidth="0.5" />
-        <circle cx="37.2" cy="10.5" r="1.35" fill={p.rim1} stroke="#07050E" strokeWidth="0.5" />
-        <circle cx="24" cy="7.6" r="1.4" fill="#FFE2A8" stroke="#07050E" strokeWidth="0.5" />
+        <circle cx="11" cy="10.8" r="1.4" fill="#FFF6E9" stroke="#141117" strokeWidth="0.6" />
+        <circle cx="37" cy="10.8" r="1.4" fill={p.rim1} stroke="#141117" strokeWidth="0.6" />
       </svg>
       <span
-        className="rpg-display-font absolute inset-0 z-20 flex items-center justify-center pb-0.5 text-[16px] font-black tracking-tight text-[#FFF4DF]"
-        style={{ textShadow: '0 2px 2px rgba(3, 2, 8, 0.94)' }}
+        className="rpg-display-font absolute inset-0 z-20 flex items-center justify-center pb-0.5 text-[16px] font-black tracking-tight text-[#FFF6E9]"
+        style={{ textShadow: '0 2px 0 #141117' }}
       >
         {p.glyphLabel}
       </span>
@@ -569,17 +550,17 @@ export const GuardShieldIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) 
 
 export const ChannelEyeIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-    <polygon points="16,1 20,7 27,5 25,12 31,16 25,20 27,27 20,25 16,31 12,25 5,27 7,20 1,16 7,12 5,5 12,7" fill="#4C1D95" fillOpacity="0.55" />
+    <circle cx="16" cy="16" r="12.5" fill="#2A1E36" stroke="#141117" strokeWidth="2.2" />
+    <circle cx="16" cy="16" r="9.5" fill="#3A284C" stroke="#B8A9C9" strokeOpacity="0.48" strokeWidth="1.2" />
     <path
-      d="M4 16C7.8 9.8 11.8 7.5 16 7.5C20.2 7.5 24.2 9.8 28 16C24.2 22.2 20.2 24.5 16 24.5C11.8 24.5 7.8 22.2 4 16Z"
-      fill="#2E1065"
-      stroke="#DDD6FE"
+      d="M16 5.5L18.8 13.2L26.5 16L18.8 18.8L16 26.5L13.2 18.8L5.5 16L13.2 13.2L16 5.5Z"
+      fill="#3DDC97"
+      stroke="#141117"
       strokeWidth="1.5"
       strokeLinejoin="round"
     />
-    <circle cx="16" cy="16" r="5" fill="#8B5CF6" />
-    <circle cx="16" cy="16" r="3" fill="#06B6D4" />
-    <polygon points="16,12 18,16 16,20 14,16" fill="#F8FAFC" />
+    <polygon points="16,7.5 16,16 13.2,13.2" fill="#FFF6E9" fillOpacity="0.9" />
+    <circle cx="16" cy="16" r="2.5" fill="#FFD479" stroke="#141117" strokeWidth="1" />
   </svg>
 );
 
@@ -656,33 +637,26 @@ export const ShadowDeckEmblem: React.FC<IconProps> = ({ className = 'w-8 h-8' })
   <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
     <defs>
       <linearGradient id="orbDeckFront" x1="11" y1="7" x2="25" y2="30" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#3D266B" />
-        <stop offset="0.52" stopColor="#1B1133" />
-        <stop offset="100%" stopColor="#07050E" />
+        <stop offset="0%" stopColor="#8E5AF7" />
+        <stop offset="0.58" stopColor="#5B35B5" />
+        <stop offset="100%" stopColor="#2D1B5E" />
       </linearGradient>
     </defs>
-    {/* Cast shadow polygon underneath stack */}
-    <polygon points="8,13 29,9 33,28 11,33" fill="#030208" fillOpacity="0.62" />
-    {/* Back card left */}
+    <polygon points="8,13 29,9 33,28 11,33" fill="#141117" fillOpacity="0.72" />
     <g transform="rotate(-13 12 18)">
-      <rect x="5" y="9" width="14" height="19" rx="2.5" fill="#141020" stroke="#7C3AED" strokeWidth="1.1" />
-      <path d="M6.5 10.5H17.5" stroke="#FFE2A8" strokeOpacity="0.45" strokeWidth="1" />
+      <rect x="5" y="9" width="14" height="19" rx="3" fill="#2B2136" stroke="#141117" strokeWidth="2.2" />
+      <path d="M7 11H17" stroke="#FFF6E9" strokeOpacity="0.55" strokeWidth="1.2" strokeLinecap="round" />
     </g>
-    {/* Back card right */}
     <g transform="rotate(11 24 18)">
-      <rect x="17" y="8" width="14" height="19" rx="2.5" fill="#1E1436" stroke="#A855F7" strokeWidth="1.1" />
-      <path d="M18.5 9.5H29.5" stroke="#F0ABFC" strokeOpacity="0.45" strokeWidth="1" />
+      <rect x="17" y="8" width="14" height="19" rx="3" fill="#3B2A4E" stroke="#141117" strokeWidth="2.2" />
+      <path d="M19 10H29" stroke="#FFD479" strokeOpacity="0.65" strokeWidth="1.2" strokeLinecap="round" />
     </g>
-    {/* Center foreground card */}
-    <rect x="10.5" y="6.5" width="15" height="23" rx="3" fill="url(#orbDeckFront)" stroke="#FFE2A8" strokeOpacity="0.86" strokeWidth="1.2" />
-    <path d="M12.5 8.2H23.5" stroke="#FFF7ED" strokeOpacity="0.55" strokeWidth="1.1" strokeLinecap="round" />
-    {/* Faceted central shadow crystal */}
+    <rect x="10.5" y="6.5" width="15" height="23" rx="3.2" fill="url(#orbDeckFront)" stroke="#141117" strokeWidth="2.2" />
+    <path d="M12.5 8.5H23.5" stroke="#FFF6E9" strokeOpacity="0.82" strokeWidth="1.3" strokeLinecap="round" />
     <g className="animate-icon-twinkle">
-      <polygon points="18,12 22,18 18,24 14,18" fill="#6D28D9" stroke="#F0ABFC" strokeWidth="0.9" />
-      <polygon points="18,12 18,18 14,18" fill="#FFF7ED" />
-      <polygon points="18,12 22,18 18,18" fill="#F0ABFC" fillOpacity="0.88" />
-      <polygon points="18,18 22,18 18,24" fill="#3B0764" />
-      <circle cx="18" cy="18" r="1.25" fill="#FFF7ED" />
+      <polygon points="18,12 22.2,18 18,24 13.8,18" fill="#FFD479" stroke="#141117" strokeWidth="1.3" />
+      <polygon points="18,12 18,18 13.8,18" fill="#FFF6E9" />
+      <circle cx="18" cy="18" r="1.4" fill="#FFF6E9" />
     </g>
   </svg>
 );
@@ -691,100 +665,63 @@ export const SummonPackEmblem: React.FC<IconProps> = ({ className = 'w-8 h-8' })
   <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
     <defs>
       <linearGradient id="orbPackBody" x1="7" y1="4" x2="29" y2="32" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#3B2314" />
-        <stop offset="0.48" stopColor="#1B1228" />
-        <stop offset="100%" stopColor="#07050E" />
-      </linearGradient>
-      <linearGradient id="orbPackGold" x1="8" y1="6" x2="28" y2="30" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#FFF7ED" />
-        <stop offset="0.45" stopColor="#E0A24A" />
-        <stop offset="100%" stopColor="#7A4A16" />
+        <stop offset="0%" stopColor="#F5B94A" />
+        <stop offset="0.52" stopColor="#D67A34" />
+        <stop offset="100%" stopColor="#7C341E" />
       </linearGradient>
     </defs>
-    {/* Cast AO shadow */}
-    <rect x="8.5" y="6.5" width="21.5" height="27.5" rx="3" fill="#030208" fillOpacity="0.62" />
-    {/* Pack body */}
-    <path d="M9 4H27L29 8V28L27 32H9L7 28V8L9 4Z" fill="url(#orbPackBody)" stroke="url(#orbPackGold)" strokeWidth="1.5" strokeLinejoin="round" />
-    <polygon points="8,4.5 28,4.5 28.5,8.5 7.5,8.5" fill="#E0A24A" fillOpacity="0.24" />
-    <path d="M8 8.5H28M8 27.5H28" stroke="#FFE2A8" strokeOpacity="0.72" strokeWidth="1.1" />
-    <polygon points="7.5,10.5 28.5,23 28.5,25 7.5,12.5" fill="url(#orbPackGold)" fillOpacity="0.92" />
-    <polygon points="28.5,10.5 7.5,23 7.5,25 28.5,12.5" fill="url(#orbPackGold)" fillOpacity="0.82" />
-    {/* Central padlock seal diamond */}
-    <polygon points="18,12 24,18 18,24 12,18" fill="#451A03" stroke="#FFF7ED" strokeWidth="1.15" />
-    <polygon points="18,12 18,18 12,18" fill="#FFE2A8" fillOpacity="0.92" />
-    <polygon points="18,18 24,18 18,24" fill="#7A4A16" />
-    <circle cx="18" cy="18" r="1.8" fill="#FFF7ED" />
+    <rect x="8.5" y="6.5" width="21" height="27" rx="3.5" fill="#141117" fillOpacity="0.72" />
+    <path d="M9 4H27L29 8V28L27 32H9L7 28V8L9 4Z" fill="url(#orbPackBody)" stroke="#141117" strokeWidth="2.2" strokeLinejoin="round" />
+    <path d="M9.5 6H26.5" stroke="#FFF6E9" strokeOpacity="0.75" strokeWidth="1.3" strokeLinecap="round" />
+    <path d="M8 9H28M8 27H28" stroke="#141117" strokeOpacity="0.48" strokeWidth="1.2" />
+    <polygon points="18,11.5 24,18 18,24.5 12,18" fill="#231C2A" stroke="#141117" strokeWidth="1.5" />
+    <polygon points="18,13 21.5,18 18,23 14.5,18" fill="#FFD479" />
+    <circle cx="18" cy="18" r="1.8" fill="#FFF6E9" />
   </svg>
 );
 
 export const SkillsConstellationEmblem: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-    <defs>
-      <linearGradient id="orbStarGrad" x1="5" y1="5" x2="27" y2="27" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#FFF7ED" />
-        <stop offset="0.35" stopColor="#FFE2A8" />
-        <stop offset="0.72" stopColor="#A855F7" />
-        <stop offset="100%" stopColor="#4C1D95" />
-      </linearGradient>
-    </defs>
-    <circle cx="17.5" cy="17.5" r="12.2" fill="#030208" fillOpacity="0.62" />
-    <circle cx="16" cy="16" r="12.2" fill="#110C20" stroke="#A855F7" strokeOpacity="0.65" strokeWidth="1.2" />
-    <polygon points="16,4.2 25.8,21.2 6.2,21.2" stroke="#E0A24A" strokeOpacity="0.62" strokeWidth="1.1" />
-    <polygon points="16,27.8 25.8,10.8 6.2,10.8" stroke="#A855F7" strokeOpacity="0.62" strokeWidth="1.1" />
-    {/* Cast shadow under arcane star */}
-    <polygon points="17.2,6.8 19.8,14.7 27.5,17.2 19.8,19.8 17.2,27.5 14.7,19.8 6.8,17.2 14.7,14.7" fill="#030208" fillOpacity="0.75" />
-    <path d="M16 5.5L18.6 13.4L26.5 16L18.6 18.6L16 26.5L13.4 18.6L5.5 16L13.4 13.4L16 5.5Z" fill="url(#orbStarGrad)" stroke="#FFF7ED" strokeWidth="0.9" />
-    <polygon points="16,5.5 16,16 13.4,13.4" fill="#FFF7ED" fillOpacity="0.92" />
-    <polygon points="16,16 26.5,16 18.6,18.6" fill="#4C1D95" fillOpacity="0.88" />
-    <circle cx="16" cy="16" r="2" fill="#FFF7ED" />
+    <circle cx="17.5" cy="17.5" r="12" fill="#141117" fillOpacity="0.72" />
+    <circle cx="16" cy="16" r="12" fill="#273244" stroke="#141117" strokeWidth="2.2" />
+    <circle cx="16" cy="16" r="9" fill="#1B2330" stroke="#6BCBEF" strokeOpacity="0.45" strokeWidth="1" />
+    <path d="M16 5.5L18.8 13.2L26.5 16L18.8 18.8L16 26.5L13.2 18.8L5.5 16L13.2 13.2L16 5.5Z" fill="#3DDC97" stroke="#141117" strokeWidth="1.6" strokeLinejoin="round" />
+    <polygon points="16,6.5 16,16 13.2,13.2" fill="#FFF6E9" fillOpacity="0.92" />
+    <circle cx="16" cy="16" r="2.2" fill="#FFD479" stroke="#141117" strokeWidth="1" />
   </svg>
 );
 
 export const QuestsBurningScrollEmblem: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-    <defs>
-      <linearGradient id="orbScrollParch" x1="7" y1="6" x2="25" y2="26" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#3B2B20" />
-        <stop offset="0.55" stopColor="#22171B" />
-        <stop offset="100%" stopColor="#0E0914" />
-      </linearGradient>
-    </defs>
-    {/* Cast shadow */}
-    <polygon points="9.5,6.5 26.5,6.5 26.5,26.5 21,29 8.5,29" fill="#030208" fillOpacity="0.62" />
-    {/* Scroll parchment body */}
-    <path d="M8 6H24L25 10L23.5 14L25 18L23 24L20 26H8L7 22L8.5 16L7 10L8 6Z" fill="url(#orbScrollParch)" stroke="#E0A24A" strokeWidth="1.25" strokeLinejoin="round" />
-    <polygon points="8.5,7 19,7 11,18 8.5,16" fill="#FFE2A8" fillOpacity="0.14" />
-    {/* Top & bottom bronze/iron scroll rods */}
-    <rect x="6" y="4" width="20" height="3.2" rx="1.4" fill="#2A2438" stroke="#FFE2A8" strokeWidth="1" />
-    <rect x="6" y="25" width="18" height="3.2" rx="1.4" fill="#2A2438" stroke="#E0A24A" strokeWidth="1" />
-    {/* Warm gold rune lines */}
-    <path d="M11 11.5H20M11 15.5H18M11 19.5H15.5" stroke="#FFE2A8" strokeWidth="1.5" strokeLinecap="round" />
-    {/* Burning crimson wax seal + ember flame */}
-    <polygon points="19.5,14.5 22.5,18.5 21,22 18,22 16.5,18.5" fill="#EA580C" fillOpacity="0.88" />
-    <circle cx="19.5" cy="20.2" r="2.4" fill="#DC2626" stroke="#FFF7ED" strokeWidth="0.9" />
-    <circle cx="19" cy="19.5" r="0.8" fill="#FFF7ED" />
+    <polygon points="9.5,6.5 26.5,6.5 26.5,26.5 21,29 8.5,29" fill="#141117" fillOpacity="0.72" />
+    <path d="M8 6H24L25 10L23.5 14L25 18L23 24L20 26H8L7 22L8.5 16L7 10L8 6Z" fill="#FFF0D8" stroke="#141117" strokeWidth="2.2" strokeLinejoin="round" />
+    <rect x="6" y="4" width="20" height="3.6" rx="1.6" fill="#F5B94A" stroke="#141117" strokeWidth="1.6" />
+    <rect x="6" y="24.6" width="18" height="3.6" rx="1.6" fill="#F5B94A" stroke="#141117" strokeWidth="1.6" />
+    <path d="M11 11.5H20M11 15.5H17M11 19.5H14.5" stroke="#8E6F4E" strokeWidth="1.8" strokeLinecap="round" />
+    <circle cx="19.5" cy="20" r="3" fill="#F26B7A" stroke="#141117" strokeWidth="1.4" />
+    <circle cx="18.8" cy="19.2" r="0.9" fill="#FFF6E9" />
   </svg>
 );
 
 export const BaseCitadelIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
-    <path d="M4 25H26M6 22H24" stroke="#030208" strokeOpacity="0.55" strokeWidth="1.8" strokeLinecap="round" />
-    <path d="M3 24H25M5 21H23" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-    <path d="M6 21V11L8 9V6L10.5 7.5V12H8" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-    <path d="M22 21V11L20 9V6L17.5 7.5V12H20" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-    <path d="M10.5 21V13.5L14 10L17.5 13.5V21" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-    <polygon points="14,3 16.5,6 14,8.5 11.5,6" fill="currentColor" fillOpacity="0.92" />
-    <ellipse cx="14" cy="17" rx="1.8" ry="3" fill="currentColor" fillOpacity="0.55" stroke="currentColor" strokeWidth="1.1" />
+    <path d="M4 23.5H24" stroke="#141117" strokeWidth="3.2" strokeLinecap="round" />
+    <path d="M4 23H24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    <path d="M6.5 22V11L9 8.5V6L11.5 8V12.5H9" fill="currentColor" fillOpacity="0.24" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    <path d="M21.5 22V11L19 8.5V6L16.5 8V12.5H19" fill="currentColor" fillOpacity="0.24" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    <path d="M10.5 22V13.5L14 10L17.5 13.5V22" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+    <polygon points="14,3.5 16.5,6.5 14,9 11.5,6.5" fill="currentColor" />
+    <path d="M12.2 22V16.8C12.2 15.8 13 15 14 15C15 15 15.8 15.8 15.8 16.8V22" fill="currentColor" fillOpacity="0.45" />
   </svg>
 );
 
 export const DeckTarotIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
-    <rect x="4" y="6" width="11" height="16" rx="2" transform="rotate(-10 4 6)" fill="currentColor" fillOpacity="0.12" stroke="currentColor" strokeOpacity="0.6" strokeWidth="1.2" />
-    <rect x="13" y="5" width="11" height="16" rx="2" transform="rotate(9 13 5)" fill="currentColor" fillOpacity="0.12" stroke="currentColor" strokeOpacity="0.75" strokeWidth="1.2" />
-    <rect x="8.5" y="5.5" width="12" height="18" rx="2" fill="#120E1D" stroke="currentColor" strokeWidth="1.6" />
-    <path d="M11 14.5C12.3 12.7 13.3 12 14.5 12C15.7 12 16.7 12.7 18 14.5C16.7 16.3 15.7 17 14.5 17C13.3 17 12.3 16.3 11 14.5Z" stroke="currentColor" strokeWidth="1.3" />
-    <circle cx="14.5" cy="14.5" r="1.5" fill="currentColor" />
+    <rect x="4" y="6" width="11" height="16" rx="2.5" transform="rotate(-10 4 6)" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeOpacity="0.7" strokeWidth="1.4" />
+    <rect x="13" y="5" width="11" height="16" rx="2.5" transform="rotate(9 13 5)" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeOpacity="0.82" strokeWidth="1.4" />
+    <rect x="8.5" y="5.5" width="12" height="18" rx="2.8" fill="#231C2A" stroke="currentColor" strokeWidth="1.8" />
+    <polygon points="14.5,10 18,14.5 14.5,19 11,14.5" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    <circle cx="14.5" cy="14.5" r="1.4" fill="currentColor" />
   </svg>
 );
 
@@ -822,73 +759,20 @@ export const CloseRuneIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) =>
   return (
     <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
       <defs>
-        <linearGradient id={`closeRim-${uid}`} x1="3" y1="3" x2="25" y2="25" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FDE68A" stopOpacity="0.88" />
-          <stop offset="0.35" stopColor="#64748B" />
-          <stop offset="0.72" stopColor="#1E293B" />
-          <stop offset="100%" stopColor="#090D16" />
+        <linearGradient id={`closeRim-${uid}`} x1="4" y1="3" x2="24" y2="25" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFF6E9" stopOpacity="0.34" />
+          <stop offset="0.45" stopColor="#3B2E48" />
+          <stop offset="100%" stopColor="#1A1420" />
         </linearGradient>
-        <radialGradient id={`closeCore-${uid}`} cx="38%" cy="32%" r="68%">
-          <stop offset="0%" stopColor="#1E1B3A" />
-          <stop offset="0.6" stopColor="#0B0917" />
-          <stop offset="100%" stopColor="#030208" />
-        </radialGradient>
       </defs>
-      {/* Solid cast shadow */}
-      <polygon
-        points="9.8,3.2 19.6,3.2 26.2,9.8 26.2,19.6 19.6,26.2 9.8,26.2 3.2,19.6 3.2,9.8"
-        fill="#010105"
-        fillOpacity="0.88"
-      />
-      {/* Thick beveled dark-metal octagon */}
-      <polygon
-        points="9,2 19,2 26,9 26,19 19,26 9,26 2,19 2,9"
-        fill={`url(#closeRim-${uid})`}
-        stroke="#05030C"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-      {/* Warm top-left specular bevel catchlight */}
-      <path
-        d="M3.2 18 V9.4 L9.4 3.2 H18.2"
-        stroke="#FFFBEB"
-        strokeOpacity="0.72"
-        strokeWidth="1.05"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Deep bottom-right bevel shadow */}
-      <path
-        d="M24.8 10 V18.6 L18.6 24.8 H10"
-        stroke="#020107"
-        strokeOpacity="0.92"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Recessed obsidian inner well */}
-      <polygon
-        points="10.2,5 17.8,5 23,10.2 23,17.8 17.8,23 10.2,23 5,17.8 5,10.2"
-        fill={`url(#closeCore-${uid})`}
-        stroke="#020106"
-        strokeWidth="1.3"
-      />
-      {/* Engraved shadow groove for X rune */}
-      <path
-        d="M10.4 10.4L18.2 18.2M18.2 10.4L10.4 18.2"
-        stroke="#020105"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
-      {/* Crisp engraved X rune glyph */}
-      <path
-        d="M9.8 9.8L18.2 18.2M18.2 9.8L9.8 18.2"
-        stroke="currentColor"
-        strokeWidth="1.85"
-        strokeLinecap="round"
-      />
-      {/* Center pinpoint rivet glint */}
-      <circle cx="14" cy="14" r="1.15" fill="#F8FAFC" fillOpacity="0.92" />
+      {/* Solid down-right cast shadow */}
+      <rect x="3.5" y="4" width="22" height="22" rx="11" fill="#141117" fillOpacity="0.88" />
+      {/* Chunky squishy rounded medallion */}
+      <rect x="2" y="2" width="22.5" height="22.5" rx="11.25" fill={`url(#closeRim-${uid})`} stroke="#141117" strokeWidth="2.2" />
+      <path d="M5.5 11.5A8.5 8.5 0 0 1 16.5 4.2" stroke="#FFF6E9" strokeOpacity="0.58" strokeWidth="1.3" strokeLinecap="round" />
+      {/* Crisp X mark */}
+      <path d="M9.8 9.8L17.4 17.4M17.4 9.8L9.8 17.4" stroke="#141117" strokeWidth="3" strokeLinecap="round" />
+      <path d="M9.3 9.3L16.9 16.9M16.9 9.3L9.3 16.9" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
     </svg>
   );
 };
@@ -1372,11 +1256,11 @@ export const TcgCardBackSvg: React.FC<{
   const uid = useId().replace(/:/g, '');
   const isPlayer = side === 'player';
   const isOpponent = side === 'opponent';
-  const nebulaCore = isPlayer ? '#0E4A5C' : isOpponent ? '#521536' : '#3B116A';
-  const nebulaRim = isPlayer ? '#16284D' : isOpponent ? '#290E36' : '#1E0D42';
-  const innerGem = isPlayer ? '#38BDF8' : isOpponent ? '#FB7185' : '#C084FC';
-  const filigreeGold = isPlayer ? '#FDE68A' : isOpponent ? '#FBBF24' : '#F5D08A';
-  const accentRing = isPlayer ? '#5EEAD4' : isOpponent ? '#FCA5A5' : '#C084FC';
+  const nebulaCore = isPlayer ? '#1E5B52' : isOpponent ? '#6E263B' : '#4E2C5E';
+  const nebulaRim = isPlayer ? '#1F3647' : isOpponent ? '#3E1C2D' : '#2C1D3A';
+  const innerGem = isPlayer ? '#3DDC97' : isOpponent ? '#F26B7A' : '#FFD479';
+  const filigreeGold = isPlayer ? '#FFD479' : isOpponent ? '#F5B94A' : '#FFD479';
+  const accentRing = isPlayer ? '#6BCBEF' : isOpponent ? '#FF8FA3' : '#FFD479';
 
   return (
     <svg
@@ -1387,169 +1271,144 @@ export const TcgCardBackSvg: React.FC<{
       aria-hidden="true"
     >
       <defs>
-        {/* Deep obsidian-indigo card body gradient */}
         <linearGradient id={`tcgObsidian-${uid}`} x1="6" y1="6" x2="144" y2="208" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#17143A" />
-          <stop offset="0.48" stopColor="#0B0920" />
-          <stop offset="100%" stopColor="#050411" />
+          <stop offset="0%" stopColor="#2D2337" />
+          <stop offset="0.5" stopColor="#201828" />
+          <stop offset="100%" stopColor="#16111D" />
         </linearGradient>
-        {/* Subtle radial nebula bloom */}
         <radialGradient id={`tcgNebula-${uid}`} cx="48%" cy="46%" r="58%">
           <stop offset="0%" stopColor={nebulaCore} stopOpacity="0.62" />
-          <stop offset="0.52" stopColor={nebulaRim} stopOpacity="0.32" />
-          <stop offset="100%" stopColor="#050411" stopOpacity="0" />
+          <stop offset="0.55" stopColor={nebulaRim} stopOpacity="0.34" />
+          <stop offset="100%" stopColor="#16111D" stopOpacity="0" />
         </radialGradient>
-        {/* Fine paper/grain diagonal weave micro-pattern */}
         <pattern id={`tcgGrain-${uid}`} width="6" height="6" patternUnits="userSpaceOnUse">
-          <path d="M0 3H6M3 0V6" stroke="#C7D2FE" strokeOpacity="0.04" strokeWidth="0.6" />
-          <circle cx="1.5" cy="1.5" r="0.45" fill="#FDE68A" fillOpacity="0.045" />
-          <circle cx="4.5" cy="4.5" r="0.45" fill="#A5B4FC" fillOpacity="0.035" />
+          <path d="M0 3H6M3 0V6" stroke="#FFF6E9" strokeOpacity="0.035" strokeWidth="0.6" />
+          <circle cx="1.5" cy="1.5" r="0.45" fill="#FFD479" fillOpacity="0.05" />
+          <circle cx="4.5" cy="4.5" r="0.45" fill="#FF8FA3" fillOpacity="0.035" />
         </pattern>
-        {/* Sculpted metallic bronze-gold gradient for sigil */}
         <linearGradient id={`tcgSigilGold-${uid}`} x1="42" y1="54" x2="108" y2="156" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFFBEB" />
-          <stop offset="0.22" stopColor="#FDE68A" />
-          <stop offset="0.58" stopColor="#C97A16" />
-          <stop offset="100%" stopColor="#5C3108" />
+          <stop offset="0%" stopColor="#FFF6E9" />
+          <stop offset="0.25" stopColor="#FFD479" />
+          <stop offset="0.62" stopColor="#F5B94A" />
+          <stop offset="100%" stopColor="#9A5B1A" />
         </linearGradient>
-        {/* Diagonal curved glossy sheen across upper half */}
         <linearGradient id={`tcgCurveSheen-${uid}`} x1="8" y1="8" x2="124" y2="118" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.2" />
-          <stop offset="0.55" stopColor="#E0E7FF" stopOpacity="0.07" />
-          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+          <stop offset="0%" stopColor="#FFF6E9" stopOpacity="0.2" />
+          <stop offset="0.55" stopColor="#FFD479" stopOpacity="0.06" />
+          <stop offset="100%" stopColor="#FFF6E9" stopOpacity="0" />
         </linearGradient>
       </defs>
 
       {/* Solid cast shadow */}
-      <rect x="7" y="8" width="141" height="202" rx="12" fill="#010105" fillOpacity="0.92" />
+      <rect x="7" y="8" width="141" height="202" rx="14" fill="#0F0B13" fillOpacity="0.92" />
 
       {/* Clean 2px dark cardstock thickness edge */}
-      <rect x="4.5" y="4.5" width="141" height="202" rx="12" fill="#09071A" stroke="#1E183C" strokeWidth="0.8" />
+      <rect x="4.5" y="4.5" width="141" height="202" rx="14" fill="#18121F" stroke="#141117" strokeWidth="1" />
 
-      {/* Borderless obsidian-indigo card body */}
+      {/* Warm deep cocoa cardstock body */}
       <rect
         x="2.5"
         y="2.5"
         width="141"
         height="202"
-        rx="12"
+        rx="14"
         fill={`url(#tcgObsidian-${uid})`}
-        stroke="#2F265C"
-        strokeOpacity="0.7"
-        strokeWidth="0.95"
+        stroke="#4B3B59"
+        strokeOpacity="0.82"
+        strokeWidth="1.2"
       />
-      <rect x="2.5" y="2.5" width="141" height="202" rx="12" fill={`url(#tcgNebula-${uid})`} />
-      <rect x="2.5" y="2.5" width="141" height="202" rx="12" fill={`url(#tcgGrain-${uid})`} />
+      <rect x="2.5" y="2.5" width="141" height="202" rx="14" fill={`url(#tcgNebula-${uid})`} />
+      <rect x="2.5" y="2.5" width="141" height="202" rx="14" fill={`url(#tcgGrain-${uid})`} />
 
-      {/* Top-left subtle paper edge specular glint */}
+      {/* Top-left cream highlight rim */}
       <path
-        d="M14 3.4H126 M3.4 14V186"
-        stroke="#E0E7FF"
-        strokeOpacity="0.34"
-        strokeWidth="0.9"
+        d="M15 3.6H126 M3.6 15V186"
+        stroke="#FFF6E9"
+        strokeOpacity="0.38"
+        strokeWidth="1.1"
         strokeLinecap="round"
       />
 
-      {/* Faint arcane watermark rings (no thick borders) */}
-      <circle cx="73" cy="103.5" r="56" stroke={accentRing} strokeOpacity="0.14" strokeWidth="0.9" />
-      <circle cx="73" cy="103.5" r="47" stroke={filigreeGold} strokeOpacity="0.15" strokeWidth="0.8" strokeDasharray="3 4" />
+      {/* Decorative watermark rings (NO eye) */}
+      <circle cx="73" cy="103.5" r="56" stroke={accentRing} strokeOpacity="0.16" strokeWidth="1" />
+      <circle cx="73" cy="103.5" r="47" stroke={filigreeGold} strokeOpacity="0.18" strokeWidth="0.9" strokeDasharray="3 4" />
       {!compact && (
         <>
-          <circle cx="73" cy="103.5" r="65" stroke="#818CF8" strokeOpacity="0.09" strokeWidth="0.75" />
+          <circle cx="73" cy="103.5" r="65" stroke="#B8A9C9" strokeOpacity="0.1" strokeWidth="0.8" />
           <path
             d="M73 20V44 M73 163V187 M14 103.5H27 M119 103.5H132"
             stroke={filigreeGold}
-            strokeOpacity="0.22"
-            strokeWidth="0.9"
+            strokeOpacity="0.26"
+            strokeWidth="1"
             strokeLinecap="round"
           />
-          <polygon points="73,30 124,103.5 73,177 22,103.5" stroke={accentRing} strokeOpacity="0.12" strokeWidth="0.85" />
+          <polygon points="73,30 124,103.5 73,177 22,103.5" stroke={accentRing} strokeOpacity="0.14" strokeWidth="0.9" />
         </>
       )}
 
-      {/* Ornate thin corner filigree ornaments + tiny bronze-gold rivets (borderless feel) */}
-      <path d="M11 27V16C11 12.2 12.4 11 16 11H27" stroke={filigreeGold} strokeOpacity="0.72" strokeWidth="1.1" strokeLinecap="round" />
-      <path d="M15 21C15 16.5 16.5 15 21 15" stroke={accentRing} strokeOpacity="0.45" strokeWidth="0.85" strokeLinecap="round" />
-      <circle cx="15.5" cy="15.5" r="1.25" fill="#FFFBEB" fillOpacity="0.88" />
+      {/* Corner filigree */}
+      <path d="M12 27V16C12 12.6 13.4 11.5 16.5 11.5H27" stroke={filigreeGold} strokeOpacity="0.78" strokeWidth="1.2" strokeLinecap="round" />
+      <circle cx="15.5" cy="15.5" r="1.4" fill="#FFF6E9" fillOpacity="0.9" />
 
-      <path d="M135 27V16C135 12.2 133.6 11 130 11H119" stroke={filigreeGold} strokeOpacity="0.62" strokeWidth="1.1" strokeLinecap="round" />
-      <path d="M131 21C131 16.5 129.5 15 125 15" stroke={accentRing} strokeOpacity="0.38" strokeWidth="0.85" strokeLinecap="round" />
-      <circle cx="130.5" cy="15.5" r="1.25" fill={filigreeGold} fillOpacity="0.8" />
+      <path d="M134 27V16C134 12.6 132.6 11.5 129.5 11.5H119" stroke={filigreeGold} strokeOpacity="0.68" strokeWidth="1.2" strokeLinecap="round" />
+      <circle cx="130.5" cy="15.5" r="1.4" fill={filigreeGold} fillOpacity="0.85" />
 
-      <path d="M11 180V191C11 194.8 12.4 196 16 196H27" stroke={filigreeGold} strokeOpacity="0.62" strokeWidth="1.1" strokeLinecap="round" />
-      <path d="M15 186C15 190.5 16.5 192 21 192" stroke={accentRing} strokeOpacity="0.38" strokeWidth="0.85" strokeLinecap="round" />
-      <circle cx="15.5" cy="191.5" r="1.25" fill={filigreeGold} fillOpacity="0.8" />
+      <path d="M12 180V191C12 194.4 13.4 195.5 16.5 195.5H27" stroke={filigreeGold} strokeOpacity="0.68" strokeWidth="1.2" strokeLinecap="round" />
+      <circle cx="15.5" cy="191.5" r="1.4" fill={filigreeGold} fillOpacity="0.85" />
 
-      <path d="M135 180V191C135 194.8 133.6 196 130 196H119" stroke={filigreeGold} strokeOpacity="0.72" strokeWidth="1.1" strokeLinecap="round" />
-      <path d="M131 186C131 190.5 129.5 192 125 192" stroke={accentRing} strokeOpacity="0.45" strokeWidth="0.85" strokeLinecap="round" />
-      <circle cx="130.5" cy="191.5" r="1.25" fill="#FFFBEB" fillOpacity="0.88" />
+      <path d="M134 180V191C134 194.4 132.6 195.5 129.5 195.5H119" stroke={filigreeGold} strokeOpacity="0.78" strokeWidth="1.2" strokeLinecap="round" />
+      <circle cx="130.5" cy="191.5" r="1.4" fill="#FFF6E9" fillOpacity="0.9" />
 
-      {/* Large Central Embossed Sculpted Crowned Gate & Rift Blade Sigil */}
-      {/* Deep bottom-right relief cast shadow */}
-      <circle cx="75.8" cy="106.8" r="39.5" fill="#020107" fillOpacity="0.94" />
-      <polygon points="75.8,51 113.5,106.8 75.8,162.5 38.2,106.8" fill="#020107" fillOpacity="0.88" />
+      {/* Central Crowned Gate & Crossed Blades Emblem */}
+      <circle cx="75.8" cy="106.8" r="39.5" fill="#141117" fillOpacity="0.88" />
+      <polygon points="75.8,51 113.5,106.8 75.8,162.5 38.2,106.8" fill="#141117" fillOpacity="0.82" />
 
-      {/* Outer sculpted obsidian seal with thick beveled bronze-gold rim */}
-      <circle cx="73" cy="103.5" r="39" fill="#0A0619" stroke={`url(#tcgSigilGold-${uid})`} strokeWidth="2.8" />
-      <circle cx="73" cy="103.5" r="34.5" fill="#070412" stroke="#1E163B" strokeWidth="1.2" />
-      <path d="M40 80A39 39 0 0 1 101 71" stroke="#FFFBEB" strokeOpacity="0.84" strokeWidth="1.3" strokeLinecap="round" />
-      <path d="M40 126A39 39 0 0 0 105 130" stroke="#030109" strokeOpacity="0.95" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="73" cy="103.5" r="39" fill="#231C2A" stroke={`url(#tcgSigilGold-${uid})`} strokeWidth="2.8" />
+      <circle cx="73" cy="103.5" r="34.5" fill="#1A1420" stroke="#3D314A" strokeWidth="1.2" />
+      <path d="M40 80A39 39 0 0 1 101 71" stroke="#FFF6E9" strokeOpacity="0.84" strokeWidth="1.3" strokeLinecap="round" />
 
-      {/* Embossed Gate Pillars & Diamond Facets */}
-      <polygon points="73,50 110,103.5 73,157 36,103.5" fill="#110B26" stroke={filigreeGold} strokeOpacity="0.78" strokeWidth="1.4" strokeLinejoin="round" />
-      <polygon points="73,50 73,103.5 36,103.5" fill="#FDE68A" fillOpacity="0.24" />
-      <polygon points="73,50 110,103.5 73,103.5" fill="#A855F7" fillOpacity="0.2" />
-      <polygon points="36,103.5 73,103.5 73,157" fill="#050311" fillOpacity="0.6" />
-      <polygon points="73,103.5 110,103.5 73,157" fill="#020108" fillOpacity="0.78" />
+      <polygon points="73,50 110,103.5 73,157 36,103.5" fill="#2A2034" stroke={filigreeGold} strokeOpacity="0.82" strokeWidth="1.5" strokeLinejoin="round" />
+      <polygon points="73,50 73,103.5 36,103.5" fill="#FFD479" fillOpacity="0.22" />
+      <polygon points="73,50 110,103.5 73,103.5" fill={accentRing} fillOpacity="0.18" />
 
-      {/* Sculpted Monarch Crown & Gate Horns */}
+      {/* Crown */}
       <path
         d="M44 83L54 55L65.5 73L73 53L80.5 73L92 55L102 83L89 94H57L44 83Z"
-        fill="#191136"
+        fill="#322540"
         stroke={`url(#tcgSigilGold-${uid})`}
         strokeWidth="1.6"
         strokeLinejoin="round"
       />
-      <polygon points="54,55 65.5,73 57.5,86" fill="#FFFBEB" fillOpacity="0.82" />
-      <polygon points="92,55 80.5,73 88.5,86" fill="#B45309" fillOpacity="0.86" />
-      <polygon points="73,53 77.5,71 73,79 68.5,71" fill="#C084FC" fillOpacity="0.88" />
+      <polygon points="54,55 65.5,73 57.5,86" fill="#FFF6E9" fillOpacity="0.82" />
+      <polygon points="92,55 80.5,73 88.5,86" fill="#D67A34" fillOpacity="0.86" />
+      <polygon points="73,53 77.5,71 73,79 68.5,71" fill={innerGem} fillOpacity="0.92" />
 
-      {/* Crowned Gate Twin Archways */}
+      {/* Twin Archways */}
       <path
         d="M52 130V94C52 84 61 77 73 77C85 77 94 84 94 94V130L73 145L52 130Z"
-        fill="#070412"
+        fill="#1A1420"
         stroke={`url(#tcgSigilGold-${uid})`}
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
-      <path d="M57 126V96C57 89 64 83 73 83" stroke="#E9D5FF" strokeOpacity="0.4" strokeWidth="1.1" strokeLinecap="round" />
 
-      {/* Vertical Rift Blade Piercing the Gate */}
-      <polygon points="73,42 78.5,96 73,164 67.5,96" fill="#03020A" stroke="#020107" strokeWidth="1.2" />
-      <polygon points="73,45 77.2,96 73,159" fill={accentRing} fillOpacity="0.9" />
-      <polygon points="73,45 68.8,96 73,159" fill="#FFFBEB" fillOpacity="0.96" />
-      {/* Sculpted Crossguard */}
-      <polygon points="54,96 73,90.5 92,96 73,101.5" fill={`url(#tcgSigilGold-${uid})`} stroke="#090516" strokeWidth="1.1" />
-      <polygon points="54,96 73,90.5 73,96" fill="#FFFBEB" fillOpacity="0.7" />
-      {/* Pommel */}
-      <polygon points="73,153 77.5,161 73,168 68.5,161" fill={`url(#tcgSigilGold-${uid})`} stroke="#090516" strokeWidth="1" />
+      {/* Vertical Gate Blade */}
+      <polygon points="73,42 78.5,96 73,164 67.5,96" fill="#141117" stroke="#141117" strokeWidth="1.2" />
+      <polygon points="73,45 77.2,96 73,159" fill={accentRing} fillOpacity="0.92" />
+      <polygon points="73,45 68.8,96 73,159" fill="#FFF6E9" fillOpacity="0.96" />
+      <polygon points="54,96 73,90.5 92,96 73,101.5" fill={`url(#tcgSigilGold-${uid})`} stroke="#141117" strokeWidth="1.1" />
+      <polygon points="73,153 77.5,161 73,168 68.5,161" fill={`url(#tcgSigilGold-${uid})`} stroke="#141117" strokeWidth="1" />
 
-      {/* Glowing Core Gem embedded at blade crossguard */}
-      <circle cx="73" cy="96" r="8.2" fill="#2E1065" stroke="#FDE68A" strokeWidth="1.5" />
+      {/* Core Gem at Crossguard */}
+      <circle cx="73" cy="96" r="8.2" fill="#2A2034" stroke="#FFD479" strokeWidth="1.6" />
       <polygon points="73,88.5 79.5,96 73,103.5 66.5,96" fill={innerGem} />
-      <polygon points="73,90.2 76.5,96 73,101.8 69.5,96" fill="#FFFFFF" fillOpacity="0.95" />
-      <circle cx="71.2" cy="93.8" r="1.4" fill="#FFFFFF" />
+      <polygon points="73,90.2 76.5,96 73,101.8 69.5,96" fill="#FFF6E9" fillOpacity="0.95" />
+      <circle cx="71.2" cy="93.8" r="1.4" fill="#FFF6E9" />
 
-      {/* Diagonal curved glossy sheen polygon across upper half */}
+      {/* Upper Curve Specular Sheen */}
       <path
         d="M3 78C36 52 84 30 143 17V14C143 7.5 137.5 2.5 131 2.5H14.5C7.9 2.5 2.5 7.9 2.5 14.5V78Z"
         fill={`url(#tcgCurveSheen-${uid})`}
-      />
-      <path
-        d="M3 92C44 62 92 40 143 26"
-        stroke="#FFFFFF"
-        strokeOpacity="0.14"
-        strokeWidth="1.2"
       />
     </svg>
   );
@@ -1959,26 +1818,24 @@ export const PlayerMascotPortraitSvg: React.FC<{
     <svg viewBox="0 0 84 84" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={`mpFrame-${uid}`} x1="6" y1="6" x2="78" y2="78" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFF7ED" stopOpacity="0.65" />
+          <stop offset="0%" stopColor="#FFF6E9" stopOpacity="0.45" />
           <stop offset="0.35" stopColor="#7C5E99" />
-          <stop offset="0.75" stopColor="#261C3D" />
-          <stop offset="100%" stopColor="#090612" />
+          <stop offset="0.75" stopColor="#2B2138" />
+          <stop offset="100%" stopColor="#141117" />
         </linearGradient>
         <radialGradient id={`mpWell-${uid}`} cx="38%" cy="32%" r="72%">
-          <stop offset="0%" stopColor="#3B1D6A" />
-          <stop offset="0.58" stopColor="#160D2E" />
-          <stop offset="100%" stopColor="#06040D" />
+          <stop offset="0%" stopColor="#46285E" />
+          <stop offset="0.58" stopColor="#231C2A" />
+          <stop offset="100%" stopColor="#141117" />
         </radialGradient>
         <clipPath id={`mpClip-${uid}`}>
-          <rect x="7" y="7" width="68" height="68" rx="16" />
+          <rect x="7" y="7" width="68" height="68" rx="18" />
         </clipPath>
       </defs>
 
-      {/* Solid Cast Shadow */}
-      <rect x="9" y="9.5" width="70" height="70" rx="17" fill="#020107" fillOpacity="0.88" />
-      {/* Sculpted Beveled Dark-Metal Frame */}
-      <rect x="5" y="5" width="72" height="72" rx="18" fill={`url(#mpFrame-${uid})`} stroke="#05030B" strokeWidth="1.5" />
-      <rect x="7" y="7" width="68" height="68" rx="16" fill={`url(#mpWell-${uid})`} stroke="#04020A" strokeWidth="1.8" />
+      <rect x="9" y="9.5" width="70" height="70" rx="19" fill="#141117" fillOpacity="0.88" />
+      <rect x="5" y="5" width="72" height="72" rx="20" fill={`url(#mpFrame-${uid})`} stroke="#141117" strokeWidth="2.2" />
+      <rect x="7" y="7" width="68" height="68" rx="18" fill={`url(#mpWell-${uid})`} stroke="#141117" strokeWidth="1.8" />
 
       <g clipPath={`url(#mpClip-${uid})`}>
         {/* Pop-Surreal Burst Rays & Ambient Shadow Rings */}
@@ -2202,21 +2059,18 @@ export const StoreEmblemIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) 
     <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={`stGold-${uid}`} x1="5" y1="6" x2="27" y2="27" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFF7ED" />
-          <stop offset="0.35" stopColor="#FBBF24" />
-          <stop offset="0.75" stopColor="#B45309" />
-          <stop offset="100%" stopColor="#451A03" />
+          <stop offset="0%" stopColor="#FFF6E9" />
+          <stop offset="0.4" stopColor="#FFD479" />
+          <stop offset="0.85" stopColor="#F5B94A" />
+          <stop offset="100%" stopColor="#9A5B1A" />
         </linearGradient>
       </defs>
-      <rect x="6.5" y="13.5" width="21" height="14" rx="3.2" fill="#020107" fillOpacity="0.85" />
-      {/* Reliquary Chest Base */}
-      <rect x="5" y="12" width="21" height="14" rx="3" fill="#1E1433" stroke={`url(#stGold-${uid})`} strokeWidth="1.6" />
-      {/* Arched Chest Lid */}
-      <path d="M4.5 13C4.5 8.5 8.5 6.5 15.5 6.5C22.5 6.5 26.5 8.5 26.5 13Z" fill="#2D1E4D" stroke={`url(#stGold-${uid})`} strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M10.5 7V25.5M20.5 7V25.5" stroke="#FBBF24" strokeOpacity="0.78" strokeWidth="1.4" />
-      {/* Star Crystal Lock Clasp */}
-      <polygon points="15.5,10.5 18.8,14.8 15.5,19.2 12.2,14.8" fill="#FDE047" stroke="#05030B" strokeWidth="1.2" />
-      <polygon points="15.5,10.5 15.5,19.2 12.2,14.8" fill="#FFFBEB" />
+      <rect x="6.5" y="13.5" width="21" height="14" rx="3.5" fill="#141117" fillOpacity="0.8" />
+      <rect x="5" y="12" width="21" height="14" rx="3.5" fill="#2A2034" stroke="#141117" strokeWidth="2.2" />
+      <path d="M4.5 13C4.5 8.5 8.5 6.5 15.5 6.5C22.5 6.5 26.5 8.5 26.5 13Z" fill="#F26B7A" stroke="#141117" strokeWidth="2.2" strokeLinejoin="round" />
+      <path d="M10.5 7V25.5M20.5 7V25.5" stroke={`url(#stGold-${uid})`} strokeWidth="1.8" />
+      <polygon points="15.5,10.5 18.8,14.8 15.5,19.2 12.2,14.8" fill="#FFD479" stroke="#141117" strokeWidth="1.3" />
+      <polygon points="15.5,10.5 15.5,19.2 12.2,14.8" fill="#FFF6E9" />
     </svg>
   );
 };
@@ -2227,17 +2081,17 @@ export const SeasonRuneMedallionIcon: React.FC<IconProps> = ({ className = 'w-5 
     <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={`srRim-${uid}`} x1="4" y1="3" x2="24" y2="25" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFF7ED" />
-          <stop offset="0.38" stopColor="#E0A24A" />
-          <stop offset="0.8" stopColor="#7C3AED" />
-          <stop offset="100%" stopColor="#1E103C" />
+          <stop offset="0%" stopColor="#FFF6E9" />
+          <stop offset="0.38" stopColor="#FFD479" />
+          <stop offset="0.82" stopColor="#F26B7A" />
+          <stop offset="100%" stopColor="#6E2233" />
         </linearGradient>
       </defs>
-      <polygon points="15,3.2 25.5,9.2 25.5,20.8 15,26.8 4.5,20.8 4.5,9.2" fill="#020107" fillOpacity="0.86" />
-      <polygon points="14,2 24.5,8 24.5,19.6 14,25.6 3.5,19.6 3.5,8" fill="#130D24" stroke={`url(#srRim-${uid})`} strokeWidth="1.7" strokeLinejoin="round" />
-      <polygon points="14,6.2 19.5,10.2 14,14 8.5,10.2" fill="#FDE68A" fillOpacity="0.85" />
-      <polygon points="14,14 19.5,17.8 14,21.8 8.5,17.8" fill="#A855F7" fillOpacity="0.9" />
-      <circle cx="14" cy="14" r="1.8" fill="#FFFFFF" />
+      <circle cx="15" cy="15.2" r="11" fill="#141117" fillOpacity="0.8" />
+      <circle cx="14" cy="14" r="11" fill="#231C2A" stroke={`url(#srRim-${uid})`} strokeWidth="2.4" />
+      <polygon points="14,6.4 19.2,10.4 14,14 8.8,10.4" fill="#FFD479" />
+      <polygon points="14,14 19.2,17.6 14,21.6 8.8,17.6" fill="#F26B7A" />
+      <circle cx="14" cy="14" r="1.8" fill="#FFF6E9" />
     </svg>
   );
 };
@@ -2432,14 +2286,14 @@ export const MailboxEnvelopeIcon: React.FC<{
     <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={`mbMetal-${uid}`} x1="3" y1="5" x2="25" y2="23" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFE8B0" />
-          <stop offset="0.45" stopColor="#D69E5C" />
-          <stop offset="100%" stopColor="#4C3016" />
+          <stop offset="0%" stopColor="#FFF6E9" />
+          <stop offset="0.45" stopColor="#FFD479" />
+          <stop offset="100%" stopColor="#C7882C" />
         </linearGradient>
         <linearGradient id={`mbBody-${uid}`} x1="4" y1="7" x2="24" y2="22" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2E1B4B" />
-          <stop offset="0.65" stopColor="#140D26" />
-          <stop offset="100%" stopColor="#07040F" />
+          <stop offset="0%" stopColor="#3B2A48" />
+          <stop offset="0.65" stopColor="#231C2A" />
+          <stop offset="100%" stopColor="#1A1420" />
         </linearGradient>
       </defs>
       <rect
@@ -2447,31 +2301,32 @@ export const MailboxEnvelopeIcon: React.FC<{
         y="6.5"
         width="21"
         height="15"
-        rx="3.2"
+        rx="4"
         fill={`url(#mbBody-${uid})`}
         stroke={`url(#mbMetal-${uid})`}
-        strokeWidth="1.6"
+        strokeWidth="1.8"
       />
       <path
-        d="M4.5 8.2 L14 15.2 L23.5 8.2"
+        d="M4.5 8.5 L14 15.4 L23.5 8.5"
         stroke={`url(#mbMetal-${uid})`}
-        strokeWidth="1.5"
+        strokeWidth="1.6"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
         d="M5.2 20 L10.6 14.5 M22.8 20 L17.4 14.5"
-        stroke="#8B5CF6"
+        stroke="#B8A9C9"
         strokeOpacity="0.48"
         strokeWidth="1.2"
         strokeLinecap="round"
       />
-      <polygon
-        points="14,12.2 16.3,14.8 14,17.4 11.7,14.8"
-        fill={unread ? '#F59E0B' : '#7C3AED'}
-        stroke="#FFFBEB"
-        strokeOpacity="0.7"
-        strokeWidth="0.9"
+      <circle
+        cx="14"
+        cy="15"
+        r="2.4"
+        fill={unread ? '#F26B7A' : '#3DDC97'}
+        stroke="#141117"
+        strokeWidth="1.1"
       />
     </svg>
   );

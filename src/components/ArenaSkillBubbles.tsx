@@ -33,10 +33,10 @@ interface ArenaSkillBubblesProps {
 }
 
 const EFFECT_RIM: Record<DynamicSkillDef['effect_type'], string> = {
-  HEALING: '#34D399',
-  BOOSTER: '#FBBF24',
-  STANCE_SWAP: '#E879F9',
-  STANCE_NERF: '#F87171',
+  HEALING: '#3DDC97',
+  BOOSTER: '#F5B94A',
+  STANCE_SWAP: '#6BCBEF',
+  STANCE_NERF: '#F26B7A',
 };
 
 export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
@@ -178,11 +178,11 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                 onClick={() => openPickerFor(skill)}
                 className="btn-orb-tap relative w-[44px] h-[44px] rounded-full flex items-center justify-center cursor-pointer"
                 style={{
-                  background: `radial-gradient(circle at 30% 24%, rgba(255,255,255,0.28), #140B29 58%, #06030D 100%)`,
+                  background: `radial-gradient(circle at 30% 24%, rgba(255,246,233,0.22), #2A2133 58%, #16111B 100%)`,
                   boxShadow: dimmed
-                    ? 'inset 0 2px 4px rgba(0,0,0,0.92), 0 3px 0 rgba(2,1,8,0.9)'
-                    : `inset 0 2px 3px rgba(255,255,255,0.34), inset 0 -3px 6px rgba(0,0,0,0.72), 0 0 0 2px ${rim}, 0 4px 0 rgba(2,1,8,0.92)`,
-                  opacity: dimmed ? 0.6 : 1,
+                    ? 'inset 0 2px 4px rgba(15,10,18,0.85), 0 3px 0 #0F0B13'
+                    : `inset 0 2px 3px rgba(255,246,233,0.3), inset 0 -3px 6px rgba(15,10,18,0.72), 0 0 0 2px ${rim}, 0 4px 0 #0F0B13`,
+                  opacity: dimmed ? 0.62 : 1,
                 }}
               >
                 {isPopping && (
@@ -209,12 +209,12 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                     className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
                     aria-hidden="true"
                   >
-                    <circle cx="22" cy="22" r="19" stroke="rgba(2,6,23,0.78)" strokeWidth="4.5" fill="none" />
+                    <circle cx="22" cy="22" r="19" stroke="rgba(20,17,23,0.8)" strokeWidth="4.5" fill="none" />
                     <circle
                       cx="22"
                       cy="22"
                       r="19"
-                      stroke="#FDE68A"
+                      stroke="#FFD479"
                       strokeWidth="3.6"
                       strokeLinecap="round"
                       fill="none"
@@ -226,8 +226,8 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
 
                 {/* Slot badge */}
                 <span
-                  className="pointer-events-none absolute -top-1 -right-1 rounded-full bg-[#090516] px-1 py-[1px] text-[6.5px] font-black text-[#FDE68A] leading-none"
-                  style={{ boxShadow: '0 0 0 1px rgba(255,255,255,0.45)' }}
+                  className="pointer-events-none absolute -top-1 -right-1 rounded-full bg-[#1C1524] px-1 py-[1px] text-[6.5px] font-black text-[#FFD479] leading-none"
+                  style={{ boxShadow: '0 0 0 1px rgba(255,246,233,0.45)' }}
                 >
                   S{idx + 1}
                 </span>
@@ -237,19 +237,19 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
               {cd.onCooldown ? (
                 <span
                   data-testid={`skill-cd-${skill.skill_id}`}
-                  className="rounded-md bg-[#090516]/95 px-1.5 py-[1.5px] text-[7.5px] font-black text-[#FDE68A] tabular-nums leading-none whitespace-nowrap"
-                  style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), 0 1.5px 0 rgba(0,0,0,0.85)' }}
+                  className="rounded-md bg-[#1C1524] px-1.5 py-[1.5px] text-[7.5px] font-black text-[#FFD479] tabular-nums leading-none whitespace-nowrap"
+                  style={{ boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.18), 0 1.5px 0 #0F0B13' }}
                 >
                   {cd.label}
                 </span>
               ) : exhausted ? (
-                <span className="rounded-md bg-[#090516]/95 px-1.5 py-[1.5px] text-[7px] font-black text-[#94A3B8] uppercase leading-none">
+                <span className="rounded-md bg-[#1C1524] px-1.5 py-[1.5px] text-[7px] font-black text-[#B8A9C9] uppercase leading-none">
                   USED
                 </span>
               ) : (
                 <span
-                  className="rounded-md bg-[#090516]/95 px-1.5 py-[1.5px] text-[7px] font-black uppercase leading-none whitespace-nowrap"
-                  style={{ color: rim, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), 0 1.5px 0 rgba(0,0,0,0.85)' }}
+                  className="rounded-md bg-[#1C1524] px-1.5 py-[1.5px] text-[7px] font-black uppercase leading-none whitespace-nowrap"
+                  style={{ color: rim, boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.18), 0 1.5px 0 #0F0B13' }}
                 >
                   {skill.effect_type === 'HEALING'
                     ? 'HEAL'
@@ -272,11 +272,11 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
           aria-modal="true"
           aria-label={`Activate ${pickerSkill.name}`}
           data-testid="skill-target-picker"
-          className="absolute inset-x-3 z-[65] rounded-2xl bg-[#0D0620] p-2.5 flex flex-col gap-2 animate-window-enter"
+          className="absolute inset-x-3 z-[65] rounded-[22px] bg-[#231C2A] p-3 flex flex-col gap-2 animate-window-enter"
           style={{
             bottom: 244,
-            border: `1.5px solid ${EFFECT_RIM[pickerSkill.effect_type]}`,
-            boxShadow: '0 8px 0 rgba(2,1,8,0.92), inset 0 1px 0 rgba(255,255,255,0.2)',
+            border: `2px solid ${EFFECT_RIM[pickerSkill.effect_type]}`,
+            boxShadow: 'inset 0 1.5px 0 rgba(255,246,233,0.22), 0 8px 0 #100C14',
           }}
         >
           <div className="flex items-center justify-between gap-2">
@@ -288,14 +288,14 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                 className="w-7 h-7 shrink-0"
               />
               <div className="min-w-0">
-                <p className="text-[11px] font-black text-white truncate">{pickerSkill.name}</p>
-                <p className="text-[8.5px] font-bold text-[#CBD5E1] truncate">{pickerSkill.shortDesc}</p>
+                <p className="text-[11px] font-black text-[#FFF6E9] truncate">{pickerSkill.name}</p>
+                <p className="text-[8.5px] font-bold text-[#B8A9C9] truncate">{pickerSkill.shortDesc}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setPickerSkill(null)}
-              className="h-6 px-2 rounded-full bg-white/10 text-[9px] font-black text-white uppercase cursor-pointer"
+              className="h-6 px-2 rounded-full bg-[#33293D] text-[9px] font-black text-[#FFF6E9] uppercase cursor-pointer"
             >
               ✕
             </button>
@@ -318,11 +318,11 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                         return [...prev, card.id];
                       });
                     }}
-                    className="rounded-lg px-2 py-1 text-[8.5px] font-black cursor-pointer"
+                    className="rounded-xl px-2 py-1 text-[8.5px] font-black cursor-pointer"
                     style={{
-                      background: picked ? '#1E103A' : '#090315',
-                      border: `1.5px solid ${picked ? EFFECT_RIM[pickerSkill.effect_type] : 'rgba(255,255,255,0.2)'}`,
-                      color: picked ? '#FFFFFF' : '#94A3B8',
+                      background: picked ? '#362A44' : '#18121E',
+                      border: `1.5px solid ${picked ? EFFECT_RIM[pickerSkill.effect_type] : 'rgba(255,246,233,0.18)'}`,
+                      color: picked ? '#FFF6E9' : '#B8A9C9',
                     }}
                   >
                     {card.name.split(' ')[0]} · {loc} ({card.currentHp}/{card.maxHp})
@@ -335,18 +335,18 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
           {pickerSkill.effect_type === 'STANCE_SWAP' && (
             <div className="grid grid-cols-2 gap-1.5 text-[8.5px]">
               <div className="flex flex-col gap-1">
-                <span className="font-black text-[#C4B5FD] uppercase">Your Slot</span>
+                <span className="font-black text-[#6BCBEF] uppercase">Your Slot</span>
                 {ROLE_SLOTS.map((r) => (
                   <button
                     key={r}
                     type="button"
                     disabled={!duel.playerSlots[r]}
                     onClick={() => setSwapPlayerRole(r)}
-                    className="rounded-lg px-2 py-1 font-black text-left truncate cursor-pointer disabled:opacity-35"
+                    className="rounded-xl px-2 py-1 font-black text-left truncate cursor-pointer disabled:opacity-35"
                     style={{
-                      background: swapPlayerRole === r ? '#4C1D95' : '#090315',
-                      border: `1px solid ${swapPlayerRole === r ? '#E879F9' : 'rgba(255,255,255,0.18)'}`,
-                      color: '#FFFFFF',
+                      background: swapPlayerRole === r ? '#1D4D68' : '#18121E',
+                      border: `1.5px solid ${swapPlayerRole === r ? '#6BCBEF' : 'rgba(255,246,233,0.16)'}`,
+                      color: '#FFF6E9',
                     }}
                   >
                     {r.slice(0, 3)}: {duel.playerSlots[r]?.name ?? 'Empty'}
@@ -354,18 +354,18 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                 ))}
               </div>
               <div className="flex flex-col gap-1">
-                <span className="font-black text-[#FDA4AF] uppercase">Enemy Slot</span>
+                <span className="font-black text-[#FF8FA3] uppercase">Enemy Slot</span>
                 {ROLE_SLOTS.map((r) => (
                   <button
                     key={r}
                     type="button"
                     disabled={!duel.opponentSlots[r]}
                     onClick={() => setSwapEnemyRole(r)}
-                    className="rounded-lg px-2 py-1 font-black text-left truncate cursor-pointer disabled:opacity-35"
+                    className="rounded-xl px-2 py-1 font-black text-left truncate cursor-pointer disabled:opacity-35"
                     style={{
-                      background: swapEnemyRole === r ? '#881337' : '#090315',
-                      border: `1px solid ${swapEnemyRole === r ? '#FB7185' : 'rgba(255,255,255,0.18)'}`,
-                      color: '#FFFFFF',
+                      background: swapEnemyRole === r ? '#6E2233' : '#18121E',
+                      border: `1.5px solid ${swapEnemyRole === r ? '#F26B7A' : 'rgba(255,246,233,0.16)'}`,
+                      color: '#FFF6E9',
                     }}
                   >
                     {r.slice(0, 3)}: {duel.opponentSlots[r]?.name ?? 'Empty'}
@@ -383,11 +383,11 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                     key={card.id}
                     type="button"
                     onClick={() => setNerfEnemyId(card.id)}
-                    className="rounded-lg px-2 py-1 text-[8.5px] font-black cursor-pointer"
+                    className="rounded-xl px-2 py-1 text-[8.5px] font-black cursor-pointer"
                     style={{
-                      background: nerfEnemyId === card.id ? '#7F1D1D' : '#090315',
-                      border: `1px solid ${nerfEnemyId === card.id ? '#F87171' : 'rgba(255,255,255,0.2)'}`,
-                      color: '#FFFFFF',
+                      background: nerfEnemyId === card.id ? '#6E2233' : '#18121E',
+                      border: `1.5px solid ${nerfEnemyId === card.id ? '#F26B7A' : 'rgba(255,246,233,0.18)'}`,
+                      color: '#FFF6E9',
                     }}
                   >
                     {role.slice(0, 3)}: {card.name.split(' ')[0]}
@@ -400,11 +400,11 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                     key={st}
                     type="button"
                     onClick={() => setNerfStat(st)}
-                    className="flex-1 rounded-lg py-1 text-[8.5px] font-black uppercase cursor-pointer"
+                    className="flex-1 rounded-xl py-1 text-[8.5px] font-black uppercase cursor-pointer"
                     style={{
-                      background: nerfStat === st ? '#991B1B' : '#090315',
-                      border: `1px solid ${nerfStat === st ? '#FCA5A5' : 'rgba(255,255,255,0.18)'}`,
-                      color: '#FFFFFF',
+                      background: nerfStat === st ? '#7A2436' : '#18121E',
+                      border: `1.5px solid ${nerfStat === st ? '#FF8FA3' : 'rgba(255,246,233,0.16)'}`,
+                      color: '#FFF6E9',
                     }}
                   >
                     -{pickerSkill.reduction_amount ?? 2} {st}
@@ -418,7 +418,7 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
             <button
               type="button"
               onClick={() => setPickerSkill(null)}
-              className="h-8 rounded-xl bg-white/10 border border-white/20 text-[9.5px] font-black text-white uppercase cursor-pointer"
+              className="h-8 rounded-xl bg-[#2E2438] border border-[#FFF6E9]/20 text-[9.5px] font-black text-[#FFF6E9] uppercase cursor-pointer"
             >
               Cancel
             </button>
@@ -426,17 +426,18 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
               type="button"
               data-testid="confirm-skill-activate-btn"
               onClick={confirmPicker}
-              className="col-span-2 h-8 rounded-xl text-[9.5px] font-black tracking-wider text-white uppercase cursor-pointer active:scale-[0.98]"
+              className="col-span-2 h-8 rounded-xl text-[9.5px] font-black tracking-wider uppercase cursor-pointer active:scale-[0.98]"
               style={{
                 background:
                   pickerSkill.effect_type === 'HEALING'
-                    ? 'linear-gradient(135deg, #059669, #10B981)'
+                    ? 'linear-gradient(135deg, #2ABF84, #3DDC97)'
                     : pickerSkill.effect_type === 'BOOSTER'
-                      ? 'linear-gradient(135deg, #B45309, #EF4444)'
+                      ? 'linear-gradient(135deg, #D98B28, #FFD479)'
                       : pickerSkill.effect_type === 'STANCE_SWAP'
-                        ? 'linear-gradient(135deg, #7C3AED, #E11D48)'
-                        : 'linear-gradient(135deg, #991B1B, #DC2626)',
-                border: '1px solid rgba(255,255,255,0.55)',
+                        ? 'linear-gradient(135deg, #2C88BA, #6BCBEF)'
+                        : 'linear-gradient(135deg, #C74456, #F26B7A)',
+                color: '#141117',
+                border: '1.5px solid rgba(255,246,233,0.55)',
               }}
             >
               Activate {pickerSkill.name}
@@ -458,10 +459,10 @@ export const SkillActivationFxOverlay: React.FC<{
   if (!activation) return null;
 
   const tonePalette = {
-    emerald: { edge: 'rgba(16,185,129,0.34)', beam: '#34D399', beamB: '#FDE68A', bg: '#064E3B', border: '#6EE7B7' },
-    amber: { edge: 'rgba(245,158,11,0.32)', beam: '#FBBF24', beamB: '#EF4444', bg: '#78350F', border: '#FDE047' },
-    violet: { edge: 'rgba(168,85,247,0.34)', beam: '#E879F9', beamB: '#F43F5E', bg: '#4C1D95', border: '#F5D0FE' },
-    crimson: { edge: 'rgba(220,38,38,0.34)', beam: '#EF4444', beamB: '#FCA5A5', bg: '#7F1D1D', border: '#FECACA' },
+    emerald: { edge: 'rgba(61,220,151,0.34)', beam: '#3DDC97', beamB: '#FFD479', bg: '#163B31', border: '#3DDC97' },
+    amber: { edge: 'rgba(245,185,74,0.32)', beam: '#F5B94A', beamB: '#F26B7A', bg: '#4E2E14', border: '#FFD479' },
+    violet: { edge: 'rgba(107,203,239,0.34)', beam: '#6BCBEF', beamB: '#FF8FA3', bg: '#2B203B', border: '#6BCBEF' },
+    crimson: { edge: 'rgba(242,107,122,0.34)', beam: '#F26B7A', beamB: '#FF8FA3', bg: '#5C1C2B', border: '#F26B7A' },
   }[activation.tone];
 
   return (
@@ -505,7 +506,7 @@ export const SkillActivationFxOverlay: React.FC<{
           top: '44%',
           backgroundColor: tonePalette.bg,
           border: `2px solid ${tonePalette.border}`,
-          boxShadow: '0 4px 0 rgba(0,0,0,0.9)',
+          boxShadow: '0 4px 0 #100C14',
         }}
       >
         <SkillEffectIconSvg
@@ -513,7 +514,7 @@ export const SkillActivationFxOverlay: React.FC<{
           iconKey={activation.iconKey}
           className="w-6 h-6 shrink-0"
         />
-        <span className="text-[14px] font-black tracking-[0.08em] text-white uppercase">
+        <span className="text-[14px] font-black tracking-[0.08em] text-[#FFF6E9] uppercase">
           {activation.plaque}
         </span>
       </div>

@@ -102,8 +102,8 @@ function buildLocalFallbackBot(playerRank: PlayerRank, mode: ArenaMode): Suggest
 const CarvedTempleFloorRings: React.FC<{ tone: 'gate' | 'clash'; className?: string }> = React.memo(
   ({ tone, className = '' }) => {
     const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-    const leftStop = tone === 'clash' ? '#10B981' : '#10B981';
-    const rightStop = tone === 'clash' ? '#E11D48' : '#E11D48';
+    const leftStop = tone === 'clash' ? '#3DDC97' : '#3DDC97';
+    const rightStop = tone === 'clash' ? '#F26B7A' : '#F26B7A';
     return (
       <svg
         viewBox="0 0 380 280"
@@ -113,25 +113,25 @@ const CarvedTempleFloorRings: React.FC<{ tone: 'gate' | 'clash'; className?: str
       >
         <defs>
           <linearGradient id={`tf-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor={leftStop} stopOpacity="0.34" />
-            <stop offset="50%" stopColor="#FFB703" stopOpacity="0.42" />
-            <stop offset="100%" stopColor={rightStop} stopOpacity="0.34" />
+            <stop offset="0%" stopColor={leftStop} stopOpacity="0.4" />
+            <stop offset="50%" stopColor="#F5B94A" stopOpacity="0.48" />
+            <stop offset="100%" stopColor={rightStop} stopOpacity="0.4" />
           </linearGradient>
           <linearGradient id={`tf-bevel-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#FDE68A" stopOpacity="0.28" />
-            <stop offset="50%" stopColor="#7C5E3C" stopOpacity="0.20" />
-            <stop offset="100%" stopColor="#040408" stopOpacity="0.72" />
+            <stop offset="0%" stopColor="#FFD479" stopOpacity="0.34" />
+            <stop offset="50%" stopColor="#6E5238" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="#141117" stopOpacity="0.72" />
           </linearGradient>
           <radialGradient id={`tf-well-${uid}`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FFB703" stopOpacity="0.16" />
-            <stop offset="48%" stopColor="#8B5CF6" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="#08080D" stopOpacity="0" />
+            <stop offset="0%" stopColor="#F5B94A" stopOpacity="0.18" />
+            <stop offset="48%" stopColor="#F26B7A" stopOpacity="0.1" />
+            <stop offset="100%" stopColor="#141117" stopOpacity="0" />
           </radialGradient>
         </defs>
         <ellipse cx="190" cy="144" rx="176" ry="118" fill={`url(#tf-well-${uid})`} />
         {/* Cast shadow under outer temple ring */}
-        <ellipse cx="190" cy="149" rx="164" ry="100" stroke="#020206" strokeOpacity="0.72" strokeWidth="10" />
-        {/* Outer thick solid beveled temple floor ring */}
+        <ellipse cx="190" cy="149" rx="164" ry="100" stroke="#100C14" strokeOpacity="0.78" strokeWidth="10" />
+        {/* Outer thick solid beveled ring */}
         <ellipse cx="190" cy="144" rx="164" ry="100" stroke={`url(#tf-bevel-${uid})`} strokeWidth="8" />
         <path
           d="M 48 112 A 164 100 0 0 1 332 112"
@@ -140,16 +140,16 @@ const CarvedTempleFloorRings: React.FC<{ tone: 'gate' | 'clash'; className?: str
           strokeLinecap="round"
         />
         {/* Mid thick beveled ring */}
-        <ellipse cx="190" cy="147" rx="124" ry="74" stroke="#020206" strokeOpacity="0.65" strokeWidth="8" />
-        <ellipse cx="190" cy="144" rx="124" ry="74" stroke="#8B5CF6" strokeOpacity="0.22" strokeWidth="6" />
-        {/* Inner liquid basin ring */}
-        <ellipse cx="190" cy="146" rx="82" ry="48" stroke="#020206" strokeOpacity="0.72" strokeWidth="7" />
-        <ellipse cx="190" cy="144" rx="82" ry="48" stroke="#FFB703" strokeOpacity="0.26" strokeWidth="4.5" />
-        {/* Carved stone compass wedges */}
-        <polygon points="186,40 194,40 192,54 188,54" fill="#FDE68A" fillOpacity="0.30" />
-        <polygon points="186,248 194,248 192,234 188,234" fill="#FDE68A" fillOpacity="0.26" />
-        <polygon points="22,140 40,141 40,147 22,148" fill="#10B981" fillOpacity="0.36" />
-        <polygon points="358,140 340,141 340,147 358,148" fill="#E11D48" fillOpacity="0.36" />
+        <ellipse cx="190" cy="147" rx="124" ry="74" stroke="#100C14" strokeOpacity="0.68" strokeWidth="8" />
+        <ellipse cx="190" cy="144" rx="124" ry="74" stroke="#B8A9C9" strokeOpacity="0.22" strokeWidth="6" />
+        {/* Inner basin ring */}
+        <ellipse cx="190" cy="146" rx="82" ry="48" stroke="#100C14" strokeOpacity="0.75" strokeWidth="7" />
+        <ellipse cx="190" cy="144" rx="82" ry="48" stroke="#F5B94A" strokeOpacity="0.32" strokeWidth="4.5" />
+        {/* Carved compass wedges */}
+        <polygon points="186,40 194,40 192,54 188,54" fill="#FFD479" fillOpacity="0.36" />
+        <polygon points="186,248 194,248 192,234 188,234" fill="#FFD479" fillOpacity="0.3" />
+        <polygon points="22,140 40,141 40,147 22,148" fill="#3DDC97" fillOpacity="0.42" />
+        <polygon points="358,140 340,141 340,147 358,148" fill="#F26B7A" fillOpacity="0.42" />
       </svg>
     );
   },
@@ -175,10 +175,10 @@ const AvatarFrame: React.FC<{
       style={{
         background:
           side === 'player'
-            ? 'radial-gradient(circle at 32% 28%, #0F766E 0%, #09131F 76%)'
-            : 'radial-gradient(circle at 32% 28%, #9F1239 0%, #190710 76%)',
+            ? 'radial-gradient(circle at 32% 28%, #229265 0%, #1C2728 76%)'
+            : 'radial-gradient(circle at 32% 28%, #B83A4E 0%, #2A1924 76%)',
         border: `2px solid ${accent}`,
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.45), 0 3px 0 rgba(3,3,8,0.88)',
+        boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.45), 0 3px 0 #100C14',
       }}
     >
       {safePhoto ? (
@@ -198,7 +198,7 @@ const AvatarFrame: React.FC<{
         aria-hidden="true"
         className="pointer-events-none absolute top-0 left-1 right-1 h-[34%] rounded-full"
         style={{
-          background: 'linear-gradient(180deg, rgba(255,255,255,0.34) 0%, transparent 100%)',
+          background: 'linear-gradient(180deg, rgba(255,246,233,0.34) 0%, transparent 100%)',
         }}
       />
     </div>
@@ -242,8 +242,8 @@ const CrescentProfileBadge: React.FC<{
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const isPlayer = side === 'player';
   const rankTitle = getRankTierInfo(rank).title;
-  const accent = isPlayer ? '#00F0FF' : '#FF2A5F';
-  const accentSoft = isPlayer ? '#67E8F9' : '#FFB703';
+  const accent = isPlayer ? '#3DDC97' : '#F26B7A';
+  const accentSoft = isPlayer ? '#6BCBEF' : '#FFD479';
 
   const badgeInner = (
     <div
@@ -260,22 +260,22 @@ const CrescentProfileBadge: React.FC<{
       >
         <defs>
           <linearGradient id={`cb-bg-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={isPlayer ? '#093138' : '#3C0C1D'} stopOpacity="0.98" />
-            <stop offset="52%" stopColor={isPlayer ? '#0A1424' : '#1A0A1A'} stopOpacity="0.98" />
-            <stop offset="100%" stopColor="#05050A" stopOpacity="1" />
+            <stop offset="0%" stopColor={isPlayer ? '#1E3436' : '#3C202D'} stopOpacity="0.98" />
+            <stop offset="52%" stopColor={isPlayer ? '#231C2A' : '#261924'} stopOpacity="0.98" />
+            <stop offset="100%" stopColor="#1A1420" stopOpacity="1" />
           </linearGradient>
           <linearGradient id={`cb-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor={accent} stopOpacity="1" />
-            <stop offset="50%" stopColor="#FDE68A" stopOpacity="0.86" />
-            <stop offset="100%" stopColor={isPlayer ? '#10B981' : '#E11D48'} stopOpacity="0.52" />
+            <stop offset="50%" stopColor="#FFD479" stopOpacity="0.88" />
+            <stop offset="100%" stopColor={isPlayer ? '#2ABF84' : '#F26B7A'} stopOpacity="0.58" />
           </linearGradient>
         </defs>
         {isPlayer ? (
           <>
             <path
               d="M5,42 Q19,9 131,9 L220,17 Q192,29 192,42 Q192,55 220,67 L131,74 Q19,74 5,42 Z"
-              fill="#020206"
-              fillOpacity="0.88"
+              fill="#100C14"
+              fillOpacity="0.92"
             />
             <path
               d="M2,37 Q16,4 128,4 L218,12 Q190,24 190,37 Q190,50 218,62 L128,70 Q16,70 2,37 Z"
@@ -286,8 +286,8 @@ const CrescentProfileBadge: React.FC<{
             <path
               d="M14,27 Q44,8 128,8 L196,14"
               fill="none"
-              stroke="#FFFFFF"
-              strokeOpacity="0.44"
+              stroke="#FFF6E9"
+              strokeOpacity="0.48"
               strokeWidth="1.4"
             />
           </>
@@ -295,8 +295,8 @@ const CrescentProfileBadge: React.FC<{
           <>
             <path
               d="M221,42 Q207,9 95,9 L6,17 Q34,29 34,42 Q34,55 6,67 L95,74 Q207,74 221,42 Z"
-              fill="#020206"
-              fillOpacity="0.88"
+              fill="#100C14"
+              fillOpacity="0.92"
             />
             <path
               d="M224,37 Q210,4 98,4 L8,12 Q36,24 36,37 Q36,50 8,62 L98,70 Q210,70 224,37 Z"
@@ -307,8 +307,8 @@ const CrescentProfileBadge: React.FC<{
             <path
               d="M212,27 Q182,8 98,8 L30,14"
               fill="none"
-              stroke="#FFFFFF"
-              strokeOpacity="0.44"
+              stroke="#FFF6E9"
+              strokeOpacity="0.48"
               strokeWidth="1.4"
             />
           </>
@@ -322,8 +322,8 @@ const CrescentProfileBadge: React.FC<{
           aria-hidden="true"
           className={`pointer-events-none absolute -top-3 ${isPlayer ? 'left-4' : 'right-4'} w-5.5 h-3.5 z-20`}
         >
-          <polygon points="2,14 4,4 9,9 12,2 15,9 20,4 22,14" fill="#FDE047" stroke="#78350F" strokeWidth="1.4" />
-          <circle cx="12" cy="4" r="1.4" fill="#FFFFFF" />
+          <polygon points="2,14 4,4 9,9 12,2 15,9 20,4 22,14" fill="#FFD479" stroke="#8B511D" strokeWidth="1.4" />
+          <circle cx="12" cy="4" r="1.4" fill="#FFF6E9" />
         </svg>
       )}
 
@@ -344,19 +344,19 @@ const CrescentProfileBadge: React.FC<{
         <div className="min-w-0 flex-1">
           <div className={`flex items-center gap-1 ${isPlayer ? '' : 'justify-end'}`}>
             <span
-              className={`${compact ? 'text-[9.5px]' : 'text-[11.5px]'} font-black text-white truncate leading-none`}
+              className={`${compact ? 'text-[9.5px]' : 'text-[11.5px]'} font-black text-[#FFF6E9] truncate leading-none`}
             >
               {name}
             </span>
             <RankCrestShield rank={rank} className={compact ? 'w-3.5 h-3.5 shrink-0' : 'w-4 h-4 shrink-0'} />
             {isBot && (
-              <span className="shrink-0 rounded px-1 py-[1px] bg-[#451A03] border border-[#FFB703]/80 text-[6px] font-black text-[#FDE68A] uppercase">
+              <span className="shrink-0 rounded px-1 py-[1px] bg-[#5A3A12] border border-[#F5B94A]/85 text-[6px] font-black text-[#FFD479] uppercase">
                 BOT
               </span>
             )}
           </div>
           <p
-            className={`${compact ? 'text-[7px]' : 'text-[8px]'} font-bold text-[#CBD5E1] truncate mt-0.5 tabular-nums leading-tight`}
+            className={`${compact ? 'text-[7px]' : 'text-[8px]'} font-bold text-[#B8A9C9] truncate mt-0.5 tabular-nums leading-tight`}
           >
             {compact ? `${rank}-Rank • ${rp} RP` : `${rankTitle} • ${rp} RP`}
           </p>
@@ -388,33 +388,33 @@ const CrescentProfileBadge: React.FC<{
 };
 
 /**
- * Reusable pure 2D liquid-glass highlight overlay (wet meniscus rim, upper-third gloss polygon,
- * static caustic flare, chromatic edges, and 2 crisp specular droplets). ZERO blur/backdrop-filter.
+ * Warm collectible specular highlight overlay (cream rim, upper-third gloss polygon,
+ * warm bloom, and 2 crisp specular droplets). ZERO blur/backdrop-filter.
  */
 const LiquidGlassSheen: React.FC<{ accent?: 'cyan' | 'gold' | 'crimson' }> = React.memo(
   ({ accent = 'cyan' }) => {
     const rimTint =
       accent === 'gold'
-        ? 'rgba(255, 183, 3, 0.34)'
+        ? 'rgba(245, 185, 74, 0.36)'
         : accent === 'crimson'
-          ? 'rgba(255, 42, 95, 0.34)'
-          : 'rgba(0, 240, 255, 0.34)';
+          ? 'rgba(242, 107, 122, 0.36)'
+          : 'rgba(61, 220, 151, 0.36)';
     const causticColor =
-      accent === 'gold' ? '#FFB703' : accent === 'crimson' ? '#FF2A5F' : '#8B5CF6';
+      accent === 'gold' ? '#F5B94A' : accent === 'crimson' ? '#F26B7A' : '#3DDC97';
     return (
       <>
         <span
           aria-hidden="true"
           className="pointer-events-none absolute top-0 left-2 right-10 h-[3px] rounded-full"
           style={{
-            background: `linear-gradient(90deg, rgba(255,255,255,0.72) 0%, ${rimTint} 68%, transparent 100%)`,
+            background: `linear-gradient(90deg, rgba(255,246,233,0.72) 0%, ${rimTint} 68%, transparent 100%)`,
           }}
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-[2px] left-1.5 right-1.5 h-[30%] rounded-t-[inherit] opacity-35"
+          className="pointer-events-none absolute top-[2px] left-1.5 right-1.5 h-[30%] rounded-t-[inherit] opacity-30"
           style={{
-            background: 'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, transparent 100%)',
+            background: 'linear-gradient(180deg, rgba(255,246,233,0.24) 0%, transparent 100%)',
           }}
         />
         <span
@@ -426,11 +426,11 @@ const LiquidGlassSheen: React.FC<{ accent?: 'cyan' | 'gold' | 'crimson' }> = Rea
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-[5px] left-3 w-1.5 h-[3px] rounded-full bg-white/80"
+          className="pointer-events-none absolute top-[5px] left-3 w-1.5 h-[3px] rounded-full bg-[#FFF6E9]/80"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-[7px] left-5.5 w-[3px] h-[3px] rounded-full bg-[#00F0FF]/85"
+          className="pointer-events-none absolute top-[7px] left-5.5 w-[3px] h-[3px] rounded-full bg-[#FFD479]/85"
         />
       </>
     );
@@ -444,7 +444,7 @@ const LiquidGlassSheen: React.FC<{ accent?: 'cyan' | 'gold' | 'crimson' }> = Rea
 const ArenaTotemFloorRings: React.FC<{ isMatched: boolean; isBot: boolean; className?: string }> =
   React.memo(({ isMatched, isBot, className = '' }) => {
     const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-    const rightAccent = isMatched ? (isBot ? '#FFB703' : '#FF2A5F') : '#7C3AED';
+    const rightAccent = isMatched ? (isBot ? '#F5B94A' : '#F26B7A') : '#B8A9C9';
     return (
       <svg
         viewBox="0 0 380 260"
@@ -454,64 +454,64 @@ const ArenaTotemFloorRings: React.FC<{ isMatched: boolean; isBot: boolean; class
       >
         <defs>
           <linearGradient id={`atf-stone-a-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#67E8F9" stopOpacity="0.44" />
-            <stop offset="45%" stopColor="#524675" stopOpacity="0.34" />
-            <stop offset="100%" stopColor="#040409" stopOpacity="0.88" />
+            <stop offset="0%" stopColor="#6BCBEF" stopOpacity="0.4" />
+            <stop offset="45%" stopColor="#4A3B58" stopOpacity="0.38" />
+            <stop offset="100%" stopColor="#141117" stopOpacity="0.88" />
           </linearGradient>
           <linearGradient id={`atf-stone-b-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#00F0FF" stopOpacity="0.38" />
-            <stop offset="50%" stopColor="#FFB703" stopOpacity="0.46" />
-            <stop offset="100%" stopColor={rightAccent} stopOpacity="0.38" />
+            <stop offset="0%" stopColor="#3DDC97" stopOpacity="0.42" />
+            <stop offset="50%" stopColor="#F5B94A" stopOpacity="0.48" />
+            <stop offset="100%" stopColor={rightAccent} stopOpacity="0.42" />
           </linearGradient>
           <linearGradient id={`atf-ch-l-${uid}`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#00F0FF" stopOpacity="0.92" />
-            <stop offset="65%" stopColor="#10B981" stopOpacity="0.72" />
-            <stop offset="100%" stopColor="#FFB703" stopOpacity="0.95" />
+            <stop offset="0%" stopColor="#6BCBEF" stopOpacity="0.92" />
+            <stop offset="65%" stopColor="#3DDC97" stopOpacity="0.75" />
+            <stop offset="100%" stopColor="#F5B94A" stopOpacity="0.95" />
           </linearGradient>
           <linearGradient id={`atf-ch-r-${uid}`} x1="100%" y1="0%" x2="0%" y2="0%">
             <stop offset="0%" stopColor={rightAccent} stopOpacity={isMatched ? '0.92' : '0.42'} />
-            <stop offset="65%" stopColor={isMatched ? '#FF2A5F' : '#4C1D95'} stopOpacity="0.58" />
-            <stop offset="100%" stopColor="#FFB703" stopOpacity="0.86" />
+            <stop offset="65%" stopColor={isMatched ? '#F26B7A' : '#4A3B58'} stopOpacity="0.58" />
+            <stop offset="100%" stopColor="#F5B94A" stopOpacity="0.86" />
           </linearGradient>
         </defs>
 
-        {/* Cast shadow under outer carved stone floor band */}
-        <ellipse cx="190" cy="176" rx="170" ry="62" stroke="#020206" strokeOpacity="0.92" strokeWidth="14" />
-        {/* Outer thick beveled dark-stone floor band */}
+        {/* Cast shadow under outer carved floor band */}
+        <ellipse cx="190" cy="176" rx="170" ry="62" stroke="#100C14" strokeOpacity="0.92" strokeWidth="14" />
+        {/* Outer thick beveled warm stone floor band */}
         <ellipse cx="190" cy="170" rx="170" ry="62" stroke={`url(#atf-stone-a-${uid})`} strokeWidth="11" />
         <path
           d="M 38 148 A 170 62 0 0 1 342 148"
-          stroke="#E0F2FE"
-          strokeOpacity="0.32"
+          stroke="#FFF6E9"
+          strokeOpacity="0.34"
           strokeWidth="2.4"
           strokeLinecap="round"
         />
 
-        {/* Inner thick beveled dark-stone arena ring */}
-        <ellipse cx="190" cy="175" rx="118" ry="42" stroke="#020206" strokeOpacity="0.88" strokeWidth="12" />
+        {/* Inner thick beveled arena ring */}
+        <ellipse cx="190" cy="175" rx="118" ry="42" stroke="#100C14" strokeOpacity="0.88" strokeWidth="12" />
         <ellipse cx="190" cy="170" rx="118" ry="42" stroke={`url(#atf-stone-b-${uid})`} strokeWidth="9" />
 
-        {/* Left thick carved energy channel connecting Player Totem base -> Center Core */}
-        <polygon points="56,164 160,136 164,148 58,178" fill="#030308" />
+        {/* Left thick energy channel connecting Player Totem base -> Center Core */}
+        <polygon points="56,164 160,136 164,148 58,178" fill="#100C14" />
         <polygon
           points="59,167 159,139 161,145 60,174"
           fill={`url(#atf-ch-l-${uid})`}
           fillOpacity="0.86"
         />
-        <polygon points="94,158 124,150 126,154 95,162" fill="#FFFFFF" fillOpacity="0.65" />
+        <polygon points="94,158 124,150 126,154 95,162" fill="#FFF6E9" fillOpacity="0.65" />
 
-        {/* Right thick carved energy channel connecting Opponent Totem base -> Center Core */}
-        <polygon points="324,164 220,136 216,148 322,178" fill="#030308" />
+        {/* Right thick energy channel connecting Opponent Totem base -> Center Core */}
+        <polygon points="324,164 220,136 216,148 322,178" fill="#100C14" />
         <polygon
           points="321,167 221,139 219,145 320,174"
           fill={`url(#atf-ch-r-${uid})`}
           fillOpacity={isMatched ? '0.9' : '0.45'}
         />
-        <polygon points="286,158 256,150 254,154 285,162" fill="#FDE68A" fillOpacity={isMatched ? '0.72' : '0.28'} />
+        <polygon points="286,158 256,150 254,154 285,162" fill="#FFD479" fillOpacity={isMatched ? '0.72' : '0.28'} />
 
-        {/* Carved stone pedestal base sockets under Left & Right totems */}
-        <ellipse cx="64" cy="174" rx="46" ry="16" fill="#030307" stroke="#00F0FF" strokeOpacity="0.45" strokeWidth="3.5" />
-        <ellipse cx="316" cy="174" rx="46" ry="16" fill="#030307" stroke={rightAccent} strokeOpacity={isMatched ? '0.68' : '0.32'} strokeWidth="3.5" />
+        {/* Pedestal base sockets under Left & Right totems */}
+        <ellipse cx="64" cy="174" rx="46" ry="16" fill="#141117" stroke="#3DDC97" strokeOpacity="0.52" strokeWidth="3.5" />
+        <ellipse cx="316" cy="174" rx="46" ry="16" fill="#141117" stroke={rightAccent} strokeOpacity={isMatched ? '0.72' : '0.36'} strokeWidth="3.5" />
       </svg>
     );
   });
@@ -543,17 +543,17 @@ const TotemFloorRippleGroup: React.FC<{
           >
             <defs>
               <radialGradient id={`tfr-band-${uid}-${ringIdx}`} cx="50%" cy="50%" r="50%">
-                <stop offset="52%" stopColor="#ECFEFF" stopOpacity="0.96" />
-                <stop offset="70%" stopColor="#00F0FF" stopOpacity="0.82" />
-                <stop offset="86%" stopColor="#10B981" stopOpacity="0.42" />
-                <stop offset="100%" stopColor="#064E3B" stopOpacity="0" />
+                <stop offset="52%" stopColor="#FFF6E9" stopOpacity="0.94" />
+                <stop offset="70%" stopColor="#6BCBEF" stopOpacity="0.8" />
+                <stop offset="86%" stopColor="#3DDC97" stopOpacity="0.45" />
+                <stop offset="100%" stopColor="#1A5C43" stopOpacity="0" />
               </radialGradient>
             </defs>
             {/* Dark bottom-right shadow lip */}
             <path
               d="M90,18 A72,40 0 1,0 89.9,18 Z M90,30 A58,29 0 1,1 90.1,30 Z"
               fillRule="evenodd"
-              fill="#020307"
+              fill="#100C14"
               fillOpacity="0.68"
               transform="translate(2,3)"
             />
@@ -567,16 +567,16 @@ const TotemFloorRippleGroup: React.FC<{
             <path
               d="M28,54 A64,34 0 0,1 94,22"
               fill="none"
-              stroke="#FFFFFF"
+              stroke="#FFF6E9"
               strokeOpacity="0.82"
               strokeWidth="2.6"
               strokeLinecap="round"
             />
             {/* 4 small solid fleck shapes */}
-            <polygon points="34,30 39,28 37,34" fill="#ECFEFF" />
-            <polygon points="146,36 151,34 148,40" fill="#67E8F9" />
-            <polygon points="28,84 33,81 31,87" fill="#34D399" />
-            <polygon points="142,88 147,85 145,91" fill="#FEF08A" />
+            <polygon points="34,30 39,28 37,34" fill="#FFF6E9" />
+            <polygon points="146,36 151,34 148,40" fill="#6BCBEF" />
+            <polygon points="28,84 33,81 31,87" fill="#3DDC97" />
+            <polygon points="142,88 147,85 145,91" fill="#FFD479" />
           </svg>
         ))}
       </div>
@@ -585,7 +585,7 @@ const TotemFloorRippleGroup: React.FC<{
 });
 
 /**
- * Center Arena Molten-Gold / Violet Gate Core Medallion + Thick Clockwise Liquid-Glass 10s Conduit Ring.
+ * Center Arena Molten-Gold / Warm Cocoa Gate Core Medallion + Thick Clockwise 10s Conduit Ring.
  * Uses static tick runes + 1/s GPU half-clip clockwise fill + ONE core pulse wrapper + ONE rotating shard ring.
  */
 const GateCoreConduit: React.FC<{
@@ -611,34 +611,34 @@ const GateCoreConduit: React.FC<{
         className={`${isMatched ? '' : 'animate-totem-shard-spin'} pointer-events-none absolute top-[2px] w-[104px] h-[104px] z-10`}
       >
         <svg viewBox="0 0 110 110" className="w-full h-full overflow-visible">
-          <polygon points="48,9 55,4 55,9" fill="#FFB703" fillOpacity="0.45" />
-          <polygon points="55,1 59,7 55,13 51,7" fill="#FFB703" stroke="#451A03" strokeWidth="1" />
+          <polygon points="48,9 55,4 55,9" fill="#F5B94A" fillOpacity="0.45" />
+          <polygon points="55,1 59,7 55,13 51,7" fill="#F5B94A" stroke="#5A3A12" strokeWidth="1" />
 
-          <polygon points="94,30 100,37 94,36" fill="#00F0FF" fillOpacity="0.45" />
-          <polygon points="103,38 97,44 92,39 98,33" fill="#00F0FF" stroke="#083344" strokeWidth="1" />
+          <polygon points="94,30 100,37 94,36" fill="#6BCBEF" fillOpacity="0.45" />
+          <polygon points="103,38 97,44 92,39 98,33" fill="#6BCBEF" stroke="#1D4D68" strokeWidth="1" />
 
-          <polygon points="92,86 86,93 84,88" fill="#FF2A5F" fillOpacity="0.45" />
-          <polygon points="88,95 82,89 77,94 83,100" fill="#FF2A5F" stroke="#4C0519" strokeWidth="1" />
+          <polygon points="92,86 86,93 84,88" fill="#F26B7A" fillOpacity="0.45" />
+          <polygon points="88,95 82,89 77,94 83,100" fill="#F26B7A" stroke="#6E2233" strokeWidth="1" />
 
-          <polygon points="22,88 16,82 22,82" fill="#C026D3" fillOpacity="0.45" />
-          <polygon points="15,84 21,78 26,83 20,89" fill="#C026D3" stroke="#2E1065" strokeWidth="1" />
+          <polygon points="22,88 16,82 22,82" fill="#FFD479" fillOpacity="0.45" />
+          <polygon points="15,84 21,78 26,83 20,89" fill="#FFD479" stroke="#5A3A12" strokeWidth="1" />
 
-          <polygon points="14,34 20,27 22,32" fill="#10B981" fillOpacity="0.45" />
-          <polygon points="13,34 19,40 24,35 18,29" fill="#10B981" stroke="#064E3B" strokeWidth="1" />
+          <polygon points="14,34 20,27 22,32" fill="#3DDC97" fillOpacity="0.45" />
+          <polygon points="13,34 19,40 24,35 18,29" fill="#3DDC97" stroke="#1A5C43" strokeWidth="1" />
         </svg>
       </div>
 
-      {/* Liquid-Glass 10s Conduit Ring */}
+      {/* Warm Cocoa 10s Conduit Ring */}
       <div
         className="relative w-[88px] h-[88px] rounded-full flex items-center justify-center"
         style={{
-          background: 'radial-gradient(circle at 35% 30%, #27184A 0%, #0A0816 74%, #040408 100%)',
-          border: '2px solid rgba(253, 230, 138, 0.56)',
-          boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.28), 0 6px 0 rgba(2,2,6,0.94)',
+          background: 'radial-gradient(circle at 35% 30%, #342840 0%, #231C2A 74%, #141117 100%)',
+          border: '2px solid rgba(255, 212, 121, 0.58)',
+          boxShadow: 'inset 0 2px 0 rgba(255,246,233,0.28), 0 6px 0 #100C14',
         }}
       >
         {/* Recessed dark conduit trough */}
-        <div className="pointer-events-none absolute inset-[5px] rounded-full border-[7px] border-[#05040A]/90" />
+        <div className="pointer-events-none absolute inset-[5px] rounded-full border-[7px] border-[#141117]/92" />
 
         {/* Clockwise molten-gold fill: right half (GPU rotate only, updated 1/s) */}
         <div
@@ -649,7 +649,7 @@ const GateCoreConduit: React.FC<{
           <div
             className="w-full h-full rounded-full border-[7px]"
             style={{
-              borderColor: '#FFB703 #F59E0B transparent transparent',
+              borderColor: '#F5B94A #FFD479 transparent transparent',
               transform: `rotate(${rightDeg - 135}deg)`,
               transition: 'transform 0.35s linear',
             }}
@@ -665,49 +665,49 @@ const GateCoreConduit: React.FC<{
           <div
             className="w-full h-full rounded-full border-[7px]"
             style={{
-              borderColor: 'transparent transparent #FFB703 #FDE047',
+              borderColor: 'transparent transparent #F5B94A #FFD479',
               transform: `rotate(${leftDeg - 135}deg)`,
               transition: 'transform 0.35s linear',
             }}
           />
         </div>
 
-        {/* Glowing meniscus tip + inner liquid bubbles + rune tick ring */}
+        {/* Meniscus tip + inner bubbles + rune tick ring */}
         <svg viewBox="0 0 88 88" aria-hidden="true" className="pointer-events-none absolute inset-0 w-full h-full">
-          {/* 8 rune tick marks around conduit */}
-          <rect x="42.5" y="4" width="3" height="6" rx="1" fill="#07070C" />
-          <rect x="42.5" y="78" width="3" height="6" rx="1" fill="#07070C" />
-          <rect x="4" y="42.5" width="6" height="3" rx="1" fill="#07070C" />
-          <rect x="78" y="42.5" width="6" height="3" rx="1" fill="#07070C" />
-          {/* Inner liquid bubbles + top-left wet rim */}
-          <path d="M22 24 A34 34 0 0 1 64 20" stroke="#FFFFFF" strokeOpacity="0.62" strokeWidth="1.8" strokeLinecap="round" fill="none" />
-          <circle cx="58" cy="14" r="1.5" fill="#FFFBEB" />
-          <circle cx="72" cy="30" r="1.2" fill="#FDE047" />
+          {/* 4 rune tick marks around conduit */}
+          <rect x="42.5" y="4" width="3" height="6" rx="1" fill="#141117" />
+          <rect x="42.5" y="78" width="3" height="6" rx="1" fill="#141117" />
+          <rect x="4" y="42.5" width="6" height="3" rx="1" fill="#141117" />
+          <rect x="78" y="42.5" width="6" height="3" rx="1" fill="#141117" />
+          {/* Inner specular arc + droplet glints */}
+          <path d="M22 24 A34 34 0 0 1 64 20" stroke="#FFF6E9" strokeOpacity="0.62" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+          <circle cx="58" cy="14" r="1.5" fill="#FFF6E9" />
+          <circle cx="72" cy="30" r="1.2" fill="#FFD479" />
           {/* Meniscus tip marker rotating with progress */}
           <g transform={`rotate(${deg} 44 44)`}>
-            <circle cx="44" cy="9" r="4" fill="#FFFBEB" stroke="#FFB703" strokeWidth="1.6" />
+            <circle cx="44" cy="9" r="4" fill="#FFF6E9" stroke="#F5B94A" strokeWidth="1.6" />
           </g>
         </svg>
 
-        {/* Sculpted Molten-Gold / Violet Octagonal Gate Core Medallion (ONE pulsing wrapper while searching) */}
+        {/* Sculpted Warm Gold Octagonal Gate Core Medallion (ONE pulsing wrapper while searching) */}
         <div
           className={`${isMatched ? '' : 'animate-gate-core-pulse'} relative z-10 w-[52px] h-[52px] flex items-center justify-center`}
         >
           <svg viewBox="0 0 60 60" aria-hidden="true" className="w-full h-full overflow-visible">
             <defs>
               <linearGradient id={`gc-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#FFFBEB" />
-                <stop offset="32%" stopColor="#FFB703" />
-                <stop offset="68%" stopColor="#C026D3" />
-                <stop offset="100%" stopColor="#4C1D95" />
+                <stop offset="0%" stopColor="#FFF6E9" />
+                <stop offset="32%" stopColor="#F5B94A" />
+                <stop offset="68%" stopColor="#F26B7A" />
+                <stop offset="100%" stopColor="#5A3A12" />
               </linearGradient>
               <radialGradient id={`gc-well-${uid}`} cx="38%" cy="32%" r="68%">
-                <stop offset="0%" stopColor={is2v2 ? '#00F0FF' : '#FFB703'} />
-                <stop offset="38%" stopColor={is2v2 ? '#0F766E' : '#7C3AED'} />
-                <stop offset="100%" stopColor="#090514" />
+                <stop offset="0%" stopColor={is2v2 ? '#6BCBEF' : '#FFD479'} />
+                <stop offset="42%" stopColor={is2v2 ? '#229265' : '#D88B28'} />
+                <stop offset="100%" stopColor="#231C2A" />
               </radialGradient>
             </defs>
-            <polygon points="20,6 40,6 54,20 54,40 40,54 20,54 6,40 6,20" fill="#020206" transform="translate(1,3)" />
+            <polygon points="20,6 40,6 54,20 54,40 40,54 20,54 6,40 6,20" fill="#100C14" transform="translate(1,3)" />
             <polygon
               points="20,5 40,5 55,20 55,40 40,55 20,55 5,40 5,20"
               fill={`url(#gc-well-${uid})`}
@@ -715,14 +715,14 @@ const GateCoreConduit: React.FC<{
               strokeWidth="3.2"
             />
             {/* Carved rune notches on octagon */}
-            <polygon points="28,5 32,5 31,11 29,11" fill="#291202" />
-            <polygon points="28,55 32,55 31,49 29,49" fill="#291202" />
-            <polygon points="5,28 5,32 11,31 11,29" fill="#291202" />
-            <polygon points="55,28 55,32 49,31 49,29" fill="#291202" />
+            <polygon points="28,5 32,5 31,11 29,11" fill="#3B230D" />
+            <polygon points="28,55 32,55 31,49 29,49" fill="#3B230D" />
+            <polygon points="5,28 5,32 11,31 11,29" fill="#3B230D" />
+            <polygon points="55,28 55,32 49,31 49,29" fill="#3B230D" />
             {/* Inner faceted gem + top-left crescent specular */}
-            <polygon points="30,17 41,30 30,43 19,30" fill="#FFFBEB" fillOpacity="0.28" stroke="#FDE68A" strokeWidth="1.6" />
-            <circle cx="30" cy="30" r="4.5" fill="#FFFFFF" />
-            <path d="M14 23 L22 12 L34 12" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+            <polygon points="30,17 41,30 30,43 19,30" fill="#FFF6E9" fillOpacity="0.32" stroke="#FFD479" strokeWidth="1.6" />
+            <circle cx="30" cy="30" r="4.5" fill="#FFF6E9" />
+            <path d="M14 23 L22 12 L34 12" stroke="#FFF6E9" strokeOpacity="0.68" strokeWidth="1.6" strokeLinecap="round" fill="none" />
           </svg>
         </div>
       </div>
@@ -730,11 +730,11 @@ const GateCoreConduit: React.FC<{
       {/* Tabular numeric fallback countdown pill */}
       <div
         data-testid="gate-fallback-timer-pill"
-        className="relative z-20 -mt-2 rounded-full px-2.5 py-[2px] text-[9.5px] font-black tabular-nums text-[#FEF08A]"
+        className="relative z-20 -mt-2 rounded-full px-2.5 py-[2px] text-[9.5px] font-black tabular-nums text-[#FFD479]"
         style={{
-          background: 'linear-gradient(180deg, #271546 0%, #090612 100%)',
-          border: '1.5px solid #FFB703',
-          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.38), 0 3px 0 rgba(2,2,6,0.92)',
+          background: 'linear-gradient(180deg, #33273D 0%, #1A1420 100%)',
+          border: '1.5px solid #F5B94A',
+          boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.38), 0 3px 0 #100C14',
         }}
       >
         {isMatched ? 'LOCKED' : `${secondsLeft}s`}
@@ -744,7 +744,7 @@ const GateCoreConduit: React.FC<{
 });
 
 /**
- * Left Player Carved Emerald-Cyan Totem Pillar (~60% viewport height).
+ * Left Player Carved Emerald-Gold Totem Pillar (~60% viewport height).
  * Static details grouped in single <g> layers; outer wrapper animates gently or leans on match.
  */
 const PlayerTotemPillar: React.FC<{
@@ -769,54 +769,54 @@ const PlayerTotemPillar: React.FC<{
       {/* Solid motion trail during clash lean-in */}
       {leaning && (
         <svg viewBox="0 0 134 314" aria-hidden="true" className="pointer-events-none absolute inset-0 w-full h-full -z-10">
-          <polygon points="10,48 48,48 26,286 2,286" fill="#00F0FF" fillOpacity="0.22" />
-          <polygon points="18,90 54,90 36,280 12,280" fill="#10B981" fillOpacity="0.18" />
+          <polygon points="10,48 48,48 26,286 2,286" fill="#6BCBEF" fillOpacity="0.22" />
+          <polygon points="18,90 54,90 36,280 12,280" fill="#3DDC97" fillOpacity="0.18" />
         </svg>
       )}
 
       <svg viewBox="0 0 138 320" aria-hidden="true" className="w-full h-full overflow-visible">
         <defs>
           <linearGradient id={`pt-stone-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#125E5B" />
-            <stop offset="45%" stopColor="#093038" />
-            <stop offset="100%" stopColor="#05131B" />
+            <stop offset="0%" stopColor="#265446" />
+            <stop offset="45%" stopColor="#1D3634" />
+            <stop offset="100%" stopColor="#161D22" />
           </linearGradient>
           <linearGradient id={`pt-bevel-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#67E8F9" />
-            <stop offset="42%" stopColor="#10B981" />
-            <stop offset="100%" stopColor="#042F2E" />
+            <stop offset="0%" stopColor="#FFF6E9" />
+            <stop offset="42%" stopColor="#3DDC97" />
+            <stop offset="100%" stopColor="#1A4D39" />
           </linearGradient>
           <linearGradient id={`pt-gold-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#FFFBEB" />
-            <stop offset="45%" stopColor="#FFB703" />
-            <stop offset="100%" stopColor="#78350F" />
+            <stop offset="0%" stopColor="#FFF6E9" />
+            <stop offset="45%" stopColor="#F5B94A" />
+            <stop offset="100%" stopColor="#8B511D" />
           </linearGradient>
           <radialGradient id={`pt-gem-${uid}`} cx="38%" cy="32%" r="65%">
-            <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="32%" stopColor="#00F0FF" />
-            <stop offset="78%" stopColor="#10B981" />
-            <stop offset="100%" stopColor="#042F2E" />
+            <stop offset="0%" stopColor="#FFF6E9" />
+            <stop offset="32%" stopColor="#6BCBEF" />
+            <stop offset="78%" stopColor="#3DDC97" />
+            <stop offset="100%" stopColor="#1A4D39" />
           </radialGradient>
         </defs>
 
         {/* Solid down-right cast floor shadow */}
-        <polygon points="48,292 126,286 134,306 34,312" fill="#020206" fillOpacity="0.90" />
+        <polygon points="48,292 126,286 134,306 34,312" fill="#100C14" fillOpacity="0.90" />
 
         {/* Static Grouped Totem Body + Crown + Runes */}
         <g>
           {/* 3 rising ember shards near crown (static inside totem breathe wrapper) */}
-          <polygon points="42,10 46,18 42,24 38,18" fill="#00F0FF" stroke="#083344" strokeWidth="1" />
-          <polygon points="94,14 98,21 94,26 90,21" fill="#FFB703" stroke="#451A03" strokeWidth="1" />
-          <polygon points="69,2 73,9 69,14 65,9" fill="#FEF08A" />
+          <polygon points="42,10 46,18 42,24 38,18" fill="#6BCBEF" stroke="#1D4D68" strokeWidth="1" />
+          <polygon points="94,14 98,21 94,26 90,21" fill="#F5B94A" stroke="#5A3A12" strokeWidth="1" />
+          <polygon points="69,2 73,9 69,14 65,9" fill="#FFD479" />
 
           {/* Floating gold ring crown */}
-          <ellipse cx="69" cy="27" rx="30" ry="9" fill="none" stroke="#020206" strokeWidth="7" transform="translate(1,3)" />
+          <ellipse cx="69" cy="27" rx="30" ry="9" fill="none" stroke="#100C14" strokeWidth="7" transform="translate(1,3)" />
           <ellipse cx="69" cy="25" rx="30" ry="9" fill="none" stroke={`url(#pt-gold-${uid})`} strokeWidth="5.5" />
-          <path d="M44 21 A30 9 0 0 1 88 18" stroke="#FFFBEB" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+          <path d="M44 21 A30 9 0 0 1 88 18" stroke="#FFF6E9" strokeWidth="1.8" strokeLinecap="round" fill="none" />
 
           {/* Upper Stepped Totem Crown Cap */}
           <polygon points="28,44 110,44 102,64 36,64" fill={`url(#pt-stone-${uid})`} stroke={`url(#pt-bevel-${uid})`} strokeWidth="2.4" />
-          <polygon points="28,44 110,44 106,49 32,49" fill="#99F6E4" fillOpacity="0.52" />
+          <polygon points="28,44 110,44 106,49 32,49" fill="#FFF6E9" fillOpacity="0.45" />
 
           {/* Main Stepped Pillar Torso */}
           <polygon
@@ -826,30 +826,30 @@ const PlayerTotemPillar: React.FC<{
             strokeWidth="2.6"
           />
           {/* Right-side dark cel-shade bounce */}
-          <polygon points="92,66 114,66 110,188 102,226 86,226" fill="#030712" fillOpacity="0.62" />
-          {/* Crisp top-left 1.8px cyan-white specular rim */}
-          <polyline points="24,186 24,66 108,66" fill="none" stroke="#E0F2FE" strokeOpacity="0.68" strokeWidth="1.8" />
+          <polygon points="92,66 114,66 110,188 102,226 86,226" fill="#100C14" fillOpacity="0.52" />
+          {/* Crisp top-left 1.8px cream-mint specular rim */}
+          <polyline points="24,186 24,66 108,66" fill="none" stroke="#FFF6E9" strokeOpacity="0.68" strokeWidth="1.8" />
 
-          {/* Thick Carved Inlaid Gold Rune Channels (never thin lines!) */}
-          <polygon points="32,76 41,76 41,116 32,126" fill="#031216" />
+          {/* Thick Carved Inlaid Gold Rune Channels */}
+          <polygon points="32,76 41,76 41,116 32,126" fill="#141117" />
           <polygon points="34,78 39,78 39,114 34,122" fill={`url(#pt-gold-${uid})`} />
-          <polygon points="97,76 106,76 106,126 97,116" fill="#031216" />
+          <polygon points="97,76 106,76 106,126 97,116" fill="#141117" />
           <polygon points="99,78 104,78 104,122 99,114" fill={`url(#pt-gold-${uid})`} />
 
-          <polygon points="34,154 44,162 44,210 35,204" fill="#031216" />
-          <polygon points="36,158 42,164 42,206 37,201" fill="#00F0FF" fillOpacity="0.88" />
-          <polygon points="104,154 94,162 94,210 103,204" fill="#031216" />
-          <polygon points="102,158 96,164 96,206 101,201" fill="#10B981" fillOpacity="0.88" />
+          <polygon points="34,154 44,162 44,210 35,204" fill="#141117" />
+          <polygon points="36,158 42,164 42,206 37,201" fill="#6BCBEF" fillOpacity="0.88" />
+          <polygon points="104,154 94,162 94,210 103,204" fill="#141117" />
+          <polygon points="102,158 96,164 96,206 101,201" fill="#3DDC97" fillOpacity="0.88" />
 
-          {/* Glowing Cyan Core Crystal in Chest */}
-          <polygon points="69,144 87,168 69,192 51,168" fill="#020612" stroke={`url(#pt-gold-${uid})`} strokeWidth="3" />
+          {/* Glowing Mint Core Crystal in Chest */}
+          <polygon points="69,144 87,168 69,192 51,168" fill="#141117" stroke={`url(#pt-gold-${uid})`} strokeWidth="3" />
           <polygon points="69,149 82,168 69,187 56,168" fill={`url(#pt-gem-${uid})`} />
-          <polygon points="69,153 75,166 69,173 61,166" fill="#FFFFFF" fillOpacity="0.72" />
+          <polygon points="69,153 75,166 69,173 61,166" fill="#FFF6E9" fillOpacity="0.72" />
 
           {/* Carved Stepped Pedestal Base */}
-          <polygon points="16,228 122,228 128,254 10,254" fill="#09222C" stroke={`url(#pt-bevel-${uid})`} strokeWidth="2.4" />
-          <polygon points="8,254 130,254 124,302 14,302" fill="#050D17" stroke={`url(#pt-gold-${uid})`} strokeWidth="2.2" />
-          <line x1="12" y1="256" x2="124" y2="256" stroke="#67E8F9" strokeOpacity="0.6" strokeWidth="1.5" />
+          <polygon points="16,228 122,228 128,254 10,254" fill="#1F2E2C" stroke={`url(#pt-bevel-${uid})`} strokeWidth="2.4" />
+          <polygon points="8,254 130,254 124,302 14,302" fill="#1A1420" stroke={`url(#pt-gold-${uid})`} strokeWidth="2.2" />
+          <line x1="12" y1="256" x2="124" y2="256" stroke="#3DDC97" strokeOpacity="0.6" strokeWidth="1.5" />
         </g>
       </svg>
 
@@ -857,15 +857,15 @@ const PlayerTotemPillar: React.FC<{
       <div
         className="absolute top-[52px] left-1/2 -translate-x-1/2 rounded-full p-[3px]"
         style={{
-          background: 'linear-gradient(145deg, #FFFBEB 0%, #FFB703 45%, #78350F 100%)',
-          boxShadow: '0 5px 0 rgba(2, 2, 6, 0.92)',
+          background: 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 45%, #8B511D 100%)',
+          boxShadow: '0 5px 0 #100C14',
         }}
       >
         <AvatarFrame
           side="player"
           photoUrl={avatarUrl}
           sizeClass="w-[54px] h-[54px]"
-          accent="#00F0FF"
+          accent="#3DDC97"
         />
       </div>
 
@@ -875,24 +875,24 @@ const PlayerTotemPillar: React.FC<{
           <span
             className="shrink-0 w-[18px] h-[18px] rounded-full flex items-center justify-center"
             style={{
-              background: 'radial-gradient(circle at 35% 30%, #451A03 0%, #120804 100%)',
-              border: '1.4px solid #FFB703',
-              boxShadow: '0 2px 0 rgba(0,0,0,0.85)',
+              background: 'radial-gradient(circle at 35% 30%, #5A3A12 0%, #231C2A 100%)',
+              border: '1.4px solid #F5B94A',
+              boxShadow: '0 2px 0 #100C14',
             }}
           >
             <RankCrestShield rank={rank} className="w-[13px] h-[13px]" />
           </span>
           <span
-            className="text-[11px] font-black text-white truncate leading-none"
-            style={{ textShadow: '0 2px 0 #020408' }}
+            className="text-[11px] font-black text-[#FFF6E9] truncate leading-none"
+            style={{ textShadow: '0 2px 0 #100C14' }}
           >
             {name}
           </span>
         </div>
-        <p className="text-[7.2px] font-extrabold text-[#CCFBF1] truncate w-full mt-1 tabular-nums leading-tight">
+        <p className="text-[7.2px] font-extrabold text-[#FFF6E9]/85 truncate w-full mt-1 tabular-nums leading-tight">
           {rankTitle} • {rp} RP
         </p>
-        <p className="text-[7.2px] font-black text-[#67E8F9] truncate w-full tabular-nums leading-tight">
+        <p className="text-[7.2px] font-black text-[#3DDC97] truncate w-full tabular-nums leading-tight">
           {wins}W • {losses}L
         </p>
       </div>
@@ -902,8 +902,8 @@ const PlayerTotemPillar: React.FC<{
 
 /**
  * Right Opponent Totem Pillar:
- * - dormant searching: dark cracked obsidian silhouette, cold blue-violet rim, hollow unlit socket, swaying ±0.8deg.
- * - erupt_player: erupts upward with ruby crystal flare, crimson cracks, floating crown, avatar overshoot bounce.
+ * - dormant searching: warm plum-cocoa stone silhouette, muted lavender rim, unlit socket, swaying ±0.8deg.
+ * - erupt_player: erupts upward with coral crystal flare, floating crown, avatar overshoot bounce.
  * - erupt_bot (10s fallback): reshapes into bronze-gold Gate Construct totem with stamped BOT seal medallion + equal-rank crest.
  */
 const OpponentTotemPillar: React.FC<{
@@ -919,11 +919,11 @@ const OpponentTotemPillar: React.FC<{
   const rankTitle = getRankTierInfo(rank).title;
   const botConstruct = erupted && isBot;
 
-  const rimColor = !erupted ? '#8B5CF6' : botConstruct ? '#FFB703' : '#FF2A5F';
-  const rimHighlight = !erupted ? '#C4B5FD' : botConstruct ? '#FFFBEB' : '#FECDD3';
-  const stoneTop = !erupted ? '#1B1630' : botConstruct ? '#5A3410' : '#580D24';
-  const stoneMid = !erupted ? '#0F0C1C' : botConstruct ? '#2A1606' : '#290612';
-  const stoneBot = !erupted ? '#07060D' : botConstruct ? '#120902' : '#0E0207';
+  const rimColor = !erupted ? '#B8A9C9' : botConstruct ? '#F5B94A' : '#F26B7A';
+  const rimHighlight = !erupted ? '#FFF6E9' : botConstruct ? '#FFF6E9' : '#FF8FA3';
+  const stoneTop = !erupted ? '#2C2336' : botConstruct ? '#5E3D1C' : '#5B2433';
+  const stoneMid = !erupted ? '#231C2A' : botConstruct ? '#3B2514' : '#3A1A25';
+  const stoneBot = !erupted ? '#1A1420' : botConstruct ? '#231710' : '#211319';
 
   return (
     <div
@@ -935,8 +935,8 @@ const OpponentTotemPillar: React.FC<{
       {/* Solid motion trail on eruption lean-in */}
       {erupted && (
         <svg viewBox="0 0 134 314" aria-hidden="true" className="pointer-events-none absolute inset-0 w-full h-full -z-10">
-          <polygon points="86,48 124,48 132,286 108,286" fill={botConstruct ? '#FFB703' : '#FF2A5F'} fillOpacity="0.24" />
-          <polygon points="80,90 116,90 122,280 98,280" fill={botConstruct ? '#F59E0B' : '#E11D48'} fillOpacity="0.18" />
+          <polygon points="86,48 124,48 132,286 108,286" fill={botConstruct ? '#F5B94A' : '#F26B7A'} fillOpacity="0.24" />
+          <polygon points="80,90 116,90 122,280 98,280" fill={botConstruct ? '#FFD479' : '#FF8FA3'} fillOpacity="0.18" />
         </svg>
       )}
 
@@ -950,35 +950,34 @@ const OpponentTotemPillar: React.FC<{
           <linearGradient id={`ot-bevel-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor={rimHighlight} stopOpacity={erupted ? '0.96' : '0.45'} />
             <stop offset="46%" stopColor={rimColor} stopOpacity={erupted ? '0.92' : '0.38'} />
-            <stop offset="100%" stopColor="#09040C" />
+            <stop offset="100%" stopColor="#141117" />
           </linearGradient>
           <radialGradient id={`ot-core-${uid}`} cx="38%" cy="32%" r="65%">
-            <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="30%" stopColor={botConstruct ? '#FDE047' : '#FF2A5F'} />
-            <stop offset="76%" stopColor={botConstruct ? '#D97706' : '#9F1239'} />
-            <stop offset="100%" stopColor="#140309" />
+            <stop offset="0%" stopColor="#FFF6E9" />
+            <stop offset="30%" stopColor={botConstruct ? '#FFD479' : '#FF8FA3'} />
+            <stop offset="76%" stopColor={botConstruct ? '#D88B28' : '#F26B7A'} />
+            <stop offset="100%" stopColor="#2A141C" />
           </radialGradient>
         </defs>
 
         {/* Heavy down-right floor cast shadow */}
-        <polygon points="44,292 128,284 138,308 32,314" fill="#020206" fillOpacity="0.94" />
+        <polygon points="44,292 128,284 138,308 32,314" fill="#100C14" fillOpacity="0.94" />
 
         <g>
-          {/* Floating ring crown (dim dormant cracks vs ignited crimson/gold construct crown) */}
+          {/* Floating ring crown */}
           {erupted ? (
             <>
-              <polygon points="42,10 46,18 42,24 38,18" fill={botConstruct ? '#FDE047' : '#FF2A5F'} />
-              <polygon points="94,14 98,21 94,26 90,21" fill="#FFFBEB" />
-              <ellipse cx="69" cy="27" rx="30" ry="9" fill="none" stroke="#020206" strokeWidth="7" transform="translate(1,3)" />
-              <ellipse cx="69" cy="25" rx="30" ry="9" fill="none" stroke={botConstruct ? '#FFB703' : '#FF2A5F'} strokeWidth="5.5" />
+              <polygon points="42,10 46,18 42,24 38,18" fill={botConstruct ? '#FFD479' : '#F26B7A'} />
+              <polygon points="94,14 98,21 94,26 90,21" fill="#FFF6E9" />
+              <ellipse cx="69" cy="27" rx="30" ry="9" fill="none" stroke="#100C14" strokeWidth="7" transform="translate(1,3)" />
+              <ellipse cx="69" cy="25" rx="30" ry="9" fill="none" stroke={botConstruct ? '#F5B94A' : '#F26B7A'} strokeWidth="5.5" />
             </>
           ) : (
             <>
-              {/* Dormant floating dust flecks + unlit cracked halo */}
-              <polygon points="44,20 48,24 44,28 40,24" fill="#64748B" fillOpacity="0.52" />
-              <polygon points="96,24 100,27 96,31 92,27" fill="#8B5CF6" fillOpacity="0.48" />
-              <path d="M44 30 A28 8 0 0 1 65 23" stroke="#8B5CF6" strokeOpacity="0.34" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-              <path d="M74 23 A28 8 0 0 1 94 30" stroke="#475569" strokeOpacity="0.34" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <polygon points="44,20 48,24 44,28 40,24" fill="#B8A9C9" fillOpacity="0.52" />
+              <polygon points="96,24 100,27 96,31 92,27" fill="#FFD479" fillOpacity="0.48" />
+              <path d="M44 30 A28 8 0 0 1 65 23" stroke="#B8A9C9" strokeOpacity="0.42" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+              <path d="M74 23 A28 8 0 0 1 94 30" stroke="#786A87" strokeOpacity="0.38" strokeWidth="4.5" strokeLinecap="round" fill="none" />
             </>
           )}
 
@@ -993,8 +992,8 @@ const OpponentTotemPillar: React.FC<{
             strokeWidth="2.6"
           />
           {/* Deep bottom-right cel shadow */}
-          <polygon points="92,66 114,66 110,188 102,226 84,226" fill="#020206" fillOpacity="0.68" />
-          {/* Top-left cold blue-violet or ignited specular rim */}
+          <polygon points="92,66 114,66 110,188 102,226 84,226" fill="#100C14" fillOpacity="0.56" />
+          {/* Top-left warm specular rim */}
           <polyline
             points="24,186 24,66 108,66"
             fill="none"
@@ -1003,46 +1002,46 @@ const OpponentTotemPillar: React.FC<{
             strokeWidth="1.6"
           />
 
-          {/* Carved Rune Grooves / Cracks (broken unlit -> glowing crimson or bronze-gold) */}
-          <polygon points="32,76 41,76 41,116 32,126" fill="#040308" />
-          <polygon points="97,76 106,76 106,126 97,116" fill="#040308" />
-          <polygon points="34,154 44,162 44,210 35,204" fill="#040308" />
-          <polygon points="104,154 94,162 94,210 103,204" fill="#040308" />
+          {/* Carved Rune Grooves / Cracks */}
+          <polygon points="32,76 41,76 41,116 32,126" fill="#141117" />
+          <polygon points="97,76 106,76 106,126 97,116" fill="#141117" />
+          <polygon points="34,154 44,162 44,210 35,204" fill="#141117" />
+          <polygon points="104,154 94,162 94,210 103,204" fill="#141117" />
           {erupted && (
             <>
-              <polygon points="34,78 39,78 39,114 34,122" fill={botConstruct ? '#FFB703' : '#FF2A5F'} />
-              <polygon points="99,78 104,78 104,122 99,114" fill={botConstruct ? '#FFB703' : '#FF2A5F'} />
-              <polygon points="36,158 42,164 42,206 37,201" fill={botConstruct ? '#FDE047' : '#FB7185'} />
-              <polygon points="102,158 96,164 96,206 101,201" fill={botConstruct ? '#F59E0B' : '#E11D48'} />
+              <polygon points="34,78 39,78 39,114 34,122" fill={botConstruct ? '#F5B94A' : '#F26B7A'} />
+              <polygon points="99,78 104,78 104,122 99,114" fill={botConstruct ? '#F5B94A' : '#F26B7A'} />
+              <polygon points="36,158 42,164 42,206 37,201" fill={botConstruct ? '#FFD479' : '#FF8FA3'} />
+              <polygon points="102,158 96,164 96,206 101,201" fill={botConstruct ? '#D88B28' : '#F26B7A'} />
             </>
           )}
 
-          {/* Jagged diagonal obsidian fractures */}
+          {/* Jagged diagonal stone fractures */}
           <polygon
             points="44,128 56,136 50,144 60,152 54,154 44,145 50,137"
-            fill={erupted ? (botConstruct ? '#FDE047' : '#FF2A5F') : '#020206'}
+            fill={erupted ? (botConstruct ? '#FFD479' : '#F26B7A') : '#141117'}
             fillOpacity={erupted ? '0.9' : '0.95'}
           />
           <polygon
             points="94,132 82,140 88,148 78,156 84,158 94,149 88,141"
-            fill={erupted ? (botConstruct ? '#FFB703' : '#E11D48') : '#020206'}
+            fill={erupted ? (botConstruct ? '#F5B94A' : '#FF8FA3') : '#141117'}
             fillOpacity={erupted ? '0.9' : '0.95'}
           />
 
-          {/* Chest Socket: Hollow Dark Unlit Void OR Flaring Ruby / Construct Amber Core */}
+          {/* Chest Socket */}
           <polygon
             points="69,144 87,168 69,192 51,168"
-            fill="#030207"
-            stroke={erupted ? (botConstruct ? '#FFB703' : '#FF2A5F') : '#3B2F5E'}
+            fill="#141117"
+            stroke={erupted ? (botConstruct ? '#F5B94A' : '#F26B7A') : '#5A4A6B'}
             strokeWidth="3"
           />
           {erupted ? (
             <>
               <polygon points="69,149 82,168 69,187 56,168" fill={`url(#ot-core-${uid})`} />
-              <polygon points="69,153 75,166 69,173 61,166" fill="#FFFFFF" fillOpacity="0.72" />
+              <polygon points="69,153 75,166 69,173 61,166" fill="#FFF6E9" fillOpacity="0.72" />
             </>
           ) : (
-            <polygon points="69,154 78,168 69,182 60,168" fill="#0A0814" stroke="#312E81" strokeWidth="1.2" />
+            <polygon points="69,154 78,168 69,182 60,168" fill="#1C1622" stroke="#6E5D7E" strokeWidth="1.2" />
           )}
 
           {/* Stepped Pedestal Base */}
@@ -1051,25 +1050,25 @@ const OpponentTotemPillar: React.FC<{
         </g>
       </svg>
 
-      {/* Upper Medallion: Dark Sealed Mystery Socket (dormant) OR Erupting Rival / BOT Construct Seal */}
+      {/* Upper Medallion */}
       {erupted ? (
         <div
           className="animate-totem-avatar-pop absolute top-[52px] left-1/2 -translate-x-1/2 rounded-full p-[3px]"
           style={{
             background: botConstruct
-              ? 'linear-gradient(145deg, #FFFBEB 0%, #FFB703 48%, #78350F 100%)'
-              : 'linear-gradient(145deg, #FFF1F2 0%, #FF2A5F 48%, #4C0519 100%)',
-            boxShadow: '0 5px 0 rgba(2, 2, 6, 0.92)',
+              ? 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 48%, #8B511D 100%)'
+              : 'linear-gradient(145deg, #FFF6E9 0%, #F26B7A 48%, #6E2233 100%)',
+            boxShadow: '0 5px 0 #100C14',
           }}
         >
           <AvatarFrame
             side="opponent"
             isBot={isBot}
             sizeClass="w-[54px] h-[54px]"
-            accent={botConstruct ? '#FFB703' : '#FF2A5F'}
+            accent={botConstruct ? '#F5B94A' : '#F26B7A'}
           />
           {botConstruct && (
-            <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded px-1.5 py-[1px] bg-[#451A03] border border-[#FFB703] text-[6.5px] font-black text-[#FEF08A] uppercase tracking-wider">
+            <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded px-1.5 py-[1px] bg-[#5A3A12] border border-[#F5B94A] text-[6.5px] font-black text-[#FFD479] uppercase tracking-wider">
               BOT
             </span>
           )}
@@ -1078,12 +1077,12 @@ const OpponentTotemPillar: React.FC<{
         <div
           className="absolute top-[55px] left-1/2 -translate-x-1/2 w-[54px] h-[54px] rounded-full flex items-center justify-center"
           style={{
-            background: 'radial-gradient(circle at 38% 34%, #1C1634 0%, #07050E 78%)',
-            border: '2px solid rgba(139, 92, 246, 0.52)',
-            boxShadow: 'inset 0 3px 0 rgba(0,0,0,0.88), 0 4px 0 rgba(2,2,6,0.9)',
+            background: 'radial-gradient(circle at 38% 34%, #31263D 0%, #1A1420 78%)',
+            border: '2px solid rgba(184, 169, 201, 0.52)',
+            boxShadow: 'inset 0 3px 0 rgba(16,12,20,0.88), 0 4px 0 #100C14',
           }}
         >
-          <span className="text-[19px] font-black text-[#8B5CF6]/70 leading-none">?</span>
+          <span className="text-[19px] font-black text-[#B8A9C9]/75 leading-none">?</span>
         </div>
       )}
 
@@ -1095,39 +1094,39 @@ const OpponentTotemPillar: React.FC<{
               <span
                 className="shrink-0 w-[18px] h-[18px] rounded-full flex items-center justify-center"
                 style={{
-                  background: 'radial-gradient(circle at 35% 30%, #451A03 0%, #120804 100%)',
-                  border: `1.4px solid ${botConstruct ? '#FFB703' : '#FF2A5F'}`,
-                  boxShadow: '0 2px 0 rgba(0,0,0,0.85)',
+                  background: 'radial-gradient(circle at 35% 30%, #5A3A12 0%, #231C2A 100%)',
+                  border: `1.4px solid ${botConstruct ? '#F5B94A' : '#F26B7A'}`,
+                  boxShadow: '0 2px 0 #100C14',
                 }}
               >
                 <RankCrestShield rank={rank} className="w-[13px] h-[13px]" />
               </span>
               <span
-                className="text-[11px] font-black text-white truncate leading-none"
-                style={{ textShadow: '0 2px 0 #080205' }}
+                className="text-[11px] font-black text-[#FFF6E9] truncate leading-none"
+                style={{ textShadow: '0 2px 0 #100C14' }}
               >
                 {name}
               </span>
             </div>
-            <p className="text-[7.2px] font-extrabold text-[#FEF3C7] truncate w-full mt-1 tabular-nums leading-tight">
+            <p className="text-[7.2px] font-extrabold text-[#FFF6E9]/85 truncate w-full mt-1 tabular-nums leading-tight">
               {botConstruct ? 'BOT • Same Rank' : `${rankTitle} • ${rp} RP`}
             </p>
             <p
               className="text-[7.2px] font-black truncate w-full tabular-nums leading-tight"
-              style={{ color: botConstruct ? '#FDE047' : '#FDA4AF' }}
+              style={{ color: botConstruct ? '#FFD479' : '#FF8FA3' }}
             >
               {wins}W • {losses}L
             </p>
           </>
         ) : (
           <>
-            <span className="text-[9.5px] font-black uppercase tracking-[0.12em] text-[#A78BFA]/85 leading-none">
+            <span className="text-[9.5px] font-black uppercase tracking-[0.12em] text-[#FFD479]/85 leading-none">
               DORMANT
             </span>
-            <p className="text-[7px] font-bold text-[#94A3B8]/80 truncate w-full mt-1 leading-tight">
+            <p className="text-[7px] font-bold text-[#B8A9C9]/85 truncate w-full mt-1 leading-tight">
               Awaiting Challenger
             </p>
-            <p className="text-[6.8px] font-extrabold text-[#64748B] truncate w-full leading-tight">
+            <p className="text-[6.8px] font-extrabold text-[#8B7B9C] truncate w-full leading-tight">
               Gate Sealed
             </p>
           </>
@@ -1139,7 +1138,7 @@ const OpponentTotemPillar: React.FC<{
 
 /**
  * Upgraded Clash VS Emblem: Two sculpted serrated greatswords crossing over a
- * molten-gold/violet octagonal medallion with thick bevels + impact star flash.
+ * warm gold/plum octagonal medallion with thick bevels + impact star flash.
  */
 const ClashVsEmblem: React.FC<{ className?: string }> = ({ className = 'w-[92px] h-[78px]' }) => {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -1148,35 +1147,35 @@ const ClashVsEmblem: React.FC<{ className?: string }> = ({ className = 'w-[92px]
       <svg viewBox="0 0 108 92" aria-hidden="true" className="w-full h-full overflow-visible">
         <defs>
           <linearGradient id={`vs-med-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#FFFBEB" />
-            <stop offset="28%" stopColor="#FFB703" />
-            <stop offset="68%" stopColor="#8B5CF6" />
-            <stop offset="100%" stopColor="#E11D48" />
+            <stop offset="0%" stopColor="#FFF6E9" />
+            <stop offset="28%" stopColor="#F5B94A" />
+            <stop offset="68%" stopColor="#FFD479" />
+            <stop offset="100%" stopColor="#F26B7A" />
           </linearGradient>
           <radialGradient id={`vs-core-${uid}`} cx="42%" cy="36%" r="64%">
-            <stop offset="0%" stopColor="#4C1D95" />
-            <stop offset="56%" stopColor="#1B0A2B" />
-            <stop offset="100%" stopColor="#08060E" />
+            <stop offset="0%" stopColor="#3B2B4B" />
+            <stop offset="56%" stopColor="#231C2A" />
+            <stop offset="100%" stopColor="#141117" />
           </radialGradient>
           <linearGradient id={`sw-steel-l-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="42%" stopColor="#67E8F9" />
-            <stop offset="100%" stopColor="#0F766E" />
+            <stop offset="0%" stopColor="#FFF6E9" />
+            <stop offset="42%" stopColor="#6BCBEF" />
+            <stop offset="100%" stopColor="#229265" />
           </linearGradient>
           <linearGradient id={`sw-steel-r-${uid}`} x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#FFFFFF" />
-            <stop offset="42%" stopColor="#FDE047" />
-            <stop offset="100%" stopColor="#BE123C" />
+            <stop offset="0%" stopColor="#FFF6E9" />
+            <stop offset="42%" stopColor="#FFD479" />
+            <stop offset="100%" stopColor="#F26B7A" />
           </linearGradient>
         </defs>
 
         {/* Ground cast shadow */}
-        <ellipse cx="54" cy="84" rx="34" ry="6" fill="#020206" fillOpacity="0.88" />
+        <ellipse cx="54" cy="84" rx="34" ry="6" fill="#100C14" fillOpacity="0.88" />
 
-        {/* Molten-gold/violet octagonal medallion */}
+        {/* Warm gold/plum octagonal medallion */}
         <polygon
           points="38,14 70,14 86,32 86,60 70,78 38,78 22,60 22,32"
-          fill="#06040C"
+          fill="#100C14"
           transform="translate(1,3)"
         />
         <polygon
@@ -1188,7 +1187,7 @@ const ClashVsEmblem: React.FC<{ className?: string }> = ({ className = 'w-[92px]
         <polygon
           points="41,20 67,20 80,34 80,58 67,72 41,72 28,58 28,34"
           fill="none"
-          stroke="#FDE68A"
+          stroke="#FFD479"
           strokeOpacity="0.45"
           strokeWidth="1.2"
         />
@@ -1198,15 +1197,15 @@ const ClashVsEmblem: React.FC<{ className?: string }> = ({ className = 'w-[92px]
           <polygon
             points="10,12 20,8 28,22 33,20 39,30 44,28 66,58 60,64 28,34 26,38 19,29 14,32"
             fill={`url(#sw-steel-l-${uid})`}
-            stroke="#060812"
+            stroke="#141117"
             strokeWidth="1.6"
             strokeLinejoin="round"
           />
-          <polygon points="15,15 58,56 54,58 14,19" fill="#FFFFFF" fillOpacity="0.65" />
+          <polygon points="15,15 58,56 54,58 14,19" fill="#FFF6E9" fillOpacity="0.65" />
           {/* Crossguard + hilt */}
-          <polygon points="56,66 74,48 79,53 61,71" fill="#FFB703" stroke="#451A03" strokeWidth="1.4" />
-          <polygon points="69,62 84,77 79,82 64,67" fill="#3B1A06" stroke="#FDE68A" strokeWidth="1" />
-          <circle cx="84" cy="81" r="3.8" fill="#00F0FF" stroke="#083344" strokeWidth="1.2" />
+          <polygon points="56,66 74,48 79,53 61,71" fill="#F5B94A" stroke="#5A3A12" strokeWidth="1.4" />
+          <polygon points="69,62 84,77 79,82 64,67" fill="#5A3A12" stroke="#FFD479" strokeWidth="1" />
+          <circle cx="84" cy="81" r="3.8" fill="#3DDC97" stroke="#1A5C43" strokeWidth="1.2" />
         </g>
 
         {/* Right sculpted serrated greatsword */}
@@ -1214,25 +1213,25 @@ const ClashVsEmblem: React.FC<{ className?: string }> = ({ className = 'w-[92px]
           <polygon
             points="98,12 88,8 80,22 75,20 69,30 64,28 42,58 48,64 80,34 82,38 89,29 94,32"
             fill={`url(#sw-steel-r-${uid})`}
-            stroke="#160508"
+            stroke="#141117"
             strokeWidth="1.6"
             strokeLinejoin="round"
           />
-          <polygon points="93,15 50,56 54,58 94,19" fill="#FFFFFF" fillOpacity="0.62" />
+          <polygon points="93,15 50,56 54,58 94,19" fill="#FFF6E9" fillOpacity="0.62" />
           {/* Crossguard + hilt */}
-          <polygon points="52,66 34,48 29,53 47,71" fill="#FFB703" stroke="#451A03" strokeWidth="1.4" />
-          <polygon points="39,62 24,77 29,82 44,67" fill="#3B1A06" stroke="#FDE68A" strokeWidth="1" />
-          <circle cx="24" cy="81" r="3.8" fill="#FF2A5F" stroke="#4C0519" strokeWidth="1.2" />
+          <polygon points="52,66 34,48 29,53 47,71" fill="#F5B94A" stroke="#5A3A12" strokeWidth="1.4" />
+          <polygon points="39,62 24,77 29,82 44,67" fill="#5A3A12" stroke="#FFD479" strokeWidth="1" />
+          <circle cx="24" cy="81" r="3.8" fill="#F26B7A" stroke="#6E2233" strokeWidth="1.2" />
         </g>
 
         {/* Impact star flash right where blades cross */}
         <polygon
           points="54,28 57,41 70,46 57,51 54,64 51,51 38,46 51,41"
-          fill="#FFFBEB"
+          fill="#FFF6E9"
           fillOpacity="0.96"
         />
-        <polygon points="54,36 56,44 64,46 56,48 54,56 52,48 44,46 52,44" fill="#FFB703" />
-        <circle cx="54" cy="46" r="4.2" fill="#FFFFFF" />
+        <polygon points="54,36 56,44 64,46 56,48 54,56 52,48 44,46 52,44" fill="#F5B94A" />
+        <circle cx="54" cy="46" r="4.2" fill="#FFF6E9" />
       </svg>
     </div>
   );
@@ -1249,19 +1248,19 @@ const SculptedCountdownMedallion: React.FC<{
   const deg = frac * 360;
   const rightDeg = Math.min(180, deg);
   const leftDeg = Math.max(0, deg - 180);
-  const color = secondsLeft <= 5 ? '#FF2A5F' : secondsLeft <= 10 ? '#FFB703' : '#00F0FF';
+  const color = secondsLeft <= 5 ? '#F26B7A' : secondsLeft <= 10 ? '#FFD479' : '#3DDC97';
 
   return (
     <div
       className="relative w-[72px] h-[72px] rounded-full flex items-center justify-center shrink-0"
       style={{
-        background: 'radial-gradient(circle at 34% 28%, #21183C 0%, #090714 70%, #040408 100%)',
-        border: '2px solid rgba(253, 230, 138, 0.42)',
-        boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.22), 0 5px 0 rgba(2,2,6,0.92)',
+        background: 'radial-gradient(circle at 34% 28%, #342840 0%, #231C2A 70%, #141117 100%)',
+        border: '2px solid rgba(255, 212, 121, 0.48)',
+        boxShadow: 'inset 0 2px 0 rgba(255,246,233,0.22), 0 5px 0 #100C14',
       }}
     >
       {/* Static muted ring track */}
-      <div className="pointer-events-none absolute inset-[5px] rounded-full border-[5px] border-white/10" />
+      <div className="pointer-events-none absolute inset-[5px] rounded-full border-[5px] border-[#FFF6E9]/12" />
 
       {/* GPU transform-only draining right half */}
       <div
@@ -1295,12 +1294,12 @@ const SculptedCountdownMedallion: React.FC<{
         />
       </div>
 
-      {/* Glass crescent specular rim */}
+      {/* Top specular rim */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute top-[6px] left-[12px] right-[12px] h-[18px] rounded-full"
         style={{
-          background: 'linear-gradient(180deg, rgba(255,255,255,0.34) 0%, transparent 100%)',
+          background: 'linear-gradient(180deg, rgba(255,246,233,0.34) 0%, transparent 100%)',
         }}
       />
 
@@ -1313,7 +1312,7 @@ const SculptedCountdownMedallion: React.FC<{
         >
           {secondsLeft}s
         </span>
-        <span className="text-[6.5px] font-black uppercase tracking-[0.14em] text-[#FEF3C7]/75 mt-0.5">
+        <span className="text-[6.5px] font-black uppercase tracking-[0.14em] text-[#FFF6E9]/75 mt-0.5">
           DEPLOY
         </span>
       </div>
@@ -1731,7 +1730,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     stage === 'vs_reveal' || stage === 'entering' ? 'found' : 'searching';
   const fallbackRemainingSec = Math.max(0, Math.ceil((botFallbackTimeoutMs - elapsedMs) / 1000));
   const timerColor =
-    clashSecondsLeft <= 5 ? '#FF2A5F' : clashSecondsLeft <= 10 ? '#FFB703' : '#00F0FF';
+    clashSecondsLeft <= 5 ? '#F26B7A' : clashSecondsLeft <= 10 ? '#FFD479' : '#3DDC97';
 
   const seasonNumber = player.seasonNumber ?? 1;
   const seasonDay = player.seasonDay ?? 1;
@@ -1757,10 +1756,10 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 w-full h-full z-0"
         >
-          <polygon points="0,40 195,280 0,510" fill="#10B981" fillOpacity="0.09" />
-          <polygon points="390,40 195,280 390,510" fill="#E11D48" fillOpacity="0.09" />
-          <polygon points="150,0 240,0 206,300 184,300" fill="#FFB703" fillOpacity="0.08" />
-          <polygon points="168,600 222,600 204,280 186,280" fill="#8B5CF6" fillOpacity="0.11" />
+          <polygon points="0,40 195,280 0,510" fill="#3DDC97" fillOpacity="0.09" />
+          <polygon points="390,40 195,280 390,510" fill="#F26B7A" fillOpacity="0.09" />
+          <polygon points="150,0 240,0 206,300 184,300" fill="#F5B94A" fillOpacity="0.09" />
+          <polygon points="168,600 222,600 204,280 186,280" fill="#6BCBEF" fillOpacity="0.08" />
         </svg>
       )}
 
@@ -1768,10 +1767,10 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       <div className="relative z-20 flex items-center justify-between gap-2 sculpted-glass-panel rounded-2xl px-3 py-2 overflow-hidden">
         <LiquidGlassSheen accent="gold" />
         <div className="flex flex-col min-w-0">
-          <span className="rpg-engraved-title text-[16px] font-black tracking-[0.15em] uppercase text-[#FEF3C7] leading-none">
+          <span className="rpg-engraved-title text-[16px] font-black tracking-[0.15em] uppercase text-[#FFF6E9] leading-none">
             {matchPhaseAttr === 'found' ? 'CLASH REVEAL' : 'ASTRAL GATE'}
           </span>
-          <span className="text-[9.5px] font-bold text-[#CBD5E1] tracking-wide mt-0.5 tabular-nums truncate">
+          <span className="text-[9.5px] font-bold text-[#B8A9C9] tracking-wide mt-0.5 tabular-nums truncate">
             {matchPhaseAttr === 'found'
               ? `${is2v2 ? '2v2 Twin Vessel' : '1v1 Arena'} • Season ${seasonNumber} • Day ${seasonDay}/${seasonTotalDays}`
               : `Searching ${formatSearchClock(elapsedMs)} • Season ${seasonNumber} • Day ${seasonDay}/${seasonTotalDays}`}
@@ -1786,8 +1785,8 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
           style={{
             clipPath: 'polygon(29% 3%, 71% 3%, 97% 29%, 97% 71%, 71% 97%, 29% 97%, 3% 71%, 3% 29%)',
             background:
-              'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, transparent 28%), linear-gradient(145deg, #2D1F4B 0%, #110B1F 100%)',
-            boxShadow: 'inset 0 1px 0 rgba(253, 230, 138, 0.5)',
+              'linear-gradient(180deg, rgba(255,246,233,0.2) 0%, transparent 28%), linear-gradient(145deg, #33273D 0%, #1A1420 100%)',
+            boxShadow: 'inset 0 1px 0 rgba(255, 212, 121, 0.5)',
           }}
         >
           <span
@@ -1795,7 +1794,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             className="pointer-events-none absolute inset-[1.5px]"
             style={{
               clipPath: 'polygon(29% 3%, 71% 3%, 97% 29%, 97% 71%, 71% 97%, 29% 97%, 3% 71%, 3% 29%)',
-              border: '1.5px solid rgba(255, 183, 3, 0.72)',
+              border: '1.5px solid rgba(245, 185, 74, 0.72)',
             }}
           />
           <CloseRuneIcon className="relative z-10 w-5 h-5" />
@@ -1806,8 +1805,8 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       {autoBotNotice && (
         <div
           data-testid="auto-bot-notice"
-          className="relative z-20 mt-1.5 rounded-xl px-2.5 py-1.5 flex items-center justify-center gap-2 text-[9.5px] font-extrabold text-[#FEF3C7] leading-snug text-center sculpted-glass-panel"
-          style={{ borderColor: 'rgba(255, 183, 3, 0.72)' }}
+          className="relative z-20 mt-1.5 rounded-xl px-2.5 py-1.5 flex items-center justify-center gap-2 text-[9.5px] font-extrabold text-[#FFF6E9] leading-snug text-center sculpted-glass-panel"
+          style={{ borderColor: 'rgba(245, 185, 74, 0.72)' }}
         >
           <VexBossCrestSvg className="w-4 h-4 shrink-0" />
           <span>{autoBotNotice}</span>
@@ -1831,7 +1830,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
               <TotemFloorRippleGroup burstKey={gateRippleBurstKey} />
             )}
 
-            {/* LEFT: Active Carved Emerald-Cyan Player Totem */}
+            {/* LEFT: Active Carved Emerald-Gold Player Totem */}
             <div className="relative z-15 flex items-end justify-center">
               <PlayerTotemPillar
                 name={player.username}
@@ -1844,7 +1843,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
               />
             </div>
 
-            {/* CENTER: Sculpted Molten-Gold/Violet Gate Core + 10s Conduit Fill Ring */}
+            {/* CENTER: Sculpted Warm Gold Gate Core + 10s Conduit Fill Ring */}
             <div className="relative z-20 self-center -mx-3 mb-4 flex items-center justify-center">
               <GateCoreConduit
                 secondsLeft={fallbackRemainingSec}
@@ -1854,7 +1853,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
               />
             </div>
 
-            {/* RIGHT: Dormant Cracked Obsidian Opponent Totem → Erupts on Real Player or 10s Bot Construct */}
+            {/* RIGHT: Dormant Plum Opponent Totem → Erupts on Real Player or 10s Bot Construct */}
             <div className="relative z-15 flex items-end justify-center">
               <OpponentTotemPillar
                 erupted={stage === 'ripple_burst'}
@@ -1867,7 +1866,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
               />
             </div>
 
-            {/* Match Found: Single Grouped Shockwave Eruption spanning Opponent Base & Center Core (4 SVG layers + 2 totems = 6 max) */}
+            {/* Match Found: Single Grouped Shockwave Eruption spanning Opponent Base & Center Core */}
             {stage === 'ripple_burst' && (
               <div className="pointer-events-none absolute right-[2%] bottom-[14px] z-30 flex items-center justify-center">
                 <ShockwaveBurst
@@ -1879,17 +1878,17 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             )}
           </div>
 
-          {/* Heavy Liquid-Glass Status Capsule */}
+          {/* Warm Cocoa Status Capsule */}
           <div className="relative mt-1 sculpted-glass-panel rounded-2xl px-4 py-2 flex flex-col items-center text-center gap-0.5 max-w-[358px] w-full overflow-hidden shrink-0">
             <LiquidGlassSheen accent={stage === 'ripple_burst' ? 'gold' : 'cyan'} />
-            <p className="relative z-10 text-[12px] font-black text-[#FEF3C7] tracking-wide">
+            <p className="relative z-10 text-[12px] font-black text-[#FFF6E9] tracking-wide">
               {stage === 'ripple_burst'
                 ? activeOpp.type === 'BOT'
                   ? `Gate Construct Awakened — ${activeOpp.name}!`
                   : `Challenger Erupted — ${activeOpp.name}!`
                 : `Searching the Gate for an opponent${'.'.repeat(dotStep)}`}
             </p>
-            <p className="relative z-10 text-[9.5px] font-bold text-[#94A3B8] tabular-nums">
+            <p className="relative z-10 text-[9.5px] font-bold text-[#B8A9C9] tabular-nums">
               {stage === 'ripple_burst'
                 ? 'Totems locking in — entering Clash Reveal...'
                 : fallbackRemainingSec > 0
@@ -1917,20 +1916,20 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             />
           </div>
 
-          {/* THICK SCULPTED BEVELED LIQUID-GLASS 65/35 ADVANTAGE BAR */}
+          {/* THICK SCULPTED BEVELED 65/35 ADVANTAGE BAR */}
           <div className="relative z-10 w-full max-w-[354px] flex flex-col gap-1">
             <div className="flex items-center justify-between text-[8px] font-black uppercase tracking-wider px-0.5">
-              <span className="text-[#67E8F9] tabular-nums truncate max-w-[110px]">
+              <span className="text-[#3DDC97] tabular-nums truncate max-w-[110px]">
                 {player.username} {advantage.playerPct}%
               </span>
               <span
                 data-testid="clash-advantage-badge"
                 className={`rounded-full px-2 py-[2px] border text-[7px] font-black tracking-[0.11em] ${
                   advantage.side === 'player'
-                    ? 'bg-[#042F2E] border-[#00F0FF] text-[#99F6E4]'
+                    ? 'bg-[#1A4D39] border-[#3DDC97] text-[#FFF6E9]'
                     : advantage.side === 'opponent'
-                      ? 'bg-[#4C0519] border-[#FF2A5F] text-[#FECDD3]'
-                      : 'bg-[#1E1B4B] border-[#8B5CF6] text-[#E9D5FF]'
+                      ? 'bg-[#5A202D] border-[#F26B7A] text-[#FFF6E9]'
+                      : 'bg-[#231C2A] border-[#FFD479] text-[#FFF6E9]'
                 }`}
               >
                 {advantage.side === 'player'
@@ -1939,51 +1938,50 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                     ? `ADVANTAGE → (${advantage.reason})`
                     : 'EVEN MATCHUP'}
               </span>
-              <span className="text-[#FDA4AF] tabular-nums">{advantage.opponentPct}%</span>
+              <span className="text-[#FF8FA3] tabular-nums">{advantage.opponentPct}%</span>
             </div>
 
-            {/* Deeply recessed beveled bronze/obsidian trench */}
+            {/* Deeply recessed warm cocoa trench */}
             <div
               className="relative w-full h-5 rounded-full overflow-hidden flex p-[2px]"
               style={{
-                background: 'linear-gradient(180deg, #05050A 0%, #141022 100%)',
-                border: '1.8px solid rgba(253, 230, 138, 0.52)',
-                boxShadow: 'inset 0 2px 0 rgba(0,0,0,0.92), 0 3px 0 rgba(2,2,6,0.9)',
+                background: 'linear-gradient(180deg, #141117 0%, #231C2A 100%)',
+                border: '1.8px solid rgba(255, 212, 121, 0.56)',
+                boxShadow: 'inset 0 2px 0 rgba(16,12,20,0.92), 0 3px 0 #100C14',
               }}
             >
               <div className="relative w-full h-full rounded-full overflow-hidden flex">
-                {/* Player Emerald-Cyan liquid fill */}
+                {/* Player Mint-Sky fill */}
                 <div
                   data-testid="advantage-bar-player"
                   className="relative h-full overflow-hidden"
                   style={{
                     width: `${advantage.playerPct}%`,
                     background:
-                      'linear-gradient(180deg, #99F6E4 0%, #00F0FF 28%, #10B981 74%, #064E3B 100%)',
+                      'linear-gradient(180deg, #A9F5D6 0%, #3DDC97 32%, #229265 78%, #16543D 100%)',
                   }}
                 >
-                  {/* Internal static liquid bubbles */}
-                  <span className="pointer-events-none absolute top-[3px] left-[18%] w-1.5 h-1.5 rounded-full bg-white/55" />
-                  <span className="pointer-events-none absolute bottom-[3px] left-[52%] w-1 h-1 rounded-full bg-white/45" />
-                  <span className="pointer-events-none absolute top-[2px] right-[12%] w-1.5 h-1.5 rounded-full bg-[#FEF08A]/75" />
+                  <span className="pointer-events-none absolute top-[3px] left-[18%] w-1.5 h-1.5 rounded-full bg-[#FFF6E9]/55" />
+                  <span className="pointer-events-none absolute bottom-[3px] left-[52%] w-1 h-1 rounded-full bg-[#FFF6E9]/45" />
+                  <span className="pointer-events-none absolute top-[2px] right-[12%] w-1.5 h-1.5 rounded-full bg-[#FFD479]/75" />
                 </div>
-                {/* Opponent Crimson-Amber liquid fill */}
+                {/* Opponent Gold-Coral fill */}
                 <div
                   data-testid="advantage-bar-opponent"
                   className="relative h-full overflow-hidden"
                   style={{
                     width: `${advantage.opponentPct}%`,
                     background:
-                      'linear-gradient(180deg, #FEF08A 0%, #FFB703 22%, #FF2A5F 62%, #881337 100%)',
+                      'linear-gradient(180deg, #FFD479 0%, #F5B94A 26%, #F26B7A 64%, #9E2E42 100%)',
                   }}
                 >
-                  <span className="pointer-events-none absolute top-[3px] right-[26%] w-1.5 h-1.5 rounded-full bg-white/50" />
+                  <span className="pointer-events-none absolute top-[3px] right-[26%] w-1.5 h-1.5 rounded-full bg-[#FFF6E9]/50" />
                 </div>
 
                 {/* 12 static calibration tick notches */}
                 <div className="pointer-events-none absolute inset-0 flex justify-evenly">
                   {Array.from({ length: 12 }).map((_, i) => (
-                    <span key={`tick-${i}`} className="w-[1px] h-full bg-[#05050A]/50" />
+                    <span key={`tick-${i}`} className="w-[1px] h-full bg-[#141117]/45" />
                   ))}
                 </div>
 
@@ -1993,15 +1991,15 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                   className="pointer-events-none absolute top-0 bottom-0 w-[4px] -ml-[2px]"
                   style={{
                     left: `${advantage.playerPct}%`,
-                    background: 'linear-gradient(180deg, #FFFFFF 0%, #FFB703 50%, #FFFFFF 100%)',
+                    background: 'linear-gradient(180deg, #FFF6E9 0%, #F5B94A 50%, #FFF6E9 100%)',
                   }}
                 />
               </div>
 
-              {/* Upper glossy wet meniscus highlight */}
+              {/* Upper glossy highlight */}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute top-[2px] left-2 right-2 h-[4px] rounded-full bg-white/35"
+                className="pointer-events-none absolute top-[2px] left-2 right-2 h-[4px] rounded-full bg-[#FFF6E9]/32"
               />
             </div>
           </div>
@@ -2033,8 +2031,8 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                   type="button"
                   data-testid="quick-edit-deck-btn"
                   onClick={openQuickDeckEditor}
-                  className="rounded-xl px-2.5 h-8 sculpted-glass-panel text-[9px] font-black uppercase tracking-[0.11em] text-[#FEF08A] cursor-pointer btn-equip-confirm whitespace-nowrap"
-                  style={{ borderColor: 'rgba(255, 183, 3, 0.72)' }}
+                  className="rounded-xl px-2.5 h-8 sculpted-glass-panel text-[9px] font-black uppercase tracking-[0.11em] text-[#FFD479] cursor-pointer btn-equip-confirm whitespace-nowrap"
+                  style={{ borderColor: 'rgba(245, 185, 74, 0.72)' }}
                 >
                   EDIT DECK ({equippedIdsSet.size}/5)
                 </button>
@@ -2062,14 +2060,14 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
           </div>
 
           {/* Stakes Capsule */}
-          <div className="relative z-10 sculpted-glass-panel rounded-full px-4 py-1.5 text-[10px] font-extrabold text-[#F8FAFC] tabular-nums">
+          <div className="relative z-10 sculpted-glass-panel rounded-full px-4 py-1.5 text-[10px] font-extrabold text-[#FFF6E9] tabular-nums">
             {is2v2 ? '2v2 Twin Vessel' : '1v1 Arena'} •{' '}
-            <span className="text-[#34D399]">Win +{winPreview} RP</span> •{' '}
-            <span className="text-[#FCA5A5]">Loss {lossPreview} RP</span>
+            <span className="text-[#3DDC97]">Win +{winPreview} RP</span> •{' '}
+            <span className="text-[#FF8FA3]">Loss {lossPreview} RP</span>
           </div>
 
           {deckEditedDuringCountdown && (
-            <p className="relative z-10 text-[9px] font-extrabold text-[#67E8F9]">
+            <p className="relative z-10 text-[9px] font-extrabold text-[#6BCBEF]">
               Deck updated — new loadout will deploy when Clash begins.
             </p>
           )}
@@ -2090,18 +2088,18 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                   draftMode === '1v1'
                     ? {
                         background:
-                          'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.03) 28%, transparent 60%), linear-gradient(180deg, #5B21B6 0%, #2B1055 58%, #140826 100%)',
-                        border: '2px solid #FFB703',
-                        color: '#FEF3C7',
+                          'linear-gradient(180deg, rgba(255,246,233,0.2) 0%, rgba(255,246,233,0.02) 28%, transparent 60%), linear-gradient(180deg, #5A3A12 0%, #3E2712 58%, #26180B 100%)',
+                        border: '2px solid #F5B94A',
+                        color: '#FFF6E9',
                         boxShadow:
-                          'inset 0 1px 0 rgba(255,251,235,0.58), inset 0 -2px 0 rgba(45,12,72,0.9), 0 5px 0 rgba(4,3,10,0.95)',
+                          'inset 0 1px 0 rgba(255,246,233,0.5), inset 0 -2px 0 rgba(20,17,23,0.75), 0 4px 0 #100C14',
                       }
                     : {
                         background:
-                          'linear-gradient(180deg, rgba(255,255,255,0.08) 0%, transparent 28%), linear-gradient(180deg, #131122 0%, #090810 100%)',
-                        border: '1.5px solid rgba(255,255,255,0.16)',
-                        color: '#94A3B8',
-                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 4px 0 rgba(3,3,8,0.9)',
+                          'linear-gradient(180deg, rgba(255,246,233,0.08) 0%, transparent 28%), linear-gradient(180deg, #272030 0%, #1A1420 100%)',
+                        border: '1.5px solid rgba(255,246,233,0.16)',
+                        color: '#B8A9C9',
+                        boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.12), 0 4px 0 #100C14',
                       }
                 }
               >
@@ -2123,18 +2121,18 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                   draftMode === '2v2'
                     ? {
                         background:
-                          'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.03) 28%, transparent 60%), linear-gradient(180deg, #0F766E 0%, #073B37 58%, #031B19 100%)',
-                        border: '2px solid #00F0FF',
-                        color: '#CCFBF1',
+                          'linear-gradient(180deg, rgba(255,246,233,0.2) 0%, rgba(255,246,233,0.02) 28%, transparent 60%), linear-gradient(180deg, #229265 0%, #1A5C43 58%, #133B2C 100%)',
+                        border: '2px solid #3DDC97',
+                        color: '#FFF6E9',
                         boxShadow:
-                          'inset 0 1px 0 rgba(204,251,241,0.58), inset 0 -2px 0 rgba(4,47,46,0.9), 0 5px 0 rgba(4,3,10,0.95)',
+                          'inset 0 1px 0 rgba(255,246,233,0.5), inset 0 -2px 0 rgba(16,12,20,0.75), 0 4px 0 #100C14',
                       }
                     : {
                         background:
-                          'linear-gradient(180deg, rgba(255,255,255,0.08) 0%, transparent 28%), linear-gradient(180deg, #131122 0%, #090810 100%)',
-                        border: '1.5px solid rgba(255,255,255,0.16)',
-                        color: '#94A3B8',
-                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14), 0 4px 0 rgba(3,3,8,0.9)',
+                          'linear-gradient(180deg, rgba(255,246,233,0.08) 0%, transparent 28%), linear-gradient(180deg, #272030 0%, #1A1420 100%)',
+                        border: '1.5px solid rgba(255,246,233,0.16)',
+                        color: '#B8A9C9',
+                        boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.12), 0 4px 0 #100C14',
                       }
                 }
               >
@@ -2152,7 +2150,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
               type="button"
               data-testid="cancel-matchmaking-btn"
               onClick={handleCancelAll}
-              className="btn-cancel-crimson h-11 rounded-full text-[11.5px] font-black uppercase tracking-[0.18em] text-[#FFE4E6] cursor-pointer"
+              className="btn-cancel-crimson h-11 rounded-full text-[11.5px] font-black uppercase tracking-[0.18em] text-[#FFF6E9] cursor-pointer"
             >
               <LiquidGlassSheen accent="crimson" />
               <span className="relative z-10">CANCEL</span>
@@ -2163,11 +2161,11 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             <button
               type="button"
               onClick={handleCancelAll}
-              className="h-11 rounded-2xl text-[10.5px] font-black uppercase tracking-wider text-[#FECDD3] cursor-pointer btn-orb-tap"
+              className="h-11 rounded-2xl text-[10.5px] font-black uppercase tracking-wider text-[#FFF6E9] cursor-pointer btn-orb-tap"
               style={{
-                background: 'linear-gradient(180deg, #4C0519 0%, #1C050C 100%)',
-                border: '1.5px solid rgba(255, 42, 95, 0.65)',
-                boxShadow: '0 4px 0 #0A0205',
+                background: 'linear-gradient(180deg, #B83A4E 0%, #6E2233 100%)',
+                border: '1.5px solid rgba(255, 143, 163, 0.7)',
+                boxShadow: '0 4px 0 #100C14',
               }}
             >
               LEAVE
@@ -2196,7 +2194,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
           {/* Header */}
           <div className="sculpted-glass-panel rounded-2xl px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="rpg-engraved-title text-[13.5px] font-black uppercase tracking-[0.12em] text-[#FEF3C7] truncate">
+              <span className="rpg-engraved-title text-[13.5px] font-black uppercase tracking-[0.12em] text-[#FFF6E9] truncate">
                 Quick Edit Deck
               </span>
               <span
@@ -2204,7 +2202,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                 style={{
                   borderColor: timerColor,
                   color: timerColor,
-                  background: 'rgba(8, 8, 16, 0.96)',
+                  background: '#1A1420',
                 }}
               >
                 {clashSecondsLeft}s
@@ -2216,19 +2214,19 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                 setDeckEditorOpen(false);
                 setPendingReplaceCard(null);
               }}
-              className="rounded-xl px-3 h-7 bg-[#22193B] border border-[#FDE68A]/50 text-[9.5px] font-black uppercase text-[#FEF3C7] cursor-pointer btn-close-rune shrink-0"
+              className="rounded-xl px-3 h-7 bg-[#2E2438] border border-[#FFD479]/55 text-[9.5px] font-black uppercase text-[#FFF6E9] cursor-pointer btn-close-rune shrink-0"
             >
               Done
             </button>
           </div>
 
           {deckNotice && (
-            <div className="rounded-xl px-2.5 py-1 sculpted-glass-panel border-[#FFB703]/70 text-[9.5px] font-bold text-[#FEF3C7] text-center shrink-0">
+            <div className="rounded-xl px-2.5 py-1 sculpted-glass-panel border-[#F5B94A]/70 text-[9.5px] font-bold text-[#FFF6E9] text-center shrink-0">
               {deckNotice}
             </div>
           )}
 
-          {/* EXACT SCULPTED S1–S5 SOCKET TRAY (ZERO border-dashed!) */}
+          {/* EXACT SCULPTED S1–S5 SOCKET TRAY */}
           <div className="grid grid-cols-5 gap-1.5 shrink-0">
             {normalizedDeckSlots.map((slotCardId, idx) => {
               const card = slotCardId ? cardById.get(slotCardId) : undefined;
@@ -2249,30 +2247,30 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                   }}
                   className={`rounded-xl p-1 min-h-[70px] flex flex-col items-center justify-between cursor-pointer btn-equip-confirm ${
                     isPendingReplace
-                      ? 'sculpted-glass-panel text-[#FEF3C7]'
+                      ? 'sculpted-glass-panel text-[#FFD479]'
                       : card
-                        ? 'sculpted-glass-panel text-white'
-                        : 'sculpted-socket-well text-white/55'
+                        ? 'sculpted-glass-panel text-[#FFF6E9]'
+                        : 'sculpted-socket-well text-[#B8A9C9]'
                   }`}
                   style={{
                     borderColor: isPendingReplace
-                      ? '#FFB703'
+                      ? '#F5B94A'
                       : isTarget
-                        ? '#00F0FF'
+                        ? '#3DDC97'
                         : card
-                          ? 'rgba(16, 185, 129, 0.72)'
-                          : 'rgba(253, 230, 138, 0.28)',
+                          ? 'rgba(61, 220, 151, 0.72)'
+                          : 'rgba(255, 212, 121, 0.28)',
                   }}
                 >
                   <span
                     className="text-[7px] font-black uppercase tracking-wider leading-none"
-                    style={{ color: isTarget ? '#00F0FF' : '#FDE68A' }}
+                    style={{ color: isTarget ? '#3DDC97' : '#FFD479' }}
                   >
                     S{idx + 1}
                   </span>
                   {card ? (
                     <>
-                      <div className="w-8.5 h-7.5 rounded-md overflow-hidden border border-[#FDE68A]/50 bg-[#07060E]">
+                      <div className="w-8.5 h-7.5 rounded-md overflow-hidden border border-[#FFD479]/50 bg-[#141117]">
                         <CardVectorIllustration
                           name={card.artSourceName ?? card.name}
                           special={card.special}
@@ -2284,14 +2282,14 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                       <span className="text-[6.8px] font-extrabold truncate w-full text-center leading-tight">
                         {isPendingReplace ? 'REPLACE' : card.name}
                       </span>
-                      <span className="text-[6.5px] font-bold text-[#67E8F9] tabular-nums leading-none">
+                      <span className="text-[6.5px] font-bold text-[#6BCBEF] tabular-nums leading-none">
                         {getCardCurrentHp(card)}/{getCardMaxHp(card)}
                       </span>
                     </>
                   ) : (
                     <>
-                      <span className="text-[18px] font-black text-[#FDE68A]/60 leading-none">+</span>
-                      <span className="text-[6.5px] font-bold uppercase tracking-wide text-[#94A3B8]">
+                      <span className="text-[18px] font-black text-[#FFD479]/65 leading-none">+</span>
+                      <span className="text-[6.5px] font-bold uppercase tracking-wide text-[#B8A9C9]">
                         Empty
                       </span>
                     </>
@@ -2301,7 +2299,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             })}
           </div>
 
-          {/* VIRTUALIZED REAL HORIZONTAL SWIPEABLE CAROUSEL (renders only index ±2!) */}
+          {/* VIRTUALIZED REAL HORIZONTAL SWIPEABLE CAROUSEL */}
           <div
             className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden"
             onPointerDown={(e) => {
@@ -2372,7 +2370,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                       animationsPaused
                     />
                     {isEquipped && (
-                      <span className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 rounded-full px-2 py-[2px] bg-[#042F2E] border border-[#00F0FF] text-[7px] font-black uppercase tracking-wider text-[#99F6E4]">
+                      <span className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 rounded-full px-2 py-[2px] bg-[#1A4D39] border border-[#3DDC97] text-[7px] font-black uppercase tracking-wider text-[#FFF6E9]">
                         EQUIPPED
                       </span>
                     )}
@@ -2387,7 +2385,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
               aria-label="Previous card"
               disabled={safeCarouselIdx <= 0}
               onClick={() => setCarouselIdx((i) => Math.max(0, i - 1))}
-              className="absolute left-1 z-30 w-8 h-8 rounded-full sculpted-glass-panel text-[#FEF3C7] text-[14px] font-black disabled:opacity-30 cursor-pointer"
+              className="absolute left-1 z-30 w-8 h-8 rounded-full sculpted-glass-panel text-[#FFF6E9] text-[14px] font-black disabled:opacity-30 cursor-pointer"
             >
               ‹
             </button>
@@ -2396,7 +2394,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
               aria-label="Next card"
               disabled={safeCarouselIdx >= player.deck.length - 1}
               onClick={() => setCarouselIdx((i) => Math.min(player.deck.length - 1, i + 1))}
-              className="absolute right-1 z-30 w-8 h-8 rounded-full sculpted-glass-panel text-[#FEF3C7] text-[14px] font-black disabled:opacity-30 cursor-pointer"
+              className="absolute right-1 z-30 w-8 h-8 rounded-full sculpted-glass-panel text-[#FFF6E9] text-[14px] font-black disabled:opacity-30 cursor-pointer"
             >
               ›
             </button>
@@ -2423,14 +2421,14 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                   style={
                     featuredIsEquipped
                       ? {
-                          background: 'linear-gradient(180deg, #065F46 0%, #022C22 100%)',
-                          border: '1.5px solid #00F0FF',
-                          color: '#CCFBF1',
+                          background: 'linear-gradient(180deg, #229265 0%, #16543D 100%)',
+                          border: '1.5px solid #3DDC97',
+                          color: '#FFF6E9',
                         }
                       : {
-                          background: 'linear-gradient(180deg, #6D28D9 0%, #2E1065 100%)',
-                          border: '1.5px solid #FDE68A',
-                          color: '#FEF3C7',
+                          background: 'linear-gradient(180deg, #5A3A12 0%, #3E2712 100%)',
+                          border: '1.5px solid #F5B94A',
+                          color: '#FFF6E9',
                         }
                   }
                 >
@@ -2448,8 +2446,8 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                       onClick={() => setTargetSlotIdx(idx)}
                       className={`w-7 h-9 rounded-lg text-[8.5px] font-black cursor-pointer ${
                         targetSlotIdx === idx
-                          ? 'bg-[#0F766E] border border-[#00F0FF] text-white'
-                          : 'sculpted-socket-well text-[#94A3B8]'
+                          ? 'bg-[#229265] border border-[#3DDC97] text-[#FFF6E9]'
+                          : 'sculpted-socket-well text-[#B8A9C9]'
                       }`}
                     >
                       S{idx + 1}
@@ -2474,10 +2472,10 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                       className="shrink-0 w-10 h-10 rounded-lg overflow-hidden relative cursor-pointer"
                       style={{
                         border: isFocused
-                          ? '2px solid #FFB703'
+                          ? '2px solid #F5B94A'
                           : isEquipped
-                            ? '1.5px solid #00F0FF'
-                            : '1px solid rgba(255,255,255,0.2)',
+                            ? '1.5px solid #3DDC97'
+                            : '1px solid rgba(255,246,233,0.2)',
                       }}
                     >
                       <CardVectorIllustration
@@ -2488,7 +2486,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                         className="w-full h-full object-cover"
                       />
                       {isEquipped && (
-                        <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#00F0FF] border border-[#042F2E]" />
+                        <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#3DDC97] border border-[#141117]" />
                       )}
                     </button>
                   );
@@ -2517,10 +2515,10 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
           className="animate-liquid-wipe pointer-events-none fixed inset-0 z-50 flex items-center justify-center"
         >
           <div
-            className="w-[320px] h-[320px] rounded-full border-4 border-[#FFB703]"
+            className="w-[320px] h-[320px] rounded-full border-4 border-[#F5B94A]"
             style={{
               background:
-                'radial-gradient(circle, #030306 0%, #090612 68%, #1E0B3B 92%, #00F0FF 100%)',
+                'radial-gradient(circle, #141117 0%, #231C2A 68%, #3B2846 92%, #3DDC97 100%)',
             }}
           />
         </div>

@@ -20,45 +20,45 @@ const CATEGORY_STYLE: Record<
 > = {
   ADJUSTMENT: {
     label: 'ADJUSTMENT',
-    bg: '#1E1138',
-    border: '#A855F7',
+    bg: '#2C1D3B',
+    border: '#C084FC',
     text: '#E9D5FF',
   },
   SYSTEM: {
     label: 'SYSTEM',
-    bg: '#082633',
-    border: '#22D3EE',
-    text: '#A5F3FC',
+    bg: '#192A38',
+    border: '#6BCBEF',
+    text: '#CFEFFF',
   },
   NEW_CARD: {
     label: 'NEW CARD',
-    bg: '#2A1806',
-    border: '#F59E0B',
-    text: '#FDE68A',
+    bg: '#352514',
+    border: '#F5B94A',
+    text: '#FFD479',
   },
   GIFT: {
     label: 'GIFT',
-    bg: '#0A2E1F',
-    border: '#34D399',
-    text: '#A7F3D0',
+    bg: '#153328',
+    border: '#3DDC97',
+    text: '#B7F7DC',
   },
   REWARD: {
     label: 'REWARD',
-    bg: '#3B0A18',
-    border: '#F43F5E',
-    text: '#FECDD3',
+    bg: '#3A1822',
+    border: '#F26B7A',
+    text: '#FFD3DA',
   },
   STORE: {
     label: 'STORE',
-    bg: '#082428',
-    border: '#2DD4BF',
-    text: '#99F6E4',
+    bg: '#153328',
+    border: '#3DDC97',
+    text: '#B7F7DC',
   },
   RANK: {
     label: 'RANK',
-    bg: '#380D1B',
-    border: '#FB7185',
-    text: '#FFE4E6',
+    bg: '#3A1822',
+    border: '#FF8FA3',
+    text: '#FFD3DA',
   },
 };
 
@@ -261,21 +261,23 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
               ? `${(stackIdx ?? 0) * 40}ms`
               : `${Math.min(6, stackIdx ?? 0) * 30}ms`,
           background: item.read
-            ? 'radial-gradient(ellipse 68% 48% at 14% 10%, rgba(103, 232, 249, 0.08), transparent 64%), linear-gradient(164deg, rgba(22, 16, 44, 0.94) 0%, rgba(10, 7, 22, 0.98) 100%)'
-            : 'radial-gradient(ellipse 72% 48% at 14% 8%, rgba(254, 243, 199, 0.14), transparent 62%), radial-gradient(ellipse 66% 48% at 88% 92%, rgba(139, 92, 246, 0.22), transparent 68%), linear-gradient(164deg, rgba(31, 20, 62, 0.96) 0%, rgba(14, 9, 32, 0.98) 100%)',
+            ? 'radial-gradient(ellipse 68% 48% at 14% 10%, rgba(255, 246, 233, 0.06), transparent 64%), linear-gradient(164deg, #231C2A 0%, #1A1420 100%)'
+            : 'radial-gradient(ellipse 72% 48% at 14% 8%, rgba(255, 212, 121, 0.14), transparent 62%), radial-gradient(ellipse 66% 48% at 88% 92%, rgba(242, 107, 122, 0.16), transparent 68%), linear-gradient(164deg, #2D2235 0%, #201828 100%)',
           borderTop: item.read
-            ? '1px solid rgba(167, 139, 250, 0.34)'
-            : '1.5px solid rgba(254, 243, 199, 0.68)',
+            ? '1px solid rgba(255, 246, 233, 0.24)'
+            : '1.5px solid rgba(255, 212, 121, 0.72)',
           borderLeft: item.read
-            ? '1px solid rgba(103, 232, 249, 0.22)'
-            : '1px solid rgba(253, 230, 138, 0.42)',
-          borderRight: '1px solid rgba(139, 92, 246, 0.45)',
-          borderBottom: '1.5px solid rgba(34, 211, 238, 0.35)',
+            ? '1px solid rgba(255, 246, 233, 0.16)'
+            : '1px solid rgba(255, 246, 233, 0.42)',
+          borderRight: '1px solid rgba(184, 169, 201, 0.24)',
+          borderBottom: item.read
+            ? '1.5px solid rgba(15, 10, 20, 0.85)'
+            : '1.5px solid rgba(245, 185, 74, 0.45)',
           boxShadow: isStacked
             ? stackIdx === 0
-              ? '0 14px 28px rgba(1, 0, 5, 0.94), inset 0 1px 0 rgba(255, 255, 255, 0.26)'
-              : '0 8px 18px rgba(1, 0, 5, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.16)'
-            : '0 8px 18px rgba(1, 0, 5, 0.84), inset 0 1px 0 rgba(255, 255, 255, 0.18)',
+              ? '3px 8px 0 rgba(12, 8, 16, 0.85), inset 0 1px 0 rgba(255, 246, 233, 0.24)'
+              : '2px 5px 0 rgba(12, 8, 16, 0.78), inset 0 1px 0 rgba(255, 246, 233, 0.14)'
+            : '2px 5px 0 rgba(12, 8, 16, 0.8), inset 0 1px 0 rgba(255, 246, 233, 0.18)',
           zIndex: isStacked ? 30 - (stackIdx ?? 0) * 10 : 1,
           position: isStacked && (stackIdx ?? 0) > 0 ? 'absolute' : 'relative',
           inset: isStacked && (stackIdx ?? 0) > 0 ? '0 0 auto 0' : undefined,
@@ -308,7 +310,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
         <div className="relative z-10 flex items-start justify-between gap-2">
           <div className="flex items-start gap-2 min-w-0 flex-1">
             {item.cardPreview && (
-              <div className="w-10 h-11 rounded-xl overflow-hidden border border-[#F59E0B]/70 bg-[#0A0518] shrink-0 shadow-[0_3px_8px_rgba(0,0,0,0.75)]">
+              <div className="w-10 h-11 rounded-xl overflow-hidden border border-[#F5B94A]/75 bg-[#18121E] shrink-0 shadow-[2px_3px_0_rgba(12,8,16,0.75)]">
                 <CardVectorIllustration
                   name={item.cardPreview.name}
                   special={item.cardPreview.special}
@@ -324,7 +326,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 {!item.read && (
                   <span
                     aria-label="Unread"
-                    className="animate-mail-unread-dot w-2 h-2 rounded-full bg-[#F59E0B] border border-[#FFFBEB] shrink-0"
+                    className="animate-mail-unread-dot w-2 h-2 rounded-full bg-[#F5B94A] border border-[#FFF6E9] shrink-0"
                   />
                 )}
                 <span
@@ -337,24 +339,24 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 >
                   {badge.label}
                 </span>
-                <span className="text-[9px] font-bold text-[#94A3B8] tabular-nums ml-auto shrink-0">
+                <span className="text-[9px] font-bold text-[#B8A9C9] tabular-nums ml-auto shrink-0">
                   {formatMailTime(item.created_at)}
                 </span>
               </div>
 
-              <h3 className="text-[12.5px] font-black text-[#FFFBEB] leading-tight truncate">
+              <h3 className="text-[12.5px] font-black text-[#FFF6E9] leading-tight truncate">
                 {item.title}
               </h3>
             </div>
           </div>
         </div>
 
-        <p className="relative z-10 text-[11px] font-semibold text-[#E2D9F3] leading-snug">
+        <p className="relative z-10 text-[11px] font-semibold text-[#EADCF5] leading-snug">
           {item.message}
         </p>
 
         {item.details && (
-          <p className="relative z-10 text-[10px] font-bold text-[#FFE2A8] bg-[#070411]/90 rounded-xl px-2.5 py-1 border border-[#FFE08A]/28">
+          <p className="relative z-10 text-[10px] font-bold text-[#FFD479] bg-[#18121E] rounded-xl px-2.5 py-1 border border-[#F5B94A]/32">
             {item.details}
           </p>
         )}
@@ -368,7 +370,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 e.stopPropagation();
                 setPreviewCard(item.cardPreview ?? null);
               }}
-              className="rounded-full px-2.5 py-0.5 bg-[#2A1806] border border-[#F59E0B]/80 text-[9px] font-black text-[#FDE68A] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
+              className="rounded-full px-2.5 py-0.5 bg-[#352514] border border-[#F5B94A]/80 text-[9px] font-black text-[#FFD479] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
             >
               View Card
             </button>
@@ -381,7 +383,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 e.stopPropagation();
                 triggerSingleCardDismiss(item);
               }}
-              className="rounded-full px-2.5 py-0.5 bg-[#082633] border border-[#22D3EE]/70 text-[9px] font-black text-[#A5F3FC] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
+              className="rounded-full px-2.5 py-0.5 bg-[#153328] border border-[#3DDC97]/75 text-[9px] font-black text-[#B7F7DC] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
             >
               Mark Read
             </button>
@@ -399,31 +401,31 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
       aria-modal="true"
       aria-label="Ascended Mailbox"
       data-testid="mailbox-overlay"
-      className="absolute inset-0 z-50 bg-[#04020B]/88 flex items-center justify-center p-3 animate-window-enter select-none"
+      className="absolute inset-0 z-50 bg-[#141117]/88 flex items-center justify-center p-3 animate-window-enter select-none"
       onClick={onClose}
     >
-      {/* Pure 2D iOS Liquid-Glass Outer Shell (ZERO backdrop-filter, ZERO CSS blur) */}
+      {/* Pure 2D Warm Collectible Stacked Outer Shell (ZERO backdrop-filter, ZERO CSS blur) */}
       <div
         className="relative w-full max-w-[376px] max-h-[85dvh] rounded-[28px] overflow-hidden flex flex-col p-3.5"
         style={{
           background:
-            'radial-gradient(ellipse 64% 38% at 14% 6%, rgba(254, 243, 199, 0.16), transparent 66%), radial-gradient(ellipse 72% 48% at 88% 92%, rgba(139, 92, 246, 0.24), transparent 70%), radial-gradient(ellipse 52% 38% at 78% 12%, rgba(34, 211, 238, 0.11), transparent 66%), linear-gradient(166deg, rgba(24, 16, 48, 0.92) 0%, rgba(11, 7, 24, 0.96) 58%, rgba(6, 4, 14, 0.98) 100%)',
-          borderTop: '1.5px solid rgba(255, 236, 179, 0.66)',
-          borderLeft: '1.5px solid rgba(253, 230, 138, 0.42)',
-          borderRight: '1.5px solid rgba(167, 139, 250, 0.5)',
-          borderBottom: '1.5px solid rgba(34, 211, 238, 0.45)',
+            'radial-gradient(ellipse 64% 38% at 14% 6%, rgba(255, 212, 121, 0.16), transparent 66%), radial-gradient(ellipse 72% 48% at 88% 92%, rgba(242, 107, 122, 0.16), transparent 70%), radial-gradient(ellipse 52% 38% at 78% 12%, rgba(107, 203, 239, 0.08), transparent 66%), linear-gradient(166deg, #271E30 0%, #1E1626 58%, #16111D 100%)',
+          borderTop: '1.5px solid rgba(255, 246, 233, 0.56)',
+          borderLeft: '1.5px solid rgba(255, 212, 121, 0.36)',
+          borderRight: '1.5px solid rgba(184, 169, 201, 0.3)',
+          borderBottom: '1.5px solid rgba(245, 185, 74, 0.38)',
           boxShadow:
-            'inset 0 1.5px 0 rgba(255, 255, 255, 0.34), inset -2px -3px 0 rgba(3, 1, 10, 0.85), 0 22px 40px rgba(1, 0, 6, 0.96)',
+            'inset 0 1.5px 0 rgba(255, 246, 233, 0.28), inset -2px -3px 0 rgba(12, 8, 16, 0.8), 6px 10px 0 rgba(10, 7, 14, 0.92)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 1 Single Subtle Solid Drifting Caustic Blob (paused when closed/lite) */}
+        {/* 1 Single Subtle Solid Drifting Caustic Blob */}
         <div
           aria-hidden="true"
           className="animate-mail-caustic pointer-events-none absolute -top-10 -left-10 w-[210px] h-[150px] rounded-full"
           style={{
             background:
-              'radial-gradient(ellipse at center, rgba(168, 85, 247, 0.28) 0%, rgba(34, 211, 238, 0.14) 55%, transparent 78%)',
+              'radial-gradient(ellipse at center, rgba(245, 185, 74, 0.22) 0%, rgba(242, 107, 122, 0.12) 55%, transparent 78%)',
           }}
         />
 
@@ -434,46 +436,46 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
           style={{
             clipPath: 'polygon(0 0, 92% 0, 62% 100%, 0 64%)',
             background:
-              'linear-gradient(170deg, rgba(255, 255, 255, 0.12) 0%, rgba(254, 243, 199, 0.04) 54%, transparent 100%)',
+              'linear-gradient(170deg, rgba(255, 246, 233, 0.1) 0%, rgba(255, 212, 121, 0.04) 54%, transparent 100%)',
           }}
         />
 
-        {/* Chromatic Wet Meniscus Top-Left Edge + 2 Specular White Droplets */}
+        {/* Warm Meniscus Top-Left Edge + 2 Specular Droplets */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute top-0 left-[6%] right-[14%] h-[2px] rounded-full"
           style={{
             background:
-              'linear-gradient(90deg, rgba(255, 251, 235, 0.92) 0%, rgba(253, 224, 71, 0.65) 40%, rgba(168, 85, 247, 0.45) 75%, transparent 100%)',
+              'linear-gradient(90deg, rgba(255, 246, 233, 0.88) 0%, rgba(255, 212, 121, 0.65) 45%, rgba(242, 107, 122, 0.4) 80%, transparent 100%)',
           }}
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-2.5 left-4 w-2 h-1 rounded-full bg-white/85"
+          className="pointer-events-none absolute top-2.5 left-4 w-2 h-1 rounded-full bg-[#FFF6E9]/85"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-3.5 left-7 w-1 h-1 rounded-full bg-[#FEF3C7]/85"
+          className="pointer-events-none absolute top-3.5 left-7 w-1 h-1 rounded-full bg-[#FFD479]/85"
         />
 
         {/* Header */}
-        <div className="relative z-10 flex items-center justify-between gap-2 pb-2.5 border-b border-white/12 shrink-0">
+        <div className="relative z-10 flex items-center justify-between gap-2 pb-2.5 border-b border-[#FFF6E9]/12 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="df-mini-well w-9 h-9 rounded-2xl flex items-center justify-center shrink-0">
               <MailboxEnvelopeIcon unread={unreadCount > 0} className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h2 className="rpg-engraved-title text-[13.5px] font-black tracking-wider text-[#FFF4DF] uppercase leading-tight truncate">
+                <h2 className="rpg-engraved-title text-[13.5px] font-black tracking-wider text-[#FFF6E9] uppercase leading-tight truncate">
                   ASCENDED MAILBOX
                 </h2>
                 {unreadCount > 0 && (
-                  <span className="rounded-full px-1.5 py-[1px] bg-[#2A1806] border border-[#F59E0B] text-[8.5px] font-black text-[#FDE68A] tabular-nums shrink-0">
+                  <span className="rounded-full px-1.5 py-[1px] bg-[#352514] border border-[#F5B94A] text-[8.5px] font-black text-[#FFD479] tabular-nums shrink-0">
                     {unreadCount} NEW
                   </span>
                 )}
               </div>
-              <p className="text-[10px] font-bold text-[#C4B5FD] tabular-nums">
+              <p className="text-[10px] font-bold text-[#B8A9C9] tabular-nums">
                 {unreadCount > 0
                   ? `${unreadCount} unread dispatch${unreadCount === 1 ? '' : 'es'}`
                   : `${sorted.length} saved message${sorted.length === 1 ? '' : 's'}`}
@@ -500,13 +502,13 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
               data-testid="mailbox-refresh-btn"
               disabled={loading || pullRefreshing}
               onClick={triggerRefreshWithRipple}
-              className="relative overflow-hidden df-mini-well rounded-full px-3 py-1 text-[9.5px] font-black text-[#67E8F9] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform disabled:opacity-50"
+              className="relative overflow-hidden df-mini-well rounded-full px-3 py-1 text-[9.5px] font-black text-[#6BCBEF] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform disabled:opacity-50"
             >
               {refreshRippleKey > 0 && (
                 <span
                   key={refreshRippleKey}
                   aria-hidden="true"
-                  className="animate-mail-ripple pointer-events-none absolute inset-0 rounded-full border border-[#67E8F9]"
+                  className="animate-mail-ripple pointer-events-none absolute inset-0 rounded-full border border-[#6BCBEF]"
                 />
               )}
               <span>{loading || pullRefreshing ? 'Syncing...' : 'Refresh'}</span>
@@ -516,7 +518,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 type="button"
                 data-testid="mailbox-toggle-stack-btn"
                 onClick={() => setExpanded((v) => !v)}
-                className="df-mini-well rounded-full px-2.5 py-1 text-[9.5px] font-black text-[#E9D5FF] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
+                className="df-mini-well rounded-full px-2.5 py-1 text-[9.5px] font-black text-[#FFF6E9] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
               >
                 {expanded ? 'Stack' : `Fan (${sorted.length})`}
               </button>
@@ -528,13 +530,13 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             data-testid="mailbox-mark-all-btn"
             disabled={unreadCount === 0}
             onClick={handleMarkAllAnimated}
-            className="rounded-full px-3 py-1 bg-[#2A1806] border border-[#F59E0B]/70 text-[9.5px] font-black text-[#FDE68A] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform disabled:opacity-40"
+            className="rounded-full px-3 py-1 bg-[#352514] border border-[#F5B94A]/70 text-[9.5px] font-black text-[#FFD479] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform disabled:opacity-40"
           >
             Mark All Read
           </button>
         </div>
 
-        {/* Pull-to-refresh Glass Spinner Disc */}
+        {/* Pull-to-refresh Spinner Disc */}
         {(pullOffset > 6 || pullRefreshing) && (
           <div
             aria-hidden="true"
@@ -545,10 +547,10 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             }}
           >
             <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4 animate-pack-ring-spin">
-              <circle cx="12" cy="12" r="9" stroke="#22D3EE" strokeOpacity="0.25" strokeWidth="2.5" />
-              <circle cx="12" cy="12" r="9" stroke="#67E8F9" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="24 34" />
+              <circle cx="12" cy="12" r="9" stroke="#6BCBEF" strokeOpacity="0.25" strokeWidth="2.5" />
+              <circle cx="12" cy="12" r="9" stroke="#6BCBEF" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="24 34" />
             </svg>
-            <span className="text-[9px] font-black tracking-widest text-[#A5F3FC] uppercase">
+            <span className="text-[9px] font-black tracking-widest text-[#CFEFFF] uppercase">
               {pullRefreshing ? 'Syncing Vault...' : pullOffset >= 32 ? 'Release to Sync' : 'Pull to Refresh'}
             </span>
           </div>
@@ -571,8 +573,8 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
           {sorted.length === 0 ? (
             <div className="py-10 px-4 flex flex-col items-center text-center gap-2">
               <MailboxEnvelopeIcon className="w-11 h-11 opacity-55" />
-              <p className="text-xs font-extrabold text-[#E2D9F3]">Mailbox Empty</p>
-              <p className="text-[10.5px] font-medium text-[#94A3B8] max-w-[240px]">
+              <p className="text-xs font-extrabold text-[#FFF6E9]">Mailbox Empty</p>
+              <p className="text-[10.5px] font-medium text-[#B8A9C9] max-w-[240px]">
                 Admin gifts, new card releases, Store grants, rank adjustments, and system dispatches arrive here live.
               </p>
             </div>
@@ -584,7 +586,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
               <button
                 type="button"
                 onClick={() => setExpanded(true)}
-                className="self-center rounded-full px-3.5 py-1 bg-[#1B1136] border border-[#A855F7]/60 text-[9.5px] font-black tracking-wider text-[#E9D5FF] uppercase cursor-pointer active:scale-95 transition-transform"
+                className="self-center rounded-full px-3.5 py-1 bg-[#2B2036] border border-[#F5B94A]/55 text-[9.5px] font-black tracking-wider text-[#FFF6E9] uppercase cursor-pointer active:scale-95 transition-transform"
               >
                 {stackDepthExtra > 0
                   ? `+${stackDepthExtra} more • Fan all ${sorted.length} messages`
@@ -599,14 +601,14 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
         </div>
       </div>
 
-      {/* Sculpted Liquid-Glass Card Preview Modal (for NEW_CARD notifications) */}
+      {/* Warm Collectible Card Preview Modal (for NEW_CARD notifications) */}
       {previewCard && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={`${previewCard.name} Preview`}
           data-testid="mailbox-card-preview-modal"
-          className="absolute inset-0 z-60 bg-[#030108]/92 flex items-center justify-center p-4 animate-window-enter"
+          className="absolute inset-0 z-60 bg-[#141117]/92 flex items-center justify-center p-4 animate-window-enter"
           onClick={(e) => {
             e.stopPropagation();
             setPreviewCard(null);
@@ -616,18 +618,18 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             className="relative overflow-hidden rounded-[26px] p-4 flex flex-col items-center gap-3 max-w-[304px] w-full animate-mail-stack-spring"
             style={{
               background:
-                'radial-gradient(ellipse 68% 42% at 14% 8%, rgba(254, 243, 199, 0.14), transparent 64%), radial-gradient(ellipse 72% 48% at 88% 92%, rgba(56, 189, 248, 0.18), transparent 70%), linear-gradient(166deg, rgba(26, 18, 52, 0.96) 0%, rgba(9, 6, 20, 0.99) 100%)',
-              borderTop: '1.5px solid rgba(254, 243, 199, 0.72)',
-              borderLeft: '1px solid rgba(253, 230, 138, 0.44)',
-              borderRight: '1px solid rgba(167, 139, 250, 0.48)',
-              borderBottom: '1.5px solid rgba(56, 189, 248, 0.56)',
+                'radial-gradient(ellipse 68% 42% at 14% 8%, rgba(255, 212, 121, 0.14), transparent 64%), radial-gradient(ellipse 72% 48% at 88% 92%, rgba(242, 107, 122, 0.15), transparent 70%), linear-gradient(166deg, #271E30 0%, #18131E 100%)',
+              borderTop: '1.5px solid rgba(255, 246, 233, 0.65)',
+              borderLeft: '1px solid rgba(255, 212, 121, 0.44)',
+              borderRight: '1px solid rgba(184, 169, 201, 0.34)',
+              borderBottom: '1.5px solid rgba(245, 185, 74, 0.5)',
               boxShadow:
-                'inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 22px 42px rgba(1, 0, 5, 0.96)',
+                'inset 0 1px 0 rgba(255, 246, 233, 0.28), 6px 10px 0 rgba(10, 7, 14, 0.94)',
             }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-full flex items-center justify-between gap-2">
-              <span className="rounded-full px-2.5 py-0.5 bg-[#2A1806] border border-[#F59E0B] text-[9px] font-black tracking-wider text-[#FDE68A] uppercase">
+              <span className="rounded-full px-2.5 py-0.5 bg-[#352514] border border-[#F5B94A] text-[9px] font-black tracking-wider text-[#FFD479] uppercase">
                 NEW CARD RELEASE
               </span>
               <button
@@ -657,9 +659,9 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
               size="hero"
             />
 
-            <p className="text-[10.5px] font-bold text-[#CBD5E1] text-center">
+            <p className="text-[10.5px] font-bold text-[#B8A9C9] text-center">
               {previewCard.rarity} • {previewCard.special} • Supply:{' '}
-              <span className="text-[#FDE68A] tabular-nums">
+              <span className="text-[#FFD479] tabular-nums">
                 {previewCard.existingCount ?? 0} / {previewCard.maxSupply ?? '∞'}
               </span>
             </p>
