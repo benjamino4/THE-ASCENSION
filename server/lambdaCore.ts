@@ -157,6 +157,7 @@ export {
   pickRankMatchedBot,
   pushPlayerMailboxNotification,
   repairPlayerCardOnServer,
+  selectStarterCardsFromRegistry,
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
   upsertPlayerLeaderboardEntry,
@@ -166,3 +167,12 @@ export {
 export {
   handleTelegramWebhookUpdate,
 } from './telegramBot.ts';
+export {
+  WS_CONSTANTS,
+  buildWsBattleSnapshotForPlayer,
+  createSharedPvpBattleRecord,
+  getRankBracket,
+  handleWsDisconnectForPlayer,
+  handleWsReconnectForPlayer,
+  processWsAction,
+} from './wsCore.ts';

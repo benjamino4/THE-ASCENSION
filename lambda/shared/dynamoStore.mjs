@@ -197,6 +197,7 @@ function extractConfigPartition(db) {
 function extractCardsPartition(db) {
   return {
     global_cards: db.global_cards,
+    global_cards_initialized: Boolean(db.global_cards_initialized),
     effect_registry: db.effect_registry,
     skill_registry: db.skill_registry,
   };
@@ -535,9 +536,15 @@ export class DynamoLambdaStore {
       shadow_cards,
       player_mailboxes,
       global_cards:
-        cardsData.global_cards && Object.keys(cardsData.global_cards).length > 0
-          ? cardsData.global_cards
-          : defaults.global_cards,
+        cardsData.global_cards_initialized
+          ? (cardsData.global_cards ?? {})
+          : cardsData.global_cards && Object.keys(cardsData.global_cards).length > 0
+            ? cardsData.global_cards
+            : defaults.global_cards,
+      global_cards_initialized: Boolean(
+        cardsData.global_cards_initialized ||
+          (cardsData.global_cards && Object.keys(cardsData.global_cards).length > 0),
+      ),
       effect_registry:
         cardsData.effect_registry && Object.keys(cardsData.effect_registry).length > 0
           ? cardsData.effect_registry

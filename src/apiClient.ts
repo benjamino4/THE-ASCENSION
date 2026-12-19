@@ -152,6 +152,10 @@ function readStoredSessionToken(): string {
   }
 }
 
+export function getActiveSessionToken(): string {
+  return readStoredSessionToken();
+}
+
 export function clearLocalSessionToken(): void {
   cachedLocalSessionToken = null;
   if (typeof window !== 'undefined') {

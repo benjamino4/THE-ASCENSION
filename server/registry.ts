@@ -34,6 +34,7 @@ export interface GlobalCardRecord extends Omit<ShadowCard, 'equipped'> {
   existingCount?: number;
   effectParams?: EffectParams;
   shadowExtractable: boolean;
+  isStarter?: boolean;
   active: boolean;
   created_by: string;
   created_at: string;
@@ -303,6 +304,7 @@ export function createDefaultGlobalCards(): Record<string, GlobalCardRecord> {
       maxSupply: card.maxSupply ?? null,
       mintedCount: card.mintedCount ?? 0,
       shadowExtractable: card.shadowExtractable ?? card.rarity !== 'SHADOW',
+      isStarter: false,
       active: true,
       created_by: 'SYSTEM',
       created_at: now,
@@ -673,6 +675,7 @@ export function validateAndBuildCard(
 
   const shadowExtractable =
     raw.shadowExtractable !== undefined ? Boolean(raw.shadowExtractable) : rarity !== 'SHADOW';
+  const isStarter = Boolean(raw.isStarter ?? raw.starter);
 
   let maxSupply: number | null = null;
   if (raw.maxSupply !== undefined && raw.maxSupply !== null && raw.maxSupply !== '' && String(raw.maxSupply).toLowerCase() !== 'unlimited') {
@@ -760,6 +763,7 @@ export function validateAndBuildCard(
       mintedCount,
       existingCount,
       shadowExtractable,
+      isStarter,
       active: true,
       created_by: adminId,
       created_at: now,

@@ -57,6 +57,9 @@ jobs:
               'lambda/nightly-learning/index.mjs',
               'lambda/pack-open/index.mjs',
               'lambda/store/index.mjs',
+              'lambda/ws-connect/index.mjs',
+              'lambda/ws-disconnect/index.mjs',
+              'lambda/ws-sendAction/index.mjs',
               'lambda/shared/dynamoStore.mjs',
             ];
             let missing = 0;

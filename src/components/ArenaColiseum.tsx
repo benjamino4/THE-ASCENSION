@@ -70,8 +70,10 @@ import { CircularPlayerHpRing } from './CircularPlayerHpRing';
 import { RpgCard } from './RpgCard';
 import { TornPaperRip } from './TornPaperRip';
 import { CardVectorIllustration } from './CardIllustrations';
+import { wsClient } from '../wsClient';
 import { ArenaSkillBubbles, SkillActivationFxOverlay } from './ArenaSkillBubbles';
 import { DuelResultScreen } from './DuelResultScreen';
+import { LatencyPill } from './LatencyPill';
 import { ShockwaveBurst } from './ShockwaveFx';
 
 type SpiritAnimState = 'idle' | 'lunge' | 'guard' | 'cast' | 'hit' | 'shatter';
@@ -1056,6 +1058,14 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const [skillNowMs, setSkillNowMs] = useState<number>(() => Date.now());
   const [activatingSkillId, setActivatingSkillId] = useState<string | null>(null);
   const [activeSkillFx, setActiveSkillFx] = useState<DuelSkillActivationRecord | null>(null);
+  const [wsOppAssignedCount, setWsOppAssignedCount] = useState<number>(0);
+  const [wsOppLocked, setWsOppLocked] = useState<boolean>(false);
+  const [wsSelfLocked, setWsSelfLocked] = useState<boolean>(false);
+  const [wsOppDisconnected, setWsOppDisconnected] = useState<boolean>(false);
+  const [wsGraceEndsAt, setWsGraceEndsAt] = useState<number | null>(null);
+  const isLivePvp = opponent?.type === 'PLAYER' && Boolean(matchedBattle?.battleId);
+  const serverTurnEndsAtRef = useRef<number | null>(null);
+  const serverClockOffsetRef = useRef<number>(0);
   const skillFxTimerRef = useRef<number | null>(null);
   const prevGraveCountRef = useRef({ player: 0, opponent: 0 });
   const outcomeAppliedRef = useRef(false);
@@ -1149,6 +1159,148 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     };
   }, [mode, fromScenario, isFinalTrial, botId, matchedBattle?.battleId]);
 
+  // Real-time WebSocket push subscription for live multiplayer & ping/latency
+  useEffect(() => {
+    const activeBattleId = matchedBattle?.battleId ?? serverSessionRef.current?.battleId ?? null;
+    wsClient.connect();
+    if (activeBattleId) {
+      wsClient.setActiveBattleId(activeBattleId);
+      wsClient.send({ type: 'join_battle', battleId: activeBattleId });
+    }
+
+    const applyPushedClash = (ev: Record<string, unknown>) => {
+      const clashedDuel = ev.clashedDuel as ColiseumDuelState | undefined;
+      const nextDuel = ev.nextDuel as ColiseumDuelState | undefined;
+      const serverPlayer = (ev.player as PlayerState | undefined) ?? player;
+      if (!clashedDuel || !nextDuel) return;
+      if (typeof ev.countdownEndsAt === 'number') {
+        serverTurnEndsAtRef.current = ev.countdownEndsAt;
+      }
+      setWsSelfLocked(false);
+      setWsOppLocked(false);
+      setWsOppAssignedCount(0);
+      submittingPhaseRef.current = false;
+
+      pendingTurnRef.current = {
+        clashedDuel,
+        nextDuel,
+        serverPlayer,
+        rewardsBlocked: Boolean(ev.rewardsBlocked),
+      };
+
+      const revealedPlayerForm = clashedDuel.lastClash?.playerFormation ?? null;
+      const revealedOppForm = clashedDuel.lastClash?.opponentFormation ?? null;
+      const deployedIds = new Set(
+        revealedPlayerForm
+          ? ROLE_SLOTS.map((r) => revealedPlayerForm[r]?.id).filter((id): id is string => Boolean(id))
+          : [],
+      );
+
+      setDuel((prev) => ({
+        ...prev,
+        phase: 'REVEAL',
+        playerHand: prev.playerHand.filter((c) => !deployedIds.has(c.id)),
+        pendingPlayerFormation: revealedPlayerForm,
+        pendingOpponentFormation: revealedOppForm,
+        combatLog: [
+          'Both commanders lock formations — REVEALING...',
+          'WARRIOR · SENTINEL · MAGE prepare simultaneous clash!',
+        ],
+      }));
+    };
+
+    const unsubState = wsClient.on('state_update', (ev) => {
+      const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
+      const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+      if (curBid && bid && bid !== curBid) return;
+      if (typeof ev.serverNowMs === 'number') {
+        serverClockOffsetRef.current = ev.serverNowMs - Date.now();
+      }
+      if (typeof ev.countdownEndsAt === 'number') {
+        serverTurnEndsAtRef.current = ev.countdownEndsAt;
+      }
+      if (typeof ev.opponentAssignedCount === 'number') {
+        setWsOppAssignedCount(ev.opponentAssignedCount);
+      }
+      if (typeof ev.opponentLocked === 'boolean') {
+        setWsOppLocked(ev.opponentLocked);
+      }
+      if (typeof ev.selfLocked === 'boolean') {
+        setWsSelfLocked(ev.selfLocked);
+      }
+      if (typeof ev.opponentDisconnected === 'boolean') {
+        setWsOppDisconnected(ev.opponentDisconnected);
+        setWsGraceEndsAt(typeof ev.disconnectGraceEndsAt === 'number' ? ev.disconnectGraceEndsAt : null);
+      }
+      if (ev.duel && typeof ev.duel === 'object' && duelRef.current.phase === 'PLANNING' && !wsSelfLocked) {
+        setDuel(ev.duel as ColiseumDuelState);
+      }
+    });
+
+    const unsubClash = wsClient.on('clash_resolved', (ev) => {
+      const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
+      const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+      if (curBid && bid && bid !== curBid) return;
+      applyPushedClash(ev);
+    });
+
+    const unsubEnd = wsClient.on('battle_end', (ev) => {
+      const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
+      const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+      if (curBid && bid && bid !== curBid) return;
+      if (ev.forfeit && ev.nextDuel) {
+        const serverPlayer = (ev.player as PlayerState | undefined) ?? player;
+        pendingTurnRef.current = {
+          clashedDuel: ev.nextDuel as ColiseumDuelState,
+          nextDuel: ev.nextDuel as ColiseumDuelState,
+          serverPlayer,
+          rewardsBlocked: false,
+        };
+        setDuel(ev.nextDuel as ColiseumDuelState);
+        setWsOppDisconnected(false);
+        setWsGraceEndsAt(null);
+      }
+    });
+
+    const unsubSupply = wsClient.on('supply_updated', (ev) => {
+      const updates = Array.isArray(ev.updates)
+        ? (ev.updates as Array<{ cardId: string; existingCount: number; maxSupply: number | null }>)
+        : [];
+      if (updates.length === 0) return;
+      const byId = new Map(updates.map((u) => [u.cardId, u]));
+      setPlayer((prev) => ({
+        ...prev,
+        deck: prev.deck.map((c) => {
+          const hit = byId.get(c.sourceCardId ?? c.id);
+          return hit ? { ...c, existingCount: hit.existingCount, maxSupply: hit.maxSupply } : c;
+        }),
+      }));
+    });
+
+    const unsubOppDisc = wsClient.on('opponent_disconnected', (ev) => {
+      setWsOppDisconnected(true);
+      setWsGraceEndsAt(typeof ev.graceEndsAt === 'number' ? ev.graceEndsAt : Date.now() + 20_000);
+      onNotice('Opponent reconnecting...');
+    });
+
+    const unsubOppRec = wsClient.on('opponent_reconnected', () => {
+      setWsOppDisconnected(false);
+      setWsGraceEndsAt(null);
+      onNotice('Opponent reconnected!');
+    });
+
+    return () => {
+      unsubState();
+      unsubClash();
+      unsubEnd();
+      unsubSupply();
+      unsubOppDisc();
+      unsubOppRec();
+      wsClient.setActiveBattleId(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchedBattle?.battleId]);
+
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -1161,6 +1313,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   }, [onBase, onClose, graveyardModalSide]);
 
   const enqueueSlotsSync = (slots: Partial<Record<RoleSlot, string | null>>) => {
+    const liveBattleId = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+    if (isLivePvp && liveBattleId) {
+      wsClient.send({ type: 'assign_slots', battleId: liveBattleId, slots });
+      return;
+    }
     assignQueueRef.current = assignQueueRef.current
       .then(async () => {
         await battleReadyPromiseRef.current;
@@ -1179,6 +1336,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     reserveCardId: string;
     handCardId?: string | null;
   }) => {
+    const liveBattleId = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+    if (isLivePvp && liveBattleId) {
+      wsClient.send({
+        type: payload.op === 'swap' ? 'phase2_swap' : 'phase2_tribute',
+        battleId: liveBattleId,
+        reserveCardId: payload.reserveCardId,
+        handCardId: payload.handCardId,
+      });
+      return;
+    }
     assignQueueRef.current = assignQueueRef.current
       .then(async () => {
         await battleReadyPromiseRef.current;
@@ -1215,6 +1382,23 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       let nextDuel: ColiseumDuelState;
       let serverPlayer: PlayerState = player;
       let rewardsBlocked = false;
+
+      if (isLivePvp && session) {
+        // Real-time PvP: push end_phase over WebSocket; server resolves once both lock or timeout fires
+        setWsSelfLocked(true);
+        const sent = wsClient.send({
+          type: 'end_phase',
+          battleId: session.battleId,
+          turn: cur.turn,
+          slots: slotsPayload,
+          timeoutAutoAssign,
+        });
+        if (sent) {
+          onNotice(wsOppLocked ? 'Resolving simultaneous clash...' : 'Formation locked — waiting for opponent...');
+          return;
+        }
+        setWsSelfLocked(false);
+      }
 
       if (session) {
         const res = await endServerBattlePhase({
@@ -1325,27 +1509,28 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     }
   };
 
-  // 40s Planning Countdown
+  // Planning Countdown (server timestamp authoritative in live PvP)
   useEffect(() => {
     if (duel.phase !== 'PLANNING' || initializingBattle) return;
-    setSecondsLeft(TURN_TIMER_SECONDS);
+    if (!serverTurnEndsAtRef.current || !isLivePvp) {
+      serverTurnEndsAtRef.current = Date.now() + serverClockOffsetRef.current + TURN_TIMER_SECONDS * 1000;
+    }
 
-    const interval = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(interval);
-          if (duelRef.current.phase === 'PLANNING') {
-            onNotice('Time out — auto-assigned best-fit formation.');
-            void submitEndPhaseToServer(true);
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    const updateTimer = () => {
+      const endsAt = serverTurnEndsAtRef.current;
+      if (!endsAt) return;
+      const remaining = Math.max(0, Math.ceil((endsAt - (Date.now() + serverClockOffsetRef.current)) / 1000));
+      setSecondsLeft(remaining);
+      if (remaining <= 0 && duelRef.current.phase === 'PLANNING') {
+        onNotice('Time out — auto-assigned best-fit formation.');
+        void submitEndPhaseToServer(true);
+      }
+    };
+    updateTimer();
+    const interval = window.setInterval(updateTimer, 250);
 
     return () => window.clearInterval(interval);
-  }, [duel.phase, duel.turn, initializingBattle]);
+  }, [duel.phase, duel.turn, initializingBattle, isLivePvp]);
 
   // Stage A: Simultaneous 3D flip upon entering REVEAL
   useEffect(() => {
@@ -1941,6 +2126,39 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     : ''}
                 </p>
               </div>
+            ) : wsOppDisconnected ? (
+              <div
+                data-testid="opp-disconnect-banner"
+                className="arena-turn-pill rounded-full px-3 py-1 border border-[#F5B94A]/70 flex items-center gap-2 text-[9px] font-extrabold text-[#FFE9B8]"
+              >
+                <span>Opponent reconnecting...</span>
+                {wsGraceEndsAt !== null && Date.now() >= wsGraceEndsAt && (
+                  <button
+                    type="button"
+                    data-testid="claim-forfeit-btn"
+                    onClick={() => {
+                      const bid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+                      if (bid) wsClient.send({ type: 'claim_forfeit', battleId: bid });
+                    }}
+                    className="rounded-full px-2 py-0.5 bg-[#3DDC97] text-[#11151B] font-black text-[8px] cursor-pointer"
+                  >
+                    CLAIM WIN
+                  </button>
+                )}
+              </div>
+            ) : wsSelfLocked ? (
+              <div className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#6BCBEF]/65 text-[8.5px] font-extrabold tracking-wide text-[#CFF2FF]">
+                Locked — waiting for opponent...
+              </div>
+            ) : isLivePvp && (wsOppAssignedCount > 0 || wsOppLocked) ? (
+              <div
+                data-testid="opp-live-status"
+                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#F5B94A]/50 text-[8.5px] font-extrabold text-[#FFD479]"
+              >
+                {wsOppLocked
+                  ? 'Opponent locked formation'
+                  : `Opponent slotted ${wsOppAssignedCount}/3`}
+              </div>
             ) : escalationActive ? (
               <span className="rounded-full px-2 py-[1px] bg-[#6E2233] border border-[#FFD479]/65 text-[7px] font-black text-[#FFF6E9] uppercase whitespace-nowrap">
                 ESCALATION · T3 +2 WAR · +1 MAG · +2 SEN
@@ -2162,14 +2380,17 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             />
 
             <div className="flex flex-col gap-1">
-              <div className="arena-capsule-player rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[9px] leading-none whitespace-nowrap">
-                <span className="font-extrabold text-[#FFF6E9] max-w-[74px] truncate">
-                  {player.username}
-                </span>
-                <span className="text-[#FFF6E9]/35" aria-hidden="true">·</span>
-                <span className="font-extrabold text-[#2BE07A] tabular-nums">
-                  {assignedCount}/3
-                </span>
+              <div className="flex items-center gap-1.5">
+                <div className="arena-capsule-player rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[9px] leading-none whitespace-nowrap">
+                  <span className="font-extrabold text-[#FFF6E9] max-w-[74px] truncate">
+                    {player.username}
+                  </span>
+                  <span className="text-[#FFF6E9]/35" aria-hidden="true">·</span>
+                  <span className="font-extrabold text-[#2BE07A] tabular-nums">
+                    {assignedCount}/3
+                  </span>
+                </div>
+                <LatencyPill />
               </div>
 
               {/* Left Chunky Circle Action Buttons */}

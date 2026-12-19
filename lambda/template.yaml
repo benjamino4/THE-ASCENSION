@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: The Ascended — Serverless AWS Lambda ESM Backend + DynamoDB
+Description: The Ascended — Serverless AWS Lambda ESM Backend + DynamoDB + API Gateway WebSocket
 
 Parameters:
   TelegramBotToken:
@@ -45,6 +45,10 @@ Globals:
       Variables:
         NODE_ENV: production
         DYNAMODB_TABLE_NAME: !Ref AscendedTable
+        CONNECTIONS_TABLE_NAME: !Ref ConnectionsTable
+        MATCHMAKING_QUEUE_TABLE_NAME: !Ref MatchmakingQueueTable
+        BATTLES_TABLE_NAME: !Ref BattlesTable
+        WS_API_ENDPOINT: !Sub 'https://${AscendedWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/prod'
         TELEGRAM_BOT_TOKEN: !Ref TelegramBotToken
         ADMIN_TELEGRAM_IDS: !Ref AdminTelegramIds
         ADMIN_GROUP_CHAT_ID: !Ref AdminGroupChatId
@@ -68,6 +72,230 @@ Resources:
         - AttributeName: sk
           KeyType: RANGE
 
+  ConnectionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: TheAscendedConnections
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+        - AttributeName: playerId
+          AttributeType: S
+        - AttributeName: telegramId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: playerId-index
+          KeySchema:
+            - AttributeName: playerId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+        - IndexName: telegramId-index
+          KeySchema:
+            - AttributeName: telegramId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  MatchmakingQueueTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: TheAscendedMatchmakingQueue
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  BattlesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: TheAscendedBattles
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  # API Gateway WebSocket API (Real-Time Multiplayer Push)
+  AscendedWebSocketApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: TheAscendedWebSocketApi
+      ProtocolType: WEBSOCKET
+      RouteSelectionExpression: $request.body.action
+
+  WsConnectFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: ws-connect/index.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AscendedTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ConnectionsTable
+
+  WsDisconnectFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: ws-disconnect/index.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AscendedTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ConnectionsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref MatchmakingQueueTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref BattlesTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - execute-api:ManageConnections
+              Resource: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/prod/POST/@connections/*'
+
+  WsSendActionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: ws-sendAction/index.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AscendedTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ConnectionsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref MatchmakingQueueTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref BattlesTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - execute-api:ManageConnections
+              Resource: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/prod/POST/@connections/*'
+
+  WsConnectIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref AscendedWebSocketApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${WsConnectFunction.Arn}/invocations'
+
+  WsDisconnectIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref AscendedWebSocketApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${WsDisconnectFunction.Arn}/invocations'
+
+  WsSendActionIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref AscendedWebSocketApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${WsSendActionFunction.Arn}/invocations'
+
+  WsConnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref AscendedWebSocketApi
+      RouteKey: $connect
+      AuthorizationType: NONE
+      Target: !Sub 'integrations/${WsConnectIntegration}'
+
+  WsDisconnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref AscendedWebSocketApi
+      RouteKey: $disconnect
+      AuthorizationType: NONE
+      Target: !Sub 'integrations/${WsDisconnectIntegration}'
+
+  WsSendActionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref AscendedWebSocketApi
+      RouteKey: sendAction
+      AuthorizationType: NONE
+      Target: !Sub 'integrations/${WsSendActionIntegration}'
+
+  WsDefaultRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref AscendedWebSocketApi
+      RouteKey: $default
+      AuthorizationType: NONE
+      Target: !Sub 'integrations/${WsSendActionIntegration}'
+
+  WsConnectPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref WsConnectFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/*'
+
+  WsDisconnectPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref WsDisconnectFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/*'
+
+  WsSendActionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref WsSendActionFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/*'
+
+  WsDeployment:
+    Type: AWS::ApiGatewayV2::Deployment
+    DependsOn:
+      - WsConnectRoute
+      - WsDisconnectRoute
+      - WsSendActionRoute
+      - WsDefaultRoute
+    Properties:
+      ApiId: !Ref AscendedWebSocketApi
+
+  WsStageProd:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref AscendedWebSocketApi
+      StageName: prod
+      DeploymentId: !Ref WsDeployment
+
   BattleEngineFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -75,6 +303,15 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref AscendedTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ConnectionsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref BattlesTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - execute-api:ManageConnections
+              Resource: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/prod/POST/@connections/*'
       Events:
         BattleApi:
           Type: HttpApi
@@ -181,7 +418,16 @@ Resources:
 
 Outputs:
   HttpApiUrl:
-    Description: API Gateway endpoint URL
+    Description: API Gateway HTTP endpoint URL
     Value: !Sub 'https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+  WebSocketApiUrl:
+    Description: API Gateway WebSocket prod endpoint URL
+    Value: !Sub 'wss://${AscendedWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/prod'
   DynamoTableName:
     Value: !Ref AscendedTable
+  ConnectionsTableName:
+    Value: !Ref ConnectionsTable
+  MatchmakingQueueTableName:
+    Value: !Ref MatchmakingQueueTable
+  BattlesTableName:
+    Value: !Ref BattlesTable

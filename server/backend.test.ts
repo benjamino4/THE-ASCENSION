@@ -1640,21 +1640,20 @@ test('Phase 2 deck integrity blocks unowned/unequipped Shadow cards across match
       'X-Device-Fingerprint': 'fp-integrity-1',
     };
 
-    // Unequip c1 (Shadow card) and keep only non-Shadow cards c2, c3, c4, c5 equipped
-    for (const reqBody of [
-      { action: 'toggle', cardId: 'c1' },
-      { action: 'toggle', cardId: 'c4', preferredSlotIdx: 0 },
-      { action: 'toggle', cardId: 'c5', preferredSlotIdx: 3 },
-    ]) {
-      const slotRes = await fetch(`${baseUrl}/api/player/deck-slot`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(reqBody),
-      });
-      assert.equal(slotRes.status, 200);
-    }
+    // Pick actual granted starter cards from the live registry instead of hardcoded c1..c5
+    assert.ok(authJson.player.deck.length >= 4, 'Expected at least 4 active starter cards from registry');
+    const [unequippedCard, equippedA, equippedB, equippedC] = authJson.player.deck;
+    assert.ok(unequippedCard && equippedA && equippedB && equippedC);
 
-    // 1. Matchmaking bot fallback must contain ZERO Shadow cards in playerHand & playerReserve (Phase 2)
+    // Unequip the first card so we can verify owned-but-unequipped cards are blocked server-side
+    const slotRes = await fetch(`${baseUrl}/api/player/deck-slot`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'toggle', cardId: unequippedCard.id }),
+    });
+    assert.equal(slotRes.status, 200);
+
+    // 1. Matchmaking bot fallback must contain ZERO Shadow cards and ZERO unequipped cards in playerHand & playerReserve
     const botMatchRes = await fetch(`${baseUrl}/api/matchmaking/bot-fallback`, {
       method: 'POST',
       headers,
@@ -1668,8 +1667,8 @@ test('Phase 2 deck integrity blocks unowned/unequipped Shadow cards across match
       duel: ReturnType<typeof createBattleStateFromPlayer>;
     };
     const botPool = [...botMatch.duel.playerHand, ...botMatch.duel.playerReserve];
-    assert.equal(botPool.length, 4);
-    assert.equal(botPool.some((c) => c.rarity === 'SHADOW' || c.id === 'c1' || c.id === 'h-igris'), false);
+    assert.equal(botPool.length, authJson.player.deck.length - 1);
+    assert.equal(botPool.some((c) => c.rarity === 'SHADOW' || c.id === unequippedCard.id), false);
 
     // 2. Submitting an unowned card ID to /api/battle/assign -> 400 + ANTI_CHEAT_UNOWNED_CARD_DEPLOY
     const unownedAssign = await fetch(`${baseUrl}/api/battle/assign`, {
@@ -1677,31 +1676,31 @@ test('Phase 2 deck integrity blocks unowned/unequipped Shadow cards across match
       headers,
       body: JSON.stringify({
         battleId: botMatch.battleId,
-        slots: { WARRIOR: 'phantom-shadow-999', SENTINEL: 'c3', MAGE: 'c2' },
+        slots: { WARRIOR: 'phantom-shadow-999', SENTINEL: equippedA.id, MAGE: equippedB.id },
       }),
     });
     assert.equal(unownedAssign.status, 400);
 
-    // Submitting owned-but-unequipped Shadow card (c1) to /api/battle/end-phase -> 400 + anticheat log
+    // Submitting owned-but-unequipped card to /api/battle/end-phase -> 400 + anticheat log
     const unequippedEndPhase = await fetch(`${baseUrl}/api/battle/end-phase`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
         battleId: botMatch.battleId,
-        slots: { WARRIOR: 'c1', SENTINEL: 'c3', MAGE: 'c2' },
+        slots: { WARRIOR: unequippedCard.id, SENTINEL: equippedA.id, MAGE: equippedB.id },
       }),
     });
     assert.equal(unequippedEndPhase.status, 400);
 
-    // Submitting unowned flex reserve card to /api/battle/flex -> 400
+    // Submitting unowned/unequipped flex reserve card to /api/battle/flex -> 400
     const badFlex = await fetch(`${baseUrl}/api/battle/flex`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
         battleId: botMatch.battleId,
         op: 'swap',
-        reserveCardId: 'c1',
-        handCardId: 'c2',
+        reserveCardId: unequippedCard.id,
+        handCardId: equippedB.id,
       }),
     });
     assert.equal(badFlex.status, 400);

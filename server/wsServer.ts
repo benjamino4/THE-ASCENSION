@@ -1,0 +1,323 @@
+import crypto from 'node:crypto';
+import type { Server as HttpServer } from 'node:http';
+import { WebSocket, WebSocketServer } from 'ws';
+import {
+  getTelegramBotToken,
+  validateTelegramInitData,
+  verifySessionToken,
+} from './auth.ts';
+import {
+  createInitialPlayerInDb,
+  hydrateDbDefaults,
+  type ServerStore,
+} from './store.ts';
+import {
+  WS_CONSTANTS,
+  handleWsDisconnectForPlayer,
+  handleWsReconnectForPlayer,
+  processWsAction,
+  type WsClientMessage,
+  type WsOutboundEnvelope,
+  type WsOutgoingEvent,
+} from './wsCore.ts';
+
+interface LiveConnectionMeta {
+  connectionId: string;
+  playerId: string | null;
+  telegramId: string | null;
+  username: string | null;
+  connectedAt: number;
+  lastPingAt: number;
+}
+
+export interface AttachedWsServer {
+  wss: WebSocketServer;
+  broadcastToPlayer: (playerId: string, event: WsOutgoingEvent) => number;
+  close: () => void;
+}
+
+function safeSend(ws: WebSocket, payload: WsOutgoingEvent): boolean {
+  if (ws.readyState !== WebSocket.OPEN) return false;
+  try {
+    ws.send(JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function attachWsServer(
+  httpServer: HttpServer,
+  store: ServerStore,
+  options?: { path?: string },
+): AttachedWsServer {
+  const wsPath = options?.path ?? '/ws';
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: wsPath,
+    maxPayload: 64 * 1024,
+  });
+
+  const conns = new Map<WebSocket, LiveConnectionMeta>();
+  const playerSockets = new Map<string, Set<WebSocket>>();
+  const botFallbackTimers = new Map<string, NodeJS.Timeout>();
+
+  const broadcastToPlayer = (playerId: string, event: WsOutgoingEvent): number => {
+    const sockets = playerSockets.get(playerId);
+    if (!sockets || sockets.size === 0) return 0;
+    let sent = 0;
+    for (const sock of sockets) {
+      if (safeSend(sock, event)) sent += 1;
+    }
+    return sent;
+  };
+
+  const dispatchOutbound = (envelopes: WsOutboundEnvelope[]) => {
+    for (const env of envelopes) {
+      broadcastToPlayer(env.targetPlayerId, env.event);
+    }
+  };
+
+  const clearFallbackTimer = (playerId: string) => {
+    const existing = botFallbackTimers.get(playerId);
+    if (existing) {
+      clearTimeout(existing);
+      botFallbackTimers.delete(playerId);
+    }
+  };
+
+  const scheduleFallbackTimer = (playerId: string, delayMs: number, fromScenario: boolean) => {
+    clearFallbackTimer(playerId);
+    const timer = setTimeout(() => {
+      botFallbackTimers.delete(playerId);
+      void store
+        .runTransaction((db) =>
+          processWsAction(db, playerId, { action: 'bot_fallback', fromScenario }, Date.now()),
+        )
+        .then((res) => {
+          dispatchOutbound(res.outbound);
+        })
+        .catch(() => {});
+    }, Math.max(250, delayMs));
+    timer.unref?.();
+    botFallbackTimers.set(playerId, timer);
+  };
+
+  const authenticateConnection = async (
+    ws: WebSocket,
+    meta: LiveConnectionMeta,
+    creds: { token?: string; initData?: string },
+  ): Promise<boolean> => {
+    const token = typeof creds.token === 'string' ? creds.token.trim() : '';
+    const initData = typeof creds.initData === 'string' ? creds.initData.trim() : '';
+
+    if (token) {
+      const verified = verifySessionToken(token);
+      if (verified.ok) {
+        const playerInfo = await store.readOnly((db) => {
+          hydrateDbDefaults(db);
+          const rec = db.players[verified.payload.sub];
+          return rec && !rec.banned ? rec : null;
+        });
+        if (!playerInfo) {
+          safeSend(ws, { type: 'error', code: 'UNAUTHORIZED', message: 'Invalid or banned session.' });
+          return false;
+        }
+        registerAuthedSocket(ws, meta, playerInfo.player_id, playerInfo.telegram_id, playerInfo.username);
+        return true;
+      }
+    }
+
+    if (initData) {
+      const botToken = getTelegramBotToken();
+      if (botToken) {
+        const check = validateTelegramInitData(initData, botToken);
+        if (check.ok) {
+          const playerInfo = await store.runTransaction((db) => {
+            hydrateDbDefaults(db);
+            return createInitialPlayerInDb(db, {
+              telegramId: check.data.telegramId,
+              username: check.data.username,
+              avatarUrl: check.data.photoUrl ?? null,
+              ip: 'ws',
+              deviceFingerprint: 'ws-telegram',
+              accountAgeDaysEstimate: check.data.accountAgeDaysEstimate,
+            });
+          });
+          if (playerInfo.banned) {
+            safeSend(ws, { type: 'error', code: 'BANNED', message: 'Account is banned.' });
+            return false;
+          }
+          registerAuthedSocket(ws, meta, playerInfo.player_id, playerInfo.telegram_id, playerInfo.username);
+          return true;
+        }
+      }
+    }
+
+    safeSend(ws, { type: 'error', code: 'AUTH_REQUIRED', message: 'Valid session token or Telegram initData required.' });
+    return false;
+  };
+
+  const registerAuthedSocket = (
+    ws: WebSocket,
+    meta: LiveConnectionMeta,
+    playerId: string,
+    telegramId: string,
+    username: string,
+  ) => {
+    if (meta.playerId && meta.playerId !== playerId) {
+      const oldSet = playerSockets.get(meta.playerId);
+      oldSet?.delete(ws);
+      if (oldSet && oldSet.size === 0) playerSockets.delete(meta.playerId);
+    }
+    meta.playerId = playerId;
+    meta.telegramId = telegramId;
+    meta.username = username;
+    let set = playerSockets.get(playerId);
+    if (!set) {
+      set = new Set();
+      playerSockets.set(playerId, set);
+    }
+    set.add(ws);
+    safeSend(ws, {
+      type: 'authenticated',
+      connectionId: meta.connectionId,
+      playerId,
+      telegramId,
+      username,
+      serverNowMs: Date.now(),
+      disconnectGraceMs: WS_CONSTANTS.DISCONNECT_GRACE_MS,
+    });
+    // Check if player has an active battle to push reconnect snapshot immediately
+    void store
+      .runTransaction((db) => handleWsReconnectForPlayer(db, playerId, undefined, Date.now()))
+      .then((out) => {
+        if (out.length > 0) dispatchOutbound(out);
+      })
+      .catch(() => {});
+  };
+
+  wss.on('connection', (ws, req) => {
+    const meta: LiveConnectionMeta = {
+      connectionId: `conn-${crypto.randomBytes(6).toString('hex')}`,
+      playerId: null,
+      telegramId: null,
+      username: null,
+      connectedAt: Date.now(),
+      lastPingAt: Date.now(),
+    };
+    conns.set(ws, meta);
+
+    // Support initial auth via query string (?token=... or ?initData=...)
+    try {
+      const url = new URL(req.url ?? '/ws', 'http://localhost');
+      const qToken = url.searchParams.get('token') ?? undefined;
+      const qInitData = url.searchParams.get('initData') ?? undefined;
+      if (qToken || qInitData) {
+        void authenticateConnection(ws, meta, { token: qToken, initData: qInitData });
+      }
+    } catch {
+      // Ignore malformed query string; wait for auth message
+    }
+
+    ws.on('message', (rawBuf) => {
+      let parsed: WsClientMessage;
+      try {
+        parsed = JSON.parse(String(rawBuf)) as WsClientMessage;
+      } catch {
+        safeSend(ws, { type: 'error', code: 'BAD_JSON', message: 'Invalid JSON frame.' });
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object') {
+        safeSend(ws, { type: 'error', code: 'BAD_FRAME', message: 'Message must be a JSON object.' });
+        return;
+      }
+
+      const rawKind = String(parsed.action ?? '').trim();
+      const kind = rawKind && rawKind !== 'sendAction' ? rawKind : String(parsed.type ?? '').trim();
+
+      // Fast-path ping/pong with minimal payload and zero DB contention
+      if (kind === 'ping') {
+        meta.lastPingAt = Date.now();
+        safeSend(ws, {
+          type: 'pong',
+          t0: typeof parsed.t0 === 'number' ? parsed.t0 : 0,
+          serverTs: meta.lastPingAt,
+        });
+        return;
+      }
+
+      if (kind === 'auth') {
+        void authenticateConnection(ws, meta, { token: parsed.token, initData: parsed.initData });
+        return;
+      }
+
+      if (!meta.playerId) {
+        safeSend(ws, { type: 'error', code: 'UNAUTHENTICATED', message: 'Authenticate before sending actions.' });
+        return;
+      }
+
+      const playerId = meta.playerId;
+      void store
+        .runTransaction((db) => processWsAction(db, playerId, parsed, Date.now()))
+        .then((res) => {
+          if (res.cancelBotFallbackPlayerIds) {
+            for (const pid of res.cancelBotFallbackPlayerIds) clearFallbackTimer(pid);
+          }
+          dispatchOutbound(res.outbound);
+          if (res.scheduleBotFallback) {
+            scheduleFallbackTimer(
+              res.scheduleBotFallback.playerId,
+              res.scheduleBotFallback.delayMs,
+              res.scheduleBotFallback.fromScenario,
+            );
+          }
+        })
+        .catch((err) => {
+          safeSend(ws, {
+            type: 'error',
+            code: 'SERVER_ERROR',
+            message: err instanceof Error ? err.message : 'Unable to process action.',
+          });
+        });
+    });
+
+    ws.on('close', () => {
+      conns.delete(ws);
+      const pid = meta.playerId;
+      if (!pid) return;
+      const set = playerSockets.get(pid);
+      set?.delete(ws);
+      if (set && set.size > 0) return;
+      playerSockets.delete(pid);
+      clearFallbackTimer(pid);
+      void store
+        .runTransaction((db) => handleWsDisconnectForPlayer(db, pid, Date.now()))
+        .then((out) => {
+          if (out.length > 0) dispatchOutbound(out);
+        })
+        .catch(() => {});
+    });
+
+    ws.on('error', () => {
+      // Handled by close listener
+    });
+  });
+
+  const close = () => {
+    for (const t of botFallbackTimers.values()) clearTimeout(t);
+    botFallbackTimers.clear();
+    for (const ws of conns.keys()) {
+      try {
+        ws.close();
+      } catch {
+        // ignore
+      }
+    }
+    conns.clear();
+    playerSockets.clear();
+    wss.close();
+  };
+
+  return { wss, broadcastToPlayer, close };
+}

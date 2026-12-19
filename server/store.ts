@@ -6,7 +6,6 @@ import {
   DEFAULT_GAME_CONFIG,
   DEFAULT_DYNAMIC_SKILLS,
   DEFAULT_PACK_CONFIG,
-  INITIAL_DECK,
   INITIAL_PLAYER_STATE,
   SEASON_LENGTH_DAYS,
   STORE_CATALOG,
@@ -354,6 +353,7 @@ export interface DatabaseState {
   anticheat_logs: AntiCheatLogRecord[];
   packs_openings: PackOpeningRecord[];
   global_cards: Record<string, GlobalCardRecord>;
+  global_cards_initialized?: boolean;
   effect_registry: Record<string, DynamicEffectDef>;
   pack_config: DynamicPackConfig;
   scenarios: Record<string, ScenarioRecord>;
@@ -440,8 +440,14 @@ export function hydrateDbDefaults(db: DatabaseState): DatabaseState {
   if ('lobbies_2v2' in db) {
     delete (db as unknown as Record<string, unknown>).lobbies_2v2;
   }
-  if (!db.global_cards || typeof db.global_cards !== 'object' || Object.keys(db.global_cards).length === 0) {
-    db.global_cards = createDefaultGlobalCards();
+  if (!db.global_cards || typeof db.global_cards !== 'object') {
+    db.global_cards = {};
+  }
+  if (!db.global_cards_initialized) {
+    if (Object.keys(db.global_cards).length === 0) {
+      db.global_cards = createDefaultGlobalCards();
+    }
+    db.global_cards_initialized = true;
   }
   if (!db.effect_registry || typeof db.effect_registry !== 'object' || Object.keys(db.effect_registry).length === 0) {
     db.effect_registry = createDefaultEffectRegistry();
@@ -805,7 +811,15 @@ export class ServerStore {
       this.db = hydrateDbDefaults({
         ...defaults,
         ...parsed,
-        global_cards: parsed.global_cards && Object.keys(parsed.global_cards).length > 0 ? parsed.global_cards : defaults.global_cards,
+        global_cards:
+          parsed.global_cards_initialized
+            ? (parsed.global_cards ?? {})
+            : parsed.global_cards && Object.keys(parsed.global_cards).length > 0
+              ? parsed.global_cards
+              : defaults.global_cards,
+        global_cards_initialized: Boolean(
+          parsed.global_cards_initialized || (parsed.global_cards && Object.keys(parsed.global_cards).length > 0),
+        ),
         effect_registry: parsed.effect_registry && Object.keys(parsed.effect_registry).length > 0 ? parsed.effect_registry : defaults.effect_registry,
         pack_config: parsed.pack_config ?? defaults.pack_config,
         scenarios: parsed.scenarios && Object.keys(parsed.scenarios).length > 0 ? parsed.scenarios : defaults.scenarios,
@@ -975,6 +989,70 @@ export function upsertPlayerLeaderboardEntry(db: DatabaseState, player: PlayerRe
   };
 }
 
+const STARTER_RARITY_ORDER: Record<string, number> = {
+  COMMON: 0,
+  RARE: 1,
+  MYTHIC: 2,
+  EPIC: 2,
+  LEGENDARY: 3,
+  SHADOW: 4,
+};
+
+export function selectStarterCardsFromRegistry(
+  db: DatabaseState,
+  count = 5,
+): GlobalCardRecord[] {
+  const available = Object.values(db.global_cards ?? {}).filter((gc) => {
+    if (!gc || gc.active !== true) return false;
+    if (gc.maxSupply !== null && gc.maxSupply !== undefined) {
+      const existing = Math.max(0, gc.existingCount ?? gc.mintedCount ?? 0);
+      if (existing >= gc.maxSupply) return false;
+    }
+    return true;
+  });
+
+  if (available.length === 0) return [];
+
+  const sortByStarterPriority = (a: GlobalCardRecord, b: GlobalCardRecord) => {
+    const rA = STARTER_RARITY_ORDER[a.rarity] ?? 9;
+    const rB = STARTER_RARITY_ORDER[b.rarity] ?? 9;
+    if (rA !== rB) return rA - rB;
+    if (a.starTier !== b.starTier) return a.starTier - b.starTier;
+    return a.name.localeCompare(b.name);
+  };
+
+  const flaggedStarters = available
+    .filter((gc) => gc.isStarter === true)
+    .sort(sortByStarterPriority);
+
+  const pool = flaggedStarters.length > 0
+    ? flaggedStarters
+    : [...available].sort(sortByStarterPriority);
+
+  const picked: GlobalCardRecord[] = [];
+  const pickedIds = new Set<string>();
+
+  // Prefer one Warrior, one Sentinel, and one Mage first so a brand-new player always gets a balanced formation.
+  for (const roleClass of ['WARRIOR', 'SENTINEL', 'MAGE'] as const) {
+    if (picked.length >= count) break;
+    const match = pool.find((c) => !pickedIds.has(c.id) && c.classType === roleClass);
+    if (match) {
+      picked.push(match);
+      pickedIds.add(match.id);
+    }
+  }
+
+  for (const card of pool) {
+    if (picked.length >= count) break;
+    if (!pickedIds.has(card.id)) {
+      picked.push(card);
+      pickedIds.add(card.id);
+    }
+  }
+
+  return picked;
+}
+
 export function createInitialPlayerInDb(
   db: DatabaseState,
   params: {
@@ -1043,7 +1121,7 @@ export function createInitialPlayerInDb(
     ban_reason: null,
     banned_at: null,
     banned_by: null,
-    deck_slots: [...INITIAL_PLAYER_STATE.deckSlots],
+    deck_slots: [null, null, null, null, null],
     unlocked_foils: [...INITIAL_PLAYER_STATE.unlockedFoils],
     equipped_foil: INITIAL_PLAYER_STATE.equippedFoil,
     equipped_skill_ids: [...INITIAL_PLAYER_STATE.equippedSkillIds],
@@ -1072,30 +1150,86 @@ export function createInitialPlayerInDb(
   db.telegramIndex[params.telegramId] = playerId;
   db.players[playerId] = player;
 
-  // Populate normalized cards_inventory + shadow_cards (unique per original_card_id)
+  // Populate normalized cards_inventory + shadow_cards STRICTLY from live active global_cards registry.
+  // Never use hardcoded INITIAL_DECK IDs or recreate deleted cards.
   const invRecords: CardInventoryRecord[] = [];
   const shadowRecords: ShadowCardRecord[] = [];
+  const starterSelection = selectStarterCardsFromRegistry(db, 5);
+  const grantedIds: string[] = [];
 
-  for (const card of INITIAL_DECK) {
-    if (card.rarity === 'SHADOW') {
-      const originalId = card.sourceCardId ?? card.id;
-      shadowRecords.push({
-        id: `shd-${playerId}-${originalId}`,
-        player_id: playerId,
-        original_card_id: originalId,
-        monochrome_copy_data: { ...card, sourceCardId: originalId },
-        frozen_stats: {
-          atk: card.atk,
-          def: card.def,
-          hp: getCardDisplayHp(card),
-        },
-        extracted_at: nowIso,
-      });
+  for (let i = 0; i < starterSelection.length; i += 1) {
+    const gc = starterSelection[i]!;
+    const currentExisting = Math.max(0, gc.existingCount ?? gc.mintedCount ?? 0);
+    if (gc.maxSupply !== null && gc.maxSupply !== undefined && currentExisting >= gc.maxSupply) {
+      continue;
+    }
+
+    const nextExisting = currentExisting + 1;
+    gc.existingCount = nextExisting;
+    gc.mintedCount = Math.max(0, (gc.mintedCount ?? currentExisting) + 1);
+    gc.updated_at = nowIso;
+
+    const instanceId = `${gc.id}-st-${playerId.slice(-6)}-${i + 1}`;
+    const baseHp = gc.hp ?? gc.baseHp ?? getCardDisplayHp(gc);
+    const grantedCard: ShadowCard = {
+      id: instanceId,
+      name: gc.name,
+      rarity: gc.rarity,
+      cost: gc.cost,
+      power: gc.power,
+      atk: gc.atk,
+      def: gc.def,
+      hp: baseHp,
+      currentHp: baseHp,
+      maxHp: baseHp,
+      baseAtk: gc.baseAtk ?? gc.atk,
+      baseDef: gc.baseDef ?? gc.def,
+      baseHp,
+      special: gc.special,
+      ...(gc.penaltyTag ? { penaltyTag: gc.penaltyTag } : {}),
+      ...(gc.mythicPenalty ? { mythicPenalty: gc.mythicPenalty } : {}),
+      upgradeLevel: 0,
+      sourceCardId: gc.id,
+      artSourceName: gc.artSourceName ?? gc.name,
+      classType: gc.classType,
+      starTier: gc.starTier,
+      ...(gc.effectId ? { effectId: gc.effectId } : {}),
+      ...(gc.effectParams ? { effectParams: { ...gc.effectParams } } : {}),
+      artMotifKey: gc.artMotifKey,
+      visualColor: gc.visualColor,
+      maxUpgradeCap: gc.maxUpgradeCap,
+      burnValue: gc.burnValue,
+      shadowExtractable: gc.shadowExtractable,
+      serialNumber: gc.maxSupply ? nextExisting : undefined,
+      existingCount: nextExisting,
+      maxSupply: gc.maxSupply ?? null,
+      equipped: true,
+    };
+
+    if (grantedCard.rarity === 'SHADOW') {
+      const originalId = gc.id;
+      if (!shadowRecords.some((s) => s.original_card_id === originalId)) {
+        shadowRecords.push({
+          id: `shd-${playerId}-${originalId}`,
+          player_id: playerId,
+          original_card_id: originalId,
+          monochrome_copy_data: { ...grantedCard, sourceCardId: originalId },
+          frozen_stats: {
+            atk: grantedCard.atk,
+            def: grantedCard.def,
+            hp: baseHp,
+          },
+          extracted_at: nowIso,
+        });
+        grantedIds.push(instanceId);
+      }
     } else {
-      invRecords.push(shadowCardToInventoryRecord(playerId, card));
+      invRecords.push(shadowCardToInventoryRecord(playerId, grantedCard));
+      grantedIds.push(instanceId);
     }
   }
 
+  player.deck_slots = Array.from({ length: 5 }, (_, idx) => grantedIds[idx] ?? null);
   db.cards_inventory[playerId] = invRecords;
   db.shadow_cards[playerId] = shadowRecords;
 

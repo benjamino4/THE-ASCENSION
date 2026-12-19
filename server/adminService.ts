@@ -5,7 +5,6 @@ import type { DynamicEffectDef } from '../src/arenaEngine.ts';
 import {
   DEFAULT_GAME_CONFIG,
   DEFAULT_DYNAMIC_SKILLS,
-  INITIAL_DECK,
   PANTHEON_DIVINE_RANKS,
   RANK_TIERS,
   SKILL_ICON_MOTIFS,
@@ -318,6 +317,12 @@ export function adminEditCard(
     maxSupply: updates.maxSupply !== undefined ? updates.maxSupply : existing.maxSupply,
     mintedCount: updates.mintedCount !== undefined ? updates.mintedCount : existing.mintedCount,
     shadowExtractable: updates.shadowExtractable ?? existing.shadowExtractable,
+    isStarter:
+      updates.isStarter !== undefined
+        ? Boolean(updates.isStarter)
+        : updates.starter !== undefined
+          ? Boolean(updates.starter)
+          : existing.isStarter,
     artMotifKey: updates.artMotifKey ?? existing.artMotifKey,
     visualColor: updates.visualColor ?? existing.visualColor,
     existingCount: updates.existingCount !== undefined ? updates.existingCount : existing.existingCount,
@@ -3426,7 +3431,11 @@ export function adminDeleteAllCards(
       error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL CARDS'.",
     };
   }
-  const starterIds = new Set(INITIAL_DECK.map((c) => c.sourceCardId ?? c.id));
+  const starterIds = new Set(
+    Object.values(db.global_cards)
+      .filter((c) => c.isStarter === true)
+      .map((c) => c.id),
+  );
   const toDelete = Object.values(db.global_cards).filter((c) => !starterIds.has(c.id));
   const mode = options?.mode ?? 'remove';
   let removedInstances = 0;

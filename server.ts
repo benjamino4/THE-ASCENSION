@@ -1,9 +1,11 @@
 import 'dotenv/config';
 import express from 'express';
+import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createServerApp } from './server/app.ts';
 import { ServerStore } from './server/store.ts';
+import { attachWsServer } from './server/wsServer.ts';
 
 function getArgValue(flag: string): string | undefined {
   const args = process.argv.slice(2);
@@ -37,6 +39,8 @@ async function startServer() {
   const disableHmr = process.env.DISABLE_HMR === 'true';
   const store = new ServerStore();
   const app = createServerApp(store);
+  const httpServer = http.createServer(app);
+  attachWsServer(httpServer, store, { path: '/ws' });
 
   if (!isProd) {
     const vitePromise = import('vite').then(({ createServer: createViteServer }) =>
@@ -72,8 +76,8 @@ async function startServer() {
     });
   }
 
-  app.listen(port, host, () => {
-    console.log(`The Ascended server listening on http://${host}:${port}`);
+  httpServer.listen(port, host, () => {
+    console.log(`The Ascended server listening on http://${host}:${port} (WS /ws)`);
   });
 }
 

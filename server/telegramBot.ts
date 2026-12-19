@@ -453,7 +453,7 @@ function formatCardDetail(db: DatabaseState, cardId: string): {
     `Class: ${c.classType} · Rarity: ${c.rarity} · Stars: ${c.starTier}★`,
     `Stats: ATK ${c.atk} / DEF ${c.def} / HP ${c.hp ?? 10}`,
     `Effect: ${c.effectId ?? 'None'}${effInfo.hasEffect ? ` (${effInfo.effectName})` : ''} · Art Motif: ${c.artMotifKey}${paramOverrideLine}`,
-    `Weight: ${c.packWeight} (${cardOdds ? `${cardOdds.overallPct}% pull` : '0% pull'}) · Supply: ${supply} · Active: ${c.active ? 'YES' : 'NO'}`,
+    `Weight: ${c.packWeight} (${cardOdds ? `${cardOdds.overallPct}% pull` : '0% pull'}) · Supply: ${supply} · Active: ${c.active ? 'YES' : 'NO'} · Starter: ${c.isStarter ? 'YES' : 'NO'}`,
     `Live Player Copies: ${inst.instances.length} (Edits sync automatically)`,
   ].join('\n');
   return {
@@ -464,8 +464,9 @@ function formatCardDetail(db: DatabaseState, cardId: string): {
         [btn('🏷 Edit Rarity', 'cd:rr'), btn('⚖️ Pull Weight / %', 'cd:wt')],
         [btn('🎨 Edit Art', 'cd:at:1'), btn('✨ Edit Effect', 'cd:ef:1')],
         [btn('⚙️ Effect Params', 'cd:ep'), btn('📦 Edit Supply', 'cd:su')],
-        [btn(c.active ? '🚫 Disable Card' : '✅ Enable Card', 'cd:tg'), btn(`👥 Instances (${inst.instances.length})`, 'cd:vi')],
-        [btn('🧬 Duplicate Variant', 'cd:dv'), btn('🗑️ Delete Card', 'cd:dl')],
+        [btn(c.active ? '🚫 Disable Card' : '✅ Enable Card', 'cd:tg'), btn(c.isStarter ? '⭐ Unset Starter' : '🌟 Mark Starter', 'cd:str')],
+        [btn(`👥 Instances (${inst.instances.length})`, 'cd:vi'), btn('🧬 Duplicate Variant', 'cd:dv')],
+        [btn('🗑️ Delete Card', 'cd:dl')],
       ],
       { back: 'menu:cards:1' },
     ),
@@ -833,7 +834,7 @@ function buildCreateCardPreviewText(draft: Record<string, unknown>): string {
     `Art Motif: ${String(draft.artMotifKey ?? 'auto')} · Color: ${String(draft.visualColor ?? 'Auto')}`,
     `Effect: ${String(draft.effectId ?? 'None')}${draft.effectParams ? ` · Params: ${JSON.stringify(draft.effectParams)}` : ''}`,
     `Pack Weight: ${String(draft.packWeight ?? 10)} · Max Upgrade: ${String(draft.maxUpgradeCap ?? 5)} · Burn Value: ${String(draft.burnValue ?? 15)}`,
-    `Shadow Extractable: ${draft.shadowExtractable === false ? 'No' : 'Yes'} · Supply: ${draft.maxSupply ? String(draft.maxSupply) : 'Unlimited'}`,
+    `Shadow Extractable: ${draft.shadowExtractable === false ? 'No' : 'Yes'} · Starter: ${draft.isStarter ? 'YES' : 'No'} · Supply: ${draft.maxSupply ? String(draft.maxSupply) : 'Unlimited'}`,
     draft.mythicPenalty ? `Mythic Penalty: ${String(draft.mythicPenalty)}` : `Mythic Penalty: None`,
   ]
     .filter(Boolean)
@@ -1487,6 +1488,21 @@ export async function handleTelegramWebhookUpdate(opts: {
         );
         return;
       }
+      if (data === 'cd:str' && wiz?.draft.cardId) {
+        const card = db.global_cards[String(wiz.draft.cardId)];
+        if (!card) return;
+        const nextStarter = !card.isStarter;
+        setWizard('editcard', 99, {
+          cardId: card.id,
+          pendingPatch: { isStarter: nextStarter },
+          summary: `Starter -> ${nextStarter ? 'YES' : 'NO'}`,
+        });
+        reply(
+          `CONFIRM STARTER FLAG\nCard: ${card.name}\nStarter Grant: ${nextStarter ? 'YES (Granted to new players)' : 'NO'}`,
+          withNav([[btn('✅ Confirm Starter', 'cd:ok')]], { back: 'cd:d' }),
+        );
+        return;
+      }
       if (data === 'cd:vi' && wiz?.draft.cardId) {
         const cardId = String(wiz.draft.cardId);
         const inst = adminGetCardInstances(db, cardId);
@@ -1664,7 +1680,9 @@ export async function handleTelegramWebhookUpdate(opts: {
       };
 
       const sendReviewStep = () => {
+        const isStarter = Boolean(wiz?.draft.isStarter);
         const rows: TelegramInlineButton[][] = [
+          [btn(isStarter ? '🌟 Starter: YES' : '☆ Starter: NO', 'cw:str:toggle')],
           [btn('✅ Confirm Create Card', 'cw:ok'), btn('❌ Cancel', 'menu:cards:1')],
         ];
         if (wiz?.draft.effectId) {
@@ -1879,6 +1897,11 @@ export async function handleTelegramWebhookUpdate(opts: {
         const rawSup = data.slice('cw:ms:'.length);
         wiz.draft.maxSupply = rawSup === 'unlimited' ? null : Math.max(1, Math.round(Number(rawSup) || 1));
         wiz.step = 17;
+        sendReviewStep();
+        return;
+      }
+      if (data === 'cw:str:toggle' && wiz?.flow === 'createcard') {
+        wiz.draft.isStarter = !wiz.draft.isStarter;
         sendReviewStep();
         return;
       }

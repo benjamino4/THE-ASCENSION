@@ -18,9 +18,6 @@ import {
 } from '../gameState';
 import {
   acceptMatchmakingBotFallback,
-  cancelMatchmaking,
-  joinMatchmaking,
-  pollMatchmaking,
   updateServerDeckSlot,
   type SuggestedBotPreview,
 } from '../apiClient';
@@ -30,8 +27,10 @@ import {
   RankCrestShield,
   VexBossCrestSvg,
 } from '../icons';
+import { wsClient } from '../wsClient';
 import { CardVectorIllustration } from './CardIllustrations';
 import { CircularPlayerHpRing } from './CircularPlayerHpRing';
+import { LatencyPill } from './LatencyPill';
 import { RpgCard } from './RpgCard';
 import { ShockwaveBurst } from './ShockwaveFx';
 
@@ -54,6 +53,9 @@ interface ResolvedMatchPayload {
   opponent: MatchmakingOpponentInfo;
   autoMatchedBot?: boolean;
   notice?: string;
+  countdownEndsAt?: number;
+  serverNowMs?: number;
+  isPvp?: boolean;
 }
 
 type MatchmakingStage = 'searching' | 'ripple_burst' | 'vs_reveal' | 'entering';
@@ -630,6 +632,8 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   const manualEnterTimerRef = useRef<number | null>(null);
   const resolvedMatchRef = useRef<ResolvedMatchPayload | null>(null);
   resolvedMatchRef.current = resolvedMatch;
+  const countdownEndsAtRef = useRef<number | null>(null);
+  const serverClockOffsetRef = useRef<number>(0);
   const deckEditedRef = useRef<boolean>(false);
   deckEditedRef.current = deckEditedDuringCountdown;
   const suggestedBotRef = useRef<SuggestedBotPreview>(suggestedBot);
@@ -719,7 +723,22 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     } else if (payload.autoMatchedBot) {
       setAutoBotNotice(buildAutoFallbackNotice(payload.opponent.name));
     }
-    setClashSecondsLeft(countdownSeconds);
+    if (typeof payload.serverNowMs === 'number' && Number.isFinite(payload.serverNowMs)) {
+      serverClockOffsetRef.current = payload.serverNowMs - Date.now();
+    }
+    const serverRemaining =
+      typeof payload.countdownEndsAt === 'number' && Number.isFinite(payload.countdownEndsAt)
+        ? Math.max(1, Math.ceil((payload.countdownEndsAt - (Date.now() + serverClockOffsetRef.current)) / 1000))
+        : countdownSeconds;
+    countdownEndsAtRef.current =
+      typeof payload.countdownEndsAt === 'number' && Number.isFinite(payload.countdownEndsAt)
+        ? payload.countdownEndsAt
+        : Date.now() + serverClockOffsetRef.current + countdownSeconds * 1000;
+    if (payload.battleId) {
+      wsClient.setActiveBattleId(payload.battleId);
+      wsClient.send({ type: 'match_found_ack', battleId: payload.battleId });
+    }
+    setClashSecondsLeft(serverRemaining);
     setDeckEditorOpen(false);
     setDeckEditedDuringCountdown(false);
     setShockwaveKey((k) => k + 1);
@@ -795,82 +814,94 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     const startedAt = Date.now();
     searchWindowStartRef.current = startedAt;
 
-    const handleQueueResponse = (res: Awaited<ReturnType<typeof joinMatchmaking>>) => {
+    const handleWsMatchEvent = (ev: Record<string, unknown>, isBot: boolean) => {
       if (!active || stageRef.current !== 'searching') return;
-      if (res.suggestedBot) {
-        setSuggestedBot(res.suggestedBot);
-        suggestedBotRef.current = res.suggestedBot;
-      }
-      if (res.matchStatus === 'MATCHED' && res.opponent) {
-        triggerMatchFoundSequence({
-          battleId: res.battleId,
-          seed: res.seed,
-          nonce: res.nonce,
-          duel: res.duel,
-          opponent: res.opponent,
-          autoMatchedBot: res.autoMatchedBot,
-          notice: res.notice,
-        });
-      }
+      const opp = ev.opponent as MatchmakingOpponentInfo | undefined;
+      if (!opp) return;
+      autoFallbackTriggeredRef.current = true;
+      triggerMatchFoundSequence({
+        battleId: typeof ev.battleId === 'string' ? ev.battleId : undefined,
+        seed: typeof ev.seed === 'string' ? ev.seed : undefined,
+        nonce: typeof ev.nonce === 'string' ? ev.nonce : undefined,
+        duel: ev.duel,
+        opponent: opp,
+        autoMatchedBot: isBot || Boolean(ev.autoMatchedBot),
+        notice: typeof ev.notice === 'string' ? ev.notice : undefined,
+        countdownEndsAt: typeof ev.countdownEndsAt === 'number' ? ev.countdownEndsAt : undefined,
+        serverNowMs: typeof ev.serverNowMs === 'number' ? ev.serverNowMs : undefined,
+        isPvp: !isBot,
+      });
     };
 
-    void joinMatchmaking({ mode: '1v1', fromScenario }).then(handleQueueResponse).catch(() => {});
+    const unsubQueue = wsClient.on('queue_joined', (ev) => {
+      if (!active || stageRef.current !== 'searching') return;
+      const bot = ev.suggestedBot as SuggestedBotPreview | undefined;
+      if (bot) {
+        setSuggestedBot(bot);
+        suggestedBotRef.current = bot;
+      }
+    });
+    const unsubMatch = wsClient.on('match_found', (ev) => handleWsMatchEvent(ev, false));
+    const unsubBot = wsClient.on('bot_fallback', (ev) => handleWsMatchEvent(ev, true));
 
+    // Open single WebSocket connection and push join_queue (zero polling intervals)
+    wsClient.setActiveBattleId(null);
+    wsClient.connect();
+    wsClient.send({ type: 'join_queue', mode: '1v1', fromScenario });
+
+    // Local safety fallback ONLY if WS server is unreachable past timeout
     const fallbackTimer = window.setTimeout(() => {
       if (!active || stageRef.current !== 'searching') return;
       if (!autoFallbackTriggeredRef.current) {
-        void performAutoBotFallback();
+        if (wsClient.getStatusSnapshot().authenticated) {
+          wsClient.send({ type: 'bot_fallback', fromScenario, botId: suggestedBotRef.current.id });
+        } else {
+          void performAutoBotFallback();
+        }
       }
-    }, botFallbackTimeoutMs);
+    }, botFallbackTimeoutMs + 600);
 
     const tickInterval = window.setInterval(() => {
       if (!active || stageRef.current !== 'searching') return;
       const now = Date.now();
-      const waited = now - startedAt;
-      setElapsedMs(waited);
+      setElapsedMs(now - startedAt);
       setDotStep((d) => (d >= 3 ? 1 : d + 1));
-      if (now - searchWindowStartRef.current >= botFallbackTimeoutMs && !autoFallbackTriggeredRef.current) {
-        void performAutoBotFallback();
-      }
     }, 1000);
-
-    const pollInterval = window.setInterval(() => {
-      if (!active || stageRef.current !== 'searching') return;
-      void pollMatchmaking().then(handleQueueResponse).catch(() => {});
-    }, 1200);
 
     return () => {
       active = false;
+      unsubQueue();
+      unsubMatch();
+      unsubBot();
       window.clearTimeout(fallbackTimer);
       window.clearInterval(tickInterval);
-      window.clearInterval(pollInterval);
       clearTransitionTimers();
       if (stageRef.current === 'searching') {
-        void cancelMatchmaking();
+        wsClient.send({ type: 'cancel_queue' });
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromScenario, botFallbackTimeoutMs]);
 
+  // Render local Clash Reveal countdown strictly from server countdownEndsAt timestamp
   useEffect(() => {
     if (stage !== 'vs_reveal') return;
-    const timer = window.setInterval(() => {
-      setClashSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          if (stageRef.current === 'vs_reveal') {
-            setDeckEditorOpen(false);
-            setStage('entering');
-            const payload = resolvedMatchRef.current ?? { opponent: activeOpp };
-            manualEnterTimerRef.current = window.setTimeout(() => {
-              launchColiseumWithMatch(payload);
-            }, 300);
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    const updateFromServerTimestamp = () => {
+      const endsAt = countdownEndsAtRef.current;
+      if (!endsAt) return;
+      const remaining = Math.max(0, Math.ceil((endsAt - (Date.now() + serverClockOffsetRef.current)) / 1000));
+      setClashSecondsLeft(remaining);
+      if (remaining <= 0 && stageRef.current === 'vs_reveal') {
+        setDeckEditorOpen(false);
+        setStage('entering');
+        const payload = resolvedMatchRef.current ?? { opponent: activeOpp };
+        manualEnterTimerRef.current = window.setTimeout(() => {
+          launchColiseumWithMatch(payload);
+        }, 300);
+      }
+    };
+    updateFromServerTimestamp();
+    const timer = window.setInterval(updateFromServerTimestamp, 250);
     return () => {
       window.clearInterval(timer);
     };
@@ -885,7 +916,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
           setPendingReplaceCard(null);
           return;
         }
-        void cancelMatchmaking();
+        wsClient.send({ type: 'cancel_queue' });
         onClose();
       }
     };
@@ -900,7 +931,8 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
 
   const handleCancelAll = () => {
     clearTransitionTimers();
-    void cancelMatchmaking();
+    wsClient.send({ type: 'cancel_queue' });
+    wsClient.setActiveBattleId(null);
     onClose();
   };
 
@@ -1007,17 +1039,20 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleCancelAll}
-          aria-label="Close Matchmaking"
-          className="relative w-9 h-9 rounded-full bg-[#241C2B] border border-[#F5B94A]/55 flex items-center justify-center cursor-pointer btn-close-rune shrink-0"
-          style={{
-            boxShadow: 'inset 0 1px 0 rgba(255, 212, 121, 0.35), 0 3px 0 #100C14',
-          }}
-        >
-          <CloseRuneIcon className="relative z-10 w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <LatencyPill />
+          <button
+            type="button"
+            onClick={handleCancelAll}
+            aria-label="Close Matchmaking"
+            className="relative w-9 h-9 rounded-full bg-[#241C2B] border border-[#F5B94A]/55 flex items-center justify-center cursor-pointer btn-close-rune shrink-0"
+            style={{
+              boxShadow: 'inset 0 1px 0 rgba(255, 212, 121, 0.35), 0 3px 0 #100C14',
+            }}
+          >
+            <CloseRuneIcon className="relative z-10 w-5 h-5" />
+          </button>
+        </div>
       </div>
 
       {/* BOT FALLBACK NOTIFICATION BANNER */}

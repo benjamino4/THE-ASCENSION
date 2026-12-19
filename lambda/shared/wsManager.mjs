@@ -1,0 +1,238 @@
+import {
+  ApiGatewayManagementApiClient,
+  PostToConnectionCommand,
+} from '@aws-sdk/client-apigatewaymanagementapi';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import {
+  DeleteCommand,
+  DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb';
+
+const CONN_TTL_SEC = 2 * 60 * 60; // 2 hours
+const QUEUE_TTL_SEC = 35; // >30s TTL cleanup
+const BATTLE_TTL_SEC = 24 * 60 * 60; // 24 hours
+
+export function createWsDocClient(region = process.env.AWS_REGION || 'us-east-1') {
+  const client = new DynamoDBClient({ region });
+  return DynamoDBDocumentClient.from(client, {
+    marshallOptions: { removeUndefinedValues: true },
+  });
+}
+
+export function resolveWsEndpoint(event) {
+  const envEndpoint = process.env.WS_API_ENDPOINT?.trim();
+  if (envEndpoint) return envEndpoint;
+  const domain = event?.requestContext?.domainName;
+  const stage = event?.requestContext?.stage || 'prod';
+  if (domain) return `https://${domain}/${stage}`;
+  return null;
+}
+
+export class WsConnectionRepository {
+  constructor({
+    docClient = null,
+    connectionsTable = process.env.CONNECTIONS_TABLE_NAME?.trim() || process.env.DYNAMODB_TABLE_NAME?.trim() || null,
+    queueTable = process.env.MATCHMAKING_QUEUE_TABLE_NAME?.trim() || process.env.DYNAMODB_TABLE_NAME?.trim() || null,
+    battlesTable = process.env.BATTLES_TABLE_NAME?.trim() || process.env.DYNAMODB_TABLE_NAME?.trim() || null,
+    apiEndpoint = null,
+    apiClient = null,
+    region = process.env.AWS_REGION || 'us-east-1',
+  } = {}) {
+    this.docClient = docClient || (connectionsTable ? createWsDocClient(region) : null);
+    this.connectionsTable = connectionsTable;
+    this.queueTable = queueTable;
+    this.battlesTable = battlesTable;
+    this.apiEndpoint = apiEndpoint;
+    this.apiClient = apiClient || (apiEndpoint ? new ApiGatewayManagementApiClient({ endpoint: apiEndpoint, region }) : null);
+    this.region = region;
+  }
+
+  _ensureApiClient(endpointOverride) {
+    if (this.apiClient && (!endpointOverride || endpointOverride === this.apiEndpoint)) {
+      return this.apiClient;
+    }
+    const target = endpointOverride || this.apiEndpoint;
+    if (!target) return null;
+    this.apiEndpoint = target;
+    this.apiClient = new ApiGatewayManagementApiClient({ endpoint: target, region: this.region });
+    return this.apiClient;
+  }
+
+  async putConnection({ connectionId, telegramId, playerId, battleId = null, role = 'PLAYER', nowMs = Date.now() }) {
+    if (!this.docClient || !this.connectionsTable) return;
+    const nowSec = Math.floor(nowMs / 1000);
+    await this.docClient.send(
+      new PutCommand({
+        TableName: this.connectionsTable,
+        Item: {
+          pk: `CONN#${connectionId}`,
+          sk: 'META',
+          connectionId,
+          telegramId: String(telegramId),
+          playerId: String(playerId),
+          battleId: battleId ?? undefined,
+          role,
+          connectedAt: nowMs,
+          lastPingAt: nowMs,
+          expiresAt: nowSec + CONN_TTL_SEC,
+        },
+      }),
+    );
+  }
+
+  async getConnection(connectionId) {
+    if (!this.docClient || !this.connectionsTable) return null;
+    const res = await this.docClient.send(
+      new GetCommand({
+        TableName: this.connectionsTable,
+        Key: { pk: `CONN#${connectionId}`, sk: 'META' },
+      }),
+    );
+    return res.Item ?? null;
+  }
+
+  async touchConnectionPing(connectionId, nowMs = Date.now()) {
+    if (!this.docClient || !this.connectionsTable) return;
+    await this.docClient.send(
+      new UpdateCommand({
+        TableName: this.connectionsTable,
+        Key: { pk: `CONN#${connectionId}`, sk: 'META' },
+        UpdateExpression: 'SET lastPingAt = :ts, expiresAt = :exp',
+        ExpressionAttributeValues: {
+          ':ts': nowMs,
+          ':exp': Math.floor(nowMs / 1000) + CONN_TTL_SEC,
+        },
+      }),
+    );
+  }
+
+  async deleteConnection(connectionId) {
+    if (!this.docClient || !this.connectionsTable) return;
+    await this.docClient.send(
+      new DeleteCommand({
+        TableName: this.connectionsTable,
+        Key: { pk: `CONN#${connectionId}`, sk: 'META' },
+      }),
+    );
+  }
+
+  async findConnectionsByPlayerId(playerId) {
+    if (!this.docClient || !this.connectionsTable) return [];
+    try {
+      const res = await this.docClient.send(
+        new QueryCommand({
+          TableName: this.connectionsTable,
+          IndexName: 'playerId-index',
+          KeyConditionExpression: 'playerId = :pid',
+          ExpressionAttributeValues: { ':pid': String(playerId) },
+        }),
+      );
+      return Array.isArray(res.Items) ? res.Items : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async putQueueEntry({ rankBracket, telegramId, playerId, rp, rank, connectionId, nowMs = Date.now() }) {
+    if (!this.docClient || !this.queueTable) return;
+    await this.docClient.send(
+      new PutCommand({
+        TableName: this.queueTable,
+        Item: {
+          pk: `QUEUE#${rankBracket}`,
+          sk: String(telegramId),
+          playerId: String(playerId),
+          rp,
+          rank,
+          connectionId,
+          joinedAt: nowMs,
+          expiresAt: Math.floor(nowMs / 1000) + QUEUE_TTL_SEC,
+        },
+      }),
+    );
+  }
+
+  async deleteQueueEntry(rankBracket, telegramId) {
+    if (!this.docClient || !this.queueTable) return;
+    await this.docClient.send(
+      new DeleteCommand({
+        TableName: this.queueTable,
+        Key: { pk: `QUEUE#${rankBracket}`, sk: String(telegramId) },
+      }),
+    );
+  }
+
+  async putBattleSummary(battle, countdownEndsAt, nowMs = Date.now()) {
+    if (!this.docClient || !this.battlesTable || !battle) return;
+    await this.docClient.send(
+      new PutCommand({
+        TableName: this.battlesTable,
+        Item: {
+          pk: `BATTLE#${battle.battle_id}`,
+          sk: 'META',
+          battleId: battle.battle_id,
+          playerIds: battle.player_ids,
+          mode: '1v1',
+          seed: battle.seed,
+          nonce: battle.nonce,
+          phase: battle.duel_state?.phase ?? 'PLANNING',
+          turn: battle.duel_state?.turn ?? 1,
+          countdownEndsAt: countdownEndsAt ?? nowMs + 30_000,
+          stateJson: JSON.stringify(battle.duel_state ?? {}),
+          status: battle.status,
+          createdAt: battle.created_at,
+          updatedAt: battle.updated_at,
+          winner: battle.duel_state?.winner ?? null,
+          outcomeHash: battle.outcome_hash ?? null,
+          expiresAt: Math.floor(nowMs / 1000) + BATTLE_TTL_SEC,
+        },
+      }),
+    );
+  }
+
+  async postToConnection(connectionId, payload, endpointOverride) {
+    const client = this._ensureApiClient(endpointOverride);
+    if (!client) return false;
+    try {
+      await client.send(
+        new PostToConnectionCommand({
+          ConnectionId: connectionId,
+          Data: Buffer.from(JSON.stringify(payload), 'utf8'),
+        }),
+      );
+      return true;
+    } catch (err) {
+      const status = err?.$metadata?.httpStatusCode;
+      if (status === 410 || err?.name === 'GoneException') {
+        await this.deleteConnection(connectionId).catch(() => {});
+        return false;
+      }
+      console.error(
+        JSON.stringify({
+          level: 'ERROR',
+          source: 'wsManager',
+          op: 'postToConnection',
+          connectionId,
+          message: err instanceof Error ? err.message : String(err),
+        }),
+      );
+      return false;
+    }
+  }
+
+  async broadcastToPlayer(playerId, event, endpointOverride) {
+    const items = await this.findConnectionsByPlayerId(playerId);
+    let sent = 0;
+    for (const item of items) {
+      if (item?.connectionId) {
+        const ok = await this.postToConnection(item.connectionId, event, endpointOverride);
+        if (ok) sent += 1;
+      }
+    }
+    return sent;
+  }
+}

@@ -4926,6 +4926,7 @@ function createDefaultGlobalCards() {
       maxSupply: card.maxSupply ?? null,
       mintedCount: card.mintedCount ?? 0,
       shadowExtractable: card.shadowExtractable ?? card.rarity !== "SHADOW",
+      isStarter: false,
       active: true,
       created_by: "SYSTEM",
       created_at: now,
@@ -5202,6 +5203,7 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
     };
   }
   const shadowExtractable = raw.shadowExtractable !== void 0 ? Boolean(raw.shadowExtractable) : rarity !== "SHADOW";
+  const isStarter = Boolean(raw.isStarter ?? raw.starter);
   let maxSupply = null;
   if (raw.maxSupply !== void 0 && raw.maxSupply !== null && raw.maxSupply !== "" && String(raw.maxSupply).toLowerCase() !== "unlimited") {
     const parsedSupply = Number(raw.maxSupply);
@@ -5253,6 +5255,7 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
       mintedCount,
       existingCount,
       shadowExtractable,
+      isStarter,
       active: true,
       created_by: adminId,
       created_at: now,
@@ -5550,8 +5553,14 @@ function hydrateDbDefaults(db) {
   if ("lobbies_2v2" in db) {
     delete db.lobbies_2v2;
   }
-  if (!db.global_cards || typeof db.global_cards !== "object" || Object.keys(db.global_cards).length === 0) {
-    db.global_cards = createDefaultGlobalCards();
+  if (!db.global_cards || typeof db.global_cards !== "object") {
+    db.global_cards = {};
+  }
+  if (!db.global_cards_initialized) {
+    if (Object.keys(db.global_cards).length === 0) {
+      db.global_cards = createDefaultGlobalCards();
+    }
+    db.global_cards_initialized = true;
   }
   if (!db.effect_registry || typeof db.effect_registry !== "object" || Object.keys(db.effect_registry).length === 0) {
     db.effect_registry = createDefaultEffectRegistry();
@@ -5877,7 +5886,10 @@ var ServerStore = class {
       this.db = hydrateDbDefaults({
         ...defaults,
         ...parsed,
-        global_cards: parsed.global_cards && Object.keys(parsed.global_cards).length > 0 ? parsed.global_cards : defaults.global_cards,
+        global_cards: parsed.global_cards_initialized ? parsed.global_cards ?? {} : parsed.global_cards && Object.keys(parsed.global_cards).length > 0 ? parsed.global_cards : defaults.global_cards,
+        global_cards_initialized: Boolean(
+          parsed.global_cards_initialized || parsed.global_cards && Object.keys(parsed.global_cards).length > 0
+        ),
         effect_registry: parsed.effect_registry && Object.keys(parsed.effect_registry).length > 0 ? parsed.effect_registry : defaults.effect_registry,
         pack_config: parsed.pack_config ?? defaults.pack_config,
         scenarios: parsed.scenarios && Object.keys(parsed.scenarios).length > 0 ? parsed.scenarios : defaults.scenarios,
@@ -6004,6 +6016,52 @@ function upsertPlayerLeaderboardEntry(db, player) {
     updated_at: (/* @__PURE__ */ new Date()).toISOString()
   };
 }
+var STARTER_RARITY_ORDER = {
+  COMMON: 0,
+  RARE: 1,
+  MYTHIC: 2,
+  EPIC: 2,
+  LEGENDARY: 3,
+  SHADOW: 4
+};
+function selectStarterCardsFromRegistry(db, count = 5) {
+  const available = Object.values(db.global_cards ?? {}).filter((gc) => {
+    if (!gc || gc.active !== true) return false;
+    if (gc.maxSupply !== null && gc.maxSupply !== void 0) {
+      const existing = Math.max(0, gc.existingCount ?? gc.mintedCount ?? 0);
+      if (existing >= gc.maxSupply) return false;
+    }
+    return true;
+  });
+  if (available.length === 0) return [];
+  const sortByStarterPriority = (a, b) => {
+    const rA = STARTER_RARITY_ORDER[a.rarity] ?? 9;
+    const rB = STARTER_RARITY_ORDER[b.rarity] ?? 9;
+    if (rA !== rB) return rA - rB;
+    if (a.starTier !== b.starTier) return a.starTier - b.starTier;
+    return a.name.localeCompare(b.name);
+  };
+  const flaggedStarters = available.filter((gc) => gc.isStarter === true).sort(sortByStarterPriority);
+  const pool = flaggedStarters.length > 0 ? flaggedStarters : [...available].sort(sortByStarterPriority);
+  const picked = [];
+  const pickedIds = /* @__PURE__ */ new Set();
+  for (const roleClass of ["WARRIOR", "SENTINEL", "MAGE"]) {
+    if (picked.length >= count) break;
+    const match = pool.find((c) => !pickedIds.has(c.id) && c.classType === roleClass);
+    if (match) {
+      picked.push(match);
+      pickedIds.add(match.id);
+    }
+  }
+  for (const card of pool) {
+    if (picked.length >= count) break;
+    if (!pickedIds.has(card.id)) {
+      picked.push(card);
+      pickedIds.add(card.id);
+    }
+  }
+  return picked;
+}
 function createInitialPlayerInDb(db, params) {
   const existingPlayerId = db.telegramIndex[params.telegramId];
   if (existingPlayerId && db.players[existingPlayerId]) {
@@ -6060,7 +6118,7 @@ function createInitialPlayerInDb(db, params) {
     ban_reason: null,
     banned_at: null,
     banned_by: null,
-    deck_slots: [...INITIAL_PLAYER_STATE.deckSlots],
+    deck_slots: [null, null, null, null, null],
     unlocked_foils: [...INITIAL_PLAYER_STATE.unlockedFoils],
     equipped_foil: INITIAL_PLAYER_STATE.equippedFoil,
     equipped_skill_ids: [...INITIAL_PLAYER_STATE.equippedSkillIds],
@@ -6089,25 +6147,77 @@ function createInitialPlayerInDb(db, params) {
   db.players[playerId] = player;
   const invRecords = [];
   const shadowRecords = [];
-  for (const card of INITIAL_DECK) {
-    if (card.rarity === "SHADOW") {
-      const originalId = card.sourceCardId ?? card.id;
-      shadowRecords.push({
-        id: `shd-${playerId}-${originalId}`,
-        player_id: playerId,
-        original_card_id: originalId,
-        monochrome_copy_data: { ...card, sourceCardId: originalId },
-        frozen_stats: {
-          atk: card.atk,
-          def: card.def,
-          hp: getCardDisplayHp(card)
-        },
-        extracted_at: nowIso
-      });
+  const starterSelection = selectStarterCardsFromRegistry(db, 5);
+  const grantedIds = [];
+  for (let i = 0; i < starterSelection.length; i += 1) {
+    const gc = starterSelection[i];
+    const currentExisting = Math.max(0, gc.existingCount ?? gc.mintedCount ?? 0);
+    if (gc.maxSupply !== null && gc.maxSupply !== void 0 && currentExisting >= gc.maxSupply) {
+      continue;
+    }
+    const nextExisting = currentExisting + 1;
+    gc.existingCount = nextExisting;
+    gc.mintedCount = Math.max(0, (gc.mintedCount ?? currentExisting) + 1);
+    gc.updated_at = nowIso;
+    const instanceId = `${gc.id}-st-${playerId.slice(-6)}-${i + 1}`;
+    const baseHp = gc.hp ?? gc.baseHp ?? getCardDisplayHp(gc);
+    const grantedCard = {
+      id: instanceId,
+      name: gc.name,
+      rarity: gc.rarity,
+      cost: gc.cost,
+      power: gc.power,
+      atk: gc.atk,
+      def: gc.def,
+      hp: baseHp,
+      currentHp: baseHp,
+      maxHp: baseHp,
+      baseAtk: gc.baseAtk ?? gc.atk,
+      baseDef: gc.baseDef ?? gc.def,
+      baseHp,
+      special: gc.special,
+      ...gc.penaltyTag ? { penaltyTag: gc.penaltyTag } : {},
+      ...gc.mythicPenalty ? { mythicPenalty: gc.mythicPenalty } : {},
+      upgradeLevel: 0,
+      sourceCardId: gc.id,
+      artSourceName: gc.artSourceName ?? gc.name,
+      classType: gc.classType,
+      starTier: gc.starTier,
+      ...gc.effectId ? { effectId: gc.effectId } : {},
+      ...gc.effectParams ? { effectParams: { ...gc.effectParams } } : {},
+      artMotifKey: gc.artMotifKey,
+      visualColor: gc.visualColor,
+      maxUpgradeCap: gc.maxUpgradeCap,
+      burnValue: gc.burnValue,
+      shadowExtractable: gc.shadowExtractable,
+      serialNumber: gc.maxSupply ? nextExisting : void 0,
+      existingCount: nextExisting,
+      maxSupply: gc.maxSupply ?? null,
+      equipped: true
+    };
+    if (grantedCard.rarity === "SHADOW") {
+      const originalId = gc.id;
+      if (!shadowRecords.some((s) => s.original_card_id === originalId)) {
+        shadowRecords.push({
+          id: `shd-${playerId}-${originalId}`,
+          player_id: playerId,
+          original_card_id: originalId,
+          monochrome_copy_data: { ...grantedCard, sourceCardId: originalId },
+          frozen_stats: {
+            atk: grantedCard.atk,
+            def: grantedCard.def,
+            hp: baseHp
+          },
+          extracted_at: nowIso
+        });
+        grantedIds.push(instanceId);
+      }
     } else {
-      invRecords.push(shadowCardToInventoryRecord(playerId, card));
+      invRecords.push(shadowCardToInventoryRecord(playerId, grantedCard));
+      grantedIds.push(instanceId);
     }
   }
+  player.deck_slots = Array.from({ length: 5 }, (_, idx) => grantedIds[idx] ?? null);
   db.cards_inventory[playerId] = invRecords;
   db.shadow_cards[playerId] = shadowRecords;
   appendLedgerEntry(db, {
@@ -6893,6 +7003,7 @@ function adminEditCard(db, actor, cardId, updates) {
     maxSupply: updates.maxSupply !== void 0 ? updates.maxSupply : existing.maxSupply,
     mintedCount: updates.mintedCount !== void 0 ? updates.mintedCount : existing.mintedCount,
     shadowExtractable: updates.shadowExtractable ?? existing.shadowExtractable,
+    isStarter: updates.isStarter !== void 0 ? Boolean(updates.isStarter) : updates.starter !== void 0 ? Boolean(updates.starter) : existing.isStarter,
     artMotifKey: updates.artMotifKey ?? existing.artMotifKey,
     visualColor: updates.visualColor ?? existing.visualColor,
     existingCount: updates.existingCount !== void 0 ? updates.existingCount : existing.existingCount,
@@ -9374,7 +9485,9 @@ function adminDeleteAllCards(db, actor, options) {
       error: "Bulk delete requires confirm=true or confirmationPhrase 'CONFIRM DELETE ALL CARDS'."
     };
   }
-  const starterIds = new Set(INITIAL_DECK.map((c) => c.sourceCardId ?? c.id));
+  const starterIds = new Set(
+    Object.values(db.global_cards).filter((c) => c.isStarter === true).map((c) => c.id)
+  );
   const toDelete = Object.values(db.global_cards).filter((c) => !starterIds.has(c.id));
   const mode = options?.mode ?? "remove";
   let removedInstances = 0;
@@ -10503,7 +10616,7 @@ Effect Params Override: ${JSON.stringify(c.effectParams)} (${effInfo.effectSumma
     `Class: ${c.classType} \xB7 Rarity: ${c.rarity} \xB7 Stars: ${c.starTier}\u2605`,
     `Stats: ATK ${c.atk} / DEF ${c.def} / HP ${c.hp ?? 10}`,
     `Effect: ${c.effectId ?? "None"}${effInfo.hasEffect ? ` (${effInfo.effectName})` : ""} \xB7 Art Motif: ${c.artMotifKey}${paramOverrideLine}`,
-    `Weight: ${c.packWeight} (${cardOdds ? `${cardOdds.overallPct}% pull` : "0% pull"}) \xB7 Supply: ${supply} \xB7 Active: ${c.active ? "YES" : "NO"}`,
+    `Weight: ${c.packWeight} (${cardOdds ? `${cardOdds.overallPct}% pull` : "0% pull"}) \xB7 Supply: ${supply} \xB7 Active: ${c.active ? "YES" : "NO"} \xB7 Starter: ${c.isStarter ? "YES" : "NO"}`,
     `Live Player Copies: ${inst.instances.length} (Edits sync automatically)`
   ].join("\n");
   return {
@@ -10514,8 +10627,9 @@ Effect Params Override: ${JSON.stringify(c.effectParams)} (${effInfo.effectSumma
         [btn("\u{1F3F7} Edit Rarity", "cd:rr"), btn("\u2696\uFE0F Pull Weight / %", "cd:wt")],
         [btn("\u{1F3A8} Edit Art", "cd:at:1"), btn("\u2728 Edit Effect", "cd:ef:1")],
         [btn("\u2699\uFE0F Effect Params", "cd:ep"), btn("\u{1F4E6} Edit Supply", "cd:su")],
-        [btn(c.active ? "\u{1F6AB} Disable Card" : "\u2705 Enable Card", "cd:tg"), btn(`\u{1F465} Instances (${inst.instances.length})`, "cd:vi")],
-        [btn("\u{1F9EC} Duplicate Variant", "cd:dv"), btn("\u{1F5D1}\uFE0F Delete Card", "cd:dl")]
+        [btn(c.active ? "\u{1F6AB} Disable Card" : "\u2705 Enable Card", "cd:tg"), btn(c.isStarter ? "\u2B50 Unset Starter" : "\u{1F31F} Mark Starter", "cd:str")],
+        [btn(`\u{1F465} Instances (${inst.instances.length})`, "cd:vi"), btn("\u{1F9EC} Duplicate Variant", "cd:dv")],
+        [btn("\u{1F5D1}\uFE0F Delete Card", "cd:dl")]
       ],
       { back: "menu:cards:1" }
     )
@@ -10824,7 +10938,7 @@ function buildCreateCardPreviewText(draft) {
     `Art Motif: ${String(draft.artMotifKey ?? "auto")} \xB7 Color: ${String(draft.visualColor ?? "Auto")}`,
     `Effect: ${String(draft.effectId ?? "None")}${draft.effectParams ? ` \xB7 Params: ${JSON.stringify(draft.effectParams)}` : ""}`,
     `Pack Weight: ${String(draft.packWeight ?? 10)} \xB7 Max Upgrade: ${String(draft.maxUpgradeCap ?? 5)} \xB7 Burn Value: ${String(draft.burnValue ?? 15)}`,
-    `Shadow Extractable: ${draft.shadowExtractable === false ? "No" : "Yes"} \xB7 Supply: ${draft.maxSupply ? String(draft.maxSupply) : "Unlimited"}`,
+    `Shadow Extractable: ${draft.shadowExtractable === false ? "No" : "Yes"} \xB7 Starter: ${draft.isStarter ? "YES" : "No"} \xB7 Supply: ${draft.maxSupply ? String(draft.maxSupply) : "Unlimited"}`,
     draft.mythicPenalty ? `Mythic Penalty: ${String(draft.mythicPenalty)}` : `Mythic Penalty: None`
   ].filter(Boolean).join("\n");
 }
@@ -11440,6 +11554,23 @@ New Status: ${nextActive ? "ACTIVE" : "DISABLED"}`,
         );
         return;
       }
+      if (data === "cd:str" && wiz2?.draft.cardId) {
+        const card = db.global_cards[String(wiz2.draft.cardId)];
+        if (!card) return;
+        const nextStarter = !card.isStarter;
+        setWizard("editcard", 99, {
+          cardId: card.id,
+          pendingPatch: { isStarter: nextStarter },
+          summary: `Starter -> ${nextStarter ? "YES" : "NO"}`
+        });
+        reply(
+          `CONFIRM STARTER FLAG
+Card: ${card.name}
+Starter Grant: ${nextStarter ? "YES (Granted to new players)" : "NO"}`,
+          withNav([[btn("\u2705 Confirm Starter", "cd:ok")]], { back: "cd:d" })
+        );
+        return;
+      }
       if (data === "cd:vi" && wiz2?.draft.cardId) {
         const cardId = String(wiz2.draft.cardId);
         const inst = adminGetCardInstances(db, cardId);
@@ -11606,7 +11737,9 @@ ${detail.text}`,
         );
       };
       const sendReviewStep = () => {
+        const isStarter = Boolean(wiz2?.draft.isStarter);
         const rows = [
+          [btn(isStarter ? "\u{1F31F} Starter: YES" : "\u2606 Starter: NO", "cw:str:toggle")],
           [btn("\u2705 Confirm Create Card", "cw:ok"), btn("\u274C Cancel", "menu:cards:1")]
         ];
         if (wiz2?.draft.effectId) {
@@ -11824,6 +11957,11 @@ Enter Card HP (single integer >= 1, no admin cap):`,
         const rawSup = data.slice("cw:ms:".length);
         wiz2.draft.maxSupply = rawSup === "unlimited" ? null : Math.max(1, Math.round(Number(rawSup) || 1));
         wiz2.step = 17;
+        sendReviewStep();
+        return;
+      }
+      if (data === "cw:str:toggle" && wiz2?.flow === "createcard") {
+        wiz2.draft.isStarter = !wiz2.draft.isStarter;
         sendReviewStep();
         return;
       }
@@ -15120,6 +15258,1216 @@ Audit logs preserved.` : `Full DB reset aborted: ${res.error}`
   }
   return { ok: true, handled: true, replies };
 }
+
+// server/wsCore.ts
+import crypto7 from "node:crypto";
+var WS_CONSTANTS = {
+  AUTO_BOT_FALLBACK_MS,
+  CLASH_REVEAL_MS: 3e4,
+  TURN_PLANNING_MS: 4e4,
+  DISCONNECT_GRACE_MS: 2e4,
+  QUEUE_TTL_MS: 3e4,
+  MAX_RANK_BRACKET_DIST: 1
+};
+function getRankBracket(rank) {
+  const idx = getRankOrderIndex((rank ?? "E").toUpperCase());
+  return String(Math.max(0, idx));
+}
+function getPvpMeta(battle) {
+  const ds = battle.deploy_state;
+  if (!ds || !ds.pvp || !ds.pvp.is_pvp) return null;
+  return ds.pvp;
+}
+function setPvpMeta(battle, meta) {
+  const existing = battle.deploy_state && typeof battle.deploy_state === "object" ? battle.deploy_state : {};
+  battle.deploy_state = {
+    ...existing,
+    pvp: meta
+  };
+}
+function getOpponentId(meta, playerId) {
+  return meta.player_a_id === playerId ? meta.player_b_id : meta.player_a_id;
+}
+function buildPvpPoolFromPlayer(db, targetPlayerId) {
+  const deck = getPlayerCombinedDeck(db, targetPlayerId);
+  const equipped = deck.filter((c) => c.equipped);
+  const source = equipped.length >= 3 ? equipped : deck;
+  return source.slice(0, 6).map((c) => ({
+    id: c.id,
+    name: c.name,
+    rarity: c.rarity,
+    atk: c.atk,
+    def: c.def,
+    hp: c.hp,
+    special: c.special,
+    penaltyTag: c.penaltyTag,
+    mythicPenalty: c.mythicPenalty,
+    upgradeLevel: c.upgradeLevel,
+    sourceCardId: c.sourceCardId,
+    artSourceName: c.artSourceName,
+    classType: c.classType,
+    effectId: c.effectId,
+    ...c.effectParams ? { effectParams: c.effectParams } : {},
+    starTier: c.starTier,
+    artMotifKey: c.artMotifKey,
+    visualColor: c.visualColor,
+    shadowExtractable: c.shadowExtractable,
+    existingCount: c.existingCount,
+    maxSupply: c.maxSupply
+  }));
+}
+function buildSupplyUpdatesForPlayers(db, playerIds) {
+  const cardIds = /* @__PURE__ */ new Set();
+  for (const pid of playerIds) {
+    for (const rec of db.cards_inventory[pid] ?? []) {
+      cardIds.add(rec.source_card_id ?? rec.card_id);
+    }
+  }
+  const updates = [];
+  for (const cid of cardIds) {
+    const gc = db.global_cards[cid];
+    if (!gc) continue;
+    updates.push({
+      cardId: cid,
+      existingCount: Math.max(0, gc.existingCount ?? gc.mintedCount ?? 0),
+      maxSupply: gc.maxSupply ?? null
+    });
+  }
+  return updates;
+}
+function getAssignedRoleSummary(slots) {
+  const roles = [];
+  for (const role of ROLE_SLOTS) {
+    if (slots?.[role]) roles.push(role);
+  }
+  return {
+    opponentAssignedCount: roles.length,
+    opponentAssignedRoles: roles
+  };
+}
+function sanitizeSlotsMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  const rec = raw;
+  for (const role of ROLE_SLOTS) {
+    if (role in rec) {
+      const val = rec[role];
+      out[role] = typeof val === "string" && val.trim().length > 0 ? val.trim() : null;
+    }
+  }
+  return out;
+}
+function toOpponentInfo(player) {
+  return {
+    type: "PLAYER",
+    playerId: player.player_id,
+    name: player.username,
+    rank: player.rank,
+    rp: player.rp,
+    wins: player.wins,
+    losses: player.losses
+  };
+}
+function createSharedPvpBattleRecord(db, playerAId, playerBId, fromScenarioA, fromScenarioB, nowMs = Date.now()) {
+  const pA = db.players[playerAId];
+  const pB = db.players[playerBId];
+  const clientA = toClientPlayerState(db, playerAId);
+  const clientB = toClientPlayerState(db, playerBId);
+  const scenarioA = fromScenarioA ? computeScenarioRuleModifier(getActiveScenarioForPlayer(db, pA)) : null;
+  const scenarioB = fromScenarioB ? computeScenarioRuleModifier(getActiveScenarioForPlayer(db, pB)) : null;
+  const duelA = createInitialColiseumState(getPlayerCombinedDeck(db, playerAId), {
+    deckSlots: clientA.deckSlots,
+    shadowMonarchLevel: getPlayerSkillMonarchLevel(clientA),
+    mode: "1v1",
+    playerName: clientA.username,
+    playerRank: clientA.rank,
+    playerWinStreak: clientA.streak,
+    fromScenario: fromScenarioA,
+    customOpponentPool: buildPvpPoolFromPlayer(db, playerBId),
+    opponentName: pB.username,
+    opponentRank: pB.rank,
+    opponentRankLabel: `${pB.rank}-RANK CHALLENGER`,
+    activeScenario: scenarioA,
+    unlimitedTurns: true,
+    maxTurns: 999,
+    balanceConfig: db.game_config,
+    playerLivingArt: Boolean(clientA.livingCardArt),
+    opponentLivingArt: isLivingCardArtActive({
+      livingCardArt: Boolean(pB.living_card_art || pB.unlocked_living_art),
+      livingCardArtExpiresAt: pB.living_card_art_expires_at ?? null
+    }),
+    effectRegistry: clientA.dynamicEffects
+  });
+  const duelB = createInitialColiseumState(getPlayerCombinedDeck(db, playerBId), {
+    deckSlots: clientB.deckSlots,
+    shadowMonarchLevel: getPlayerSkillMonarchLevel(clientB),
+    mode: "1v1",
+    playerName: clientB.username,
+    playerRank: clientB.rank,
+    playerWinStreak: clientB.streak,
+    fromScenario: fromScenarioB,
+    customOpponentPool: buildPvpPoolFromPlayer(db, playerAId),
+    opponentName: pA.username,
+    opponentRank: pA.rank,
+    opponentRankLabel: `${pA.rank}-RANK CHALLENGER`,
+    activeScenario: scenarioB,
+    unlimitedTurns: true,
+    maxTurns: 999,
+    balanceConfig: db.game_config,
+    playerLivingArt: Boolean(clientB.livingCardArt),
+    opponentLivingArt: isLivingCardArtActive({
+      livingCardArt: Boolean(pA.living_card_art || pA.unlocked_living_art),
+      livingCardArtExpiresAt: pA.living_card_art_expires_at ?? null
+    }),
+    effectRegistry: clientB.dynamicEffects
+  });
+  const battleId = `btl-pvp-${crypto7.randomBytes(8).toString("hex")}`;
+  const seed = crypto7.randomBytes(16).toString("hex");
+  const nonce = crypto7.randomBytes(8).toString("hex");
+  const nowIso = new Date(nowMs).toISOString();
+  const countdownEndsAt = nowMs + WS_CONSTANTS.CLASH_REVEAL_MS;
+  const meta = {
+    is_pvp: true,
+    player_a_id: playerAId,
+    player_b_id: playerBId,
+    duels_by_player: {
+      [playerAId]: duelA,
+      [playerBId]: duelB
+    },
+    slots_by_player: {
+      [playerAId]: { WARRIOR: null, SENTINEL: null, MAGE: null },
+      [playerBId]: { WARRIOR: null, SENTINEL: null, MAGE: null }
+    },
+    locked_by_player: {
+      [playerAId]: false,
+      [playerBId]: false
+    },
+    ready_by_player: {
+      [playerAId]: false,
+      [playerBId]: false
+    },
+    countdown_ends_at: countdownEndsAt,
+    disconnected_at: {
+      [playerAId]: null,
+      [playerBId]: null
+    },
+    disconnect_grace_ends_at: {
+      [playerAId]: null,
+      [playerBId]: null
+    }
+  };
+  const battle = {
+    battle_id: battleId,
+    mode: "1v1",
+    seed,
+    nonce,
+    player_ids: [playerAId, playerBId],
+    from_scenario: fromScenarioA || fromScenarioB,
+    is_final_trial: false,
+    deploy_state: { pvp: meta },
+    resolved_state: null,
+    duel_state: duelA,
+    outcome_hash: null,
+    used_outcome_hashes: [],
+    status: "PLANNING",
+    created_at: nowIso,
+    updated_at: nowIso
+  };
+  db.battles[battleId] = battle;
+  return { battle, meta, countdownEndsAt, duelA, duelB };
+}
+function verifySlotsOwnership(db, playerId, duel, requestedSlots) {
+  for (const role of ROLE_SLOTS) {
+    const cardId = requestedSlots[role];
+    if (typeof cardId === "string" && cardId.length > 0) {
+      const check = verifyBattleCardOwnership(db, playerId, duel, cardId);
+      if (!check.ok) return check;
+    }
+  }
+  return { ok: true };
+}
+function buildFormationFromSlots(duel, requestedSlots, seed, nonce) {
+  const applied = applyRequestedFormationSlots(duel, requestedSlots);
+  const autoFilled = autoAssignTimeoutFormation(applied.nextState, seed, nonce);
+  return {
+    duel: autoFilled,
+    formation: {
+      WARRIOR: autoFilled.playerSlots.WARRIOR,
+      SENTINEL: autoFilled.playerSlots.SENTINEL,
+      MAGE: autoFilled.playerSlots.MAGE
+    }
+  };
+}
+function swapFormationPerspectives(duel, oppFormation, _shadowMonarchLevel, _sovereignsEchoEquipped, effectRegistry) {
+  const revealState = {
+    ...duel,
+    phase: "REVEAL",
+    pendingPlayerFormation: {
+      WARRIOR: duel.playerSlots.WARRIOR,
+      SENTINEL: duel.playerSlots.SENTINEL,
+      MAGE: duel.playerSlots.MAGE
+    },
+    pendingOpponentFormation: oppFormation
+  };
+  const clashed = resolveFormationClash(revealState, {
+    effectRegistry
+  });
+  const next = advanceAfterClash(clashed);
+  return { clashedDuel: clashed, nextDuel: next };
+}
+function persistEndOfDuelForPlayer(db, playerId, battleId, duel, won, isDraw, nowIso) {
+  const rec = db.players[playerId];
+  const beforeClient = toClientPlayerState(db, playerId);
+  const totalCores = won ? duel.coresReward + duel.mvpBonusCores : 0;
+  const rpDelta = isDraw ? 0 : duel.rpReward;
+  const nextClient = applyColiseumOutcome(beforeClient, {
+    won,
+    isDraw,
+    coresDelta: totalCores,
+    rpDelta,
+    mode: "1v1",
+    fromScenario: duel.fromScenario
+  });
+  if (nextClient.cores !== rec.cores) {
+    appendLedgerEntry(db, {
+      player_id: playerId,
+      delta_type: "CORES",
+      delta_amount: nextClient.cores - rec.cores,
+      balance_after: nextClient.cores,
+      reason: won ? "PVP_WIN" : isDraw ? "PVP_DRAW" : "PVP_LOSS",
+      battle_id: battleId,
+      nowIso
+    });
+  }
+  if (nextClient.rp !== rec.rp) {
+    appendLedgerEntry(db, {
+      player_id: playerId,
+      delta_type: "RP",
+      delta_amount: nextClient.rp - rec.rp,
+      balance_after: nextClient.rp,
+      reason: won ? "PVP_WIN" : isDraw ? "PVP_DRAW" : "PVP_LOSS",
+      battle_id: battleId,
+      nowIso
+    });
+  }
+  rec.cores = nextClient.cores;
+  rec.rp = nextClient.rp;
+  rec.rank = nextClient.rank;
+  rec.peak_rank = nextClient.peakRank;
+  rec.peak_rp = nextClient.peakRp;
+  rec.wins = nextClient.wins;
+  rec.losses = nextClient.losses;
+  rec.streak = nextClient.streak;
+  rec.last_rank_transition = nextClient.lastRankTransition;
+  rec.updated_at = nowIso;
+  persistBattleCardStates(db, playerId, duel, battleId);
+  upsertPlayerLeaderboardEntry(db, rec);
+  return toClientPlayerState(db, playerId);
+}
+function resolveSharedPvpClash(db, battle, meta, nowMs) {
+  const pAId = meta.player_a_id;
+  const pBId = meta.player_b_id;
+  const clientA = toClientPlayerState(db, pAId);
+  const clientB = toClientPlayerState(db, pBId);
+  const builtA = buildFormationFromSlots(
+    meta.duels_by_player[pAId],
+    meta.slots_by_player[pAId] ?? {},
+    battle.seed,
+    `${battle.nonce}:A:${meta.duels_by_player[pAId].turn}`
+  );
+  const builtB = buildFormationFromSlots(
+    meta.duels_by_player[pBId],
+    meta.slots_by_player[pBId] ?? {},
+    battle.seed,
+    `${battle.nonce}:B:${meta.duels_by_player[pBId].turn}`
+  );
+  const syncA = {
+    ...builtA.duel,
+    opponentHp: builtB.duel.playerHp,
+    opponentMaxHp: builtB.duel.playerMaxHp,
+    opponentShield: builtB.duel.playerShield
+  };
+  const syncB = {
+    ...builtB.duel,
+    opponentHp: builtA.duel.playerHp,
+    opponentMaxHp: builtA.duel.playerMaxHp,
+    opponentShield: builtA.duel.playerShield
+  };
+  const resA = swapFormationPerspectives(
+    syncA,
+    builtB.formation,
+    getPlayerSkillMonarchLevel(clientA),
+    hasSovereignsEchoEquipped(clientA),
+    clientA.dynamicEffects
+  );
+  const resB = swapFormationPerspectives(
+    syncB,
+    builtA.formation,
+    getPlayerSkillMonarchLevel(clientB),
+    hasSovereignsEchoEquipped(clientB),
+    clientB.dynamicEffects
+  );
+  const canonicalAHp = resA.nextDuel.playerHp;
+  const canonicalBHp = resA.nextDuel.opponentHp;
+  const sharedWinner = canonicalAHp <= 0 && canonicalBHp <= 0 ? "DRAW" : canonicalBHp <= 0 ? pAId : canonicalAHp <= 0 ? pBId : null;
+  resA.nextDuel = {
+    ...resA.nextDuel,
+    playerHp: canonicalAHp,
+    opponentHp: canonicalBHp,
+    phase: sharedWinner ? "DUEL_END" : resA.nextDuel.phase,
+    winner: sharedWinner === pAId ? "PLAYER" : sharedWinner === pBId ? "OPPONENT" : sharedWinner === "DRAW" ? "DRAW" : resA.nextDuel.winner
+  };
+  resB.nextDuel = {
+    ...resB.nextDuel,
+    playerHp: canonicalBHp,
+    opponentHp: canonicalAHp,
+    phase: sharedWinner ? "DUEL_END" : resB.nextDuel.phase,
+    winner: sharedWinner === pBId ? "PLAYER" : sharedWinner === pAId ? "OPPONENT" : sharedWinner === "DRAW" ? "DRAW" : resB.nextDuel.winner
+  };
+  const nowIso = new Date(nowMs).toISOString();
+  const nextCountdown = sharedWinner ? nowMs : nowMs + WS_CONSTANTS.TURN_PLANNING_MS;
+  meta.duels_by_player[pAId] = resA.nextDuel;
+  meta.duels_by_player[pBId] = resB.nextDuel;
+  meta.last_clash_by_player = {
+    [pAId]: resA.clashedDuel,
+    [pBId]: resB.clashedDuel
+  };
+  meta.locked_by_player[pAId] = false;
+  meta.locked_by_player[pBId] = false;
+  meta.slots_by_player[pAId] = { WARRIOR: null, SENTINEL: null, MAGE: null };
+  meta.slots_by_player[pBId] = { WARRIOR: null, SENTINEL: null, MAGE: null };
+  meta.countdown_ends_at = nextCountdown;
+  battle.duel_state = resA.nextDuel;
+  battle.updated_at = nowIso;
+  const outcomeHash = computeOutcomeHash(resA.nextDuel, battle.seed, battle.nonce);
+  let updatedPlayerA = clientA;
+  let updatedPlayerB = clientB;
+  if (sharedWinner) {
+    battle.status = "FINISHED";
+    battle.outcome_hash = outcomeHash;
+    battle.used_outcome_hashes.push(outcomeHash);
+    const aWon = sharedWinner === pAId;
+    const bWon = sharedWinner === pBId;
+    const isDraw = sharedWinner === "DRAW";
+    updatedPlayerA = persistEndOfDuelForPlayer(db, pAId, battle.battle_id, resA.nextDuel, aWon, isDraw, nowIso);
+    updatedPlayerB = persistEndOfDuelForPlayer(db, pBId, battle.battle_id, resB.nextDuel, bWon, isDraw, nowIso);
+  }
+  setPvpMeta(battle, meta);
+  const supplyUpdates = buildSupplyUpdatesForPlayers(db, [pAId, pBId]);
+  const outbound = [
+    {
+      targetPlayerId: pAId,
+      event: {
+        type: "clash_resolved",
+        battleId: battle.battle_id,
+        turn: resA.clashedDuel.turn,
+        clashedDuel: resA.clashedDuel,
+        nextDuel: sanitizeDuelForClient(resA.nextDuel),
+        player: updatedPlayerA,
+        countdownEndsAt: nextCountdown,
+        rewardsBlocked: false,
+        supplyUpdates,
+        outcomeHash
+      }
+    },
+    {
+      targetPlayerId: pBId,
+      event: {
+        type: "clash_resolved",
+        battleId: battle.battle_id,
+        turn: resB.clashedDuel.turn,
+        clashedDuel: resB.clashedDuel,
+        nextDuel: sanitizeDuelForClient(resB.nextDuel),
+        player: updatedPlayerB,
+        countdownEndsAt: nextCountdown,
+        rewardsBlocked: false,
+        supplyUpdates,
+        outcomeHash
+      }
+    }
+  ];
+  if (sharedWinner) {
+    outbound.push(
+      {
+        targetPlayerId: pAId,
+        event: {
+          type: "battle_end",
+          battleId: battle.battle_id,
+          winner: sharedWinner === pAId ? "PLAYER" : sharedWinner === pBId ? "OPPONENT" : "DRAW",
+          outcomeHash,
+          nextDuel: resA.nextDuel,
+          player: updatedPlayerA
+        }
+      },
+      {
+        targetPlayerId: pBId,
+        event: {
+          type: "battle_end",
+          battleId: battle.battle_id,
+          winner: sharedWinner === pBId ? "PLAYER" : sharedWinner === pAId ? "OPPONENT" : "DRAW",
+          outcomeHash,
+          nextDuel: resB.nextDuel,
+          player: updatedPlayerB
+        }
+      }
+    );
+  }
+  return outbound;
+}
+function buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs = Date.now()) {
+  const meta = getPvpMeta(battle);
+  if (meta) {
+    const oppId = getOpponentId(meta, playerId);
+    const myDuel = meta.duels_by_player[playerId] ?? battle.duel_state;
+    const oppSlots = meta.slots_by_player[oppId];
+    const oppSummary = getAssignedRoleSummary(oppSlots);
+    return {
+      type: "state_update",
+      battleId: battle.battle_id,
+      phase: battle.status === "FINISHED" ? "DUEL_END" : myDuel.phase,
+      turn: myDuel.turn,
+      countdownEndsAt: meta.countdown_ends_at,
+      opponentAssignedCount: oppSummary.opponentAssignedCount,
+      opponentAssignedRoles: oppSummary.opponentAssignedRoles,
+      opponentLocked: Boolean(meta.locked_by_player[oppId]),
+      opponentDisconnected: Boolean(meta.disconnected_at[oppId]),
+      disconnectGraceEndsAt: meta.disconnect_grace_ends_at[oppId] ?? null,
+      duel: sanitizeDuelForClient(myDuel),
+      isPvp: true,
+      serverNowMs: nowMs,
+      updatedAt: battle.updated_at
+    };
+  }
+  return {
+    type: "state_update",
+    battleId: battle.battle_id,
+    phase: battle.status === "FINISHED" ? "DUEL_END" : battle.duel_state.phase,
+    turn: battle.duel_state.turn,
+    countdownEndsAt: nowMs + WS_CONSTANTS.TURN_PLANNING_MS,
+    opponentAssignedCount: 0,
+    opponentAssignedRoles: [],
+    opponentLocked: false,
+    opponentDisconnected: false,
+    disconnectGraceEndsAt: null,
+    duel: sanitizeDuelForClient(battle.duel_state),
+    isPvp: false,
+    serverNowMs: nowMs,
+    updatedAt: battle.updated_at
+  };
+}
+function handleWsDisconnectForPlayer(db, playerId, nowMs = Date.now()) {
+  hydrateDbDefaults(db);
+  const outbound = [];
+  if (db.matchmaking_queue?.[playerId] && !db.matchmaking_queue[playerId]?.matched_battle_id) {
+    delete db.matchmaking_queue[playerId];
+  }
+  for (const battle of Object.values(db.battles)) {
+    if (battle.status === "FINISHED" || battle.status === "CANCELLED" || battle.status === "FORCE_ENDED") {
+      continue;
+    }
+    const meta = getPvpMeta(battle);
+    if (!meta || meta.player_a_id !== playerId && meta.player_b_id !== playerId) continue;
+    const oppId = getOpponentId(meta, playerId);
+    const graceEndsAt = nowMs + WS_CONSTANTS.DISCONNECT_GRACE_MS;
+    meta.disconnected_at[playerId] = nowMs;
+    meta.disconnect_grace_ends_at[playerId] = graceEndsAt;
+    setPvpMeta(battle, meta);
+    battle.updated_at = new Date(nowMs).toISOString();
+    outbound.push({
+      targetPlayerId: oppId,
+      event: {
+        type: "opponent_disconnected",
+        battleId: battle.battle_id,
+        disconnectedPlayerId: playerId,
+        graceEndsAt,
+        graceMs: WS_CONSTANTS.DISCONNECT_GRACE_MS,
+        message: "Opponent reconnecting..."
+      }
+    });
+  }
+  return outbound;
+}
+function handleWsReconnectForPlayer(db, playerId, battleId, nowMs = Date.now()) {
+  hydrateDbDefaults(db);
+  const outbound = [];
+  const battles = battleId ? db.battles[battleId] ? [db.battles[battleId]] : [] : Object.values(db.battles).filter(
+    (b) => b.status !== "FINISHED" && b.status !== "CANCELLED" && b.player_ids.includes(playerId)
+  );
+  for (const battle of battles) {
+    const meta = getPvpMeta(battle);
+    if (meta && (meta.player_a_id === playerId || meta.player_b_id === playerId)) {
+      const wasDisconnected = Boolean(meta.disconnected_at[playerId]);
+      meta.disconnected_at[playerId] = null;
+      meta.disconnect_grace_ends_at[playerId] = null;
+      setPvpMeta(battle, meta);
+      battle.updated_at = new Date(nowMs).toISOString();
+      if (wasDisconnected) {
+        const oppId = getOpponentId(meta, playerId);
+        outbound.push({
+          targetPlayerId: oppId,
+          event: {
+            type: "opponent_reconnected",
+            battleId: battle.battle_id,
+            reconnectedPlayerId: playerId,
+            message: "Opponent reconnected."
+          }
+        });
+      }
+    }
+    outbound.push({
+      targetPlayerId: playerId,
+      event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs)
+    });
+  }
+  return outbound;
+}
+function processWsAction(db, playerId, msg, nowMs = Date.now()) {
+  hydrateDbDefaults(db);
+  const rawAction = String(msg.action ?? "").trim();
+  const action = rawAction && rawAction !== "sendAction" ? rawAction : String(msg.type ?? "").trim();
+  if (action === "ping") {
+    return {
+      ok: true,
+      outbound: [
+        {
+          targetPlayerId: playerId,
+          event: {
+            type: "pong",
+            t0: typeof msg.t0 === "number" ? msg.t0 : 0,
+            serverTs: nowMs
+          }
+        }
+      ]
+    };
+  }
+  const player = db.players[playerId];
+  if (!player) {
+    return {
+      ok: false,
+      outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "NOT_FOUND", message: "Player not found." } }],
+      error: { code: "NOT_FOUND", message: "Player not found." }
+    };
+  }
+  if (action === "join_queue") {
+    pruneStaleQueue(db, nowMs);
+    const fromScenario = Boolean(msg.fromScenario);
+    const q = db.matchmaking_queue ?? (db.matchmaking_queue = {});
+    delete q[playerId];
+    const candidates = Object.values(q).filter(
+      (other) => other.player_id !== playerId && !other.matched_battle_id && other.mode === "1v1" && Boolean(db.players[other.player_id]) && !db.players[other.player_id]?.banned
+    ).sort((a, b) => {
+      const dA = getRankTierDistance(player.rank, a.rank);
+      const dB = getRankTierDistance(player.rank, b.rank);
+      if (dA !== dB) return dA - dB;
+      return Date.parse(a.joined_at) - Date.parse(b.joined_at);
+    });
+    const partner = candidates.find(
+      (other) => getRankTierDistance(player.rank, other.rank) <= WS_CONSTANTS.MAX_RANK_BRACKET_DIST
+    );
+    if (partner) {
+      const oppPlayer = db.players[partner.player_id];
+      const { battle: battle2, countdownEndsAt, duelA, duelB } = createSharedPvpBattleRecord(
+        db,
+        playerId,
+        partner.player_id,
+        fromScenario,
+        partner.from_scenario,
+        nowMs
+      );
+      delete q[partner.player_id];
+      return {
+        ok: true,
+        battleId: battle2.battle_id,
+        cancelBotFallbackPlayerIds: [playerId, partner.player_id],
+        outbound: [
+          {
+            targetPlayerId: playerId,
+            event: {
+              type: "match_found",
+              battleId: battle2.battle_id,
+              seed: battle2.seed,
+              nonce: battle2.nonce,
+              duel: sanitizeDuelForClient(duelA),
+              opponent: toOpponentInfo(oppPlayer),
+              countdownEndsAt,
+              serverNowMs: nowMs,
+              isPvp: true,
+              autoMatchedBot: false
+            }
+          },
+          {
+            targetPlayerId: partner.player_id,
+            event: {
+              type: "match_found",
+              battleId: battle2.battle_id,
+              seed: battle2.seed,
+              nonce: battle2.nonce,
+              duel: sanitizeDuelForClient(duelB),
+              opponent: toOpponentInfo(player),
+              countdownEndsAt,
+              serverNowMs: nowMs,
+              isPvp: true,
+              autoMatchedBot: false
+            }
+          }
+        ]
+      };
+    }
+    const entry = {
+      queue_id: `mq-${crypto7.randomBytes(6).toString("hex")}`,
+      player_id: player.player_id,
+      telegram_id: player.telegram_id,
+      username: player.username,
+      rank: player.rank,
+      rp: player.rp,
+      wins: player.wins,
+      losses: player.losses,
+      mode: "1v1",
+      from_scenario: fromScenario,
+      joined_at: new Date(nowMs).toISOString(),
+      last_heartbeat: new Date(nowMs).toISOString()
+    };
+    q[playerId] = entry;
+    const suggestedBot = toSuggestedBotInfo(pickRankMatchedBot(db, player.rank));
+    return {
+      ok: true,
+      outbound: [
+        {
+          targetPlayerId: playerId,
+          event: {
+            type: "queue_joined",
+            queueId: entry.queue_id,
+            rankBracket: getRankBracket(player.rank),
+            waitedMs: 0,
+            autoBotFallbackInMs: WS_CONSTANTS.AUTO_BOT_FALLBACK_MS,
+            queueDepth: Object.values(q).filter((e) => !e.matched_battle_id && e.mode === "1v1").length,
+            suggestedBot
+          }
+        }
+      ],
+      scheduleBotFallback: {
+        playerId,
+        delayMs: WS_CONSTANTS.AUTO_BOT_FALLBACK_MS,
+        fromScenario
+      }
+    };
+  }
+  if (action === "cancel_queue") {
+    const q = db.matchmaking_queue ?? {};
+    const existed = Boolean(q[playerId]);
+    delete q[playerId];
+    return {
+      ok: true,
+      cancelBotFallbackPlayerIds: [playerId],
+      outbound: [{ targetPlayerId: playerId, event: { type: "queue_cancelled", cancelled: existed } }]
+    };
+  }
+  if (action === "bot_fallback") {
+    const q = db.matchmaking_queue ?? {};
+    if (q[playerId]?.matched_battle_id) {
+      return { ok: true, outbound: [] };
+    }
+    delete q[playerId];
+    const fromScenario = Boolean(msg.fromScenario);
+    const matchedBot = pickRankMatchedBot(db, player.rank, msg.botId);
+    const effectiveRank = matchedBot?.rank ?? player.rank;
+    const customOpponentPool = buildAiOpponentPoolForRank(db, effectiveRank, matchedBot?.bot_id);
+    const clientPlayer = toClientPlayerState(db, playerId);
+    const activeScenario = fromScenario ? computeScenarioRuleModifier(getActiveScenarioForPlayer(db, player)) : null;
+    const duel = createBattleStateFromPlayer({
+      deck: getPlayerCombinedDeck(db, playerId),
+      deckSlots: clientPlayer.deckSlots,
+      shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
+      mode: "1v1",
+      playerName: clientPlayer.username,
+      playerRank: clientPlayer.rank,
+      playerWinStreak: clientPlayer.streak,
+      fromScenario,
+      customOpponentPool,
+      opponentName: matchedBot?.name ?? `@${effectiveRank}Bot`,
+      opponentRank: effectiveRank,
+      opponentRankLabel: matchedBot ? `${matchedBot.rank}-RANK BOT \xB7 ${matchedBot.difficulty}` : `${effectiveRank}-RANK BOT`,
+      activeScenario,
+      unlimitedTurns: true,
+      maxTurns: 999,
+      balanceConfig: db.game_config,
+      playerLivingArt: Boolean(clientPlayer.livingCardArt),
+      opponentLivingArt: false
+    });
+    const battleId2 = `btl-bot-${crypto7.randomBytes(8).toString("hex")}`;
+    const seed = crypto7.randomBytes(16).toString("hex");
+    const nonce = crypto7.randomBytes(8).toString("hex");
+    const nowIso = new Date(nowMs).toISOString();
+    const countdownEndsAt = nowMs + WS_CONSTANTS.CLASH_REVEAL_MS;
+    db.battles[battleId2] = {
+      battle_id: battleId2,
+      mode: "1v1",
+      seed,
+      nonce,
+      player_ids: [playerId],
+      from_scenario: fromScenario,
+      is_final_trial: false,
+      deploy_state: { countdownEndsAt },
+      resolved_state: null,
+      duel_state: duel,
+      outcome_hash: null,
+      used_outcome_hashes: [],
+      status: "PLANNING",
+      created_at: nowIso,
+      updated_at: nowIso
+    };
+    const opponentInfo = toSuggestedBotInfo(matchedBot) ?? {
+      type: "BOT",
+      name: duel.opponentName,
+      rank: duel.opponentRank,
+      rp: 100,
+      wins: 5,
+      losses: 5,
+      difficulty: "EASY"
+    };
+    return {
+      ok: true,
+      battleId: battleId2,
+      cancelBotFallbackPlayerIds: [playerId],
+      outbound: [
+        {
+          targetPlayerId: playerId,
+          event: {
+            type: "bot_fallback",
+            battleId: battleId2,
+            seed,
+            nonce,
+            duel: sanitizeDuelForClient(duel),
+            opponent: opponentInfo,
+            countdownEndsAt,
+            serverNowMs: nowMs,
+            isPvp: false,
+            autoMatchedBot: true,
+            notice: buildAutoBotFallbackNotice(opponentInfo.name)
+          }
+        }
+      ]
+    };
+  }
+  const battleId = typeof msg.battleId === "string" ? msg.battleId.trim() : "";
+  const battle = battleId ? db.battles[battleId] : void 0;
+  if (!battle || !battle.player_ids.includes(playerId)) {
+    return {
+      ok: false,
+      outbound: [
+        {
+          targetPlayerId: playerId,
+          event: { type: "error", code: "BATTLE_NOT_FOUND", message: "Active battle not found or unauthorized." }
+        }
+      ],
+      error: { code: "BATTLE_NOT_FOUND", message: "Active battle not found or unauthorized." }
+    };
+  }
+  if (action === "match_found_ack" || action === "match_found") {
+    const meta2 = getPvpMeta(battle);
+    if (meta2) {
+      meta2.ready_by_player[playerId] = true;
+      setPvpMeta(battle, meta2);
+    }
+    return {
+      ok: true,
+      battleId,
+      outbound: [
+        {
+          targetPlayerId: playerId,
+          event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs)
+        }
+      ]
+    };
+  }
+  if (action === "join_battle" || action === "request_snapshot") {
+    return {
+      ok: true,
+      battleId,
+      outbound: handleWsReconnectForPlayer(db, playerId, battleId, nowMs)
+    };
+  }
+  const meta = getPvpMeta(battle);
+  if (action === "claim_forfeit" && meta && battle.status !== "FINISHED") {
+    const oppId = getOpponentId(meta, playerId);
+    const graceEndsAt = meta.disconnect_grace_ends_at[oppId];
+    if (!graceEndsAt || nowMs < graceEndsAt) {
+      return {
+        ok: false,
+        outbound: [
+          {
+            targetPlayerId: playerId,
+            event: { type: "error", code: "GRACE_ACTIVE", message: "Opponent disconnect grace window has not expired yet." }
+          }
+        ],
+        error: { code: "GRACE_ACTIVE", message: "Grace window active." }
+      };
+    }
+    const nowIso = new Date(nowMs).toISOString();
+    const myDuel = {
+      ...meta.duels_by_player[playerId],
+      phase: "DUEL_END",
+      winner: "PLAYER",
+      opponentHp: 0
+    };
+    const oppDuel = {
+      ...meta.duels_by_player[oppId],
+      phase: "DUEL_END",
+      winner: "OPPONENT",
+      playerHp: 0
+    };
+    meta.duels_by_player[playerId] = myDuel;
+    meta.duels_by_player[oppId] = oppDuel;
+    const outcomeHash = computeOutcomeHash(myDuel, battle.seed, battle.nonce);
+    battle.status = "FINISHED";
+    battle.outcome_hash = outcomeHash;
+    battle.used_outcome_hashes.push(outcomeHash);
+    battle.updated_at = nowIso;
+    setPvpMeta(battle, meta);
+    const updatedMe = persistEndOfDuelForPlayer(db, playerId, battleId, myDuel, true, false, nowIso);
+    const updatedOpp = persistEndOfDuelForPlayer(db, oppId, battleId, oppDuel, false, false, nowIso);
+    return {
+      ok: true,
+      battleId,
+      outbound: [
+        {
+          targetPlayerId: playerId,
+          event: {
+            type: "battle_end",
+            battleId,
+            winner: "PLAYER",
+            outcomeHash,
+            nextDuel: myDuel,
+            player: updatedMe,
+            forfeit: true,
+            reason: "Opponent disconnected beyond 20s grace window."
+          }
+        },
+        {
+          targetPlayerId: oppId,
+          event: {
+            type: "battle_end",
+            battleId,
+            winner: "OPPONENT",
+            outcomeHash,
+            nextDuel: oppDuel,
+            player: updatedOpp,
+            forfeit: true,
+            reason: "Forfeited due to disconnect timeout."
+          }
+        }
+      ]
+    };
+  }
+  if (action === "assign_slots") {
+    const requestedSlots = sanitizeSlotsMap(msg.slots);
+    const ownership = verifySlotsOwnership(db, playerId, meta ? meta.duels_by_player[playerId] : battle.duel_state, requestedSlots);
+    if (!ownership.ok) {
+      return {
+        ok: false,
+        outbound: [
+          { targetPlayerId: playerId, event: { type: "error", code: "ILLEGAL_CARD", message: ownership.error } }
+        ],
+        error: { code: "ILLEGAL_CARD", message: ownership.error }
+      };
+    }
+    if (meta) {
+      if (meta.locked_by_player[playerId]) {
+        return { ok: true, battleId, outbound: [] };
+      }
+      const prevSlots = meta.slots_by_player[playerId] ?? {};
+      const mergedSlots = {
+        ...prevSlots,
+        ...requestedSlots
+      };
+      meta.slots_by_player[playerId] = mergedSlots;
+      const applied2 = applyRequestedFormationSlots(meta.duels_by_player[playerId], mergedSlots);
+      meta.duels_by_player[playerId] = applied2.nextState;
+      setPvpMeta(battle, meta);
+      battle.updated_at = new Date(nowMs).toISOString();
+      const oppId = getOpponentId(meta, playerId);
+      const mySummary = getAssignedRoleSummary(mergedSlots);
+      return {
+        ok: true,
+        battleId,
+        outbound: [
+          {
+            targetPlayerId: oppId,
+            event: {
+              type: "state_update",
+              battleId,
+              phase: applied2.nextState.phase,
+              turn: applied2.nextState.turn,
+              countdownEndsAt: meta.countdown_ends_at,
+              opponentAssignedCount: mySummary.opponentAssignedCount,
+              opponentAssignedRoles: mySummary.opponentAssignedRoles,
+              opponentLocked: Boolean(meta.locked_by_player[playerId]),
+              serverNowMs: nowMs,
+              updatedAt: battle.updated_at
+            }
+          }
+        ]
+      };
+    }
+    const applied = applyRequestedFormationSlots(battle.duel_state, requestedSlots);
+    battle.duel_state = applied.nextState;
+    battle.updated_at = new Date(nowMs).toISOString();
+    return {
+      ok: true,
+      battleId,
+      outbound: [
+        {
+          targetPlayerId: playerId,
+          event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs)
+        }
+      ]
+    };
+  }
+  if (action === "phase2_swap" || action === "phase2_tribute" || action === "phase2_hold") {
+    const activeDuel = meta ? meta.duels_by_player[playerId] : battle.duel_state;
+    let nextDuel = activeDuel;
+    if (action === "phase2_swap") {
+      const reserveCardId = String(msg.reserveCardId ?? "");
+      const handCardId = String(msg.handCardId ?? "");
+      const swapRes = applyFlexCardSwap(activeDuel, { reserveCardId, handCardId });
+      if (swapRes.error) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "FLEX_INVALID", message: swapRes.error } }],
+          error: { code: "FLEX_INVALID", message: swapRes.error }
+        };
+      }
+      nextDuel = swapRes.nextState;
+    } else if (action === "phase2_tribute") {
+      const reserveCardId = String(msg.reserveCardId ?? "");
+      const tribRes = applyFlexCardTribute(activeDuel, { reserveCardId });
+      if (tribRes.error) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "FLEX_INVALID", message: tribRes.error } }],
+          error: { code: "FLEX_INVALID", message: tribRes.error }
+        };
+      }
+      nextDuel = tribRes.nextState;
+    }
+    if (meta) {
+      meta.duels_by_player[playerId] = nextDuel;
+      setPvpMeta(battle, meta);
+    } else {
+      battle.duel_state = nextDuel;
+    }
+    battle.updated_at = new Date(nowMs).toISOString();
+    return {
+      ok: true,
+      battleId,
+      outbound: [
+        {
+          targetPlayerId: playerId,
+          event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs)
+        }
+      ]
+    };
+  }
+  if (action === "activate_skill") {
+    const skillId = String(msg.skillId ?? "");
+    const clientPlayer = toClientPlayerState(db, playerId);
+    const skill = (clientPlayer.dynamicSkills ?? []).find((s) => s.skill_id === skillId);
+    if (!skill || !(clientPlayer.equippedSkillIds ?? []).includes(skillId)) {
+      return {
+        ok: false,
+        outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "SKILL_INVALID", message: "Skill not equipped." } }],
+        error: { code: "SKILL_INVALID", message: "Skill not equipped." }
+      };
+    }
+    const activeDuel = meta ? meta.duels_by_player[playerId] : battle.duel_state;
+    const activated = activateSkillInDuel(activeDuel, {
+      skill,
+      nowMs,
+      cooldownReadyAtMs: clientPlayer.skillCooldowns?.[skillId] ?? 0
+    });
+    if (!activated.ok) {
+      const errMsg = activated.error ?? "Skill rejected.";
+      return {
+        ok: false,
+        outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "SKILL_REJECTED", message: errMsg } }],
+        error: { code: "SKILL_REJECTED", message: errMsg }
+      };
+    }
+    if (typeof activated.cooldownUntilMs === "number") {
+      player.skill_cooldowns = { ...player.skill_cooldowns ?? {}, [skillId]: activated.cooldownUntilMs };
+    }
+    if (meta) {
+      meta.duels_by_player[playerId] = activated.nextDuel;
+      setPvpMeta(battle, meta);
+    } else {
+      battle.duel_state = activated.nextDuel;
+    }
+    battle.updated_at = new Date(nowMs).toISOString();
+    return {
+      ok: true,
+      battleId,
+      outbound: [
+        {
+          targetPlayerId: playerId,
+          event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs)
+        }
+      ]
+    };
+  }
+  if (action === "end_phase" || action === "end_turn") {
+    if (battle.status === "FINISHED") {
+      return {
+        ok: true,
+        battleId,
+        outbound: [
+          {
+            targetPlayerId: playerId,
+            event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs)
+          }
+        ]
+      };
+    }
+    const requestedSlots = sanitizeSlotsMap(msg.slots);
+    const activeDuel = meta ? meta.duels_by_player[playerId] : battle.duel_state;
+    const ownership = verifySlotsOwnership(db, playerId, activeDuel, requestedSlots);
+    if (!ownership.ok) {
+      return {
+        ok: false,
+        outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "ILLEGAL_CARD", message: ownership.error } }],
+        error: { code: "ILLEGAL_CARD", message: ownership.error }
+      };
+    }
+    if (meta) {
+      const mergedSlots = {
+        ...meta.slots_by_player[playerId] ?? {},
+        ...requestedSlots
+      };
+      meta.slots_by_player[playerId] = mergedSlots;
+      meta.locked_by_player[playerId] = true;
+      setPvpMeta(battle, meta);
+      battle.updated_at = new Date(nowMs).toISOString();
+      const oppId = getOpponentId(meta, playerId);
+      const bothLocked = Boolean(meta.locked_by_player[playerId] && meta.locked_by_player[oppId]);
+      const timedOut = Boolean(msg.timeoutAutoAssign) && nowMs >= meta.countdown_ends_at - 1500;
+      if (bothLocked || timedOut) {
+        return {
+          ok: true,
+          battleId,
+          outbound: resolveSharedPvpClash(db, battle, meta, nowMs)
+        };
+      }
+      const mySummary = getAssignedRoleSummary(mergedSlots);
+      return {
+        ok: true,
+        battleId,
+        outbound: [
+          {
+            targetPlayerId: oppId,
+            event: {
+              type: "state_update",
+              battleId,
+              phase: activeDuel.phase,
+              turn: activeDuel.turn,
+              countdownEndsAt: meta.countdown_ends_at,
+              opponentAssignedCount: mySummary.opponentAssignedCount,
+              opponentAssignedRoles: mySummary.opponentAssignedRoles,
+              opponentLocked: true,
+              serverNowMs: nowMs,
+              updatedAt: battle.updated_at
+            }
+          },
+          {
+            targetPlayerId: playerId,
+            event: {
+              type: "state_update",
+              battleId,
+              phase: activeDuel.phase,
+              turn: activeDuel.turn,
+              countdownEndsAt: meta.countdown_ends_at,
+              opponentAssignedCount: getAssignedRoleSummary(meta.slots_by_player[oppId]).opponentAssignedCount,
+              opponentAssignedRoles: getAssignedRoleSummary(meta.slots_by_player[oppId]).opponentAssignedRoles,
+              opponentLocked: Boolean(meta.locked_by_player[oppId]),
+              selfLocked: true,
+              serverNowMs: nowMs,
+              updatedAt: battle.updated_at
+            }
+          }
+        ]
+      };
+    }
+    const clientPlayer = toClientPlayerState(db, playerId);
+    const sim = simulateDeterministicTurn(battle.duel_state, {
+      seed: battle.seed,
+      nonce: battle.nonce,
+      slots: requestedSlots,
+      allowAutoFill: Boolean(msg.timeoutAutoAssign),
+      shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
+      sovereignsEchoEquipped: hasSovereignsEchoEquipped(clientPlayer),
+      effectRegistry: clientPlayer.dynamicEffects
+    });
+    if (sim.error) {
+      return {
+        ok: false,
+        outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "TURN_ERROR", message: sim.error } }],
+        error: { code: "TURN_ERROR", message: sim.error }
+      };
+    }
+    const nowIso = new Date(nowMs).toISOString();
+    battle.duel_state = sim.finalState;
+    battle.resolved_state = sim.clashedState;
+    battle.updated_at = nowIso;
+    let updatedPlayer = clientPlayer;
+    const outcomeHash = computeOutcomeHash(sim.finalState, battle.seed, battle.nonce);
+    if (sim.finalState.phase === "DUEL_END") {
+      battle.status = "FINISHED";
+      battle.outcome_hash = outcomeHash;
+      battle.used_outcome_hashes.push(outcomeHash);
+      const won = sim.finalState.winner === "PLAYER";
+      const isDraw = sim.finalState.winner === "DRAW";
+      updatedPlayer = persistEndOfDuelForPlayer(db, playerId, battleId, sim.finalState, won, isDraw, nowIso);
+    }
+    const nextCountdown = sim.finalState.phase === "DUEL_END" ? nowMs : nowMs + WS_CONSTANTS.TURN_PLANNING_MS;
+    const supplyUpdates = buildSupplyUpdatesForPlayers(db, [playerId]);
+    const outbound = [
+      {
+        targetPlayerId: playerId,
+        event: {
+          type: "clash_resolved",
+          battleId,
+          turn: sim.clashedState.turn,
+          clashedDuel: sim.clashedState,
+          nextDuel: sanitizeDuelForClient(sim.finalState),
+          player: updatedPlayer,
+          countdownEndsAt: nextCountdown,
+          rewardsBlocked: false,
+          supplyUpdates,
+          outcomeHash
+        }
+      }
+    ];
+    if (sim.finalState.phase === "DUEL_END") {
+      outbound.push({
+        targetPlayerId: playerId,
+        event: {
+          type: "battle_end",
+          battleId,
+          winner: sim.finalState.winner ?? "DRAW",
+          outcomeHash,
+          nextDuel: sim.finalState,
+          player: updatedPlayer
+        }
+      });
+    }
+    return { ok: true, battleId, outbound };
+  }
+  return {
+    ok: false,
+    outbound: [
+      { targetPlayerId: playerId, event: { type: "error", code: "UNKNOWN_ACTION", message: `Unknown WS action '${action}'.` } }
+    ],
+    error: { code: "UNKNOWN_ACTION", message: `Unknown WS action '${action}'.` }
+  };
+}
 export {
   ACTIVE_HAND_LIMIT,
   AI_RANK_PROFILES,
@@ -15133,6 +16481,7 @@ export {
   RANK_TIERS,
   ROLE_SLOTS,
   ServerStore,
+  WS_CONSTANTS,
   activateSkillInDuel,
   adminAdjustPlayerResources,
   adminAscendPlayer,
@@ -15204,6 +16553,7 @@ export {
   buildSeasonReport,
   buildServerSRankLeaderboard,
   buildSignedTelegramInitDataForTest,
+  buildWsBattleSnapshotForPlayer,
   burnMultipleCardsToUpgrade,
   cancelServerMatchmaking,
   checkLedgerDrift,
@@ -15219,6 +16569,7 @@ export {
   createInitialColiseumState,
   createInitialPlayerInDb,
   createSeededRng,
+  createSharedPvpBattleRecord,
   doesCardMatchRole,
   ensureStoreConfig,
   equipPassiveSkill,
@@ -15232,12 +16583,15 @@ export {
   getNativeRoleSlot,
   getPlayerCombinedDeck,
   getPlayerSkillMonarchLevel,
+  getRankBracket,
   getRankForRp,
   getRankSkillChoicesForTier,
   getSkillEffectSummary,
   getTelegramBotToken,
   getTelegramWebhookSecret,
   handleTelegramWebhookUpdate,
+  handleWsDisconnectForPlayer,
+  handleWsReconnectForPlayer,
   hasSovereignsEchoEquipped,
   hydrateDbDefaults,
   isAdminTelegramId,
@@ -15248,6 +16602,7 @@ export {
   persistBattleCardStates,
   pickRankMatchedBot,
   pollServerMatchmaking,
+  processWsAction,
   pushPlayerMailboxNotification,
   repairPlayerCardOnServer,
   resolveFormationClash,
@@ -15256,6 +16611,7 @@ export {
   sacrificeDeckCard,
   sanitizeDuelForClient,
   selectAiFormationWithProfile,
+  selectStarterCardsFromRegistry,
   simulateDeterministicTurn,
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
