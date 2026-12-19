@@ -928,4 +928,128 @@ test('autoAssignTimeoutFormation prioritizes global Perfect Fit matches before o
   assert.equal(assigned.playerSlots.MAGE?.id, 'fit-mag');
 });
 
+test('Equipped deck without any Shadow card yields zero Shadow cards in Phase 1 hand & Phase 2 reserve, with empty slots unfilled', () => {
+  const nonShadowCards = INITIAL_DECK.filter((c) => c.rarity !== 'SHADOW');
+  const shadowOwnedButUnequipped = INITIAL_DECK.find((c) => c.rarity === 'SHADOW')!;
+  assert.ok(shadowOwnedButUnequipped);
+
+  // Only 4 non-shadow cards equipped out of 5 slots
+  const deckSlots = [nonShadowCards[0]!.id, nonShadowCards[1]!.id, nonShadowCards[2]!.id, nonShadowCards[3]!.id, null];
+  let state = createInitialColiseumState(INITIAL_DECK, {
+    deckSlots,
+    mode: '1v1',
+    unlimitedTurns: true,
+  });
+
+  // Strictly 4 cards total (3 hand + 1 flex reserve), zero phantom fills, zero Shadow cards
+  assert.equal(state.playerHand.length, 3);
+  assert.equal(state.playerReserve.length, 1);
+  assert.equal([...state.playerHand, ...state.playerReserve].some((c) => c.rarity === 'SHADOW'), false);
+  assert.equal([...state.playerHand, ...state.playerReserve].some((c) => c.id === shadowOwnedButUnequipped.id), false);
+
+  // Advance to Turn 2 (Phase 2 Flex) -> still zero Shadow cards
+  state = endPlanningPhase(state, { allowAutoFill: true });
+  const clashed = resolveFormationClash(state);
+  const turn2 = advanceAfterClash(clashed);
+  assert.equal(turn2.phase, 'PLANNING');
+  assert.equal(turn2.turn, 2);
+  assert.equal([...turn2.playerHand, ...turn2.playerReserve].some((c) => c.rarity === 'SHADOW'), false);
+
+  // Even when deckSlots is omitted in legacy fallback calls, RAW_FALLBACK_CARDS never injects any SHADOW card
+  const fallbackState = createInitialColiseumState(nonShadowCards.slice(0, 2), { mode: '1v1' });
+  assert.equal([...fallbackState.playerHand, ...fallbackState.playerReserve].some((c) => c.rarity === 'SHADOW'), false);
+});
+
+test('Expanded SkillTargetScope (WARRIOR_SENTINEL, ENEMY_ALL) & separated player_hp_heal / player_hp_damage / card_damage / atk_reduce', () => {
+  const nowMs = 1_700_000_050_000;
+  let duel = createInitialColiseumState(INITIAL_DECK.slice(0, 5), {
+    playerRank: 'E',
+    opponentName: 'Target Scope Dummy',
+    mode: '1v1',
+  });
+  const pw = { ...duel.playerHand[0]!, id: 'pw-sc', role: 'WARRIOR' as const, atk: 5, def: 3, currentHp: 4, maxHp: 10 };
+  const ps = { ...duel.playerHand[1]!, id: 'ps-sc', role: 'SENTINEL' as const, atk: 3, def: 5, currentHp: 6, maxHp: 10 };
+  const pm = { ...duel.playerHand[2]!, id: 'pm-sc', role: 'MAGE' as const, atk: 4, def: 2, currentHp: 5, maxHp: 8 };
+  const ew = { ...duel.opponentPool[0]!, id: 'ew-sc', role: 'WARRIOR' as const, atk: 7, def: 4, currentHp: 9, maxHp: 9 };
+  const es = { ...duel.opponentPool[1]!, id: 'es-sc', role: 'SENTINEL' as const, atk: 3, def: 6, currentHp: 8, maxHp: 10 };
+
+  duel = {
+    ...duel,
+    playerHp: 9,
+    playerMaxHp: 12,
+    opponentHp: 11,
+    opponentMaxHp: 12,
+    playerSlots: { WARRIOR: pw, SENTINEL: ps, MAGE: pm },
+    playerHand: [pw, ps, pm],
+    opponentSlots: { WARRIOR: ew, SENTINEL: es, MAGE: null },
+  };
+
+  // WARRIOR_SENTINEL scope targets only Warrior & Sentinel, leaves Mage untouched, and heals Player HP (Vessel) separately
+  const wsSkill = {
+    skill_id: 'ws-heal-test',
+    name: 'Frontline Hymn',
+    type: 'SPECIAL' as const,
+    effect_type: 'HEALING' as const,
+    category: 'oracle' as const,
+    icon_key: 'heal-chalice' as const,
+    rarity: 'RARE' as const,
+    shortDesc: 'Heal frontline & Player HP',
+    cooldown_seconds: 0,
+    frequency: 'ONCE_PER_DUEL' as const,
+    duration: 'PHASE' as const,
+    trigger_phase: 'PHASE_1_AUTO_CLASH' as const,
+    target_scope: 'WARRIOR_SENTINEL' as const,
+    target_count: 3 as const,
+    heal_per_card: 2,
+    player_hp_heal: 3,
+    unlock_source: { kind: 'RANK' as const, refId: 'E' },
+    maxLevel: 1,
+    baseCost: 10,
+    active: true,
+  };
+  const wsRes = activateSkillInDuel(duel, {
+    skill: wsSkill,
+    friendlyCardIds: ['pw-sc', 'ps-sc', 'pm-sc'],
+    nowMs,
+  });
+  assert.equal(wsRes.ok, true);
+  assert.equal(wsRes.nextDuel.playerSlots.WARRIOR?.currentHp, 6);
+  assert.equal(wsRes.nextDuel.playerSlots.SENTINEL?.currentHp, 8);
+  assert.equal(wsRes.nextDuel.playerSlots.MAGE?.currentHp, 5);
+  assert.equal(wsRes.nextDuel.playerHp, 12);
+
+  // ENEMY_ALL damages both Player HP (Vessel) and Card HP & reduces enemy ATK
+  const hexSkill = {
+    skill_id: 'enemy-all-hex',
+    name: 'Abyssal Pressure',
+    type: 'SPECIAL' as const,
+    effect_type: 'STANCE_NERF' as const,
+    category: 'shadow' as const,
+    icon_key: 'nerf-hex-eye' as const,
+    rarity: 'LEGENDARY' as const,
+    shortDesc: 'Damage enemy cards + vessel + reduce ATK',
+    cooldown_seconds: 0,
+    frequency: 'ONCE_PER_DUEL' as const,
+    duration: 'PHASE' as const,
+    trigger_phase: 'PHASE_1_AUTO_CLASH' as const,
+    target_scope: 'ENEMY_ALL' as const,
+    target_count: 3 as const,
+    card_damage: 2,
+    player_hp_damage: 2,
+    atk_reduce: 3,
+    unlock_source: { kind: 'ADMIN_GIFT' as const, refId: 'event' },
+    maxLevel: 1,
+    baseCost: 20,
+    active: true,
+  };
+  const hexRes = activateSkillInDuel(wsRes.nextDuel, {
+    skill: hexSkill,
+    nowMs,
+  });
+  assert.equal(hexRes.ok, true);
+  assert.equal(hexRes.nextDuel.opponentHp, 9);
+  assert.equal(hexRes.nextDuel.opponentSlots.WARRIOR?.currentHp, 7);
+  assert.equal(hexRes.nextDuel.opponentSlots.WARRIOR?.atk, 4);
+  assert.equal(hexRes.nextDuel.opponentSlots.SENTINEL?.currentHp, 6);
+});
 

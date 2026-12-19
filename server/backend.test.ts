@@ -1624,6 +1624,181 @@ test('Pack opening atomically deducts 40 Cores (including Admin-gifted Cores), r
   }
 });
 
+test('Phase 2 deck integrity blocks unowned/unequipped Shadow cards across matchmaking & battle endpoints, logs 400 anticheat, and updates RP/rank immediately', async () => {
+  const prevToken = process.env.TELEGRAM_BOT_TOKEN;
+  process.env.TELEGRAM_BOT_TOKEN = TEST_BOT_TOKEN;
+  const { baseUrl, store, close } = await startTestServer();
 
+  try {
+    const initData = makeSignedInitData(880099, 'DeckIntegrityTester');
+    const authRes = await fetch(`${baseUrl}/api/auth/telegram`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Telegram-Init-Data': initData,
+        'X-Device-Fingerprint': 'fp-integrity-1',
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(authRes.status, 200);
+    const authJson = (await authRes.json()) as {
+      sessionToken: string;
+      player: typeof INITIAL_PLAYER_STATE;
+    };
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${authJson.sessionToken}`,
+      'X-Telegram-Init-Data': initData,
+      'X-Device-Fingerprint': 'fp-integrity-1',
+    };
 
+    // Unequip c1 (Shadow card) and keep only non-Shadow cards c2, c3, c4, c5 equipped
+    for (const reqBody of [
+      { action: 'toggle', cardId: 'c1' },
+      { action: 'toggle', cardId: 'c4', preferredSlotIdx: 0 },
+      { action: 'toggle', cardId: 'c5', preferredSlotIdx: 3 },
+    ]) {
+      const slotRes = await fetch(`${baseUrl}/api/player/deck-slot`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(reqBody),
+      });
+      assert.equal(slotRes.status, 200);
+    }
 
+    // 1. Matchmaking bot fallback must contain ZERO Shadow cards in playerHand & playerReserve (Phase 2)
+    const botMatchRes = await fetch(`${baseUrl}/api/matchmaking/bot-fallback`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ mode: '1v1', fromScenario: false }),
+    });
+    assert.equal(botMatchRes.status, 200);
+    const botMatch = (await botMatchRes.json()) as {
+      battleId: string;
+      seed: string;
+      nonce: string;
+      duel: ReturnType<typeof createBattleStateFromPlayer>;
+    };
+    const botPool = [...botMatch.duel.playerHand, ...botMatch.duel.playerReserve];
+    assert.equal(botPool.length, 4);
+    assert.equal(botPool.some((c) => c.rarity === 'SHADOW' || c.id === 'c1' || c.id === 'h-igris'), false);
+
+    // 2. Submitting an unowned card ID to /api/battle/assign -> 400 + ANTI_CHEAT_UNOWNED_CARD_DEPLOY
+    const unownedAssign = await fetch(`${baseUrl}/api/battle/assign`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        battleId: botMatch.battleId,
+        slots: { WARRIOR: 'phantom-shadow-999', SENTINEL: 'c3', MAGE: 'c2' },
+      }),
+    });
+    assert.equal(unownedAssign.status, 400);
+
+    // Submitting owned-but-unequipped Shadow card (c1) to /api/battle/end-phase -> 400 + anticheat log
+    const unequippedEndPhase = await fetch(`${baseUrl}/api/battle/end-phase`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        battleId: botMatch.battleId,
+        slots: { WARRIOR: 'c1', SENTINEL: 'c3', MAGE: 'c2' },
+      }),
+    });
+    assert.equal(unequippedEndPhase.status, 400);
+
+    // Submitting unowned flex reserve card to /api/battle/flex -> 400
+    const badFlex = await fetch(`${baseUrl}/api/battle/flex`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        battleId: botMatch.battleId,
+        op: 'swap',
+        reserveCardId: 'c1',
+        handCardId: 'c2',
+      }),
+    });
+    assert.equal(badFlex.status, 400);
+
+    const anticheatCount = await store.readOnly((db) => {
+      const pid = db.telegramIndex['880099']!;
+      return db.anticheat_logs.filter(
+        (l) => l.player_id === pid && l.event_type === 'ANTI_CHEAT_UNOWNED_CARD_DEPLOY',
+      ).length;
+    });
+    assert.ok(anticheatCount >= 3);
+
+    // 3. Valid 2v2 battle also contains ZERO Shadow cards in player pool
+    const lobby2v2 = await fetch(`${baseUrl}/api/2v2/create`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ fromScenario: false }),
+    });
+    assert.equal(lobby2v2.status, 200);
+    const l2Json = (await lobby2v2.json()) as { duel: ReturnType<typeof createBattleStateFromPlayer> };
+    assert.equal(
+      [...l2Json.duel.playerHand, ...l2Json.duel.playerReserve].some((c) => c.rarity === 'SHADOW'),
+      false,
+    );
+
+    // 4. Winning a duel immediately updates RP, rank, and persisted player state
+    await store.runTransaction((db) => {
+      const pid = db.telegramIndex['880099']!;
+      const p = db.players[pid]!;
+      p.rp = 490; // 10 RP away from D-Rank (500 RP)
+      p.rank = 'E';
+      const battle = db.battles[botMatch.battleId]!;
+      battle.duel_state.opponentHp = 1;
+      battle.duel_state.opponentPool = [];
+      battle.duel_state.opponentSlots = { WARRIOR: null, SENTINEL: null, MAGE: null };
+      if (battle.duel_state.playerHand[0]) {
+        battle.duel_state.playerHand[0] = {
+          ...battle.duel_state.playerHand[0]!,
+          atk: 12,
+          special: 'Double Attack',
+        };
+      }
+    });
+    const winCardId = botMatch.duel.playerHand[0]!.id;
+    const winSlots = { WARRIOR: winCardId, SENTINEL: null, MAGE: null };
+    const winChecksum = computePlanChecksum({
+      battleId: botMatch.battleId,
+      turn: botMatch.duel.turn,
+      slots: winSlots,
+      playerHp: botMatch.duel.playerHp,
+      opponentHp: 1,
+      seed: botMatch.seed,
+      nonce: botMatch.nonce,
+    });
+    const winRes = await fetch(`${baseUrl}/api/battle/end-phase`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        battleId: botMatch.battleId,
+        slots: winSlots,
+        clientChecksum: winChecksum,
+      }),
+    });
+    assert.equal(winRes.status, 200);
+    const winJson = (await winRes.json()) as {
+      nextDuel: { phase: string; winner: string | null; rpReward: number };
+      player: { rp: number; rank: string; ladderRank: string };
+    };
+    assert.equal(winJson.nextDuel.phase, 'DUEL_END');
+    assert.equal(winJson.nextDuel.winner, 'PLAYER');
+    assert.ok(winJson.nextDuel.rpReward > 0);
+    assert.ok(winJson.player.rp >= 500);
+    assert.equal(winJson.player.rank, 'D');
+
+    const meAfter = (await (await fetch(`${baseUrl}/api/player/me`, { headers })).json()) as {
+      player: { rp: number; rank: string };
+    };
+    assert.equal(meAfter.player.rp, winJson.player.rp);
+    assert.equal(meAfter.player.rank, 'D');
+  } finally {
+    if (prevToken === undefined) {
+      delete process.env.TELEGRAM_BOT_TOKEN;
+    } else {
+      process.env.TELEGRAM_BOT_TOKEN = prevToken;
+    }
+    await close();
+  }
+});

@@ -3,6 +3,8 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import {
   acceptPartnerOffer,
   activateSkillInDuel,
+  applyFlexCardSwap,
+  applyFlexCardTribute,
   getNativeRoleSlot,
   getPlayerSkillMonarchLevel,
   hasSovereignsEchoEquipped,
@@ -147,6 +149,8 @@ import {
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
   upsertPlayerLeaderboardEntry,
+  verifyBattleCardOwnership,
+  verifySubmittedSlotOwnership,
   type BattleRecord,
   type DatabaseState,
   type Lobby2v2Record,
@@ -897,7 +901,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
   });
 
   app.post('/api/battle/assign', requireAuth, enforceRateLimit('battle-assign'), async (req: AuthedRequest, res: Response) => {
-    const { playerId } = req.authCtx!;
+    const { playerId, telegramId, ip, deviceFingerprint } = req.authCtx!;
     const { battleId, slots } = req.body ?? {};
     if (!isValidIdString(battleId)) {
       res.status(400).json({ error: 'Invalid battleId.' });
@@ -930,6 +934,22 @@ export function createServerApp(store = new ServerStore()): express.Express {
         return { status: 409 as const, error: 'Battle is not accepting card assignments.' };
       }
 
+      const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, cleanSlots);
+      if (!ownCheck.ok) {
+        db.anticheat_logs.push(
+          createAntiCheatLog({
+            player_id: playerId,
+            telegram_id: telegramId,
+            ip,
+            device_fingerprint: deviceFingerprint,
+            event_type: 'ANTI_CHEAT_UNOWNED_CARD_DEPLOY',
+            severity: 'HIGH',
+            details: `Rejected ${ownCheck.reason} card '${ownCheck.cardId}' on /api/battle/assign in battle ${battleId}`,
+          }),
+        );
+        return { status: 400 as const, error: ownCheck.error };
+      }
+
       const applied = applyRequestedFormationSlots(battle.duel_state, cleanSlots);
       if (applied.error) {
         return { status: 400 as const, error: applied.error };
@@ -937,6 +957,85 @@ export function createServerApp(store = new ServerStore()): express.Express {
 
       battle.deploy_state = cleanSlots;
       battle.duel_state = applied.nextState;
+      battle.updated_at = new Date().toISOString();
+
+      return {
+        status: 200 as const,
+        battleId,
+        duel: sanitizeDuelForClient(applied.nextState),
+      };
+    });
+
+    if (result.status !== 200) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/battle/flex', requireAuth, enforceRateLimit('battle-assign'), async (req: AuthedRequest, res: Response) => {
+    const { playerId, telegramId, ip, deviceFingerprint } = req.authCtx!;
+    const { battleId, op, reserveCardId, handCardId } = req.body ?? {};
+    if (!isValidIdString(battleId) || !isValidIdString(reserveCardId)) {
+      res.status(400).json({ error: 'Valid battleId and reserveCardId are required.' });
+      return;
+    }
+    if (op !== 'swap' && op !== 'tribute') {
+      res.status(400).json({ error: 'Flex op must be swap or tribute.' });
+      return;
+    }
+    if (handCardId !== undefined && handCardId !== null && !isValidIdString(handCardId)) {
+      res.status(400).json({ error: 'Invalid handCardId.' });
+      return;
+    }
+
+    const result = await store.runTransaction((db) => {
+      const battle = db.battles[battleId];
+      if (!battle || !battle.player_ids.includes(playerId)) {
+        return { status: 404 as const, error: 'Battle not found.' };
+      }
+      if (battle.status === 'FINISHED' || battle.duel_state.phase !== 'PLANNING') {
+        return { status: 409 as const, error: 'Battle is not in PLANNING phase.' };
+      }
+
+      const reserveOwn = verifyBattleCardOwnership(db, playerId, battle.duel_state, reserveCardId);
+      if (!reserveOwn.ok) {
+        db.anticheat_logs.push(
+          createAntiCheatLog({
+            player_id: playerId,
+            telegram_id: telegramId,
+            ip,
+            device_fingerprint: deviceFingerprint,
+            event_type: 'ANTI_CHEAT_UNOWNED_CARD_DEPLOY',
+            severity: 'HIGH',
+            details: `Rejected ${reserveOwn.reason} flex card '${reserveOwn.cardId}' in battle ${battleId}`,
+          }),
+        );
+        return { status: 400 as const, error: reserveOwn.error };
+      }
+
+      if (typeof handCardId === 'string') {
+        const handOwn = verifyBattleCardOwnership(db, playerId, battle.duel_state, handCardId);
+        if (!handOwn.ok) {
+          return { status: 400 as const, error: handOwn.error };
+        }
+      }
+
+      const applied =
+        op === 'tribute'
+          ? applyFlexCardTribute(battle.duel_state, { reserveCardId })
+          : applyFlexCardSwap(battle.duel_state, { reserveCardId, handCardId: handCardId ?? null });
+
+      if (applied.error) {
+        return { status: 400 as const, error: applied.error };
+      }
+
+      battle.duel_state = applied.nextState;
+      battle.deploy_state = {
+        WARRIOR: applied.nextState.playerSlots.WARRIOR?.id ?? null,
+        SENTINEL: applied.nextState.playerSlots.SENTINEL?.id ?? null,
+        MAGE: applied.nextState.playerSlots.MAGE?.id ?? null,
+      };
       battle.updated_at = new Date().toISOString();
 
       return {
@@ -978,6 +1077,22 @@ export function createServerApp(store = new ServerStore()): express.Express {
       }
       if (battle.status === 'FINISHED' || battle.duel_state.phase !== 'PLANNING') {
         return { status: 409 as const, error: 'Battle phase is already locked or finished.' };
+      }
+
+      const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, cleanSlots);
+      if (!ownCheck.ok) {
+        db.anticheat_logs.push(
+          createAntiCheatLog({
+            player_id: playerId,
+            telegram_id: telegramId,
+            ip,
+            device_fingerprint: deviceFingerprint,
+            event_type: 'ANTI_CHEAT_UNOWNED_CARD_DEPLOY',
+            severity: 'HIGH',
+            details: `Rejected ${ownCheck.reason} card '${ownCheck.cardId}' on /api/battle/end-phase in battle ${battleId}`,
+          }),
+        );
+        return { status: 400 as const, error: ownCheck.error };
       }
 
       // Verify optional clientChecksum against authoritative battle seed/nonce/slots
@@ -1414,6 +1529,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
       const activeScenarioModifier = computeScenarioRuleModifier(activeScenarioRecord);
       const duel = createBattleStateFromPlayer({
         deck: getPlayerCombinedDeck(db, playerId),
+        deckSlots: clientPlayer.deckSlots,
         shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
         mode: '2v2',
         playerName: clientPlayer.username,

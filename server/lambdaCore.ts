@@ -3,6 +3,8 @@ export {
   ROLE_SLOTS,
   activateSkillInDuel,
   advanceAfterClash,
+  applyFlexCardSwap,
+  applyFlexCardTribute,
   createInitialColiseumState,
   doesCardMatchRole,
   getNativeRoleSlot,
@@ -150,6 +152,8 @@ export {
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
   upsertPlayerLeaderboardEntry,
+  verifyBattleCardOwnership,
+  verifySubmittedSlotOwnership,
 } from './store.ts';
 export {
   handleTelegramWebhookUpdate,

@@ -28,9 +28,11 @@ import {
   CloseRuneIcon,
   PlayerMascotPortraitSvg,
   RankCrestShield,
+  TcgCardBackSvg,
   VexBossCrestSvg,
 } from '../icons';
 import { CardVectorIllustration } from './CardIllustrations';
+import { CircularPlayerHpRing } from './CircularPlayerHpRing';
 import { RpgCard } from './RpgCard';
 import { ShockwaveBurst } from './ShockwaveFx';
 
@@ -330,15 +332,18 @@ const CrescentProfileBadge: React.FC<{
       {/* Content */}
       <div
         className={`relative z-10 flex items-center gap-1.5 w-full ${
-          isPlayer ? 'pl-2.5 pr-6' : 'pl-6 pr-2.5 flex-row-reverse text-right'
+          isPlayer ? 'pl-2 pr-6' : 'pl-6 pr-2 flex-row-reverse text-right'
         }`}
       >
-        <AvatarFrame
+        <CircularPlayerHpRing
+          hp={12}
+          maxHp={12}
           side={side}
-          isBot={isBot}
-          photoUrl={avatarUrl}
-          sizeClass={compact ? 'w-8 h-8' : 'w-10.5 h-10.5'}
-          accent={accent}
+          photoUrl={isPlayer ? avatarUrl : null}
+          isBot={!isPlayer && isBot}
+          rank={rank}
+          sizePx={compact ? 36 : 44}
+          showLabelPill={!compact}
         />
 
         <div className="min-w-0 flex-1">
@@ -853,19 +858,16 @@ const PlayerTotemPillar: React.FC<{
         </g>
       </svg>
 
-      {/* Inlaid Upper Sculpted Avatar Medallion (Real Telegram Photo + Fallback Mascot) */}
-      <div
-        className="absolute top-[52px] left-1/2 -translate-x-1/2 rounded-full p-[3px]"
-        style={{
-          background: 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 45%, #8B511D 100%)',
-          boxShadow: '0 5px 0 #100C14',
-        }}
-      >
-        <AvatarFrame
+      {/* Inlaid Upper Circular Player HP Ring Avatar */}
+      <div className="absolute top-[48px] left-1/2 -translate-x-1/2">
+        <CircularPlayerHpRing
+          hp={12}
+          maxHp={12}
           side="player"
           photoUrl={avatarUrl}
-          sizeClass="w-[54px] h-[54px]"
-          accent="#3DDC97"
+          rank={rank}
+          sizePx={58}
+          showLabelPill={false}
         />
       </div>
 
@@ -1050,25 +1052,20 @@ const OpponentTotemPillar: React.FC<{
         </g>
       </svg>
 
-      {/* Upper Medallion */}
+      {/* Upper Circular Opponent HP Ring */}
       {erupted ? (
-        <div
-          className="animate-totem-avatar-pop absolute top-[52px] left-1/2 -translate-x-1/2 rounded-full p-[3px]"
-          style={{
-            background: botConstruct
-              ? 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 48%, #8B511D 100%)'
-              : 'linear-gradient(145deg, #FFF6E9 0%, #F26B7A 48%, #6E2233 100%)',
-            boxShadow: '0 5px 0 #100C14',
-          }}
-        >
-          <AvatarFrame
+        <div className="animate-totem-avatar-pop absolute top-[48px] left-1/2 -translate-x-1/2">
+          <CircularPlayerHpRing
+            hp={12}
+            maxHp={12}
             side="opponent"
             isBot={isBot}
-            sizeClass="w-[54px] h-[54px]"
-            accent={botConstruct ? '#F5B94A' : '#F26B7A'}
+            rank={rank}
+            sizePx={58}
+            showLabelPill={false}
           />
           {botConstruct && (
-            <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded px-1.5 py-[1px] bg-[#5A3A12] border border-[#F5B94A] text-[6.5px] font-black text-[#FFD479] uppercase tracking-wider">
+            <span className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-30 rounded px-1.5 py-[1px] bg-[#5A3A12] border border-[#F5B94A] text-[6.5px] font-black text-[#FFD479] uppercase tracking-wider">
               BOT
             </span>
           )}
@@ -1744,11 +1741,9 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       data-testid="matchmaking-screen"
       data-match-phase={matchPhaseAttr}
       data-match-stage={stage}
-      className={`rpg-contain absolute inset-0 bottom-[58px] z-40 h-[calc(100dvh-58px)] flex flex-col justify-between overflow-hidden select-none px-3 pt-2.5 pb-2.5 ${
-        matchPhaseAttr === 'found' ? 'clash-split-stage-bg' : 'astral-gate-realm-bg'
-      }`}
+      className="rpg-contain realm-abyssal-rift absolute inset-0 bottom-[58px] z-40 h-[calc(100dvh-58px)] flex flex-col justify-between overflow-hidden select-none px-3.5 pt-2.5 pb-2.5"
     >
-      {/* Static Volumetric Light Wedges behind Clash Reveal (NO thin vertical line!) */}
+      {/* Subtle Mint vs Coral Split Tint behind Clash Reveal */}
       {matchPhaseAttr === 'found' && (
         <svg
           viewBox="0 0 390 600"
@@ -1756,24 +1751,22 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 w-full h-full z-0"
         >
-          <polygon points="0,40 195,280 0,510" fill="#3DDC97" fillOpacity="0.09" />
-          <polygon points="390,40 195,280 390,510" fill="#F26B7A" fillOpacity="0.09" />
-          <polygon points="150,0 240,0 206,300 184,300" fill="#F5B94A" fillOpacity="0.09" />
-          <polygon points="168,600 222,600 204,280 186,280" fill="#6BCBEF" fillOpacity="0.08" />
+          <polygon points="0,40 195,280 0,510" fill="#2BE07A" fillOpacity="0.08" />
+          <polygon points="390,40 195,280 390,510" fill="#FF5C7A" fillOpacity="0.08" />
+          <polygon points="150,0 240,0 206,300 184,300" fill="#F5B94A" fillOpacity="0.08" />
         </svg>
       )}
 
-      {/* TOP SCULPTED HEADER PLATE + SCULPTED OCTAGONAL CLOSE MEDALLION */}
-      <div className="relative z-20 flex items-center justify-between gap-2 sculpted-glass-panel rounded-2xl px-3 py-2 overflow-hidden">
-        <LiquidGlassSheen accent="gold" />
+      {/* TOP APPLE-WARM HEADER CARD */}
+      <div className="apple-card relative z-20 flex items-center justify-between gap-2 rounded-[26px] px-4 py-2.5">
         <div className="flex flex-col min-w-0">
-          <span className="rpg-engraved-title text-[16px] font-black tracking-[0.15em] uppercase text-[#FFF6E9] leading-none">
-            {matchPhaseAttr === 'found' ? 'CLASH REVEAL' : 'ASTRAL GATE'}
+          <span className="text-[17px] font-extrabold tracking-tight text-[#FFF6E9] leading-none">
+            {matchPhaseAttr === 'found' ? 'Clash Reveal' : 'Astral Gate'}
           </span>
-          <span className="text-[9.5px] font-bold text-[#B8A9C9] tracking-wide mt-0.5 tabular-nums truncate">
+          <span className="text-[10.5px] font-semibold text-white/60 mt-1 tabular-nums truncate">
             {matchPhaseAttr === 'found'
-              ? `${is2v2 ? '2v2 Twin Vessel' : '1v1 Arena'} • Season ${seasonNumber} • Day ${seasonDay}/${seasonTotalDays}`
-              : `Searching ${formatSearchClock(elapsedMs)} • Season ${seasonNumber} • Day ${seasonDay}/${seasonTotalDays}`}
+              ? `${is2v2 ? '2v2 Twin Vessel' : '1v1 Arena'} • S${seasonNumber} · Day ${seasonDay}/${seasonTotalDays}`
+              : `Searching ${formatSearchClock(elapsedMs)} • S${seasonNumber} · Day ${seasonDay}/${seasonTotalDays}`}
           </span>
         </div>
 
@@ -1843,8 +1836,16 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
               />
             </div>
 
-            {/* CENTER: Sculpted Warm Gold Gate Core + 10s Conduit Fill Ring */}
-            <div className="relative z-20 self-center -mx-3 mb-4 flex items-center justify-center">
+            {/* CENTER: Sculpted Warm Gold Gate Core + Card Ritual Fan */}
+            <div className="relative z-20 self-center -mx-3 mb-4 flex flex-col items-center justify-center gap-1.5">
+              <div className="flex items-center justify-center gap-1.5">
+                <div className="w-[22px] h-[30px] -rotate-12">
+                  <TcgCardBackSvg side="player" compact className="w-full h-full" />
+                </div>
+                <div className="w-[22px] h-[30px] rotate-12">
+                  <TcgCardBackSvg side="opponent" compact className="w-full h-full" />
+                </div>
+              </div>
               <GateCoreConduit
                 secondsLeft={fallbackRemainingSec}
                 totalSeconds={Math.max(1, Math.ceil(botFallbackTimeoutMs / 1000))}
@@ -2157,16 +2158,11 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             </button>
           </>
         ) : (
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2.5">
             <button
               type="button"
               onClick={handleCancelAll}
-              className="h-11 rounded-2xl text-[10.5px] font-black uppercase tracking-wider text-[#FFF6E9] cursor-pointer btn-orb-tap"
-              style={{
-                background: 'linear-gradient(180deg, #B83A4E 0%, #6E2233 100%)',
-                border: '1.5px solid rgba(255, 143, 163, 0.7)',
-                boxShadow: '0 4px 0 #100C14',
-              }}
+              className="apple-cta-coral h-12 rounded-full text-[11px] font-extrabold uppercase tracking-wider cursor-pointer active:scale-95"
             >
               LEAVE
             </button>
@@ -2174,7 +2170,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
               type="button"
               data-testid="enter-clash-btn"
               onClick={handleEnterClashNow}
-              className="col-span-2 h-11 sculpted-gold-ingot rounded-2xl text-[12px] font-black uppercase tracking-[0.15em] cursor-pointer btn-engage-sweep"
+              className="col-span-2 h-12 sculpted-gold-ingot rounded-full text-[12.5px] font-extrabold uppercase tracking-[0.12em] cursor-pointer active:scale-95"
             >
               ENTER CLASH ({clashSecondsLeft}s)
             </button>

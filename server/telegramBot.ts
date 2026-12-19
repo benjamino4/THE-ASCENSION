@@ -81,6 +81,7 @@ import {
   type DynamicSkillDef,
   type GlobalGameConfig,
   type SkillEffectType,
+  type SkillIconKey,
   type StoreItemId,
 } from '../src/gameState.ts';
 
@@ -265,13 +266,15 @@ function buildSkillIconPickerRows(page: number, prefix: string, backCb: string) 
   const pageSize = 8;
   const totalPages = Math.max(1, Math.ceil(SKILL_ICON_MOTIFS.length / pageSize));
   const safePage = Math.max(1, Math.min(totalPages, page));
-  const slice = SKILL_ICON_MOTIFS.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const startIdx = (safePage - 1) * pageSize;
+  const slice = SKILL_ICON_MOTIFS.slice(startIdx, startIdx + pageSize);
   const rows: TelegramInlineButton[][] = [];
   const iconEmoji = (ef: SkillEffectType) =>
     ef === 'HEALING' ? '💚' : ef === 'BOOSTER' ? '🔥' : ef === 'STANCE_SWAP' ? '🔄' : '💀';
   for (let i = 0; i < slice.length; i += 2) {
+    const chunk = slice.slice(i, i + 2);
     rows.push(
-      slice.slice(i, i + 2).map((m) => btn(`${iconEmoji(m.effectType)} ${m.label}`, `${prefix}${m.key}`)),
+      chunk.map((m, offset) => btn(`${iconEmoji(m.effectType)} ${m.label}`, `${prefix}${startIdx + i + offset}`)),
     );
   }
   return {
@@ -438,10 +441,10 @@ function formatGlobalStatsText(db: DatabaseState): string {
   }).join(' | ');
   return [
     `GLOBAL GAME STATS & BALANCE CONFIG`,
-    `1. Core HP: ${gc.baseCoreHp} · 2. Liquid HP Scale: ${gc.liquidHpScale}x`,
+    `1. Player HP (Vessel): ${gc.baseCoreHp} · 2. Liquid HP Scale: ${gc.liquidHpScale}x`,
     `3. PF Warrior: +${gc.perfectFitWarriorAtk} · 4. PF Sentinel: +${gc.perfectFitSentinelDef} · 5. PF Mage: +${gc.perfectFitMageSpecial}`,
     `6. Pack Price: ${gc.packPrice} Cores · 7. Season Days: ${gc.seasonTotalDays}d`,
-    `8. Awakening HP Threshold: <=${gc.awakeningHpThreshold} HP`,
+    `8. Awakening Player HP Threshold: <=${gc.awakeningHpThreshold} HP`,
     `9. Star Scale: ${gc.starScalingFactor}x · 10. Stat Cap Mult: ${gc.statCapMultiplier}x`,
     `11. Ascension Top Cap: Top ${gc.ascensionTopCap} · 12. New Gods Cap: ${gc.seasonNewGodsCap}`,
     `Pack Odds: C ${pc.rarityWeights.COMMON}% / R ${pc.rarityWeights.RARE}% / M ${pc.rarityWeights.MYTHIC}% / S ${pc.rarityWeights.SHADOW}% / L ${pc.rarityWeights.LEGENDARY}%`,
@@ -456,14 +459,14 @@ const GAME_STAT_FIELDS: Array<{
   min: number;
   max: number;
 }> = [
-  { key: 'baseCoreHp', label: 'Core HP', step: 1, min: 6, max: 30 },
+  { key: 'baseCoreHp', label: 'Player HP (Vessel)', step: 1, min: 6, max: 30 },
   { key: 'liquidHpScale', label: 'Liquid HP', step: 0.1, min: 0.6, max: 1.5 },
   { key: 'perfectFitWarriorAtk', label: 'PF Warrior', step: 1, min: 0, max: 5 },
   { key: 'perfectFitSentinelDef', label: 'PF Sentinel', step: 1, min: 0, max: 5 },
   { key: 'perfectFitMageSpecial', label: 'PF Mage', step: 1, min: 0, max: 5 },
   { key: 'packPrice', label: 'Pack Price', step: 5, min: 10, max: 500 },
   { key: 'seasonTotalDays', label: 'Season Days', step: 5, min: 15, max: 180 },
-  { key: 'awakeningHpThreshold', label: 'Awaken HP', step: 1, min: 1, max: 8 },
+  { key: 'awakeningHpThreshold', label: 'Awaken Player HP', step: 1, min: 1, max: 8 },
   { key: 'starScalingFactor', label: 'Star Scale', step: 0.1, min: 0.5, max: 2.0 },
   { key: 'statCapMultiplier', label: 'Stat Cap', step: 0.1, min: 0.7, max: 1.5 },
   { key: 'ascensionTopCap', label: 'Ascend Cap', step: 5, min: 5, max: 200 },
@@ -2175,324 +2178,90 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
 
-      // ---- PASSIVE SKILLS MANAGER & INLINE WIZARD ----
-      if (data === 'menu:skills:1' || data.startsWith('sk:p:')) {
-        const pageNum = data === 'menu:skills:1' ? 1 : Math.max(1, Number(data.slice('sk:p:'.length)) || 1);
-        const view = formatSkillsPage(db, pageNum);
-        clearWizard();
-        reply(view.text, view.replyMarkup);
-        return;
-      }
-      if (data.startsWith('sk:s:')) {
-        const [, , pStr, iStr] = data.split(':');
-        const list = adminGetSkillsPage(db, Number(pStr) || 1, 6);
-        const picked = list.skills[Number(iStr) || 0];
-        if (!picked) return;
-        setWizard('skill', 0, { skillId: picked.skill_id, mode: 'detail' });
-        const detail = formatSkillDetail(db, picked.skill_id);
-        reply(detail.text, detail.replyMarkup);
-        return;
-      }
-      if (data === 'sk:new') {
-        setWizard('skill', 1, { mode: 'create', target_count: 1, target_scope: 'ALL', trigger_phase: 'PHASE_2_FLEX', frequency: 'ONCE_PER_DUEL', cooldown_seconds: 0 });
-        reply(
-          'CREATE SKILL (Step 1/7) · Choose Category:',
-          withNav([[btn('📘 Normal (Rank)', 'sk:ct:NORMAL'), btn('🌟 Special (Quest/Gift)', 'sk:ct:SPECIAL')]], { back: 'menu:skills:1' }),
+      // ---- PASSIVE SKILLS MANAGER & INLINE WIZARD (SINGLE UNIFIED ROUTER) ----
+      const buildSkillParamsMarkup = (ef: SkillEffectType) => {
+        const numericRow1 =
+          ef === 'HEALING'
+            ? [
+                btn('💚 Card HP Heal #', 'sk:np:heal_per_card'),
+                btn('🫀 Player HP Heal #', 'sk:np:player_hp_heal'),
+              ]
+            : ef === 'BOOSTER'
+              ? [
+                  btn('⚔️ ATK Buff #', 'sk:np:atk_boost'),
+                  btn('🛡️ DEF Buff #', 'sk:np:def_boost'),
+                ]
+              : [
+                  btn('⬇️ ATK Reduce #', 'sk:np:atk_reduce'),
+                  btn('🛡️ DEF Reduce #', 'sk:np:def_reduce'),
+                ];
+        const numericRow2 =
+          ef === 'HEALING'
+            ? [
+                btn('💥 Enemy Player HP Dmg #', 'sk:np:player_hp_damage'),
+                btn('⏱ Cooldown (s) #', 'sk:np:cooldown_seconds'),
+              ]
+            : ef === 'BOOSTER'
+              ? [
+                  btn('💚 Card HP Heal #', 'sk:np:heal_per_card'),
+                  btn('🫀 Player HP Heal #', 'sk:np:player_hp_heal'),
+                ]
+              : [
+                  btn('💔 Card HP Dmg #', 'sk:np:card_damage'),
+                  btn('🫀 Player HP Dmg #', 'sk:np:player_hp_damage'),
+                ];
+        const numericRow3 =
+          ef === 'STANCE_NERF'
+            ? [
+                btn('🩸 Drain ATK #', 'sk:np:drain_atk'),
+                btn('🛡 Steal DEF #', 'sk:np:steal_def'),
+              ]
+            : ef === 'BOOSTER'
+              ? [
+                  btn('⚡ Pierce % #', 'sk:np:pierce_pct'),
+                  btn('⏱ Cooldown (s) #', 'sk:np:cooldown_seconds'),
+                ]
+              : [];
+        return withNav(
+          [
+            [btn('1 Target', 'sk:cp:tc:1'), btn('2 Targets', 'sk:cp:tc:2'), btn('3 Targets', 'sk:cp:tc:3')],
+            [btn('Self', 'sk:cp:sc:SELF'), btn('Warrior', 'sk:cp:sc:WARRIOR'), btn('Sentinel', 'sk:cp:sc:SENTINEL'), btn('Mage', 'sk:cp:sc:MAGE')],
+            [btn('War+Sen', 'sk:cp:sc:WARRIOR_SENTINEL'), btn('All Allies', 'sk:cp:sc:ALL'), btn('Enemy All', 'sk:cp:sc:ENEMY_ALL')],
+            [btn('E.War', 'sk:cp:sc:ENEMY_WARRIOR'), btn('E.Sen', 'sk:cp:sc:ENEMY_SENTINEL'), btn('E.Mage', 'sk:cp:sc:ENEMY_MAGE')],
+            numericRow1,
+            numericRow2,
+            ...(numericRow3.length > 0 ? [numericRow3] : []),
+            ...(ef === 'BOOSTER' || ef === 'STANCE_NERF'
+              ? [[btn('Stat: ATK', 'sk:cp:st:ATK'), btn('Stat: DEF', 'sk:cp:st:DEF'), btn('Stat: Card HP', 'sk:cp:st:HP')]]
+              : []),
+            [btn('Dur: Phase', 'sk:cp:du:PHASE'), btn('Dur: Duel', 'sk:cp:du:DUEL'), btn('1×/Duel', 'sk:cp:fr:ONCE_PER_DUEL'), btn('1×/Phase', 'sk:cp:fr:ONCE_PER_PHASE')],
+            [btn('CD 0s', 'sk:cp:cd:0'), btn('CD 30m', 'sk:cp:cd:1800'), btn('CD 2h', 'sk:cp:cd:7200')],
+            [btn('➡️ Next: Choose Icon', 'sk:cp:next')],
+          ],
+          { back: 'menu:skills:1' },
         );
-        return;
-      }
-      if (data.startsWith('sk:ct:') && wiz?.flow === 'skill') {
-        wiz.draft.type = data.slice('sk:ct:'.length);
-        wiz.step = 2;
-        reply(
-          `CREATE SKILL (Step 2/7) · Type: ${String(wiz.draft.type)}\nReply with Skill Name (e.g., Astral Chalice):`,
-          withNav([], { back: 'sk:new' }),
-        );
-        return;
-      }
-      if (data.startsWith('sk:ce:') && wiz?.flow === 'skill') {
-        const ef = data.slice('sk:ce:'.length) as SkillEffectType;
-        wiz.draft.effect_type = ef;
-        wiz.draft.cooldown_seconds = ef === 'STANCE_SWAP' ? 7200 : ef === 'STANCE_NERF' ? 1800 : 0;
-        if (ef === 'HEALING') {
-          wiz.draft.heal_per_card = 3;
-          wiz.draft.core_heal = 0;
-        } else if (ef === 'BOOSTER') {
-          wiz.draft.stat_type = 'ATK';
-          wiz.draft.boost_amount = 2;
-          wiz.draft.duration = 'PHASE';
-        } else if (ef === 'STANCE_NERF') {
-          wiz.draft.stat_type = 'DEF';
-          wiz.draft.reduction_amount = 2;
-          wiz.draft.duration = 'PHASE';
-        }
-        wiz.step = 4;
-        reply(
-          `CREATE SKILL (Step 4/7) · Effect: ${ef}\nConfigure params (or tap Next for Icon):`,
-          withNav(
-            [
-              [btn('1 Target', 'sk:cp:tc:1'), btn('2 Targets', 'sk:cp:tc:2'), btn('3 Targets', 'sk:cp:tc:3')],
-              [btn('WAR', 'sk:cp:sc:WARRIOR'), btn('SEN', 'sk:cp:sc:SENTINEL'), btn('MAG', 'sk:cp:sc:MAGE'), btn('ALL', 'sk:cp:sc:ALL')],
-              ...(ef === 'BOOSTER' || ef === 'STANCE_NERF'
-                ? [[btn('Stat: ATK', 'sk:cp:st:ATK'), btn('Stat: DEF', 'sk:cp:st:DEF'), btn('Stat: HP', 'sk:cp:st:HP')]]
-                : []),
-              ...(ef === 'BOOSTER'
-                ? [[btn('Dur: Phase', 'sk:cp:du:PHASE'), btn('Dur: Duel', 'sk:cp:du:DUEL')]]
-                : []),
-              [btn('1×/Duel', 'sk:cp:fr:ONCE_PER_DUEL'), btn('1×/Phase', 'sk:cp:fr:ONCE_PER_PHASE')],
-              [btn('CD 0s', 'sk:cp:cd:0'), btn('CD 30m', 'sk:cp:cd:1800'), btn('CD 2h', 'sk:cp:cd:7200')],
-              [btn('➡️ Next: Choose Icon', 'sk:cp:next')],
-            ],
-            { back: 'menu:skills:1' },
-          ),
-        );
-        return;
-      }
-      if (data.startsWith('sk:cp:') && wiz?.flow === 'skill') {
-        const parts = data.split(':');
-        const sub = parts[2];
-        const val = parts[3] ?? '';
-        if (sub === 'tc') wiz.draft.target_count = Number(val);
-        else if (sub === 'sc') wiz.draft.target_scope = val;
-        else if (sub === 'st') wiz.draft.stat_type = val;
-        else if (sub === 'du') wiz.draft.duration = val;
-        else if (sub === 'fr') wiz.draft.frequency = val;
-        else if (sub === 'tr') wiz.draft.trigger_phase = val;
-        else if (sub === 'cd') wiz.draft.cooldown_seconds = Number(val);
-        if (sub === 'next') {
-          wiz.step = 5;
-          const picker = buildSkillIconPickerRows(1, 'sk:cik:', 'sk:new');
-          reply(`CREATE SKILL (Step 5/7) · Pick Drawn Icon Motif (${picker.page}/${picker.totalPages}):`, picker.replyMarkup);
-          return;
-        }
-        const ef = String(wiz.draft.effect_type ?? 'HEALING');
-        reply(
-          `CREATE SKILL (Step 4/7) · ${String(wiz.draft.name ?? '')} [${ef}]\n${wiz.draft.target_count}× ${String(wiz.draft.target_scope)} · ${String(wiz.draft.frequency)} · CD ${formatSkillCooldownDuration(Number(wiz.draft.cooldown_seconds ?? 0))}\nTap numeric reply or continue:`,
-          withNav(
-            [
-              [btn('1 Target', 'sk:cp:tc:1'), btn('2 Targets', 'sk:cp:tc:2'), btn('3 Targets', 'sk:cp:tc:3')],
-              [btn('WAR', 'sk:cp:sc:WARRIOR'), btn('SEN', 'sk:cp:sc:SENTINEL'), btn('MAG', 'sk:cp:sc:MAGE'), btn('ALL', 'sk:cp:sc:ALL')],
-              ...(ef === 'BOOSTER' || ef === 'STANCE_NERF'
-                ? [[btn('Stat: ATK', 'sk:cp:st:ATK'), btn('Stat: DEF', 'sk:cp:st:DEF'), btn('Stat: HP', 'sk:cp:st:HP')]]
-                : []),
-              [btn('CD 0s', 'sk:cp:cd:0'), btn('CD 30m', 'sk:cp:cd:1800'), btn('CD 2h', 'sk:cp:cd:7200')],
-              [btn('➡️ Next: Choose Icon', 'sk:cp:next')],
-            ],
-            { back: 'menu:skills:1' },
-          ),
-        );
-        return;
-      }
-      if (data.startsWith('sk:ci:') && wiz?.flow === 'skill') {
-        const pg = Math.max(1, Number(data.slice('sk:ci:'.length)) || 1);
-        const picker = buildSkillIconPickerRows(pg, 'sk:cik:', 'sk:new');
-        reply(`CREATE SKILL (Step 5/7) · Pick Drawn Icon Motif (${picker.page}/${picker.totalPages}):`, picker.replyMarkup);
-        return;
-      }
-      if (data.startsWith('sk:cik:') && wiz?.flow === 'skill') {
-        wiz.draft.icon_key = data.slice('sk:cik:'.length);
-        wiz.step = 6;
-        reply(
-          `CREATE SKILL (Step 6/7) · Icon: ${String(wiz.draft.icon_key)}\nChoose Unlock Source:`,
-          withNav(
-            [
-              [btn('🏅 Rank E–S Tier', 'sk:cs:RANK'), btn('📜 Quest Reward', 'sk:cs:QUEST')],
-              [btn('🌑 Scenario Reward', 'sk:cs:SCENARIO'), btn('🎁 Admin Gift Only', 'sk:cs:ADMIN_GIFT')],
-            ],
-            { back: 'sk:ci:1' },
-          ),
-        );
-        return;
-      }
-      if (data.startsWith('sk:cs:') && wiz?.flow === 'skill') {
-        const kind = data.slice('sk:cs:'.length);
-        if (kind === 'RANK') {
-          reply(
-            'CREATE SKILL (Step 6/7) · Pick Rank Tier:',
-            withNav(
-              [
-                ['E', 'D', 'C'].map((r) => btn(`Rank ${r}`, `sk:cr:${r}`)),
-                ['B', 'A', 'S'].map((r) => btn(`Rank ${r}`, `sk:cr:${r}`)),
-              ],
-              { back: 'sk:ci:1' },
-            ),
-          );
-          return;
-        }
-        wiz.draft.unlock_source = { kind };
-        wiz.step = 7;
-        reply(
-          `CREATE SKILL · REVIEW & CONFIRM\nName: ${String(wiz.draft.name)}\nType: ${String(wiz.draft.type)} · Effect: ${String(wiz.draft.effect_type)}\nIcon: ${String(wiz.draft.icon_key)} · Targets: ${String(wiz.draft.target_count)}× ${String(wiz.draft.target_scope)}\nCooldown: ${formatSkillCooldownDuration(Number(wiz.draft.cooldown_seconds ?? 0))}\nUnlock: ${kind}`,
-          withNav([[btn('✅ Confirm Create Skill', 'sk:ok')]], { back: 'menu:skills:1' }),
-        );
-        return;
-      }
-      if (data.startsWith('sk:cr:') && wiz?.flow === 'skill') {
-        const rk = data.slice('sk:cr:'.length);
-        wiz.draft.unlock_source = { kind: 'RANK', rank: rk };
-        wiz.step = 7;
-        reply(
-          `CREATE SKILL · REVIEW & CONFIRM\nName: ${String(wiz.draft.name)}\nType: ${String(wiz.draft.type)} · Effect: ${String(wiz.draft.effect_type)}\nIcon: ${String(wiz.draft.icon_key)} · Targets: ${String(wiz.draft.target_count)}× ${String(wiz.draft.target_scope)}\nCooldown: ${formatSkillCooldownDuration(Number(wiz.draft.cooldown_seconds ?? 0))}\nUnlock: Rank ${rk}`,
-          withNav([[btn('✅ Confirm Create Skill', 'sk:ok')]], { back: 'menu:skills:1' }),
-        );
-        return;
-      }
-      if (data === 'sk:ok' && wiz?.flow === 'skill' && wiz.draft.mode === 'create') {
-        const res = adminCreateSkill(db, actor, wiz.draft);
-        clearWizard();
-        const page = formatSkillsPage(db, 1);
-        reply(
-          res.ok
-            ? `Skill Created: ${res.data!.skill.name} (${res.data!.skill.skill_id})\n${getSkillEffectSummary(res.data!.skill)}\n\n${page.text}`
-            : `Create Skill failed: ${res.error}`,
-          page.replyMarkup,
-        );
-        return;
-      }
-      // Skill Edit / Toggle / Gift / Delete
-      if (wiz?.flow === 'skill' && wiz.draft.skillId) {
-        const skillId = String(wiz.draft.skillId);
-        if (data === 'sk:en') {
-          setWizard('skill', 20, { skillId, mode: 'editName' });
-          reply(`EDIT SKILL NAME · Send new name for '${skillId}':`, withNav([], { back: 'menu:skills:1' }));
-          return;
-        }
-        if (data === 'sk:ep') {
-          setWizard('skill', 21, { skillId, mode: 'editParams' });
-          reply(
-            'EDIT SKILL PARAMS · Send key=value pairs:\nExample: heal=4 core=2 targets=2 scope=ALL cd=0\nor stat=ATK boost=3 dur=DUEL / nerf=2',
-            withNav([], { back: 'menu:skills:1' }),
-          );
-          return;
-        }
-        if (data === 'sk:et') {
-          const cur = db.skill_registry?.[skillId];
-          if (!cur) return;
-          adminEditSkill(db, actor, skillId, { type: cur.type === 'NORMAL' ? 'SPECIAL' : 'NORMAL' });
-          const d = formatSkillDetail(db, skillId);
-          reply(`Skill type toggled!\n\n${d.text}`, d.replyMarkup);
-          return;
-        }
-        if (data === 'sk:ee') {
-          reply(
-            `EDIT EFFECT TYPE · ${skillId}`,
-            withNav(
-              [
-                [btn('💚 Healing', 'sk:eek:HEALING'), btn('🔥 Booster', 'sk:eek:BOOSTER')],
-                [btn('🔄 Stance Swap', 'sk:eek:STANCE_SWAP'), btn('💀 Stance Nerf', 'sk:eek:STANCE_NERF')],
-              ],
-              { back: 'menu:skills:1' },
-            ),
-          );
-          return;
-        }
-        if (data.startsWith('sk:eek:')) {
-          const ef = data.slice('sk:eek:'.length) as SkillEffectType;
-          adminEditSkill(db, actor, skillId, { effect_type: ef });
-          const d = formatSkillDetail(db, skillId);
-          reply(`Effect updated to ${ef}!\n\n${d.text}`, d.replyMarkup);
-          return;
-        }
-        if (data.startsWith('sk:ei:')) {
-          const pg = Math.max(1, Number(data.slice('sk:ei:'.length)) || 1);
-          const picker = buildSkillIconPickerRows(pg, 'sk:eik:', 'menu:skills:1');
-          reply(`EDIT ICON · ${skillId} (${picker.page}/${picker.totalPages})`, picker.replyMarkup);
-          return;
-        }
-        if (data.startsWith('sk:eik:')) {
-          const key = data.slice('sk:eik:'.length);
-          adminEditSkill(db, actor, skillId, { icon_key: key });
-          const d = formatSkillDetail(db, skillId);
-          reply(`Icon updated to ${key}!\n\n${d.text}`, d.replyMarkup);
-          return;
-        }
-        if (data === 'sk:ecd') {
-          reply(
-            `EDIT COOLDOWN · ${skillId}`,
-            withNav(
-              [
-                [btn('0s (None)', 'sk:ecdv:0'), btn('15m', 'sk:ecdv:900'), btn('30m', 'sk:ecdv:1800')],
-                [btn('1h', 'sk:ecdv:3600'), btn('2h', 'sk:ecdv:7200'), btn('4h', 'sk:ecdv:14400')],
-              ],
-              { back: 'menu:skills:1' },
-            ),
-          );
-          return;
-        }
-        if (data.startsWith('sk:ecdv:')) {
-          const sec = Number(data.slice('sk:ecdv:'.length));
-          adminEditSkill(db, actor, skillId, { cooldown_seconds: sec });
-          const d = formatSkillDetail(db, skillId);
-          reply(`Cooldown set to ${formatSkillCooldownDuration(sec)}!\n\n${d.text}`, d.replyMarkup);
-          return;
-        }
-        if (data === 'sk:etr') {
-          reply(
-            `EDIT TRIGGER PHASE · ${skillId}`,
-            withNav(
-              [
-                [btn('Phase 1 Clash', 'sk:etrv:PHASE_1_AUTO_CLASH'), btn('Phase 2 Flex', 'sk:etrv:PHASE_2_FLEX')],
-                [btn('Post-Clash', 'sk:etrv:POST_CLASH'), btn('On Core Dmg', 'sk:etrv:ON_CORE_DAMAGE')],
-              ],
-              { back: 'menu:skills:1' },
-            ),
-          );
-          return;
-        }
-        if (data.startsWith('sk:etrv:')) {
-          const tr = data.slice('sk:etrv:'.length);
-          adminEditSkill(db, actor, skillId, { trigger_phase: tr });
-          const d = formatSkillDetail(db, skillId);
-          reply(`Trigger phase set to ${tr}!\n\n${d.text}`, d.replyMarkup);
-          return;
-        }
-        if (data === 'sk:tg') {
-          const r = adminToggleSkill(db, actor, skillId);
-          const d = formatSkillDetail(db, skillId);
-          reply(r.ok ? `Active toggled!\n\n${d.text}` : `Failed: ${r.error}`, d.replyMarkup);
-          return;
-        }
-        if (data.startsWith('sk:g:')) {
-          const pg = Math.max(1, Number(data.slice('sk:g:'.length)) || 1);
-          const pPage = adminGetPlayersPage(db, pg, 8);
-          const rows = pPage.players.map((p, i) => [btn(`${p.username} (${p.telegram_id})`, `sk:gs:${pg}:${i}`)]);
-          reply(
-            `GIFT SKILL '${skillId}' TO PLAYER`,
-            withNav(rows, { back: 'menu:skills:1', page: pPage.page, totalPages: pPage.totalPages, pagePrefix: 'sk:g:' }),
-          );
-          return;
-        }
-        if (data.startsWith('sk:gs:')) {
-          const [, , pgStr, iStr] = data.split(':');
-          const pPage = adminGetPlayersPage(db, Number(pgStr) || 1, 8);
-          const p = pPage.players[Number(iStr) || 0];
-          if (!p) return;
-          const r = adminGiftSkillToPlayer(db, actor, { telegramId: p.telegram_id, skillId, adminOverride: true });
-          const d = formatSkillDetail(db, skillId);
-          reply(r.ok ? `Gifted ${r.data!.skillName} to ${p.username} (Mailbox sent)!\n\n${d.text}` : `Gift failed: ${r.error}`, d.replyMarkup);
-          return;
-        }
-        if (data === 'sk:dl') {
-          const r = adminDeleteSkill(db, actor, skillId, false);
-          if (r.ok) {
-            clearWizard();
-            const page = formatSkillsPage(db, 1);
-            reply(`Deleted skill '${skillId}'.\n\n${page.text}`, page.replyMarkup);
-          } else {
-            reply(`⚠️ ${r.error}`, withNav([[btn('🗑 Force Delete Anyway', 'sk:dlf')]], { back: 'menu:skills:1' }));
-          }
-          return;
-        }
-        if (data === 'sk:dlf') {
-          const r = adminDeleteSkill(db, actor, skillId, true);
-          clearWizard();
-          const page = formatSkillsPage(db, 1);
-          reply(r.ok ? `Deleted skill '${skillId}' (removed from ${r.data!.ownerCount ?? 0} player(s)).\n\n${page.text}` : `Failed: ${r.error}`, page.replyMarkup);
-          return;
-        }
-      }
+      };
 
-      // ---- PASSIVE SKILLS MANAGER & INLINE WIZARD ----
+      const formatSkillDraftSummary = (d: Record<string, unknown>) => {
+        const ef = String(d.effect_type ?? 'HEALING');
+        const lines = [
+          `CREATE SKILL (Step 4/7) · ${String(d.name ?? '')} [${ef}]`,
+          `Targets: ${String(d.target_count ?? 1)}× ${String(d.target_scope ?? 'ALL')} · ${String(d.frequency ?? 'ONCE_PER_DUEL')} · Dur: ${String(d.duration ?? 'PHASE')}`,
+          `Cooldown: ${formatSkillCooldownDuration(Number(d.cooldown_seconds ?? 0)) || '0s'}`,
+        ];
+        if (ef === 'HEALING') {
+          lines.push(`Card HP (per card) Heal: +${String(d.heal_per_card ?? 0)} · Player HP (Vessel) Heal: +${String(d.player_hp_heal ?? d.core_heal ?? 0)} · Enemy Player HP Dmg: -${String(d.player_hp_damage ?? 0)}`);
+        } else if (ef === 'BOOSTER') {
+          lines.push(`ATK Buff: +${String(d.atk_boost ?? (d.stat_type === 'ATK' ? d.boost_amount ?? 2 : 0))} · DEF Buff: +${String(d.def_boost ?? (d.stat_type === 'DEF' ? d.boost_amount ?? 0 : 0))} · Pierce: ${String(d.pierce_pct ?? 0)}%`);
+          lines.push(`Card HP Heal: +${String(d.heal_per_card ?? 0)} · Player HP (Vessel) Heal: +${String(d.player_hp_heal ?? 0)}`);
+        } else if (ef === 'STANCE_NERF') {
+          lines.push(`ATK Reduce: -${String(d.atk_reduce ?? 0)} · DEF Reduce: -${String(d.def_reduce ?? 2)} · Drain ATK: ${String(d.drain_atk ?? 0)} · Steal DEF: ${String(d.steal_def ?? 0)}`);
+          lines.push(`Card HP (per card) Dmg: -${String(d.card_damage ?? 0)} · Player HP (Vessel) Dmg: -${String(d.player_hp_damage ?? 0)}`);
+        }
+        lines.push('Tap any Scope, Stat, or # Number prompt (Admin Override, no caps):');
+        return lines.join('\n');
+      };
+
       if (data === 'menu:skills:1' || data.startsWith('sk:p:')) {
         const pageNum = data === 'menu:skills:1' ? 1 : Math.max(1, Number(data.slice('sk:p:'.length)) || 1);
         const view = formatSkillsPage(db, pageNum);
@@ -2511,7 +2280,16 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
       if (data === 'sk:new') {
-        setWizard('skill', 1, { mode: 'create', target_count: 1, target_scope: 'ALL', trigger_phase: 'PHASE_2_FLEX', frequency: 'ONCE_PER_DUEL', cooldown_seconds: 0 });
+        setWizard('skill', 1, {
+          mode: 'create',
+          adminOverride: true,
+          target_count: 1,
+          target_scope: 'ALL',
+          trigger_phase: 'PHASE_2_FLEX',
+          frequency: 'ONCE_PER_DUEL',
+          cooldown_seconds: 0,
+          duration: 'PHASE',
+        });
         reply(
           'CREATE SKILL (Step 1/7) · Choose Category:',
           withNav([[btn('📘 Normal (Rank)', 'sk:ct:NORMAL'), btn('🌟 Special (Quest/Gift)', 'sk:ct:SPECIAL')]], { back: 'menu:skills:1' }),
@@ -2534,34 +2312,43 @@ export async function handleTelegramWebhookUpdate(opts: {
         if (ef === 'HEALING') {
           wiz.draft.heal_per_card = 3;
           wiz.draft.core_heal = 0;
+          wiz.draft.player_hp_heal = 0;
         } else if (ef === 'BOOSTER') {
           wiz.draft.stat_type = 'ATK';
           wiz.draft.boost_amount = 2;
+          wiz.draft.atk_boost = 2;
           wiz.draft.duration = 'PHASE';
         } else if (ef === 'STANCE_NERF') {
           wiz.draft.stat_type = 'DEF';
           wiz.draft.reduction_amount = 2;
+          wiz.draft.def_reduce = 2;
           wiz.draft.duration = 'PHASE';
         }
         wiz.step = 4;
+        reply(formatSkillDraftSummary(wiz.draft), buildSkillParamsMarkup(ef));
+        return;
+      }
+      if (data.startsWith('sk:np:') && wiz?.flow === 'skill') {
+        const field = data.slice('sk:np:'.length);
+        const labelMap: Record<string, string> = {
+          heal_per_card: 'Card HP (per card) Heal',
+          player_hp_heal: 'Player HP (Vessel) Heal',
+          card_damage: 'Card HP (per card) Damage',
+          player_hp_damage: 'Player HP (Vessel) Damage',
+          atk_boost: 'ATK Buff',
+          atk_reduce: 'ATK Reduce',
+          def_boost: 'DEF Buff',
+          def_reduce: 'DEF Reduce',
+          drain_atk: 'Drain ATK',
+          steal_def: 'Steal DEF',
+          pierce_pct: 'Pierce % (0-100)',
+          cooldown_seconds: 'Cooldown Seconds',
+        };
+        wiz.draft.numericField = field;
+        wiz.step = 41;
         reply(
-          `CREATE SKILL (Step 4/7) · Effect: ${ef}\nConfigure params (or tap Next for Icon):`,
-          withNav(
-            [
-              [btn('1 Target', 'sk:cp:tc:1'), btn('2 Targets', 'sk:cp:tc:2'), btn('3 Targets', 'sk:cp:tc:3')],
-              [btn('WAR', 'sk:cp:sc:WARRIOR'), btn('SEN', 'sk:cp:sc:SENTINEL'), btn('MAG', 'sk:cp:sc:MAGE'), btn('ALL', 'sk:cp:sc:ALL')],
-              ...(ef === 'BOOSTER' || ef === 'STANCE_NERF'
-                ? [[btn('Stat: ATK', 'sk:cp:st:ATK'), btn('Stat: DEF', 'sk:cp:st:DEF'), btn('Stat: HP', 'sk:cp:st:HP')]]
-                : []),
-              ...(ef === 'BOOSTER'
-                ? [[btn('Dur: Phase', 'sk:cp:du:PHASE'), btn('Dur: Duel', 'sk:cp:du:DUEL')]]
-                : []),
-              [btn('1×/Duel', 'sk:cp:fr:ONCE_PER_DUEL'), btn('1×/Phase', 'sk:cp:fr:ONCE_PER_PHASE')],
-              [btn('CD 0s', 'sk:cp:cd:0'), btn('CD 30m', 'sk:cp:cd:1800'), btn('CD 2h', 'sk:cp:cd:7200')],
-              [btn('➡️ Next: Choose Icon', 'sk:cp:next')],
-            ],
-            { back: 'menu:skills:1' },
-          ),
+          `SKILL PARAM · Enter a SINGLE integer >= 0 for ${labelMap[field] ?? field} (Admin Override — no caps):`,
+          withNav([[btn('Cancel Value Input', 'sk:cp:show')]], { back: 'menu:skills:1' }),
         );
         return;
       }
@@ -2582,22 +2369,9 @@ export async function handleTelegramWebhookUpdate(opts: {
           reply(`CREATE SKILL (Step 5/7) · Pick Drawn Icon Motif (${picker.page}/${picker.totalPages}):`, picker.replyMarkup);
           return;
         }
-        const ef = String(wiz.draft.effect_type ?? 'HEALING');
-        reply(
-          `CREATE SKILL (Step 4/7) · ${String(wiz.draft.name ?? '')} [${ef}]\n${wiz.draft.target_count}× ${String(wiz.draft.target_scope)} · ${String(wiz.draft.frequency)} · CD ${formatSkillCooldownDuration(Number(wiz.draft.cooldown_seconds ?? 0))}\nTap numeric reply or continue:`,
-          withNav(
-            [
-              [btn('1 Target', 'sk:cp:tc:1'), btn('2 Targets', 'sk:cp:tc:2'), btn('3 Targets', 'sk:cp:tc:3')],
-              [btn('WAR', 'sk:cp:sc:WARRIOR'), btn('SEN', 'sk:cp:sc:SENTINEL'), btn('MAG', 'sk:cp:sc:MAGE'), btn('ALL', 'sk:cp:sc:ALL')],
-              ...(ef === 'BOOSTER' || ef === 'STANCE_NERF'
-                ? [[btn('Stat: ATK', 'sk:cp:st:ATK'), btn('Stat: DEF', 'sk:cp:st:DEF'), btn('Stat: HP', 'sk:cp:st:HP')]]
-                : []),
-              [btn('CD 0s', 'sk:cp:cd:0'), btn('CD 30m', 'sk:cp:cd:1800'), btn('CD 2h', 'sk:cp:cd:7200')],
-              [btn('➡️ Next: Choose Icon', 'sk:cp:next')],
-            ],
-            { back: 'menu:skills:1' },
-          ),
-        );
+        wiz.step = 4;
+        const ef = String(wiz.draft.effect_type ?? 'HEALING') as SkillEffectType;
+        reply(formatSkillDraftSummary(wiz.draft), buildSkillParamsMarkup(ef));
         return;
       }
       if (data.startsWith('sk:ci:') && wiz?.flow === 'skill') {
@@ -2607,10 +2381,16 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
       if (data.startsWith('sk:cik:') && wiz?.flow === 'skill') {
-        wiz.draft.icon_key = data.slice('sk:cik:'.length);
+        const rawSel = data.slice('sk:cik:'.length);
+        const idxNum = Number(rawSel);
+        const resolvedIcon =
+          /^\d+$/.test(rawSel) && SKILL_ICON_MOTIFS[idxNum]
+            ? SKILL_ICON_MOTIFS[idxNum]!.key
+            : (rawSel as SkillIconKey);
+        wiz.draft.icon_key = resolvedIcon;
         wiz.step = 6;
         reply(
-          `CREATE SKILL (Step 6/7) · Icon: ${String(wiz.draft.icon_key)}\nChoose Unlock Source:`,
+          `CREATE SKILL (Step 6/7) · Icon: ${resolvedIcon}\nChoose Unlock Source:`,
           withNav(
             [
               [btn('🏅 Rank E–S Tier', 'sk:cs:RANK'), btn('📜 Quest Reward', 'sk:cs:QUEST')],
@@ -2655,7 +2435,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
       if (data === 'sk:ok' && wiz?.flow === 'skill' && wiz.draft.mode === 'create') {
-        const res = adminCreateSkill(db, actor, wiz.draft);
+        const res = adminCreateSkill(db, actor, { ...wiz.draft, adminOverride: true });
         clearWizard();
         const page = formatSkillsPage(db, 1);
         reply(
@@ -2677,7 +2457,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         if (data === 'sk:ep') {
           setWizard('skill', 21, { skillId, mode: 'editParams' });
           reply(
-            'EDIT SKILL PARAMS · Send key=value pairs:\nExample: heal=4 core=2 targets=2 scope=ALL cd=0\nor stat=ATK boost=3 dur=DUEL / nerf=2',
+            'EDIT SKILL PARAMS · Send key=value pairs:\nExample: heal=4 playerHpHeal=2 cardDmg=2 playerHpDmg=1 atkBoost=3 defReduce=2 targets=2 scope=ALL cd=0',
             withNav([], { back: 'menu:skills:1' }),
           );
           return;
@@ -2685,7 +2465,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         if (data === 'sk:et') {
           const cur = db.skill_registry?.[skillId];
           if (!cur) return;
-          adminEditSkill(db, actor, skillId, { type: cur.type === 'NORMAL' ? 'SPECIAL' : 'NORMAL' });
+          adminEditSkill(db, actor, skillId, { type: cur.type === 'NORMAL' ? 'SPECIAL' : 'NORMAL', adminOverride: true });
           const d = formatSkillDetail(db, skillId);
           reply(`Skill type toggled!\n\n${d.text}`, d.replyMarkup);
           return;
@@ -2705,7 +2485,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         }
         if (data.startsWith('sk:eek:')) {
           const ef = data.slice('sk:eek:'.length) as SkillEffectType;
-          adminEditSkill(db, actor, skillId, { effect_type: ef });
+          adminEditSkill(db, actor, skillId, { effect_type: ef, adminOverride: true });
           const d = formatSkillDetail(db, skillId);
           reply(`Effect updated to ${ef}!\n\n${d.text}`, d.replyMarkup);
           return;
@@ -2717,8 +2497,13 @@ export async function handleTelegramWebhookUpdate(opts: {
           return;
         }
         if (data.startsWith('sk:eik:')) {
-          const key = data.slice('sk:eik:'.length);
-          adminEditSkill(db, actor, skillId, { icon_key: key });
+          const rawSel = data.slice('sk:eik:'.length);
+          const idxNum = Number(rawSel);
+          const key =
+            /^\d+$/.test(rawSel) && SKILL_ICON_MOTIFS[idxNum]
+              ? SKILL_ICON_MOTIFS[idxNum]!.key
+              : rawSel;
+          adminEditSkill(db, actor, skillId, { icon_key: key, adminOverride: true });
           const d = formatSkillDetail(db, skillId);
           reply(`Icon updated to ${key}!\n\n${d.text}`, d.replyMarkup);
           return;
@@ -2738,7 +2523,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         }
         if (data.startsWith('sk:ecdv:')) {
           const sec = Number(data.slice('sk:ecdv:'.length));
-          adminEditSkill(db, actor, skillId, { cooldown_seconds: sec });
+          adminEditSkill(db, actor, skillId, { cooldown_seconds: sec, adminOverride: true });
           const d = formatSkillDetail(db, skillId);
           reply(`Cooldown set to ${formatSkillCooldownDuration(sec)}!\n\n${d.text}`, d.replyMarkup);
           return;
@@ -2749,7 +2534,7 @@ export async function handleTelegramWebhookUpdate(opts: {
             withNav(
               [
                 [btn('Phase 1 Clash', 'sk:etrv:PHASE_1_AUTO_CLASH'), btn('Phase 2 Flex', 'sk:etrv:PHASE_2_FLEX')],
-                [btn('Post-Clash', 'sk:etrv:POST_CLASH'), btn('On Core Dmg', 'sk:etrv:ON_CORE_DAMAGE')],
+                [btn('Post-Clash', 'sk:etrv:POST_CLASH'), btn('On Player HP Dmg', 'sk:etrv:ON_CORE_DAMAGE')],
               ],
               { back: 'menu:skills:1' },
             ),
@@ -2758,7 +2543,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         }
         if (data.startsWith('sk:etrv:')) {
           const tr = data.slice('sk:etrv:'.length);
-          adminEditSkill(db, actor, skillId, { trigger_phase: tr });
+          adminEditSkill(db, actor, skillId, { trigger_phase: tr, adminOverride: true });
           const d = formatSkillDetail(db, skillId);
           reply(`Trigger phase set to ${tr}!\n\n${d.text}`, d.replyMarkup);
           return;
@@ -3262,17 +3047,38 @@ export async function handleTelegramWebhookUpdate(opts: {
         wiz.draft.target = target;
         wiz.step = 4;
         reply(
-          `CREATE EFFECT (Step 4/4) · Target: ${target}\nTap a preset parameter bundle (fairness bounds enforced), or reply with JSON:`,
+          `CREATE EFFECT (Step 4/4) · Target: ${target}\nChoose a separate Player HP (Vessel) / Card HP (per card) / ATK / DEF modifier (or Custom Value with Admin Override):`,
           withNav(
             [
-              [btn('ATK +2', 'ew:pm:atkBoost:2'), btn('ATK +3', 'ew:pm:atkBoost:3')],
-              [btn('DEF +2', 'ew:pm:defBoost:2'), btn('Shield +2', 'ew:pm:shield:2')],
-              [btn('Core Heal +2', 'ew:pm:coreHeal:2'), btn('Card Heal +2', 'ew:pm:cardHeal:2')],
-              [btn('Drain +1', 'ew:pm:hpDrain:1'), btn('Pierce 50%', 'ew:pm:piercePct:50')],
-              [btn('Steal DEF 2', 'ew:pm:stealDef:2'), btn('Shard +1', 'ew:pm:onDeathAtkShard:1')],
+              [btn('🫀 Player HP (Vessel) +2', 'ew:pm:coreHeal:2'), btn('🫀 Player HP (Vessel) -2', 'ew:pm:playerHpDamage:2')],
+              [btn('💚 Card HP (per card) +2', 'ew:pm:cardHeal:2'), btn('💔 Card HP (per card) -2', 'ew:pm:cardDamage:2')],
+              [btn('⚔️ ATK Buff +2', 'ew:pm:atkBoost:2'), btn('⬇️ ATK Reduce -2', 'ew:pm:atkReduce:2')],
+              [btn('🛡️ DEF Buff +2', 'ew:pm:defBoost:2'), btn('⬇️ DEF Reduce -2', 'ew:pm:defReduce:2')],
+              [btn('🛡️ Shield +2', 'ew:pm:shield:2'), btn('🩸 Drain ATK +1', 'ew:pm:hpDrain:1')],
+              [btn('⚡ Pierce 50%', 'ew:pm:piercePct:50'), btn('🧲 Steal DEF 2', 'ew:pm:stealDef:2')],
+              [btn('💀 Shard +1', 'ew:pm:onDeathAtkShard:1'), btn('✏️ Custom Player HP #', 'ew:cu:coreHeal')],
+              [btn('✏️ Custom Card HP #', 'ew:cu:cardHeal'), btn('✏️ Custom ATK/DEF #', 'ew:cu:atkBoost')],
             ],
             { back: 'menu:createeffect' },
           ),
+        );
+        return;
+      }
+      if (data.startsWith('ew:cu:') && wiz?.flow === 'createeffect') {
+        const key = data.slice('ew:cu:'.length);
+        const labels: Record<string, string> = {
+          coreHeal: 'Player HP (Vessel) Heal',
+          playerHpDamage: 'Player HP (Vessel) Damage',
+          cardHeal: 'Card HP (per card) Heal',
+          cardDamage: 'Card HP (per card) Damage',
+          atkBoost: 'ATK Buff',
+          defBoost: 'DEF Buff',
+        };
+        wiz.draft.customParamKey = key;
+        wiz.step = 41;
+        reply(
+          `CREATE EFFECT · Enter a SINGLE integer >= 1 for ${labels[key] ?? key} (Admin Override — no caps):`,
+          withNav([], { back: 'menu:createeffect' }),
         );
         return;
       }
@@ -3282,6 +3088,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         if (!pKey || !Number.isFinite(val)) return;
         const params = { [pKey]: val };
         wiz.draft.params = params;
+        wiz.draft.adminOverride = true;
         wiz.draft.description_template =
           wiz.draft.description_template ?? `${String(wiz.draft.name ?? 'Custom Effect')}: ${pKey} ${val}`;
         wiz.step = 5;
@@ -3305,6 +3112,7 @@ export async function handleTelegramWebhookUpdate(opts: {
           trigger_phase: wiz.draft.trigger_phase,
           target: wiz.draft.target,
           params: wiz.draft.params,
+          adminOverride: wiz.draft.adminOverride ?? true,
         });
         clearWizard();
         reply(
@@ -3883,6 +3691,32 @@ export async function handleTelegramWebhookUpdate(opts: {
         );
         return;
       }
+      if (wiz.step === 41) {
+        const pKey = String(wiz.draft.customParamKey ?? 'coreHeal');
+        if (!/^\d+$/.test(trimmed)) {
+          reply('Please send a SINGLE positive integer (e.g. "5"):');
+          return;
+        }
+        const val = Math.max(1, Number(trimmed));
+        const params = { [pKey]: val };
+        wiz.draft.params = params;
+        wiz.draft.adminOverride = true;
+        wiz.draft.description_template =
+          wiz.draft.description_template ?? `${String(wiz.draft.name ?? 'Custom Effect')}: ${pKey} ${val}`;
+        wiz.step = 5;
+        reply(
+          [
+            `CREATE EFFECT · CONFIRMATION SUMMARY (Admin Override)`,
+            `Name: ${String(wiz.draft.name ?? 'Unnamed')}`,
+            `Phase: ${String(wiz.draft.trigger_phase ?? 'PHASE_1_AUTO_CLASH')}`,
+            `Target: ${String(wiz.draft.target ?? 'SELF_WARRIOR')}`,
+            `Params: ${JSON.stringify(params)}`,
+            `Description: ${String(wiz.draft.description_template)}`,
+          ].join('\n'),
+          withNav([[btn('✅ Confirm Create Effect', 'ew:ok')]], { back: 'menu:createeffect' }),
+        );
+        return;
+      }
       if (wiz.step === 4) {
         let params: Record<string, unknown> = {};
         try {
@@ -3891,7 +3725,7 @@ export async function handleTelegramWebhookUpdate(opts: {
           reply('Invalid JSON. Send params JSON like {"atkBoost":2} or /cancel:');
           return;
         }
-        const res = adminCreateEffect(db, actor, { ...wiz.draft, params });
+        const res = adminCreateEffect(db, actor, { ...wiz.draft, params, adminOverride: true });
         clearWizard();
         reply(
           res.ok
@@ -4268,10 +4102,65 @@ export async function handleTelegramWebhookUpdate(opts: {
         );
         return;
       }
+      if (wiz.step === 41 && wiz.draft.mode === 'create') {
+        const field = String(wiz.draft.numericField ?? 'heal_per_card');
+        if (!/^\d+$/.test(trimmed)) {
+          reply('Please send a SINGLE integer >= 0 (e.g. "5"):');
+          return;
+        }
+        const num = Number(trimmed);
+        wiz.draft[field] = num;
+        if (field === 'player_hp_heal') wiz.draft.core_heal = num;
+        if (field === 'atk_boost') {
+          wiz.draft.stat_type = 'ATK';
+          wiz.draft.boost_amount = Math.max(1, num);
+        }
+        if (field === 'def_boost') {
+          wiz.draft.stat_type = 'DEF';
+          wiz.draft.boost_amount = Math.max(1, num);
+        }
+        if (field === 'atk_reduce') {
+          wiz.draft.stat_type = 'ATK';
+          wiz.draft.reduction_amount = Math.max(1, num);
+        }
+        if (field === 'def_reduce') {
+          wiz.draft.stat_type = 'DEF';
+          wiz.draft.reduction_amount = Math.max(1, num);
+        }
+        wiz.step = 4;
+        const ef = String(wiz.draft.effect_type ?? 'HEALING') as SkillEffectType;
+        reply(
+          `Saved ${field} = ${num}!\n\nCREATE SKILL (Step 4/7) · Tap another param or Next: Choose Icon:`,
+          withNav(
+            [
+              [btn('1 Target', 'sk:cp:tc:1'), btn('2 Targets', 'sk:cp:tc:2'), btn('3 Targets', 'sk:cp:tc:3')],
+              [btn('All Allies', 'sk:cp:sc:ALL'), btn('Enemy All', 'sk:cp:sc:ENEMY_ALL')],
+              ...(ef === 'HEALING'
+                ? [[btn('💚 Card HP Heal #', 'sk:np:heal_per_card'), btn('🫀 Player HP Heal #', 'sk:np:player_hp_heal')]]
+                : ef === 'BOOSTER'
+                  ? [[btn('⚔️ ATK Buff #', 'sk:np:atk_boost'), btn('🛡️ DEF Buff #', 'sk:np:def_boost')]]
+                  : [[btn('⬇️ ATK Reduce #', 'sk:np:atk_reduce'), btn('🛡️ DEF Reduce #', 'sk:np:def_reduce')]]),
+              [btn('➡️ Next: Choose Icon', 'sk:cp:next')],
+            ],
+            { back: 'menu:skills:1' },
+          ),
+        );
+        return;
+      }
       if (wiz.step === 4 && wiz.draft.mode === 'create') {
         const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
         if (kvs.heal !== undefined) wiz.draft.heal_per_card = Number(kvs.heal);
-        if (kvs.core !== undefined) wiz.draft.core_heal = Number(kvs.core);
+        if (kvs.core !== undefined || kvs.playerHpHeal !== undefined) {
+          const ph = Number(kvs.playerHpHeal ?? kvs.core);
+          wiz.draft.core_heal = ph;
+          wiz.draft.player_hp_heal = ph;
+        }
+        if (kvs.playerHpDmg !== undefined) wiz.draft.player_hp_damage = Number(kvs.playerHpDmg);
+        if (kvs.cardDmg !== undefined) wiz.draft.card_damage = Number(kvs.cardDmg);
+        if (kvs.atkBoost !== undefined) wiz.draft.atk_boost = Number(kvs.atkBoost);
+        if (kvs.defBoost !== undefined) wiz.draft.def_boost = Number(kvs.defBoost);
+        if (kvs.atkReduce !== undefined) wiz.draft.atk_reduce = Number(kvs.atkReduce);
+        if (kvs.defReduce !== undefined) wiz.draft.def_reduce = Number(kvs.defReduce);
         if (kvs.boost !== undefined) wiz.draft.boost_amount = Number(kvs.boost);
         if (kvs.nerf !== undefined) wiz.draft.reduction_amount = Number(kvs.nerf);
         if (kvs.targets !== undefined) wiz.draft.target_count = Number(kvs.targets);
@@ -4281,12 +4170,12 @@ export async function handleTelegramWebhookUpdate(opts: {
         if (kvs.cd !== undefined) wiz.draft.cooldown_seconds = Number(kvs.cd);
         const picker = buildSkillIconPickerRows(1, 'sk:cik:', 'sk:new');
         wiz.step = 5;
-        reply(`Params saved! Step 5/7 · Pick Icon Motif:`, picker.replyMarkup);
+        reply(`Params saved! Step 5/7 · Pick Icon Motif (${picker.page}/${picker.totalPages}):`, picker.replyMarkup);
         return;
       }
       if (wiz.step === 20 && wiz.draft.skillId) {
         const skillId = String(wiz.draft.skillId);
-        const res = adminEditSkill(db, actor, skillId, { name: trimmed.slice(0, 40) });
+        const res = adminEditSkill(db, actor, skillId, { name: trimmed.slice(0, 40), adminOverride: true });
         setWizard('skill', 0, { skillId, mode: 'detail' });
         const d = formatSkillDetail(db, skillId);
         reply(res.ok ? `Name updated!\n\n${d.text}` : `Edit failed: ${res.error}`, d.replyMarkup);
@@ -4295,9 +4184,19 @@ export async function handleTelegramWebhookUpdate(opts: {
       if (wiz.step === 21 && wiz.draft.skillId) {
         const skillId = String(wiz.draft.skillId);
         const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
-        const patch: Record<string, unknown> = {};
+        const patch: Record<string, unknown> = { adminOverride: true };
         if (kvs.heal !== undefined) patch.heal_per_card = Number(kvs.heal);
-        if (kvs.core !== undefined) patch.core_heal = Number(kvs.core);
+        if (kvs.core !== undefined || kvs.playerHpHeal !== undefined) {
+          const ph = Number(kvs.playerHpHeal ?? kvs.core);
+          patch.core_heal = ph;
+          patch.player_hp_heal = ph;
+        }
+        if (kvs.playerHpDmg !== undefined) patch.player_hp_damage = Number(kvs.playerHpDmg);
+        if (kvs.cardDmg !== undefined) patch.card_damage = Number(kvs.cardDmg);
+        if (kvs.atkBoost !== undefined) patch.atk_boost = Number(kvs.atkBoost);
+        if (kvs.defBoost !== undefined) patch.def_boost = Number(kvs.defBoost);
+        if (kvs.atkReduce !== undefined) patch.atk_reduce = Number(kvs.atkReduce);
+        if (kvs.defReduce !== undefined) patch.def_reduce = Number(kvs.defReduce);
         if (kvs.boost !== undefined) patch.boost_amount = Number(kvs.boost);
         if (kvs.nerf !== undefined) patch.reduction_amount = Number(kvs.nerf);
         if (kvs.targets !== undefined) patch.target_count = Number(kvs.targets);

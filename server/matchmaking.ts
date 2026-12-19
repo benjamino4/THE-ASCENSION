@@ -111,6 +111,7 @@ function createMatchedPvpBattle(
   const activeScenario = computeScenarioRuleModifier(activeScenarioRecord);
   const duel = createBattleStateFromPlayer({
     deck: getPlayerCombinedDeck(db, ownerPlayerId),
+    deckSlots: clientPlayer.deckSlots,
     shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
     mode,
     playerName: clientPlayer.username,
@@ -422,6 +423,7 @@ export function botFallbackServerMatchmaking(
   const activeScenario = computeScenarioRuleModifier(activeScenarioRecord);
   const duel = createBattleStateFromPlayer({
     deck: getPlayerCombinedDeck(db, playerId),
+    deckSlots: clientPlayer.deckSlots,
     shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
     mode,
     playerName: clientPlayer.username,

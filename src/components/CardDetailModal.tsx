@@ -36,6 +36,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   const roleLabel = role === 'STRIKE' ? 'Warrior' : role === 'GUARD' ? 'Sentinel' : 'Mage';
   const currentHp = getCardDisplayHp(card);
   const maxHp = card.maxHp ?? currentHp;
+  const hpPct = Math.round((currentHp / Math.max(1, maxHp)) * 100);
   const isShadow = card.rarity === 'SHADOW' || card.frozen;
   const hasLivingPass = Boolean(player.livingCardArt);
   const supplyText =
@@ -48,15 +49,15 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   return (
     <div
       data-testid="card-detail-modal"
-      className="fixed inset-0 z-50 flex flex-col justify-between bg-[#141117]/94 p-3 pt-4 pb-5 overflow-hidden"
+      className="realm-collectors-vault fixed inset-0 z-50 h-[100dvh] flex flex-col justify-between p-4 pt-4 pb-5 overflow-hidden animate-window-enter"
     >
       {/* Top Bar */}
-      <div className="shrink-0 flex items-center justify-between gap-2 px-1">
+      <div className="shrink-0 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#FFD479]">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-white/55">
             Collector Card Detail
           </p>
-          <h2 className="rpg-display-font text-[20px] font-black text-[#FFF6E9] leading-tight truncate">
+          <h2 className="text-[24px] font-extrabold tracking-tight text-[#FFF6E9] leading-tight truncate">
             {card.name}
           </h2>
         </div>
@@ -65,25 +66,17 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
           data-testid="card-detail-close-btn"
           onClick={onClose}
           aria-label="Close card details"
-          className="shrink-0 w-10 h-10 rounded-full flex items-center justify-center bg-[#231C2A] border border-[#FFF6E9]/20 text-[#FFF6E9] active:scale-95 transition-transform"
-          style={{ boxShadow: '0 3px 0 #0D0A10' }}
+          className="apple-card shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-[#FFF6E9] active:scale-95 transition-transform cursor-pointer"
         >
-          <CloseRuneIcon className="w-6 h-6" />
+          <CloseRuneIcon className="w-5 h-5" />
         </button>
       </div>
 
-      {/* Scrollable Inner Dossier (keeps outer 100dvh locked) */}
-      <div className="flex-1 min-h-0 overflow-y-auto py-2 px-0.5 space-y-2.5">
-        {/* Hero Pedestal Stage with Tilted Card */}
-        <div
-          className="relative rounded-[24px] p-4 flex flex-col items-center justify-center overflow-hidden border border-[#FFF6E9]/14"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 44%, rgba(245,185,74,0.2) 0%, rgba(242,107,122,0.12) 48%, rgba(26,20,32,0.98) 100%)',
-            boxShadow: 'inset 1px 1.5px 0 rgba(255,246,233,0.18), 0 6px 0 #0D0A10',
-          }}
-        >
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-50">
+      {/* Scrollable Inner Dossier */}
+      <div className="flex-1 min-h-0 overflow-y-auto scrollbar-none py-3 space-y-3">
+        {/* Hero Pedestal Stage */}
+        <div className="apple-card rounded-[28px] p-4 flex flex-col items-center justify-center">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-40">
             <LaurelWreathSvg className="w-64 h-44" />
           </div>
 
@@ -113,47 +106,52 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             />
           </div>
 
-          <div className="relative z-10 mt-3 flex flex-wrap items-center justify-center gap-1.5">
-            <span className="df-capsule px-2.5 py-1 text-[10px] font-black text-[#FFD479] uppercase tracking-wider flex items-center gap-1">
-              <CardRarityGem rarity={card.rarity} className="w-3 h-3" />
+          <div className="relative z-10 mt-3.5 flex flex-wrap items-center justify-center gap-1.5">
+            <span className="rounded-full px-3 py-1 bg-[#16121A] border border-white/12 text-[11px] font-bold text-[#F5B94A] uppercase flex items-center gap-1">
+              <CardRarityGem rarity={card.rarity} className="w-3.5 h-3.5" />
               {card.rarity}
             </span>
-            <span className="df-capsule px-2.5 py-1 text-[10px] font-black text-[#FFF6E9] uppercase tracking-wider">
+            <span className="rounded-full px-3 py-1 bg-[#16121A] border border-white/12 text-[11px] font-bold text-[#FFF6E9] uppercase">
               {roleLabel}
             </span>
             {starsCount > 0 && (
-              <span className="df-capsule px-2.5 py-1 text-[10px] font-black text-[#FFD479]">
+              <span className="rounded-full px-3 py-1 bg-[#16121A] border border-white/12 text-[11px] font-bold text-[#F5B94A]">
                 {starsCount}★ Tier
               </span>
             )}
-            <span className="df-capsule px-2.5 py-1 text-[10px] font-black text-[#B8A9C9]">
+            <span className="rounded-full px-3 py-1 bg-[#16121A] border border-white/12 text-[11px] font-bold text-white/65 tabular-nums">
               Supply {supplyText}
             </span>
+            {currentHp < maxHp && (
+              <span className="rounded-full px-3 py-1 bg-[#FF5C7A]/20 border border-[#FF5C7A]/50 text-[11px] font-bold text-[#FF8FA3] tabular-nums">
+                Wounded · {hpPct}% Card HP
+              </span>
+            )}
           </div>
         </div>
 
-        {/* Card Setup Panel */}
-        <div className="df-liquid-panel rounded-[22px] p-3">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-black uppercase tracking-[0.14em] text-[#FFD479]">
-              Card Setup
+        {/* Card Stats Panel */}
+        <div className="apple-card rounded-[26px] p-4">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[16px] font-extrabold text-[#FFF6E9]">
+              Card Stats
             </span>
-            <span className="text-[10px] font-bold text-[#B8A9C9]">
+            <span className="text-[12px] font-semibold text-white/55">
               {isEquipped ? `Deck Slot ${slotIdx >= 0 ? slotIdx + 1 : 'Active'}` : 'In Vault Collection'}
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            <div className="df-mini-well rounded-[14px] p-2 text-center">
-              <p className="text-[9px] font-bold uppercase tracking-wider text-[#B8A9C9]">ATK</p>
-              <p className="text-[18px] font-black text-[#FF8FA3] tabular-nums leading-tight">{card.atk}</p>
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="rounded-2xl bg-[#16121A]/90 border border-white/10 p-2.5 text-center">
+              <p className="text-[11px] font-bold uppercase text-white/55">ATK</p>
+              <p className="text-[22px] font-extrabold text-[#FF5C7A] tabular-nums leading-tight">{card.atk}</p>
             </div>
-            <div className="df-mini-well rounded-[14px] p-2 text-center">
-              <p className="text-[9px] font-bold uppercase tracking-wider text-[#B8A9C9]">DEF</p>
-              <p className="text-[18px] font-black text-[#6BCBEF] tabular-nums leading-tight">{card.def}</p>
+            <div className="rounded-2xl bg-[#16121A]/90 border border-white/10 p-2.5 text-center">
+              <p className="text-[11px] font-bold uppercase text-white/55">DEF</p>
+              <p className="text-[22px] font-extrabold text-[#2BE0C8] tabular-nums leading-tight">{card.def}</p>
             </div>
-            <div className="df-mini-well rounded-[14px] p-2 text-center">
-              <p className="text-[9px] font-bold uppercase tracking-wider text-[#B8A9C9]">HP</p>
-              <p className="text-[18px] font-black text-[#3DDC97] tabular-nums leading-tight">
+            <div className="rounded-2xl bg-[#16121A]/90 border border-white/10 p-2.5 text-center">
+              <p className="text-[11px] font-bold uppercase text-white/55">Card HP</p>
+              <p className="text-[22px] font-extrabold text-[#2BE07A] tabular-nums leading-tight">
                 {currentHp}/{maxHp}
               </p>
             </div>
@@ -161,21 +159,21 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
         </div>
 
         {/* Effects Panel */}
-        <div className="df-liquid-panel rounded-[22px] p-3">
-          <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[#3DDC97] mb-2">
-            Effects
+        <div className="apple-card rounded-[26px] p-4">
+          <p className="text-[16px] font-extrabold text-[#FFF6E9] mb-2.5">
+            Card Ability
           </p>
-          <div className="df-mini-well rounded-[16px] p-2.5 flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-full bg-[#141117] border border-[#FFF6E9]/16 flex items-center justify-center shrink-0">
+          <div className="rounded-2xl bg-[#16121A]/90 border border-white/10 p-3 flex items-center gap-3">
+            <div className="w-11 h-11 rounded-full bg-[#241D2B] border border-white/12 flex items-center justify-center shrink-0">
               <SpecialIcon special={card.special} className="w-6 h-6" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[12px] font-black text-[#FFF6E9] leading-tight">{card.special}</p>
-              <p className="text-[11px] font-semibold text-[#B8A9C9] leading-snug mt-0.5">
+              <p className="text-[14px] font-extrabold text-[#FFF6E9] leading-tight">{card.special}</p>
+              <p className="text-[12px] font-medium text-white/70 leading-snug mt-0.5">
                 {getCardEffectText(card.special, card.rarity, card.mythicPenalty)}
               </p>
               {isShadow && (
-                <p className="text-[10px] font-black text-[#FF8FA3] mt-1">
+                <p className="text-[11px] font-bold text-[#FF5C7A] mt-1">
                   Shadow Vessel · Frozen -20% Stats (Permanent Lock)
                 </p>
               )}
@@ -184,49 +182,49 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
         </div>
 
         {/* Living Art + Boost / Affinity Panels */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="df-liquid-panel rounded-[20px] p-3 flex flex-col justify-between gap-2">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="apple-card rounded-[24px] p-3.5 flex flex-col justify-between gap-2.5">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.12em] text-[#FFD479]">
+              <p className="text-[11px] font-bold uppercase text-[#F5B94A]">
                 Living Art
               </p>
-              <p className="text-[11px] font-bold text-[#FFF6E9] mt-1">
+              <p className="text-[13px] font-extrabold text-[#FFF6E9] mt-1">
                 {hasLivingPass ? '30-Day Pass Active' : 'Pass Inactive'}
               </p>
-              <p className="text-[10px] text-[#B8A9C9] leading-snug mt-0.5">
-                {hasLivingPass ? 'Breathing pose & subtle glow active.' : 'Unlock in Store to animate art.'}
+              <p className="text-[11px] font-medium text-white/55 leading-snug mt-0.5">
+                {hasLivingPass ? 'Breathing pose & glow active.' : 'Unlock in Store to animate art.'}
               </p>
             </div>
             <button
               type="button"
               data-testid="card-detail-living-toggle"
               onClick={() => setPreviewLive((prev) => !prev)}
-              className="w-full py-1.5 px-2.5 rounded-full bg-[#141117] border border-[#FFF6E9]/18 text-[10px] font-black text-[#FFF6E9] active:scale-95 transition-transform"
+              className="w-full py-2 px-3 rounded-full bg-[#16121A] border border-white/14 text-[11px] font-bold text-[#FFF6E9] active:scale-95 transition-transform cursor-pointer"
             >
               {previewLive ? 'Pause Motion' : 'Play Motion'}
             </button>
           </div>
 
-          <div className="df-liquid-panel rounded-[20px] p-3 flex flex-col justify-between gap-2">
+          <div className="apple-card rounded-[24px] p-3.5 flex flex-col justify-between gap-2.5">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.12em] text-[#6BCBEF]">
-                Boost / Affinity
+              <p className="text-[11px] font-bold uppercase text-[#2BE0C8]">
+                Forge Affinity
               </p>
-              <p className="text-[11px] font-bold text-[#FFF6E9] mt-1">
+              <p className="text-[13px] font-extrabold text-[#FFF6E9] mt-1">
                 {isShadow ? 'Shadow Sealed' : `Forge Lv ${upgradeLv}/5`}
               </p>
-              <p className="text-[10px] text-[#B8A9C9] leading-snug mt-0.5">
+              <p className="text-[11px] font-medium text-white/55 leading-snug mt-0.5">
                 {isShadow
                   ? 'Frozen vessels keep static stats.'
-                  : 'Burn spare cards in Deck to boost HP.'}
+                  : 'Burn spare cards in Deck to boost Card HP.'}
               </p>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               {[0, 1, 2, 3, 4].map((idx) => (
                 <span
                   key={idx}
-                  className={`h-2 flex-1 rounded-full border border-[#141117] ${
-                    idx < upgradeLv ? 'bg-[#3DDC97]' : 'bg-[#141117]'
+                  className={`h-2 flex-1 rounded-full ${
+                    idx < upgradeLv ? 'bg-[#2BE07A]' : 'bg-[#16121A]'
                   }`}
                 />
               ))}
@@ -243,21 +241,21 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             disabled={busy || card.destroyed}
             data-testid="card-detail-toggle-deck-btn"
             onClick={() => onToggleDeck(card.id)}
-            className={`flex-1 py-3 px-4 rounded-full font-black text-[13px] tracking-wide active:translate-y-0.5 transition-transform disabled:opacity-50 ${
-              isEquipped ? 'btn-cancel-crimson text-[#FFF6E9]' : 'df-scenario-slab text-[#24160A]'
+            className={`flex-1 h-12 px-4 rounded-full font-extrabold text-[14px] active:scale-[0.98] transition-transform disabled:opacity-50 cursor-pointer ${
+              isEquipped ? 'apple-cta-coral' : 'apple-cta-green'
             }`}
           >
             {card.destroyed
               ? 'Card Shattered'
               : isEquipped
-                ? `Remove from Slot ${slotIdx >= 0 ? slotIdx + 1 : ''}`.trim()
-                : 'Add to Current Deck'}
+                ? `Unequip Slot ${slotIdx >= 0 ? slotIdx + 1 : ''}`.trim()
+                : 'Equip to Deck'}
           </button>
         ) : (
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-3 px-4 rounded-full df-scenario-slab font-black text-[13px] text-[#24160A] active:translate-y-0.5 transition-transform"
+            className="apple-cta-green flex-1 h-12 px-4 rounded-full font-extrabold text-[14px] active:scale-[0.98] transition-transform cursor-pointer"
           >
             Done Inspecting
           </button>
@@ -267,10 +265,9 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Back"
-          className="w-12 h-12 rounded-full flex items-center justify-center bg-[#2B2233] border border-[#FFF6E9]/22 text-[#FFF6E9] active:scale-95 transition-transform"
-          style={{ boxShadow: '0 4px 0 #0D0A10' }}
+          className="apple-card w-12 h-12 rounded-full flex items-center justify-center text-[#FFF6E9] active:scale-95 transition-transform cursor-pointer"
         >
-          <CloseRuneIcon className="w-6 h-6" />
+          <CloseRuneIcon className="w-5 h-5" />
         </button>
       </div>
     </div>

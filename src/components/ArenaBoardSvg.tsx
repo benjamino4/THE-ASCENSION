@@ -36,7 +36,7 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
         shattering ? 'animate-arena-shatter' : ''
       }`}
     >
-      {/* Full-bleed Subtle Etched Stone-Grain & Concentric Ring Watermark (0.08-0.12 opacity, zero grid, zero dashed lines) */}
+      {/* Warm Brown-Plum Tabletop Surface & Subtle Concentric Ring Watermark (Pure 2D, Zero Blur) */}
       <svg
         viewBox="0 0 390 440"
         fill="none"
@@ -45,28 +45,33 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
         aria-hidden="true"
       >
         <defs>
+          <radialGradient id="warmTabletopGrad" cx="50%" cy="46%" r="65%">
+            <stop offset="0%" stopColor="#35252D" stopOpacity="0.58" />
+            <stop offset="56%" stopColor="#251A22" stopOpacity="0.46" />
+            <stop offset="100%" stopColor="#141117" stopOpacity="0" />
+          </radialGradient>
           <pattern id="subtleStoneGrain" width="56" height="56" patternUnits="userSpaceOnUse">
-            <polygon points="0,0 28,6 22,28 0,24" fill="#FFFFFF" fillOpacity="0.018" />
-            <polygon points="30,8 56,2 50,30 26,28" fill="#000000" fillOpacity="0.06" />
-            <polygon points="4,30 28,32 22,56 0,50" fill="#000000" fillOpacity="0.05" />
-            <polygon points="30,34 56,34 52,56 26,52" fill="#FFFFFF" fillOpacity="0.014" />
+            <polygon points="0,0 28,6 22,28 0,24" fill="#FFF6E9" fillOpacity="0.015" />
+            <polygon points="30,8 56,2 50,30 26,28" fill="#000000" fillOpacity="0.05" />
+            <polygon points="4,30 28,32 22,56 0,50" fill="#000000" fillOpacity="0.04" />
+            <polygon points="30,34 56,34 52,56 26,52" fill="#FFF6E9" fillOpacity="0.012" />
           </pattern>
         </defs>
 
-        {/* Faint Solid Etched Stone-Grain Texture */}
+        <rect x="0" y="0" width="390" height="440" fill="url(#warmTabletopGrad)" />
         <rect x="0" y="0" width="390" height="440" fill="url(#subtleStoneGrain)" opacity="0.9" />
 
-        {/* Soft Concentric Tabletop Felt & Brass Ring Watermark (warm subtle bands) */}
-        <circle cx="195" cy="220" r="176" stroke="#B8A9C9" strokeOpacity="0.1" strokeWidth="1.2" />
-        <circle cx="195" cy="220" r="134" stroke="#F5B94A" strokeOpacity="0.12" strokeWidth="1.2" />
-        <circle cx="195" cy="220" r="94" stroke="#FF8FA3" strokeOpacity="0.1" strokeWidth="1.1" />
+        {/* Soft Concentric Tabletop Felt & Brass Ring Watermark */}
+        <circle cx="195" cy="220" r="176" stroke="#D7BD97" strokeOpacity="0.1" strokeWidth="1.4" />
+        <circle cx="195" cy="220" r="134" stroke="#F5B94A" strokeOpacity="0.13" strokeWidth="1.4" />
+        <circle cx="195" cy="220" r="94" stroke="#FF5C7A" strokeOpacity="0.11" strokeWidth="1.2" />
 
         {/* Subtle Awakened / Escalation Tints */}
         {(opponentAwakened || escalationActive) && (
-          <ellipse cx="195" cy="54" rx="150" ry="42" fill="#F26B7A" fillOpacity="0.13" />
+          <ellipse cx="195" cy="54" rx="150" ry="42" fill="#FF5C7A" fillOpacity="0.14" />
         )}
         {playerAwakened && (
-          <ellipse cx="195" cy="386" rx="150" ry="42" fill="#3DDC97" fillOpacity="0.13" />
+          <ellipse cx="195" cy="386" rx="150" ry="42" fill="#2BE07A" fillOpacity="0.14" />
         )}
       </svg>
 

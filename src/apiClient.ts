@@ -340,6 +340,15 @@ export async function startServerBattle(params: {
   if (params.opponent) {
     body.opponent = params.opponent;
   }
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const endpoint = params.mode === '2v2' && !params.botId && !params.opponent ? '/api/2v2/create' : '/api/battle/start';
+    const res = await fetchLocalWithAuth(endpoint, { method: 'POST', body });
+    const json = (await res.json().catch(() => ({}))) as Partial<BattleSessionResponse> & { error?: string };
+    if (!res.ok || !json.battleId || !json.duel) {
+      throw new Error(json?.error || `Battle start failed (${res.status}).`);
+    }
+    return json as BattleSessionResponse;
+  }
   return apiRequest('/battle-engine', {
     method: 'POST',
     body,
@@ -350,12 +359,65 @@ export async function assignServerBattleSlots(params: {
   battleId: string;
   slots: Partial<Record<RoleSlot, string | null>>;
 }): Promise<{ battleId: string; duel: ColiseumDuelState }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetchLocalWithAuth('/api/battle/assign', {
+      method: 'POST',
+      body: { battleId: params.battleId, slots: params.slots },
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      battleId?: string;
+      duel?: ColiseumDuelState;
+      error?: string;
+    };
+    if (!res.ok || !json.duel) {
+      throw new Error(json?.error || `Slot assignment failed (${res.status}).`);
+    }
+    return { battleId: json.battleId ?? params.battleId, duel: json.duel };
+  }
   return apiRequest('/battle-engine', {
     method: 'POST',
     body: {
       action: 'assign',
       battleId: params.battleId,
       slots: params.slots,
+    },
+  });
+}
+
+export async function flexBattleCard(params: {
+  battleId: string;
+  op: 'swap' | 'tribute';
+  reserveCardId: string;
+  handCardId?: string | null;
+}): Promise<{ battleId: string; duel: ColiseumDuelState }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetchLocalWithAuth('/api/battle/flex', {
+      method: 'POST',
+      body: {
+        battleId: params.battleId,
+        op: params.op,
+        reserveCardId: params.reserveCardId,
+        handCardId: params.handCardId ?? null,
+      },
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      battleId?: string;
+      duel?: ColiseumDuelState;
+      error?: string;
+    };
+    if (!res.ok || !json.duel) {
+      throw new Error(json?.error || `Flex action failed (${res.status}).`);
+    }
+    return { battleId: json.battleId ?? params.battleId, duel: json.duel };
+  }
+  return apiRequest('/battle-engine', {
+    method: 'POST',
+    body: {
+      action: 'flex-swap',
+      battleId: params.battleId,
+      op: params.op,
+      reserveCardId: params.reserveCardId,
+      handCardId: params.handCardId ?? null,
     },
   });
 }
@@ -390,6 +452,25 @@ export async function endServerBattlePhase(params: {
         seed: params.seed,
         nonce: params.nonce,
       });
+
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetchLocalWithAuth('/api/battle/end-phase', {
+      method: 'POST',
+      body: {
+        battleId: params.battleId,
+        slots: params.slots,
+        timeoutAutoAssign: Boolean(params.timeoutAutoAssign),
+        clientChecksum,
+      },
+    });
+    const json = (await res.json().catch(() => ({}))) as Partial<EndBattlePhaseResponse> & {
+      error?: string;
+    };
+    if (!res.ok || !json.clashedDuel || !json.nextDuel) {
+      throw new Error(json?.error || `Battle end-phase failed (${res.status}).`);
+    }
+    return json as EndBattlePhaseResponse;
+  }
 
   return apiRequest('/battle-engine', {
     method: 'POST',

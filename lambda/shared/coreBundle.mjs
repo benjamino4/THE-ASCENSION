@@ -268,28 +268,87 @@ var SKILL_ICON_MOTIFS = [
   { key: "nerf-shard", label: "Cracked Shard", effectType: "STANCE_NERF" },
   { key: "nerf-meteor", label: "Ruin Meteor", effectType: "STANCE_NERF" },
   { key: "nerf-chain", label: "Iron Shackle", effectType: "STANCE_NERF" },
-  { key: "nerf-crack", label: "Shatter Sigil", effectType: "STANCE_NERF" }
+  { key: "nerf-crack", label: "Shatter Sigil", effectType: "STANCE_NERF" },
+  { key: "heal-potion-ruby", label: "Ruby Potion", effectType: "HEALING" },
+  { key: "heal-sun-halo", label: "Sun Halo", effectType: "HEALING" },
+  { key: "heal-feather", label: "Seraph Feather", effectType: "HEALING" },
+  { key: "heal-spring-drop", label: "Spring Dew", effectType: "HEALING" },
+  { key: "heal-scroll-mend", label: "Mend Scroll", effectType: "HEALING" },
+  { key: "heal-phoenix-ash", label: "Phoenix Ember", effectType: "HEALING" },
+  { key: "heal-lanternglow", label: "Lantern Balm", effectType: "HEALING" },
+  { key: "heal-sacred-bell", label: "Grace Bell", effectType: "HEALING" },
+  { key: "heal-honey-jar", label: "Ambrosia Jar", effectType: "HEALING" },
+  { key: "heal-heart-gem", label: "Vital Heart", effectType: "HEALING" },
+  { key: "boost-greatsword", label: "Colossus Blade", effectType: "BOOSTER" },
+  { key: "boost-twin-axes", label: "Fury Axes", effectType: "BOOSTER" },
+  { key: "boost-war-drum", label: "War Drum", effectType: "BOOSTER" },
+  { key: "boost-crown-flare", label: "Monarch Crown", effectType: "BOOSTER" },
+  { key: "boost-lion-crest", label: "Lion Crest", effectType: "BOOSTER" },
+  { key: "boost-bolt-spear", label: "Storm Spear", effectType: "BOOSTER" },
+  { key: "boost-sun-shield", label: "Aegis Sun", effectType: "BOOSTER" },
+  { key: "boost-gauntlet", label: "Titan Fist", effectType: "BOOSTER" },
+  { key: "boost-dragon-horn", label: "Dragon Horn", effectType: "BOOSTER" },
+  { key: "boost-rage-eye", label: "Frenzy Eye", effectType: "BOOSTER" },
+  { key: "swap-hourglass", label: "Chrono Glass", effectType: "STANCE_SWAP" },
+  { key: "swap-twin-masks", label: "Janus Masks", effectType: "STANCE_SWAP" },
+  { key: "swap-compass", label: "Astral Compass", effectType: "STANCE_SWAP" },
+  { key: "swap-portal-ring", label: "Slipstream Ring", effectType: "STANCE_SWAP" },
+  { key: "swap-astral-key", label: "Gate Key", effectType: "STANCE_SWAP" },
+  { key: "swap-pendulum", label: "Fate Pendulum", effectType: "STANCE_SWAP" },
+  { key: "swap-dice-twin", label: "Gamble Dice", effectType: "STANCE_SWAP" },
+  { key: "swap-moon-phase", label: "Eclipse Dial", effectType: "STANCE_SWAP" },
+  { key: "swap-card-flip", label: "Sleight Flip", effectType: "STANCE_SWAP" },
+  { key: "nerf-skull-curse", label: "Bane Skull", effectType: "STANCE_NERF" },
+  { key: "nerf-venom-drop", label: "Venom Fang", effectType: "STANCE_NERF" },
+  { key: "nerf-thorn-snare", label: "Briar Snare", effectType: "STANCE_NERF" },
+  { key: "nerf-frost-lock", label: "Glacial Lock", effectType: "STANCE_NERF" },
+  { key: "nerf-hex-eye", label: "Evil Eye", effectType: "STANCE_NERF" },
+  { key: "nerf-broken-blade", label: "Sundering Hit", effectType: "STANCE_NERF" },
+  { key: "nerf-void-claw", label: "Rift Claw", effectType: "STANCE_NERF" },
+  { key: "nerf-ash-timer", label: "Cinder Toll", effectType: "STANCE_NERF" },
+  { key: "nerf-soul-leech", label: "Soul Siphon", effectType: "STANCE_NERF" }
 ];
 var DEFAULT_DYNAMIC_SKILLS = [];
 function getSkillEffectSummary(skill) {
+  const parts = [];
+  const pHeal = skill.player_hp_heal ?? skill.core_heal ?? 0;
+  const pDmg = skill.player_hp_damage ?? 0;
+  const cHeal = skill.heal_per_card ?? 0;
   if (skill.effect_type === "HEALING") {
-    const h = skill.heal_per_card ?? 0;
-    const c = skill.core_heal ?? 0;
-    return `+${h} HP \xD7${skill.target_count} ${skill.target_scope}${c > 0 ? ` \xB7 +${c} Core` : ""}`;
+    if (cHeal > 0) parts.push(`+${cHeal} Card HP \xD7${skill.target_count} ${skill.target_scope}`);
+    if (pHeal > 0) parts.push(`+${pHeal} Player HP`);
+    if (pDmg > 0) parts.push(`-${pDmg} Enemy Player HP`);
+    if (parts.length === 0) parts.push(`Mend \xD7${skill.target_count} ${skill.target_scope}`);
+    return parts.join(" \xB7 ");
   }
   if (skill.effect_type === "BOOSTER") {
-    const amt = skill.boost_amount ?? 1;
-    const st2 = skill.stat_type ?? "ATK";
-    return `+${amt} ${st2} \xD7${skill.target_count} ${skill.target_scope} (${skill.duration === "DUEL" ? "Duel" : "Phase"})`;
+    const atkB = skill.atk_boost ?? (skill.stat_type === "ATK" || !skill.stat_type ? skill.boost_amount ?? 1 : 0);
+    const defB = skill.def_boost ?? (skill.stat_type === "DEF" ? skill.boost_amount ?? 1 : 0);
+    const hpB = skill.stat_type === "HP" ? skill.boost_amount ?? 1 : 0;
+    if (atkB > 0) parts.push(`+${atkB} ATK`);
+    if (defB > 0) parts.push(`+${defB} DEF`);
+    if (hpB > 0) parts.push(`+${hpB} Card HP`);
+    if (cHeal > 0) parts.push(`+${cHeal} Card HP`);
+    if (pHeal > 0) parts.push(`+${pHeal} Player HP`);
+    if ((skill.pierce_pct ?? 0) > 0) parts.push(`${skill.pierce_pct}% Pierce`);
+    const dur = skill.duration === "DUEL" ? "Duel" : "Phase";
+    return `${parts.join(" / ") || "+1 ATK"} \xD7${skill.target_count} ${skill.target_scope} (${dur})`;
   }
   if (skill.effect_type === "STANCE_SWAP") {
     const cd2 = formatSkillCooldownDuration(skill.cooldown_seconds);
     return `Swap 1 Enemy \u2194 1 Slot${cd2 ? ` \xB7 CD ${cd2}` : ""}`;
   }
-  const st = skill.stat_type ?? "DEF";
-  const red = skill.reduction_amount ?? 1;
+  const atkR = skill.atk_reduce ?? (skill.stat_type === "ATK" ? skill.reduction_amount ?? 1 : 0);
+  const defR = skill.def_reduce ?? (skill.stat_type === "DEF" || !skill.stat_type ? skill.reduction_amount ?? 1 : 0);
+  const hpR = skill.card_damage ?? (skill.stat_type === "HP" ? skill.reduction_amount ?? 1 : 0);
+  if (atkR > 0) parts.push(`-${atkR} Enemy ATK`);
+  if (defR > 0) parts.push(`-${defR} Enemy DEF`);
+  if (hpR > 0) parts.push(`-${hpR} Enemy Card HP`);
+  if (pDmg > 0) parts.push(`-${pDmg} Enemy Player HP`);
+  if ((skill.drain_atk ?? 0) > 0) parts.push(`Drain ${skill.drain_atk} ATK`);
+  if ((skill.steal_def ?? 0) > 0) parts.push(`Steal ${skill.steal_def} DEF`);
   const cd = formatSkillCooldownDuration(skill.cooldown_seconds);
-  return `-${red} Enemy ${st} (${skill.duration === "DUEL" ? "Duel" : "Phase"})${cd ? ` \xB7 CD ${cd}` : ""}`;
+  return `${parts.join(" \xB7 ") || "-1 Enemy DEF"} (${skill.duration === "DUEL" ? "Duel" : "Phase"})${cd ? ` \xB7 CD ${cd}` : ""}`;
 }
 function formatSkillCooldownDuration(seconds) {
   const s = Math.max(0, Math.floor(seconds || 0));
@@ -305,7 +364,9 @@ function formatSkillCooldownDuration(seconds) {
   return `${s}s`;
 }
 function getRankSkillChoicesForTier(skills, rank) {
-  return skills.filter((s) => s.active !== false && s.type === "NORMAL" && s.unlock_source.kind === "RANK" && s.unlock_source.refId === rank).slice(0, 3);
+  return skills.filter(
+    (s) => s.active !== false && s.type === "NORMAL" && s.unlock_source.kind === "RANK" && (s.unlock_source.rank ?? s.unlock_source.refId) === rank
+  ).slice(0, 3);
 }
 function getCardRole(special) {
   if (special === "Pierce" || special === "Double Attack") return "STRIKE";
@@ -1797,14 +1858,13 @@ var DEFAULT_ARENA_BALANCE_CONFIG = {
 };
 var RAW_FALLBACK_CARDS = [
   {
-    id: "h-igris",
-    name: "No-Color Dog",
-    rarity: "SHADOW",
-    atk: 6,
+    id: "h-ember",
+    name: "Ember Striker",
+    rarity: "RARE",
+    atk: 5,
     def: 3,
     special: "Double Attack",
-    penaltyTag: "FROZEN -20%",
-    artSourceName: "No-Color Dog"
+    artSourceName: "Fang Wolf in a Tie"
   },
   {
     id: "h-fang",
@@ -2725,6 +2785,79 @@ function unassignRoleSlot(state, role) {
     ]
   };
 }
+function applyFlexCardSwap(state, opts) {
+  if (state.phase !== "PLANNING") {
+    return { nextState: state, occupiedSlot: null, error: "Cannot swap outside PLANNING phase." };
+  }
+  const chosenFlex = state.playerReserve.find((c) => c.id === opts.reserveCardId);
+  if (!chosenFlex) {
+    return { nextState: state, occupiedSlot: null, error: "Requested flex reserve card is not available." };
+  }
+  const swapOutHandCard = (opts.handCardId ? state.playerHand.find((c) => c.id === opts.handCardId) : void 0) ?? state.playerHand.find((c) => isCardAssignedToSlot(state.playerSlots, c.id) === null) ?? state.playerHand[0];
+  if (!swapOutHandCard) {
+    if (state.playerHand.length >= ACTIVE_HAND_LIMIT) {
+      return { nextState: state, occupiedSlot: null, error: "No active hand card to swap with." };
+    }
+    return {
+      nextState: {
+        ...state,
+        playerHand: [...state.playerHand, chosenFlex],
+        playerReserve: state.playerReserve.filter((c) => c.id !== chosenFlex.id),
+        selectedHandCardId: chosenFlex.id,
+        combatLog: [
+          `FLEX DRAW: ${chosenFlex.name.split(",")[0]} entered Active Hand!`,
+          state.combatLog[1]
+        ]
+      },
+      occupiedSlot: null
+    };
+  }
+  const occupiedSlot = isCardAssignedToSlot(state.playerSlots, swapOutHandCard.id);
+  const nextSlots = { ...state.playerSlots };
+  if (occupiedSlot) {
+    nextSlots[occupiedSlot] = chosenFlex;
+  }
+  return {
+    nextState: {
+      ...state,
+      playerSlots: nextSlots,
+      playerHand: state.playerHand.map((c) => c.id === swapOutHandCard.id ? chosenFlex : c),
+      playerReserve: [
+        ...state.playerReserve.filter((c) => c.id !== chosenFlex.id),
+        swapOutHandCard
+      ],
+      selectedHandCardId: chosenFlex.id,
+      combatLog: [
+        occupiedSlot ? `FLEX SWAP: ${chosenFlex.name.split(",")[0]} replaced ${swapOutHandCard.name.split(",")[0]} in ${occupiedSlot}!` : `FLEX SWAP: ${chosenFlex.name.split(",")[0]} entered Active Hand!`,
+        state.combatLog[1]
+      ]
+    },
+    occupiedSlot
+  };
+}
+function applyFlexCardTribute(state, opts) {
+  if (state.phase !== "PLANNING") {
+    return { nextState: state, healedPlayerHp: false, error: "Cannot tribute outside PLANNING phase." };
+  }
+  const chosenFlex = state.playerReserve.find((c) => c.id === opts.reserveCardId);
+  if (!chosenFlex) {
+    return { nextState: state, healedPlayerHp: false, error: "Requested flex reserve card is not available." };
+  }
+  const healedPlayerHp = state.playerHp < state.playerMaxHp;
+  return {
+    nextState: {
+      ...state,
+      playerHp: healedPlayerHp ? Math.min(state.playerMaxHp, state.playerHp + 1) : state.playerHp,
+      playerShield: healedPlayerHp ? state.playerShield : state.playerShield + 1,
+      playerReserve: state.playerReserve.filter((c) => c.id !== chosenFlex.id),
+      combatLog: [
+        healedPlayerHp ? `FLEX TRIBUTE: ${chosenFlex.name.split(",")[0]} restored +1 Player HP!` : `FLEX TRIBUTE: ${chosenFlex.name.split(",")[0]} granted +1 Guard Ward!`,
+        state.combatLog[1]
+      ]
+    },
+    healedPlayerHp
+  };
+}
 function getEffectiveCardAtk(card) {
   return card.penaltyTag && !card.sourceCardId ? Math.max(1, Math.floor(card.atk * 0.8)) : card.atk;
 }
@@ -2810,7 +2943,7 @@ function resolveFormationClash(state, opts) {
       triggeredEffects.push({
         side: "PLAYER",
         badge: "HEAL",
-        text: `+${pHeal} Core HP & +${2 + mageResonance + pMageFitBonus} Card HP`,
+        text: `+${pHeal} Player HP & +${2 + mageResonance + pMageFitBonus} Card HP`,
         tone: "emerald"
       });
     } else if (pMage.special === "Shield") {
@@ -2904,6 +3037,10 @@ function resolveFormationClash(state, opts) {
   let oCustomPiercePct = null;
   let pCustomCardHeal = 0;
   let oCustomCardHeal = 0;
+  let pCustomCardDamage = 0;
+  let oCustomCardDamage = 0;
+  let pDirectPlayerDmgToOpp = 0;
+  let oDirectPlayerDmgToPlayer = 0;
   let pOnDeathAtkShard = 0;
   let oOnDeathAtkShard = 0;
   let pMythicRecoil = 0;
@@ -2955,6 +3092,19 @@ function resolveFormationClash(state, opts) {
         else oWarriorBuff += p.atkBoost;
       }
     }
+    if (p.atkReduce) {
+      if (eff.target === "ENEMY" || eff.target === "BOTH") {
+        if (side === "PLAYER") oWarriorBuff -= p.atkReduce;
+        else pWarriorBuff -= p.atkReduce;
+      }
+      if (eff.target !== "ENEMY") {
+        if (side === "PLAYER" && eff.target === "BOTH") pWarriorBuff -= p.atkReduce;
+        else if (eff.target !== "BOTH") {
+          if (side === "PLAYER") oWarriorBuff -= p.atkReduce;
+          else pWarriorBuff -= p.atkReduce;
+        }
+      }
+    }
     if (p.defBoost) {
       if (eff.target === "ENEMY") {
         if (side === "PLAYER") oSentinelBuff += p.defBoost;
@@ -2963,6 +3113,10 @@ function resolveFormationClash(state, opts) {
         if (side === "PLAYER") pSentinelBuff += p.defBoost;
         else oSentinelBuff += p.defBoost;
       }
+    }
+    if (p.defReduce) {
+      if (side === "PLAYER") oSentinelBuff -= p.defReduce;
+      else pSentinelBuff -= p.defReduce;
     }
     if (p.shield) {
       if (side === "PLAYER") {
@@ -2977,9 +3131,17 @@ function resolveFormationClash(state, opts) {
       if (side === "PLAYER") pHeal += p.coreHeal;
       else oHeal += p.coreHeal;
     }
+    if (p.playerHpDamage) {
+      if (side === "PLAYER") pDirectPlayerDmgToOpp += p.playerHpDamage;
+      else oDirectPlayerDmgToPlayer += p.playerHpDamage;
+    }
     if (p.cardHeal) {
       if (side === "PLAYER") pCustomCardHeal += p.cardHeal;
       else oCustomCardHeal += p.cardHeal;
+    }
+    if (p.cardDamage) {
+      if (side === "PLAYER") oCustomCardDamage += p.cardDamage;
+      else pCustomCardDamage += p.cardDamage;
     }
     if (p.hpDrain) {
       if (side === "PLAYER") {
@@ -3010,8 +3172,8 @@ function resolveFormationClash(state, opts) {
       else oWarriorBuff += p.chainBonus;
     }
     if (p.piercePct && p.piercePct > 0) {
-      if (side === "PLAYER") pCustomPiercePct = Math.max(pCustomPiercePct ?? 0, Math.min(75, p.piercePct));
-      else oCustomPiercePct = Math.max(oCustomPiercePct ?? 0, Math.min(75, p.piercePct));
+      if (side === "PLAYER") pCustomPiercePct = Math.max(pCustomPiercePct ?? 0, Math.min(90, p.piercePct));
+      else oCustomPiercePct = Math.max(oCustomPiercePct ?? 0, Math.min(90, p.piercePct));
     }
     if (p.recoil) {
       if (side === "PLAYER") pMythicRecoil += p.recoil;
@@ -3199,16 +3361,16 @@ function resolveFormationClash(state, opts) {
   const oMageCoreDmg = oMagePower > pMagePower ? 1 : 0;
   const pUnabsorbedMageOverflow = !oMage && pBreakthroughToMage > 0 ? Math.max(1, Math.floor(pBreakthroughToMage / 2)) : 0;
   const oUnabsorbedMageOverflow = !pMage && oBreakthroughToMage > 0 ? Math.max(1, Math.floor(oBreakthroughToMage / 2)) : 0;
-  const totalCoreDamageToOpponent = pCoreBreakthrough + pMageCoreDmg + pUnabsorbedMageOverflow + oMythicRecoil + pOnDeathCoreBonus;
-  const totalCoreDamageToPlayer = oCoreBreakthrough + oMageCoreDmg + oUnabsorbedMageOverflow + pMythicRecoil + oOnDeathCoreBonus;
+  const totalCoreDamageToOpponent = pCoreBreakthrough + pMageCoreDmg + pUnabsorbedMageOverflow + oMythicRecoil + pOnDeathCoreBonus + pDirectPlayerDmgToOpp;
+  const totalCoreDamageToPlayer = oCoreBreakthrough + oMageCoreDmg + oUnabsorbedMageOverflow + pMythicRecoil + oOnDeathCoreBonus + oDirectPlayerDmgToPlayer;
   const playerRemainingScore = pWarAfterHp + pSenAfterHp + pMageAfterHp + totalCoreDamageToOpponent * 4;
   const opponentRemainingScore = oWarAfterHp + oSenAfterHp + oMageAfterHp + totalCoreDamageToPlayer * 4;
   const clashWinner = playerRemainingScore > opponentRemainingScore ? "PLAYER" : opponentRemainingScore > playerRemainingScore ? "OPPONENT" : "DRAW";
-  const pHealCardBonus = (pMage && cardHasActiveEffect(pMage) && pMage.special === "Heal" ? 2 + mageResonance + pMageFitBonus : 0) + pCustomCardHeal;
-  const oHealCardBonus = (oMage && cardHasActiveEffect(oMage) && oMage.special === "Heal" ? 2 + oMageFitBonus : 0) + oCustomCardHeal;
+  const pHealCardBonus = (pMage && cardHasActiveEffect(pMage) && pMage.special === "Heal" ? 2 + mageResonance + pMageFitBonus : 0) + pCustomCardHeal - pCustomCardDamage;
+  const oHealCardBonus = (oMage && cardHasActiveEffect(oMage) && oMage.special === "Heal" ? 2 + oMageFitBonus : 0) + oCustomCardHeal - oCustomCardDamage;
   const buildPostClashCard = (card, role, rawAfterHp, healBonus, side, isExposed) => {
     if (!card) return null;
-    const healedHp = rawAfterHp <= 0 ? 0 : Math.min(card.maxHp, rawAfterHp + healBonus);
+    const healedHp = rawAfterHp <= 0 ? 0 : Math.max(0, Math.min(card.maxHp, rawAfterHp + healBonus));
     const defeated = healedHp <= 0;
     const tags = [];
     if (card.penaltyTag) tags.push(card.penaltyTag);
@@ -3410,7 +3572,7 @@ function resolveFormationClash(state, opts) {
   const nextBestDmg = totalCoreDamageToOpponent >= state.bestMatchDamage ? totalCoreDamageToOpponent : state.bestMatchDamage;
   const nextBestCard = totalCoreDamageToOpponent >= state.bestMatchDamage && updatedPlayerCards.WARRIOR ? updatedPlayerCards.WARRIOR : state.bestMatchCard;
   const line1 = pFormulaLine;
-  const line2 = clashWinner === "PLAYER" ? `Survivors hold board! ${newOppGraveEntries.length > 0 ? `${state.opponentName} lost ${newOppGraveEntries.length} card(s).` : `${state.opponentName} took -${totalCoreDamageToOpponent} Core HP.`}` : clashWinner === "OPPONENT" ? `Formation battered (${newPlayerGraveEntries.length} shattered to Graveyard). Took -${totalCoreDamageToPlayer} Core.` : `Deadlocked Clash! Surviving cards remain on board.`;
+  const line2 = clashWinner === "PLAYER" ? `Survivors hold board! ${newOppGraveEntries.length > 0 ? `${state.opponentName} lost ${newOppGraveEntries.length} card(s).` : `${state.opponentName} took -${totalCoreDamageToOpponent} Player HP.`}` : clashWinner === "OPPONENT" ? `Formation battered (${newPlayerGraveEntries.length} shattered to Graveyard). Took -${totalCoreDamageToPlayer} Player HP.` : `Deadlocked Clash! Surviving cards remain on board.`;
   const prePlayerFormation = {
     WARRIOR: pWar ? { ...pWar } : null,
     SENTINEL: pSen ? { ...pSen } : null,
@@ -3776,22 +3938,35 @@ function activateSkillInDuel(state, input) {
     return { ok: false, error: `${skill.name} already used this phase.`, nextDuel: state };
   }
   const maxTargets = Math.max(1, Math.min(3, skill.target_count || 1));
-  const matchesScope = (card) => {
-    if (skill.target_scope === "ALL") return true;
-    return getNativeRoleSlot(card) === skill.target_scope;
+  const matchesFriendlyScope = (card, slotRole) => {
+    if (skill.target_scope === "ALL" || skill.target_scope === "SELF") return true;
+    if (skill.target_scope === "WARRIOR_SENTINEL") {
+      return slotRole === "WARRIOR" || slotRole === "SENTINEL" || getNativeRoleSlot(card) === "WARRIOR" || getNativeRoleSlot(card) === "SENTINEL";
+    }
+    if (skill.target_scope === "WARRIOR" || skill.target_scope === "SENTINEL" || skill.target_scope === "MAGE") {
+      return slotRole === skill.target_scope || getNativeRoleSlot(card) === skill.target_scope;
+    }
+    return true;
+  };
+  const matchesEnemyScope = (card, slotRole) => {
+    if (skill.target_scope === "ENEMY_ALL" || skill.target_scope === "ALL") return true;
+    if (skill.target_scope === "ENEMY_WARRIOR") return slotRole === "WARRIOR" || getNativeRoleSlot(card) === "WARRIOR";
+    if (skill.target_scope === "ENEMY_SENTINEL") return slotRole === "SENTINEL" || getNativeRoleSlot(card) === "SENTINEL";
+    if (skill.target_scope === "ENEMY_MAGE") return slotRole === "MAGE" || getNativeRoleSlot(card) === "MAGE";
+    return true;
   };
   const collectFriendlyCandidates = () => {
     const seen = /* @__PURE__ */ new Set();
     const out = [];
     for (const r of ROLE_SLOTS) {
       const c = state.playerSlots[r];
-      if (c && !seen.has(c.id) && matchesScope(c)) {
+      if (c && !seen.has(c.id) && matchesFriendlyScope(c, r)) {
         seen.add(c.id);
         out.push(c);
       }
     }
     for (const c of state.playerHand) {
-      if (!seen.has(c.id) && matchesScope(c)) {
+      if (!seen.has(c.id) && matchesFriendlyScope(c)) {
         seen.add(c.id);
         out.push(c);
       }
@@ -3800,9 +3975,29 @@ function activateSkillInDuel(state, input) {
   };
   const pickFriendlyTargets = () => {
     const pool = collectFriendlyCandidates();
+    const limit = skill.target_scope === "SELF" ? 1 : maxTargets;
     const reqIds = (input.friendlyCardIds ?? []).filter((id) => pool.some((c) => c.id === id));
     if (reqIds.length > 0) {
-      return reqIds.slice(0, maxTargets).map((id) => pool.find((c) => c.id === id));
+      return reqIds.slice(0, limit).map((id) => pool.find((c) => c.id === id));
+    }
+    return pool.slice(0, limit);
+  };
+  const collectEnemyCandidates = () => {
+    const out = [];
+    for (const r of ROLE_SLOTS) {
+      const c = state.opponentSlots[r];
+      if (c && matchesEnemyScope(c, r)) out.push(c);
+    }
+    return out;
+  };
+  const pickEnemyTargets = () => {
+    const pool = collectEnemyCandidates();
+    if (input.enemyCardId) {
+      const exact = pool.find((c) => c.id === input.enemyCardId);
+      if (exact) return [exact];
+    }
+    if (input.enemySlotRole && state.opponentSlots[input.enemySlotRole]) {
+      return [state.opponentSlots[input.enemySlotRole]];
     }
     return pool.slice(0, maxTargets);
   };
@@ -3820,9 +4015,10 @@ function activateSkillInDuel(state, input) {
   const nextUsedPhase = usedPhase.includes(skill.skill_id) ? usedPhase : [...usedPhase, skill.skill_id];
   if (skill.effect_type === "HEALING") {
     const targets = pickFriendlyTargets();
-    const coreHeal = Math.max(0, Math.min(12, Math.floor(skill.core_heal ?? 0)));
-    const healAmt = Math.max(0, Math.min(20, Math.floor(skill.heal_per_card ?? 0)));
-    if (targets.length === 0 && coreHeal === 0) {
+    const playerHpHeal = Math.max(0, Math.floor(skill.player_hp_heal ?? skill.core_heal ?? 0));
+    const healAmt = Math.max(0, Math.floor(skill.heal_per_card ?? 0));
+    const oppPlayerDmg = Math.max(0, Math.floor(skill.player_hp_damage ?? 0));
+    if (targets.length === 0 && playerHpHeal === 0 && oppPlayerDmg === 0) {
       return { ok: false, error: "No eligible friendly target to heal.", nextDuel: state };
     }
     const targetSet = new Set(targets.map((t) => t.id));
@@ -3833,8 +4029,9 @@ function activateSkillInDuel(state, input) {
       if (nextHp > c.currentHp) healedCount += 1;
       return { ...c, currentHp: nextHp };
     });
-    const nextCoreHp = Math.min(state.playerMaxHp, state.playerHp + coreHeal);
-    const plaque2 = healAmt > 0 ? `+${healAmt} HP` : `+${coreHeal} CORE`;
+    const nextPlayerHp = Math.min(state.playerMaxHp, state.playerHp + playerHpHeal);
+    const nextOppHp = Math.max(0, state.opponentHp - oppPlayerDmg);
+    const plaque2 = healAmt > 0 ? `+${healAmt} CARD HP` : `+${playerHpHeal} PLAYER HP`;
     const activation2 = {
       id: `skact-${nowMs}-${skill.skill_id}`,
       skillId: skill.skill_id,
@@ -3845,7 +4042,7 @@ function activateSkillInDuel(state, input) {
       tone: "emerald",
       targetCardIds: Array.from(targetSet),
       cooldownStartedSec,
-      summary: `Healed ${healedCount || targets.length} ally (+${healAmt} HP)${coreHeal > 0 ? ` \xB7 +${coreHeal} Core` : ""}`,
+      summary: `Healed ${healedCount || targets.length} card (+${healAmt} Card HP)${playerHpHeal > 0 ? ` \xB7 +${playerHpHeal} Player HP` : ""}${oppPlayerDmg > 0 ? ` \xB7 -${oppPlayerDmg} Enemy Player HP` : ""}`,
       timestamp: nowMs
     };
     return {
@@ -3855,7 +4052,8 @@ function activateSkillInDuel(state, input) {
       nextDuel: {
         ...state,
         ...mapped,
-        playerHp: nextCoreHp,
+        playerHp: nextPlayerHp,
+        opponentHp: nextOppHp,
         usedSkillIdsDuel: nextUsedDuel,
         usedSkillIdsPhase: nextUsedPhase,
         lastSkillActivation: activation2,
@@ -3865,11 +4063,14 @@ function activateSkillInDuel(state, input) {
   }
   if (skill.effect_type === "BOOSTER") {
     const targets = pickFriendlyTargets();
-    if (targets.length === 0) {
+    const playerHpHeal = Math.max(0, Math.floor(skill.player_hp_heal ?? skill.core_heal ?? 0));
+    if (targets.length === 0 && playerHpHeal === 0) {
       return { ok: false, error: "No eligible friendly target to boost.", nextDuel: state };
     }
     const stat2 = skill.stat_type ?? "ATK";
-    const boostAmt = Math.max(1, Math.min(10, Math.floor(skill.boost_amount ?? 1)));
+    const atkDelta = Math.max(0, Math.floor(skill.atk_boost ?? (stat2 === "ATK" ? skill.boost_amount ?? 1 : 0)));
+    const defDelta = Math.max(0, Math.floor(skill.def_boost ?? (stat2 === "DEF" ? skill.boost_amount ?? 1 : 0)));
+    const hpDelta = Math.max(0, Math.floor((stat2 === "HP" ? skill.boost_amount ?? 1 : 0) + (skill.heal_per_card ?? 0)));
     const targetSet = new Set(targets.map((t) => t.id));
     const newBuffs = [];
     const recordedBuffIds = /* @__PURE__ */ new Set();
@@ -3877,21 +4078,22 @@ function activateSkillInDuel(state, input) {
       if (!targetSet.has(c.id)) return c;
       if (!recordedBuffIds.has(c.id)) {
         recordedBuffIds.add(c.id);
-        newBuffs.push({
-          cardId: c.id,
-          side: "PLAYER",
-          stat: stat2,
-          delta: boostAmt,
-          duration: skill.duration,
-          skillId: skill.skill_id,
-          skillName: skill.name
-        });
+        if (atkDelta > 0) newBuffs.push({ cardId: c.id, side: "PLAYER", stat: "ATK", delta: atkDelta, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+        if (defDelta > 0) newBuffs.push({ cardId: c.id, side: "PLAYER", stat: "DEF", delta: defDelta, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+        if (hpDelta > 0) newBuffs.push({ cardId: c.id, side: "PLAYER", stat: "HP", delta: hpDelta, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
       }
-      if (stat2 === "ATK") return { ...c, atk: c.atk + boostAmt };
-      if (stat2 === "DEF") return { ...c, def: c.def + boostAmt };
-      return { ...c, currentHp: Math.min(c.maxHp + boostAmt, c.currentHp + boostAmt) };
+      return {
+        ...c,
+        atk: c.atk + atkDelta,
+        def: c.def + defDelta,
+        currentHp: hpDelta > 0 ? Math.min(c.maxHp + hpDelta, c.currentHp + hpDelta) : c.currentHp
+      };
     });
-    const plaque2 = `+${boostAmt} ${stat2}`;
+    const plaqueParts2 = [];
+    if (atkDelta > 0) plaqueParts2.push(`+${atkDelta} ATK`);
+    if (defDelta > 0) plaqueParts2.push(`+${defDelta} DEF`);
+    if (hpDelta > 0) plaqueParts2.push(`+${hpDelta} HP`);
+    const plaque2 = plaqueParts2.join(" ") || `+${skill.boost_amount ?? 1} ${stat2}`;
     const activation2 = {
       id: `skact-${nowMs}-${skill.skill_id}`,
       skillId: skill.skill_id,
@@ -3902,7 +4104,7 @@ function activateSkillInDuel(state, input) {
       tone: "amber",
       targetCardIds: Array.from(targetSet),
       cooldownStartedSec,
-      summary: `${plaque2} on ${targets.length} ally (${skill.duration === "DUEL" ? "Duel" : "Phase"})`,
+      summary: `${plaque2} on ${targets.length} card (${skill.duration === "DUEL" ? "Duel" : "Phase"})${playerHpHeal > 0 ? ` \xB7 +${playerHpHeal} Player HP` : ""}`,
       timestamp: nowMs
     };
     return {
@@ -3912,6 +4114,7 @@ function activateSkillInDuel(state, input) {
       nextDuel: {
         ...state,
         ...mapped,
+        playerHp: Math.min(state.playerMaxHp, state.playerHp + playerHpHeal),
         usedSkillIdsDuel: nextUsedDuel,
         usedSkillIdsPhase: nextUsedPhase,
         tempStatBuffs: [...state.tempStatBuffs ?? [], ...newBuffs],
@@ -3928,7 +4131,7 @@ function activateSkillInDuel(state, input) {
     if (!pCard || !eCard) {
       return { ok: false, error: "Select one occupied friendly slot and one occupied enemy slot to swap.", nextDuel: state };
     }
-    const nextPlayerSlots = { ...state.playerSlots, [pRole]: { ...eCard } };
+    const nextPlayerSlots2 = { ...state.playerSlots, [pRole]: { ...eCard } };
     const nextOppSlots = { ...state.opponentSlots, [eRole]: { ...pCard } };
     const activation2 = {
       id: `skact-${nowMs}-${skill.skill_id}`,
@@ -3949,7 +4152,7 @@ function activateSkillInDuel(state, input) {
       activation: activation2,
       nextDuel: {
         ...state,
-        playerSlots: nextPlayerSlots,
+        playerSlots: nextPlayerSlots2,
         opponentSlots: nextOppSlots,
         usedSkillIdsDuel: nextUsedDuel,
         usedSkillIdsPhase: nextUsedPhase,
@@ -3958,27 +4161,54 @@ function activateSkillInDuel(state, input) {
       }
     };
   }
-  const enemyCandidates = ROLE_SLOTS.map((r) => state.opponentSlots[r]).filter(
-    (c) => c !== null
-  );
-  const targetEnemy = enemyCandidates.find((c) => c.id === input.enemyCardId) ?? (input.enemySlotRole ? state.opponentSlots[input.enemySlotRole] : null) ?? enemyCandidates[0] ?? null;
-  if (!targetEnemy) {
+  const enemyTargets = pickEnemyTargets();
+  const enemyPlayerDmg = Math.max(0, Math.floor(skill.player_hp_damage ?? 0));
+  if (enemyTargets.length === 0 && enemyPlayerDmg === 0) {
     return { ok: false, error: "No enemy card on the board to nerf.", nextDuel: state };
   }
+  const enemyTargetIds = new Set(enemyTargets.map((t) => t.id));
   const stat = input.nerfStat ?? skill.stat_type ?? "DEF";
-  const reduction = Math.max(1, Math.min(10, Math.floor(skill.reduction_amount ?? 2)));
-  const appliedDelta = stat === "ATK" ? Math.max(0, targetEnemy.atk - Math.max(1, targetEnemy.atk - reduction)) : stat === "DEF" ? Math.max(0, targetEnemy.def - Math.max(0, targetEnemy.def - reduction)) : Math.max(0, targetEnemy.currentHp - Math.max(1, targetEnemy.currentHp - reduction));
+  const atkRed = Math.max(0, Math.floor(skill.atk_reduce ?? (input.nerfStat === "ATK" || !skill.atk_reduce && !skill.def_reduce && !skill.card_damage && stat === "ATK" ? skill.reduction_amount ?? 2 : 0)));
+  const defRed = Math.max(0, Math.floor(skill.def_reduce ?? (input.nerfStat === "DEF" || !skill.atk_reduce && !skill.def_reduce && !skill.card_damage && stat === "DEF" ? skill.reduction_amount ?? 2 : 0)));
+  const cardDmg = Math.max(0, Math.floor(skill.card_damage ?? (input.nerfStat === "HP" || !skill.atk_reduce && !skill.def_reduce && !skill.card_damage && stat === "HP" ? skill.reduction_amount ?? 2 : 0)));
+  const drainAtk = Math.max(0, Math.floor(skill.drain_atk ?? 0));
+  const stealDef = Math.max(0, Math.floor(skill.steal_def ?? 0));
+  const recordedBuffs = [];
   const applyNerf = (c) => {
-    if (!c || c.id !== targetEnemy.id) return c;
-    if (stat === "ATK") {
-      return { ...c, atk: Math.max(1, c.atk - appliedDelta) };
-    }
-    if (stat === "DEF") {
-      return { ...c, def: Math.max(0, c.def - appliedDelta) };
-    }
-    return { ...c, currentHp: Math.max(1, c.currentHp - appliedDelta) };
+    if (!c || !enemyTargetIds.has(c.id)) return c;
+    const totalAtkDrop = atkRed + drainAtk;
+    const totalDefDrop = defRed + stealDef;
+    const actualAtkDrop = Math.min(Math.max(0, c.atk - 1), totalAtkDrop);
+    const actualDefDrop = Math.min(c.def, totalDefDrop);
+    const nextHp = cardDmg > 0 ? Math.max(1, c.currentHp - cardDmg) : c.currentHp;
+    const actualCardHpDrop = c.currentHp - nextHp;
+    if (actualAtkDrop > 0) recordedBuffs.push({ cardId: c.id, side: "OPPONENT", stat: "ATK", delta: -actualAtkDrop, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+    if (actualDefDrop > 0) recordedBuffs.push({ cardId: c.id, side: "OPPONENT", stat: "DEF", delta: -actualDefDrop, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+    if (actualCardHpDrop > 0) recordedBuffs.push({ cardId: c.id, side: "OPPONENT", stat: "HP", delta: -actualCardHpDrop, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+    return {
+      ...c,
+      atk: Math.max(1, c.atk - actualAtkDrop),
+      def: Math.max(0, c.def - actualDefDrop),
+      currentHp: nextHp
+    };
   };
-  const plaque = `-${appliedDelta} ${stat}`;
+  let nextPlayerSlots = { ...state.playerSlots };
+  const playerWarrior = nextPlayerSlots.WARRIOR;
+  if (drainAtk > 0 && playerWarrior) {
+    nextPlayerSlots = { ...nextPlayerSlots, WARRIOR: { ...playerWarrior, atk: playerWarrior.atk + drainAtk } };
+    recordedBuffs.push({ cardId: playerWarrior.id, side: "PLAYER", stat: "ATK", delta: drainAtk, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+  }
+  const playerSentinel = nextPlayerSlots.SENTINEL;
+  if (stealDef > 0 && playerSentinel) {
+    nextPlayerSlots = { ...nextPlayerSlots, SENTINEL: { ...playerSentinel, def: playerSentinel.def + stealDef } };
+    recordedBuffs.push({ cardId: playerSentinel.id, side: "PLAYER", stat: "DEF", delta: stealDef, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+  }
+  const plaqueParts = [];
+  if (atkRed > 0) plaqueParts.push(`-${atkRed} ATK`);
+  if (defRed > 0) plaqueParts.push(`-${defRed} DEF`);
+  if (cardDmg > 0) plaqueParts.push(`-${cardDmg} Card HP`);
+  if (enemyPlayerDmg > 0) plaqueParts.push(`-${enemyPlayerDmg} Player HP`);
+  const plaque = plaqueParts.join(" ") || `-${skill.reduction_amount ?? 2} ${stat}`;
   const activation = {
     id: `skact-${nowMs}-${skill.skill_id}`,
     skillId: skill.skill_id,
@@ -3987,9 +4217,9 @@ function activateSkillInDuel(state, input) {
     iconKey: skill.icon_key,
     plaque,
     tone: "crimson",
-    targetCardIds: [targetEnemy.id],
+    targetCardIds: Array.from(enemyTargetIds),
     cooldownStartedSec,
-    summary: `${targetEnemy.name} ${plaque} (${skill.duration === "DUEL" ? "Duel" : "Phase"})`,
+    summary: `${enemyTargets.map((t) => t.name).join(", ") || "Enemy"} ${plaque} (${skill.duration === "DUEL" ? "Duel" : "Phase"})`,
     timestamp: nowMs
   };
   return {
@@ -3998,25 +4228,16 @@ function activateSkillInDuel(state, input) {
     activation,
     nextDuel: {
       ...state,
+      playerSlots: nextPlayerSlots,
       opponentSlots: {
         WARRIOR: applyNerf(state.opponentSlots.WARRIOR),
         SENTINEL: applyNerf(state.opponentSlots.SENTINEL),
         MAGE: applyNerf(state.opponentSlots.MAGE)
       },
+      opponentHp: Math.max(0, state.opponentHp - enemyPlayerDmg),
       usedSkillIdsDuel: nextUsedDuel,
       usedSkillIdsPhase: nextUsedPhase,
-      tempStatBuffs: appliedDelta > 0 ? [
-        ...state.tempStatBuffs ?? [],
-        {
-          cardId: targetEnemy.id,
-          side: "OPPONENT",
-          stat,
-          delta: -appliedDelta,
-          duration: skill.duration,
-          skillId: skill.skill_id,
-          skillName: skill.name
-        }
-      ] : state.tempStatBuffs,
+      tempStatBuffs: [...state.tempStatBuffs ?? [], ...recordedBuffs],
       lastSkillActivation: activation,
       combatLog: [`${skill.name}: ${activation.summary}`, state.combatLog[0]]
     }
@@ -4602,16 +4823,16 @@ var EFFECT_TEMPLATES = [
   },
   {
     key: "heal_core",
-    name: "Heal Core",
-    description_template: "Restores +2 Core HP post-clash.",
+    name: "Heal Player HP",
+    description_template: "Restores +2 Player HP (Vessel) post-clash.",
     trigger_phase: "POST_CLASH",
     target: "SELF_MAGE",
     params: { coreHeal: 2 }
   },
   {
     key: "heal_card",
-    name: "Heal Card",
-    description_template: "Restores +2 Card HP post-clash.",
+    name: "Heal Card HP",
+    description_template: "Restores +2 Card HP (per card) post-clash.",
     trigger_phase: "POST_CLASH",
     target: "SELF_MAGE",
     params: { cardHeal: 2 }
@@ -4683,10 +4904,14 @@ var EFFECT_TEMPLATES = [
 ];
 var EFFECT_BOUNDS = {
   atkBoost: { min: 0, max: 4 },
+  atkReduce: { min: 0, max: 4 },
   defBoost: { min: 0, max: 4 },
+  defReduce: { min: 0, max: 4 },
   hpDrain: { min: 0, max: 2 },
   coreHeal: { min: 0, max: 3 },
+  playerHpDamage: { min: 0, max: 5 },
   cardHeal: { min: 0, max: 3 },
+  cardDamage: { min: 0, max: 5 },
   shield: { min: 0, max: 3 },
   piercePct: { min: 0, max: 75 },
   stealDef: { min: 0, max: 3 },
@@ -4888,7 +5113,9 @@ function validateAndBuildEffect(raw, existingRegistry) {
   if (rawParams.atkBoost === void 0 && rawParams.atkDelta !== void 0) rawParams.atkBoost = rawParams.atkDelta;
   if (rawParams.defBoost === void 0 && rawParams.defDelta !== void 0) rawParams.defBoost = rawParams.defDelta;
   if (rawParams.hpDrain === void 0 && rawParams.drainAtk !== void 0) rawParams.hpDrain = rawParams.drainAtk;
-  if (rawParams.coreHeal === void 0 && rawParams.coreHpDelta !== void 0) rawParams.coreHeal = rawParams.coreHpDelta;
+  if (rawParams.coreHeal === void 0 && (rawParams.playerHpHeal !== void 0 || rawParams.playerHpDelta !== void 0 || rawParams.coreHpDelta !== void 0)) {
+    rawParams.coreHeal = rawParams.playerHpHeal ?? rawParams.playerHpDelta ?? rawParams.coreHpDelta;
+  }
   if (rawParams.cardHeal === void 0 && (rawParams.cardHpDelta !== void 0 || rawParams.hpDelta !== void 0)) {
     rawParams.cardHeal = rawParams.cardHpDelta ?? rawParams.hpDelta;
   }
@@ -6465,6 +6692,58 @@ function repairPlayerCardOnServer(db, playerId, cardId) {
   }
   return { ok: false, status: 404, error: "Card not found in collection." };
 }
+function verifyBattleCardOwnership(db, playerId, duel, cardId) {
+  const player = db.players[playerId];
+  if (!player) {
+    return { ok: false, cardId, reason: "NOT_OWNED", error: "Player account not found." };
+  }
+  if (duel.mode === "2v2") {
+    const isPartnerCard = duel.partnerHand.some((c) => c.id === cardId) || duel.partnerReserve.some((c) => c.id === cardId) || duel.partnerOffer?.card?.id === cardId && duel.partnerOffer.fromSide === "PARTNER" || ["WARRIOR", "SENTINEL", "MAGE"].some(
+      (r) => duel.playerSlots[r]?.id === cardId && duel.playerSlots[r]?.ownerSide === "PARTNER"
+    );
+    if (isPartnerCard) {
+      return { ok: true };
+    }
+  }
+  const ownedNormal = (db.cards_inventory[playerId] ?? []).some((rec) => rec.card_id === cardId);
+  const ownedShadow = (db.shadow_cards[playerId] ?? []).some(
+    (shd) => shd.monochrome_copy_data.id === cardId
+  );
+  if (!ownedNormal && !ownedShadow) {
+    return {
+      ok: false,
+      cardId,
+      reason: "NOT_OWNED",
+      error: `Card '${cardId}' is not owned by this player.`
+    };
+  }
+  const equippedSet = new Set(
+    (player.deck_slots ?? []).filter((id) => typeof id === "string" && id.length > 0)
+  );
+  if (!equippedSet.has(cardId)) {
+    return {
+      ok: false,
+      cardId,
+      reason: "NOT_EQUIPPED",
+      error: `Card '${cardId}' is not equipped in your active deck.`
+    };
+  }
+  return { ok: true };
+}
+function verifySubmittedSlotOwnership(db, playerId, duel, slots) {
+  if (!slots || typeof slots !== "object") {
+    return { ok: true };
+  }
+  for (const role of ["WARRIOR", "SENTINEL", "MAGE"]) {
+    const cid = slots[role];
+    if (!cid || typeof cid !== "string") continue;
+    const check = verifyBattleCardOwnership(db, playerId, duel, cid);
+    if (!check.ok) {
+      return check;
+    }
+  }
+  return { ok: true };
+}
 
 // server/adminService.ts
 function getAdminTelegramIds() {
@@ -6938,6 +7217,9 @@ function adminGiftPlayer(db, actor, payload) {
     player.rp += rp;
     player.rank = getRankForRp(player.rp, player.ascension_status === "ASCENDED");
     player.peak_rp = Math.max(player.peak_rp, player.rp);
+    if (getRankOrderIndex(player.rank) > getRankOrderIndex(player.peak_rank)) {
+      player.peak_rank = player.rank;
+    }
     appendLedgerEntry(db, {
       player_id: player.player_id,
       delta_type: "RP",
@@ -7803,6 +8085,9 @@ function adminAdjustPlayerResources(db, actor, payload) {
     player.rp = nextRp;
     player.rank = getRankForRp(player.rp, player.ascension_status === "ASCENDED");
     player.peak_rp = Math.max(player.peak_rp, player.rp);
+    if (getRankOrderIndex(player.rank) > getRankOrderIndex(player.peak_rank)) {
+      player.peak_rank = player.rank;
+    }
     if (actualDelta !== 0) {
       appendLedgerEntry(db, {
         player_id: player.player_id,
@@ -8062,7 +8347,18 @@ function adminGetAuditLogsPage(db, page = 1, pageSize = 8, filters) {
 var VALID_EFFECT_TYPES = /* @__PURE__ */ new Set(["HEALING", "BOOSTER", "STANCE_SWAP", "STANCE_NERF"]);
 var VALID_ORIGIN_TYPES = /* @__PURE__ */ new Set(["NORMAL", "SPECIAL"]);
 var VALID_CATEGORIES = /* @__PURE__ */ new Set(["shadow", "oracle", "combat", "utility"]);
-var VALID_SCOPES = /* @__PURE__ */ new Set(["WARRIOR", "SENTINEL", "MAGE", "ALL"]);
+var VALID_SCOPES = /* @__PURE__ */ new Set([
+  "SELF",
+  "WARRIOR",
+  "SENTINEL",
+  "MAGE",
+  "WARRIOR_SENTINEL",
+  "ALL",
+  "ENEMY_WARRIOR",
+  "ENEMY_SENTINEL",
+  "ENEMY_MAGE",
+  "ENEMY_ALL"
+]);
 var VALID_STATS = /* @__PURE__ */ new Set(["ATK", "DEF", "HP"]);
 var VALID_DURATIONS = /* @__PURE__ */ new Set(["PHASE", "DUEL"]);
 var VALID_FREQUENCIES = /* @__PURE__ */ new Set(["ONCE_PER_DUEL", "ONCE_PER_PHASE"]);
@@ -8097,6 +8393,7 @@ function validateSkillInput(raw, existing) {
   if (name.length < 2) {
     return { ok: false, error: "Skill name must be at least 2 characters." };
   }
+  const adminOverride = raw.adminOverride === true;
   const originRaw = String(raw.type ?? existing?.type ?? "NORMAL").toUpperCase();
   const type = VALID_ORIGIN_TYPES.has(originRaw) ? originRaw : "NORMAL";
   const effectRaw = String(raw.effect_type ?? existing?.effect_type ?? "HEALING").toUpperCase();
@@ -8117,7 +8414,7 @@ function validateSkillInput(raw, existing) {
   const frequency = VALID_FREQUENCIES.has(freqRaw) ? freqRaw : "ONCE_PER_DUEL";
   const defaultCooldown = effectRaw === "STANCE_SWAP" ? 7200 : effectRaw === "STANCE_NERF" ? 1800 : 0;
   const rawCooldown = Number(raw.cooldown_seconds ?? existing?.cooldown_seconds ?? defaultCooldown);
-  if (!Number.isFinite(rawCooldown) || rawCooldown < 0 || rawCooldown > 86400) {
+  if (!Number.isFinite(rawCooldown) || rawCooldown < 0 || !adminOverride && rawCooldown > 86400) {
     return { ok: false, error: "cooldown_seconds must be between 0 and 86400 (24h)." };
   }
   const cooldown_seconds = Math.round(rawCooldown);
@@ -8126,46 +8423,93 @@ function validateSkillInput(raw, existing) {
   const icon_key = VALID_ICON_KEYS.has(rawIcon) ? rawIcon : defaultIconForEffect(effectRaw);
   let heal_per_card = existing?.heal_per_card;
   let core_heal = existing?.core_heal;
+  let player_hp_heal = existing?.player_hp_heal ?? existing?.core_heal;
+  let player_hp_damage = existing?.player_hp_damage;
+  let card_damage = existing?.card_damage;
+  let atk_boost = existing?.atk_boost;
+  let atk_reduce = existing?.atk_reduce;
+  let def_boost = existing?.def_boost;
+  let def_reduce = existing?.def_reduce;
+  let drain_atk = existing?.drain_atk;
+  let steal_def = existing?.steal_def;
+  let pierce_pct = existing?.pierce_pct;
   let stat_type = existing?.stat_type;
   let boost_amount = existing?.boost_amount;
   let duration = existing?.duration;
   let reduction_amount = existing?.reduction_amount;
+  const parseNonNegInt = (v, fallback) => {
+    const n = Number(v ?? fallback);
+    if (!Number.isFinite(n) || n < 0 || !Number.isInteger(Math.round(n))) return null;
+    return Math.round(n);
+  };
   if (effectRaw === "HEALING") {
     const h = Number(raw.heal_per_card ?? raw.heal_amount ?? existing?.heal_per_card ?? 3);
-    if (!Number.isFinite(h) || h < 0 || h > 20) {
+    if (!Number.isFinite(h) || h < 0 || !adminOverride && h > 20) {
       return { ok: false, error: "heal_per_card must be between 0 and 20." };
     }
-    const ch = Number(raw.core_heal ?? existing?.core_heal ?? 0);
-    if (!Number.isFinite(ch) || ch < 0 || ch > 12) {
-      return { ok: false, error: "core_heal must be between 0 and 12." };
+    const ch = Number(raw.player_hp_heal ?? raw.core_heal ?? existing?.player_hp_heal ?? existing?.core_heal ?? 0);
+    if (!Number.isFinite(ch) || ch < 0 || !adminOverride && ch > 12) {
+      return { ok: false, error: "Player HP (Vessel) heal must be between 0 and 12." };
+    }
+    const pd = Number(raw.player_hp_damage ?? existing?.player_hp_damage ?? 0);
+    if (!Number.isFinite(pd) || pd < 0 || !adminOverride && pd > 12) {
+      return { ok: false, error: "Player HP (Vessel) damage must be between 0 and 12." };
     }
     heal_per_card = Math.round(h);
     core_heal = Math.round(ch);
+    player_hp_heal = Math.round(ch);
+    if (pd > 0) player_hp_damage = Math.round(pd);
   } else if (effectRaw === "BOOSTER") {
     const st = String(raw.stat_type ?? existing?.stat_type ?? "ATK").toUpperCase();
     if (!VALID_STATS.has(st)) {
       return { ok: false, error: "stat_type must be ATK, DEF, or HP." };
     }
-    const ba = Number(raw.boost_amount ?? existing?.boost_amount ?? 2);
-    if (!Number.isFinite(ba) || ba < 1 || ba > 10) {
+    const atkB = parseNonNegInt(raw.atk_boost, existing?.atk_boost ?? (st === "ATK" ? Number(raw.boost_amount ?? 2) : 0));
+    const defB = parseNonNegInt(raw.def_boost, existing?.def_boost ?? (st === "DEF" ? Number(raw.boost_amount ?? 2) : 0));
+    const ba = Number(raw.boost_amount ?? existing?.boost_amount ?? Math.max(atkB ?? 0, defB ?? 0, 2));
+    if (!Number.isFinite(ba) || ba < 1 || !adminOverride && ba > 10) {
       return { ok: false, error: "boost_amount must be between 1 and 10." };
     }
+    const cHeal = parseNonNegInt(raw.heal_per_card, existing?.heal_per_card ?? 0) ?? 0;
+    const pHeal = parseNonNegInt(raw.player_hp_heal ?? raw.core_heal, existing?.player_hp_heal ?? 0) ?? 0;
+    const pierce = parseNonNegInt(raw.pierce_pct, existing?.pierce_pct ?? 0) ?? 0;
     const dur = String(raw.duration ?? existing?.duration ?? "PHASE").toUpperCase();
     stat_type = st;
     boost_amount = Math.round(ba);
+    if (atkB && atkB > 0) atk_boost = atkB;
+    if (defB && defB > 0) def_boost = defB;
+    if (cHeal > 0) heal_per_card = cHeal;
+    if (pHeal > 0) {
+      core_heal = pHeal;
+      player_hp_heal = pHeal;
+    }
+    if (pierce > 0) pierce_pct = Math.min(adminOverride ? 100 : 75, pierce);
     duration = VALID_DURATIONS.has(dur) ? dur : "PHASE";
   } else if (effectRaw === "STANCE_NERF") {
     const st = String(raw.stat_type ?? existing?.stat_type ?? "DEF").toUpperCase();
     if (!VALID_STATS.has(st)) {
       return { ok: false, error: "stat_type must be ATK, DEF, or HP." };
     }
-    const ra = Number(raw.reduction_amount ?? existing?.reduction_amount ?? 2);
-    if (!Number.isFinite(ra) || ra < 1 || ra > 10) {
+    const atkR = parseNonNegInt(raw.atk_reduce, existing?.atk_reduce ?? (st === "ATK" ? Number(raw.reduction_amount ?? 2) : 0)) ?? 0;
+    const defR = parseNonNegInt(raw.def_reduce, existing?.def_reduce ?? (st === "DEF" ? Number(raw.reduction_amount ?? 2) : 0)) ?? 0;
+    const cDmg = parseNonNegInt(raw.card_damage, existing?.card_damage ?? (st === "HP" ? Number(raw.reduction_amount ?? 2) : 0)) ?? 0;
+    const pDmg = parseNonNegInt(raw.player_hp_damage, existing?.player_hp_damage ?? 0) ?? 0;
+    const dAtk = parseNonNegInt(raw.drain_atk, existing?.drain_atk ?? 0) ?? 0;
+    const sDef = parseNonNegInt(raw.steal_def, existing?.steal_def ?? 0) ?? 0;
+    const ra = Number(raw.reduction_amount ?? existing?.reduction_amount ?? Math.max(atkR, defR, cDmg, 2));
+    if (!Number.isFinite(ra) || ra < 1 || !adminOverride && ra > 10) {
       return { ok: false, error: "reduction_amount must be between 1 and 10." };
     }
+    const dur = String(raw.duration ?? existing?.duration ?? "PHASE").toUpperCase();
     stat_type = st;
     reduction_amount = Math.round(ra);
-    duration = "PHASE";
+    if (atkR > 0) atk_reduce = atkR;
+    if (defR > 0) def_reduce = defR;
+    if (cDmg > 0) card_damage = cDmg;
+    if (pDmg > 0) player_hp_damage = pDmg;
+    if (dAtk > 0) drain_atk = dAtk;
+    if (sDef > 0) steal_def = sDef;
+    duration = VALID_DURATIONS.has(dur) ? dur : "PHASE";
   }
   let unlock_source = existing?.unlock_source ?? (type === "NORMAL" ? { kind: "RANK", rank: "E" } : { kind: "ADMIN_GIFT" });
   if (raw.unlock_source && typeof raw.unlock_source === "object") {
@@ -8196,9 +8540,33 @@ function validateSkillInput(raw, existing) {
     frequency,
     duration: duration ?? "PHASE",
     cooldown_seconds,
-    ...effectRaw === "HEALING" ? { heal_per_card, core_heal } : {},
-    ...effectRaw === "BOOSTER" ? { stat_type, boost_amount, duration: duration ?? "PHASE" } : {},
-    ...effectRaw === "STANCE_NERF" ? { stat_type, reduction_amount, duration: duration ?? "PHASE" } : {},
+    ...effectRaw === "HEALING" ? {
+      heal_per_card,
+      core_heal,
+      player_hp_heal,
+      ...player_hp_damage ? { player_hp_damage } : {}
+    } : {},
+    ...effectRaw === "BOOSTER" ? {
+      stat_type,
+      boost_amount,
+      ...atk_boost ? { atk_boost } : {},
+      ...def_boost ? { def_boost } : {},
+      ...heal_per_card ? { heal_per_card } : {},
+      ...player_hp_heal ? { core_heal: player_hp_heal, player_hp_heal } : {},
+      ...pierce_pct ? { pierce_pct } : {},
+      duration: duration ?? "PHASE"
+    } : {},
+    ...effectRaw === "STANCE_NERF" ? {
+      stat_type,
+      reduction_amount,
+      ...atk_reduce ? { atk_reduce } : {},
+      ...def_reduce ? { def_reduce } : {},
+      ...card_damage ? { card_damage } : {},
+      ...player_hp_damage ? { player_hp_damage } : {},
+      ...drain_atk ? { drain_atk } : {},
+      ...steal_def ? { steal_def } : {},
+      duration: duration ?? "PHASE"
+    } : {},
     unlock_source,
     maxLevel: existing?.maxLevel ?? 5,
     baseCost: existing?.baseCost ?? 10,
@@ -9307,6 +9675,7 @@ function createMatchedPvpBattle(db, ownerPlayerId, opponentPlayerId, mode, fromS
   const activeScenario = computeScenarioRuleModifier(activeScenarioRecord);
   const duel = createBattleStateFromPlayer({
     deck: getPlayerCombinedDeck(db, ownerPlayerId),
+    deckSlots: clientPlayer.deckSlots,
     shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
     mode,
     playerName: clientPlayer.username,
@@ -9563,6 +9932,7 @@ function botFallbackServerMatchmaking(db, playerId, opts = {}) {
   const activeScenario = computeScenarioRuleModifier(activeScenarioRecord);
   const duel = createBattleStateFromPlayer({
     deck: getPlayerCombinedDeck(db, playerId),
+    deckSlots: clientPlayer.deckSlots,
     shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
     mode,
     playerName: clientPlayer.username,
@@ -9720,12 +10090,14 @@ function buildSkillIconPickerRows(page, prefix, backCb) {
   const pageSize = 8;
   const totalPages = Math.max(1, Math.ceil(SKILL_ICON_MOTIFS.length / pageSize));
   const safePage = Math.max(1, Math.min(totalPages, page));
-  const slice = SKILL_ICON_MOTIFS.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const startIdx = (safePage - 1) * pageSize;
+  const slice = SKILL_ICON_MOTIFS.slice(startIdx, startIdx + pageSize);
   const rows = [];
   const iconEmoji = (ef) => ef === "HEALING" ? "\u{1F49A}" : ef === "BOOSTER" ? "\u{1F525}" : ef === "STANCE_SWAP" ? "\u{1F504}" : "\u{1F480}";
   for (let i = 0; i < slice.length; i += 2) {
+    const chunk = slice.slice(i, i + 2);
     rows.push(
-      slice.slice(i, i + 2).map((m) => btn(`${iconEmoji(m.effectType)} ${m.label}`, `${prefix}${m.key}`))
+      chunk.map((m, offset) => btn(`${iconEmoji(m.effectType)} ${m.label}`, `${prefix}${startIdx + i + offset}`))
     );
   }
   return {
@@ -9879,10 +10251,10 @@ function formatGlobalStatsText(db) {
   }).join(" | ");
   return [
     `GLOBAL GAME STATS & BALANCE CONFIG`,
-    `1. Core HP: ${gc.baseCoreHp} \xB7 2. Liquid HP Scale: ${gc.liquidHpScale}x`,
+    `1. Player HP (Vessel): ${gc.baseCoreHp} \xB7 2. Liquid HP Scale: ${gc.liquidHpScale}x`,
     `3. PF Warrior: +${gc.perfectFitWarriorAtk} \xB7 4. PF Sentinel: +${gc.perfectFitSentinelDef} \xB7 5. PF Mage: +${gc.perfectFitMageSpecial}`,
     `6. Pack Price: ${gc.packPrice} Cores \xB7 7. Season Days: ${gc.seasonTotalDays}d`,
-    `8. Awakening HP Threshold: <=${gc.awakeningHpThreshold} HP`,
+    `8. Awakening Player HP Threshold: <=${gc.awakeningHpThreshold} HP`,
     `9. Star Scale: ${gc.starScalingFactor}x \xB7 10. Stat Cap Mult: ${gc.statCapMultiplier}x`,
     `11. Ascension Top Cap: Top ${gc.ascensionTopCap} \xB7 12. New Gods Cap: ${gc.seasonNewGodsCap}`,
     `Pack Odds: C ${pc.rarityWeights.COMMON}% / R ${pc.rarityWeights.RARE}% / M ${pc.rarityWeights.MYTHIC}% / S ${pc.rarityWeights.SHADOW}% / L ${pc.rarityWeights.LEGENDARY}%`,
@@ -9890,14 +10262,14 @@ function formatGlobalStatsText(db) {
   ].join("\n");
 }
 var GAME_STAT_FIELDS = [
-  { key: "baseCoreHp", label: "Core HP", step: 1, min: 6, max: 30 },
+  { key: "baseCoreHp", label: "Player HP (Vessel)", step: 1, min: 6, max: 30 },
   { key: "liquidHpScale", label: "Liquid HP", step: 0.1, min: 0.6, max: 1.5 },
   { key: "perfectFitWarriorAtk", label: "PF Warrior", step: 1, min: 0, max: 5 },
   { key: "perfectFitSentinelDef", label: "PF Sentinel", step: 1, min: 0, max: 5 },
   { key: "perfectFitMageSpecial", label: "PF Mage", step: 1, min: 0, max: 5 },
   { key: "packPrice", label: "Pack Price", step: 5, min: 10, max: 500 },
   { key: "seasonTotalDays", label: "Season Days", step: 5, min: 15, max: 180 },
-  { key: "awakeningHpThreshold", label: "Awaken HP", step: 1, min: 1, max: 8 },
+  { key: "awakeningHpThreshold", label: "Awaken Player HP", step: 1, min: 1, max: 8 },
   { key: "starScalingFactor", label: "Star Scale", step: 0.1, min: 0.5, max: 2 },
   { key: "statCapMultiplier", label: "Stat Cap", step: 0.1, min: 0.7, max: 1.5 },
   { key: "ascensionTopCap", label: "Ascend Cap", step: 5, min: 5, max: 200 },
@@ -11530,6 +11902,70 @@ Bot: ${bot.name} (${bot.bot_id})`, withNav([[btn("\u{1F5D1}\uFE0F Confirm Delete
 ${detail.text}` : `Failed: ${res.error}`, detail.replyMarkup);
         return;
       }
+      const buildSkillParamsMarkup = (ef) => {
+        const numericRow1 = ef === "HEALING" ? [
+          btn("\u{1F49A} Card HP Heal #", "sk:np:heal_per_card"),
+          btn("\u{1FAC0} Player HP Heal #", "sk:np:player_hp_heal")
+        ] : ef === "BOOSTER" ? [
+          btn("\u2694\uFE0F ATK Buff #", "sk:np:atk_boost"),
+          btn("\u{1F6E1}\uFE0F DEF Buff #", "sk:np:def_boost")
+        ] : [
+          btn("\u2B07\uFE0F ATK Reduce #", "sk:np:atk_reduce"),
+          btn("\u{1F6E1}\uFE0F DEF Reduce #", "sk:np:def_reduce")
+        ];
+        const numericRow2 = ef === "HEALING" ? [
+          btn("\u{1F4A5} Enemy Player HP Dmg #", "sk:np:player_hp_damage"),
+          btn("\u23F1 Cooldown (s) #", "sk:np:cooldown_seconds")
+        ] : ef === "BOOSTER" ? [
+          btn("\u{1F49A} Card HP Heal #", "sk:np:heal_per_card"),
+          btn("\u{1FAC0} Player HP Heal #", "sk:np:player_hp_heal")
+        ] : [
+          btn("\u{1F494} Card HP Dmg #", "sk:np:card_damage"),
+          btn("\u{1FAC0} Player HP Dmg #", "sk:np:player_hp_damage")
+        ];
+        const numericRow3 = ef === "STANCE_NERF" ? [
+          btn("\u{1FA78} Drain ATK #", "sk:np:drain_atk"),
+          btn("\u{1F6E1} Steal DEF #", "sk:np:steal_def")
+        ] : ef === "BOOSTER" ? [
+          btn("\u26A1 Pierce % #", "sk:np:pierce_pct"),
+          btn("\u23F1 Cooldown (s) #", "sk:np:cooldown_seconds")
+        ] : [];
+        return withNav(
+          [
+            [btn("1 Target", "sk:cp:tc:1"), btn("2 Targets", "sk:cp:tc:2"), btn("3 Targets", "sk:cp:tc:3")],
+            [btn("Self", "sk:cp:sc:SELF"), btn("Warrior", "sk:cp:sc:WARRIOR"), btn("Sentinel", "sk:cp:sc:SENTINEL"), btn("Mage", "sk:cp:sc:MAGE")],
+            [btn("War+Sen", "sk:cp:sc:WARRIOR_SENTINEL"), btn("All Allies", "sk:cp:sc:ALL"), btn("Enemy All", "sk:cp:sc:ENEMY_ALL")],
+            [btn("E.War", "sk:cp:sc:ENEMY_WARRIOR"), btn("E.Sen", "sk:cp:sc:ENEMY_SENTINEL"), btn("E.Mage", "sk:cp:sc:ENEMY_MAGE")],
+            numericRow1,
+            numericRow2,
+            ...numericRow3.length > 0 ? [numericRow3] : [],
+            ...ef === "BOOSTER" || ef === "STANCE_NERF" ? [[btn("Stat: ATK", "sk:cp:st:ATK"), btn("Stat: DEF", "sk:cp:st:DEF"), btn("Stat: Card HP", "sk:cp:st:HP")]] : [],
+            [btn("Dur: Phase", "sk:cp:du:PHASE"), btn("Dur: Duel", "sk:cp:du:DUEL"), btn("1\xD7/Duel", "sk:cp:fr:ONCE_PER_DUEL"), btn("1\xD7/Phase", "sk:cp:fr:ONCE_PER_PHASE")],
+            [btn("CD 0s", "sk:cp:cd:0"), btn("CD 30m", "sk:cp:cd:1800"), btn("CD 2h", "sk:cp:cd:7200")],
+            [btn("\u27A1\uFE0F Next: Choose Icon", "sk:cp:next")]
+          ],
+          { back: "menu:skills:1" }
+        );
+      };
+      const formatSkillDraftSummary = (d) => {
+        const ef = String(d.effect_type ?? "HEALING");
+        const lines = [
+          `CREATE SKILL (Step 4/7) \xB7 ${String(d.name ?? "")} [${ef}]`,
+          `Targets: ${String(d.target_count ?? 1)}\xD7 ${String(d.target_scope ?? "ALL")} \xB7 ${String(d.frequency ?? "ONCE_PER_DUEL")} \xB7 Dur: ${String(d.duration ?? "PHASE")}`,
+          `Cooldown: ${formatSkillCooldownDuration(Number(d.cooldown_seconds ?? 0)) || "0s"}`
+        ];
+        if (ef === "HEALING") {
+          lines.push(`Card HP (per card) Heal: +${String(d.heal_per_card ?? 0)} \xB7 Player HP (Vessel) Heal: +${String(d.player_hp_heal ?? d.core_heal ?? 0)} \xB7 Enemy Player HP Dmg: -${String(d.player_hp_damage ?? 0)}`);
+        } else if (ef === "BOOSTER") {
+          lines.push(`ATK Buff: +${String(d.atk_boost ?? (d.stat_type === "ATK" ? d.boost_amount ?? 2 : 0))} \xB7 DEF Buff: +${String(d.def_boost ?? (d.stat_type === "DEF" ? d.boost_amount ?? 0 : 0))} \xB7 Pierce: ${String(d.pierce_pct ?? 0)}%`);
+          lines.push(`Card HP Heal: +${String(d.heal_per_card ?? 0)} \xB7 Player HP (Vessel) Heal: +${String(d.player_hp_heal ?? 0)}`);
+        } else if (ef === "STANCE_NERF") {
+          lines.push(`ATK Reduce: -${String(d.atk_reduce ?? 0)} \xB7 DEF Reduce: -${String(d.def_reduce ?? 2)} \xB7 Drain ATK: ${String(d.drain_atk ?? 0)} \xB7 Steal DEF: ${String(d.steal_def ?? 0)}`);
+          lines.push(`Card HP (per card) Dmg: -${String(d.card_damage ?? 0)} \xB7 Player HP (Vessel) Dmg: -${String(d.player_hp_damage ?? 0)}`);
+        }
+        lines.push("Tap any Scope, Stat, or # Number prompt (Admin Override, no caps):");
+        return lines.join("\n");
+      };
       if (data === "menu:skills:1" || data.startsWith("sk:p:")) {
         const pageNum = data === "menu:skills:1" ? 1 : Math.max(1, Number(data.slice("sk:p:".length)) || 1);
         const view = formatSkillsPage(db, pageNum);
@@ -11548,7 +11984,16 @@ ${detail.text}` : `Failed: ${res.error}`, detail.replyMarkup);
         return;
       }
       if (data === "sk:new") {
-        setWizard("skill", 1, { mode: "create", target_count: 1, target_scope: "ALL", trigger_phase: "PHASE_2_FLEX", frequency: "ONCE_PER_DUEL", cooldown_seconds: 0 });
+        setWizard("skill", 1, {
+          mode: "create",
+          adminOverride: true,
+          target_count: 1,
+          target_scope: "ALL",
+          trigger_phase: "PHASE_2_FLEX",
+          frequency: "ONCE_PER_DUEL",
+          cooldown_seconds: 0,
+          duration: "PHASE"
+        });
         reply(
           "CREATE SKILL (Step 1/7) \xB7 Choose Category:",
           withNav([[btn("\u{1F4D8} Normal (Rank)", "sk:ct:NORMAL"), btn("\u{1F31F} Special (Quest/Gift)", "sk:ct:SPECIAL")]], { back: "menu:skills:1" })
@@ -11572,31 +12017,43 @@ Reply with Skill Name (e.g., Astral Chalice):`,
         if (ef === "HEALING") {
           wiz2.draft.heal_per_card = 3;
           wiz2.draft.core_heal = 0;
+          wiz2.draft.player_hp_heal = 0;
         } else if (ef === "BOOSTER") {
           wiz2.draft.stat_type = "ATK";
           wiz2.draft.boost_amount = 2;
+          wiz2.draft.atk_boost = 2;
           wiz2.draft.duration = "PHASE";
         } else if (ef === "STANCE_NERF") {
           wiz2.draft.stat_type = "DEF";
           wiz2.draft.reduction_amount = 2;
+          wiz2.draft.def_reduce = 2;
           wiz2.draft.duration = "PHASE";
         }
         wiz2.step = 4;
+        reply(formatSkillDraftSummary(wiz2.draft), buildSkillParamsMarkup(ef));
+        return;
+      }
+      if (data.startsWith("sk:np:") && wiz2?.flow === "skill") {
+        const field = data.slice("sk:np:".length);
+        const labelMap = {
+          heal_per_card: "Card HP (per card) Heal",
+          player_hp_heal: "Player HP (Vessel) Heal",
+          card_damage: "Card HP (per card) Damage",
+          player_hp_damage: "Player HP (Vessel) Damage",
+          atk_boost: "ATK Buff",
+          atk_reduce: "ATK Reduce",
+          def_boost: "DEF Buff",
+          def_reduce: "DEF Reduce",
+          drain_atk: "Drain ATK",
+          steal_def: "Steal DEF",
+          pierce_pct: "Pierce % (0-100)",
+          cooldown_seconds: "Cooldown Seconds"
+        };
+        wiz2.draft.numericField = field;
+        wiz2.step = 41;
         reply(
-          `CREATE SKILL (Step 4/7) \xB7 Effect: ${ef}
-Configure params (or tap Next for Icon):`,
-          withNav(
-            [
-              [btn("1 Target", "sk:cp:tc:1"), btn("2 Targets", "sk:cp:tc:2"), btn("3 Targets", "sk:cp:tc:3")],
-              [btn("WAR", "sk:cp:sc:WARRIOR"), btn("SEN", "sk:cp:sc:SENTINEL"), btn("MAG", "sk:cp:sc:MAGE"), btn("ALL", "sk:cp:sc:ALL")],
-              ...ef === "BOOSTER" || ef === "STANCE_NERF" ? [[btn("Stat: ATK", "sk:cp:st:ATK"), btn("Stat: DEF", "sk:cp:st:DEF"), btn("Stat: HP", "sk:cp:st:HP")]] : [],
-              ...ef === "BOOSTER" ? [[btn("Dur: Phase", "sk:cp:du:PHASE"), btn("Dur: Duel", "sk:cp:du:DUEL")]] : [],
-              [btn("1\xD7/Duel", "sk:cp:fr:ONCE_PER_DUEL"), btn("1\xD7/Phase", "sk:cp:fr:ONCE_PER_PHASE")],
-              [btn("CD 0s", "sk:cp:cd:0"), btn("CD 30m", "sk:cp:cd:1800"), btn("CD 2h", "sk:cp:cd:7200")],
-              [btn("\u27A1\uFE0F Next: Choose Icon", "sk:cp:next")]
-            ],
-            { back: "menu:skills:1" }
-          )
+          `SKILL PARAM \xB7 Enter a SINGLE integer >= 0 for ${labelMap[field] ?? field} (Admin Override \u2014 no caps):`,
+          withNav([[btn("Cancel Value Input", "sk:cp:show")]], { back: "menu:skills:1" })
         );
         return;
       }
@@ -11617,22 +12074,9 @@ Configure params (or tap Next for Icon):`,
           reply(`CREATE SKILL (Step 5/7) \xB7 Pick Drawn Icon Motif (${picker.page}/${picker.totalPages}):`, picker.replyMarkup);
           return;
         }
+        wiz2.step = 4;
         const ef = String(wiz2.draft.effect_type ?? "HEALING");
-        reply(
-          `CREATE SKILL (Step 4/7) \xB7 ${String(wiz2.draft.name ?? "")} [${ef}]
-${wiz2.draft.target_count}\xD7 ${String(wiz2.draft.target_scope)} \xB7 ${String(wiz2.draft.frequency)} \xB7 CD ${formatSkillCooldownDuration(Number(wiz2.draft.cooldown_seconds ?? 0))}
-Tap numeric reply or continue:`,
-          withNav(
-            [
-              [btn("1 Target", "sk:cp:tc:1"), btn("2 Targets", "sk:cp:tc:2"), btn("3 Targets", "sk:cp:tc:3")],
-              [btn("WAR", "sk:cp:sc:WARRIOR"), btn("SEN", "sk:cp:sc:SENTINEL"), btn("MAG", "sk:cp:sc:MAGE"), btn("ALL", "sk:cp:sc:ALL")],
-              ...ef === "BOOSTER" || ef === "STANCE_NERF" ? [[btn("Stat: ATK", "sk:cp:st:ATK"), btn("Stat: DEF", "sk:cp:st:DEF"), btn("Stat: HP", "sk:cp:st:HP")]] : [],
-              [btn("CD 0s", "sk:cp:cd:0"), btn("CD 30m", "sk:cp:cd:1800"), btn("CD 2h", "sk:cp:cd:7200")],
-              [btn("\u27A1\uFE0F Next: Choose Icon", "sk:cp:next")]
-            ],
-            { back: "menu:skills:1" }
-          )
-        );
+        reply(formatSkillDraftSummary(wiz2.draft), buildSkillParamsMarkup(ef));
         return;
       }
       if (data.startsWith("sk:ci:") && wiz2?.flow === "skill") {
@@ -11642,10 +12086,13 @@ Tap numeric reply or continue:`,
         return;
       }
       if (data.startsWith("sk:cik:") && wiz2?.flow === "skill") {
-        wiz2.draft.icon_key = data.slice("sk:cik:".length);
+        const rawSel = data.slice("sk:cik:".length);
+        const idxNum = Number(rawSel);
+        const resolvedIcon = /^\d+$/.test(rawSel) && SKILL_ICON_MOTIFS[idxNum] ? SKILL_ICON_MOTIFS[idxNum].key : rawSel;
+        wiz2.draft.icon_key = resolvedIcon;
         wiz2.step = 6;
         reply(
-          `CREATE SKILL (Step 6/7) \xB7 Icon: ${String(wiz2.draft.icon_key)}
+          `CREATE SKILL (Step 6/7) \xB7 Icon: ${resolvedIcon}
 Choose Unlock Source:`,
           withNav(
             [
@@ -11701,7 +12148,7 @@ Unlock: Rank ${rk}`,
         return;
       }
       if (data === "sk:ok" && wiz2?.flow === "skill" && wiz2.draft.mode === "create") {
-        const res = adminCreateSkill(db, actor, wiz2.draft);
+        const res = adminCreateSkill(db, actor, { ...wiz2.draft, adminOverride: true });
         clearWizard();
         const page = formatSkillsPage(db, 1);
         reply(
@@ -11723,7 +12170,7 @@ ${page.text}` : `Create Skill failed: ${res.error}`,
         if (data === "sk:ep") {
           setWizard("skill", 21, { skillId, mode: "editParams" });
           reply(
-            "EDIT SKILL PARAMS \xB7 Send key=value pairs:\nExample: heal=4 core=2 targets=2 scope=ALL cd=0\nor stat=ATK boost=3 dur=DUEL / nerf=2",
+            "EDIT SKILL PARAMS \xB7 Send key=value pairs:\nExample: heal=4 playerHpHeal=2 cardDmg=2 playerHpDmg=1 atkBoost=3 defReduce=2 targets=2 scope=ALL cd=0",
             withNav([], { back: "menu:skills:1" })
           );
           return;
@@ -11731,7 +12178,7 @@ ${page.text}` : `Create Skill failed: ${res.error}`,
         if (data === "sk:et") {
           const cur = db.skill_registry?.[skillId];
           if (!cur) return;
-          adminEditSkill(db, actor, skillId, { type: cur.type === "NORMAL" ? "SPECIAL" : "NORMAL" });
+          adminEditSkill(db, actor, skillId, { type: cur.type === "NORMAL" ? "SPECIAL" : "NORMAL", adminOverride: true });
           const d = formatSkillDetail(db, skillId);
           reply(`Skill type toggled!
 
@@ -11753,7 +12200,7 @@ ${d.text}`, d.replyMarkup);
         }
         if (data.startsWith("sk:eek:")) {
           const ef = data.slice("sk:eek:".length);
-          adminEditSkill(db, actor, skillId, { effect_type: ef });
+          adminEditSkill(db, actor, skillId, { effect_type: ef, adminOverride: true });
           const d = formatSkillDetail(db, skillId);
           reply(`Effect updated to ${ef}!
 
@@ -11767,8 +12214,10 @@ ${d.text}`, d.replyMarkup);
           return;
         }
         if (data.startsWith("sk:eik:")) {
-          const key = data.slice("sk:eik:".length);
-          adminEditSkill(db, actor, skillId, { icon_key: key });
+          const rawSel = data.slice("sk:eik:".length);
+          const idxNum = Number(rawSel);
+          const key = /^\d+$/.test(rawSel) && SKILL_ICON_MOTIFS[idxNum] ? SKILL_ICON_MOTIFS[idxNum].key : rawSel;
+          adminEditSkill(db, actor, skillId, { icon_key: key, adminOverride: true });
           const d = formatSkillDetail(db, skillId);
           reply(`Icon updated to ${key}!
 
@@ -11790,7 +12239,7 @@ ${d.text}`, d.replyMarkup);
         }
         if (data.startsWith("sk:ecdv:")) {
           const sec = Number(data.slice("sk:ecdv:".length));
-          adminEditSkill(db, actor, skillId, { cooldown_seconds: sec });
+          adminEditSkill(db, actor, skillId, { cooldown_seconds: sec, adminOverride: true });
           const d = formatSkillDetail(db, skillId);
           reply(`Cooldown set to ${formatSkillCooldownDuration(sec)}!
 
@@ -11803,7 +12252,7 @@ ${d.text}`, d.replyMarkup);
             withNav(
               [
                 [btn("Phase 1 Clash", "sk:etrv:PHASE_1_AUTO_CLASH"), btn("Phase 2 Flex", "sk:etrv:PHASE_2_FLEX")],
-                [btn("Post-Clash", "sk:etrv:POST_CLASH"), btn("On Core Dmg", "sk:etrv:ON_CORE_DAMAGE")]
+                [btn("Post-Clash", "sk:etrv:POST_CLASH"), btn("On Player HP Dmg", "sk:etrv:ON_CORE_DAMAGE")]
               ],
               { back: "menu:skills:1" }
             )
@@ -11812,349 +12261,7 @@ ${d.text}`, d.replyMarkup);
         }
         if (data.startsWith("sk:etrv:")) {
           const tr = data.slice("sk:etrv:".length);
-          adminEditSkill(db, actor, skillId, { trigger_phase: tr });
-          const d = formatSkillDetail(db, skillId);
-          reply(`Trigger phase set to ${tr}!
-
-${d.text}`, d.replyMarkup);
-          return;
-        }
-        if (data === "sk:tg") {
-          const r = adminToggleSkill(db, actor, skillId);
-          const d = formatSkillDetail(db, skillId);
-          reply(r.ok ? `Active toggled!
-
-${d.text}` : `Failed: ${r.error}`, d.replyMarkup);
-          return;
-        }
-        if (data.startsWith("sk:g:")) {
-          const pg = Math.max(1, Number(data.slice("sk:g:".length)) || 1);
-          const pPage = adminGetPlayersPage(db, pg, 8);
-          const rows = pPage.players.map((p, i) => [btn(`${p.username} (${p.telegram_id})`, `sk:gs:${pg}:${i}`)]);
-          reply(
-            `GIFT SKILL '${skillId}' TO PLAYER`,
-            withNav(rows, { back: "menu:skills:1", page: pPage.page, totalPages: pPage.totalPages, pagePrefix: "sk:g:" })
-          );
-          return;
-        }
-        if (data.startsWith("sk:gs:")) {
-          const [, , pgStr, iStr] = data.split(":");
-          const pPage = adminGetPlayersPage(db, Number(pgStr) || 1, 8);
-          const p = pPage.players[Number(iStr) || 0];
-          if (!p) return;
-          const r = adminGiftSkillToPlayer(db, actor, { telegramId: p.telegram_id, skillId, adminOverride: true });
-          const d = formatSkillDetail(db, skillId);
-          reply(r.ok ? `Gifted ${r.data.skillName} to ${p.username} (Mailbox sent)!
-
-${d.text}` : `Gift failed: ${r.error}`, d.replyMarkup);
-          return;
-        }
-        if (data === "sk:dl") {
-          const r = adminDeleteSkill(db, actor, skillId, false);
-          if (r.ok) {
-            clearWizard();
-            const page = formatSkillsPage(db, 1);
-            reply(`Deleted skill '${skillId}'.
-
-${page.text}`, page.replyMarkup);
-          } else {
-            reply(`\u26A0\uFE0F ${r.error}`, withNav([[btn("\u{1F5D1} Force Delete Anyway", "sk:dlf")]], { back: "menu:skills:1" }));
-          }
-          return;
-        }
-        if (data === "sk:dlf") {
-          const r = adminDeleteSkill(db, actor, skillId, true);
-          clearWizard();
-          const page = formatSkillsPage(db, 1);
-          reply(r.ok ? `Deleted skill '${skillId}' (removed from ${r.data.ownerCount ?? 0} player(s)).
-
-${page.text}` : `Failed: ${r.error}`, page.replyMarkup);
-          return;
-        }
-      }
-      if (data === "menu:skills:1" || data.startsWith("sk:p:")) {
-        const pageNum = data === "menu:skills:1" ? 1 : Math.max(1, Number(data.slice("sk:p:".length)) || 1);
-        const view = formatSkillsPage(db, pageNum);
-        clearWizard();
-        reply(view.text, view.replyMarkup);
-        return;
-      }
-      if (data.startsWith("sk:s:")) {
-        const [, , pStr, iStr] = data.split(":");
-        const list = adminGetSkillsPage(db, Number(pStr) || 1, 6);
-        const picked = list.skills[Number(iStr) || 0];
-        if (!picked) return;
-        setWizard("skill", 0, { skillId: picked.skill_id, mode: "detail" });
-        const detail = formatSkillDetail(db, picked.skill_id);
-        reply(detail.text, detail.replyMarkup);
-        return;
-      }
-      if (data === "sk:new") {
-        setWizard("skill", 1, { mode: "create", target_count: 1, target_scope: "ALL", trigger_phase: "PHASE_2_FLEX", frequency: "ONCE_PER_DUEL", cooldown_seconds: 0 });
-        reply(
-          "CREATE SKILL (Step 1/7) \xB7 Choose Category:",
-          withNav([[btn("\u{1F4D8} Normal (Rank)", "sk:ct:NORMAL"), btn("\u{1F31F} Special (Quest/Gift)", "sk:ct:SPECIAL")]], { back: "menu:skills:1" })
-        );
-        return;
-      }
-      if (data.startsWith("sk:ct:") && wiz2?.flow === "skill") {
-        wiz2.draft.type = data.slice("sk:ct:".length);
-        wiz2.step = 2;
-        reply(
-          `CREATE SKILL (Step 2/7) \xB7 Type: ${String(wiz2.draft.type)}
-Reply with Skill Name (e.g., Astral Chalice):`,
-          withNav([], { back: "sk:new" })
-        );
-        return;
-      }
-      if (data.startsWith("sk:ce:") && wiz2?.flow === "skill") {
-        const ef = data.slice("sk:ce:".length);
-        wiz2.draft.effect_type = ef;
-        wiz2.draft.cooldown_seconds = ef === "STANCE_SWAP" ? 7200 : ef === "STANCE_NERF" ? 1800 : 0;
-        if (ef === "HEALING") {
-          wiz2.draft.heal_per_card = 3;
-          wiz2.draft.core_heal = 0;
-        } else if (ef === "BOOSTER") {
-          wiz2.draft.stat_type = "ATK";
-          wiz2.draft.boost_amount = 2;
-          wiz2.draft.duration = "PHASE";
-        } else if (ef === "STANCE_NERF") {
-          wiz2.draft.stat_type = "DEF";
-          wiz2.draft.reduction_amount = 2;
-          wiz2.draft.duration = "PHASE";
-        }
-        wiz2.step = 4;
-        reply(
-          `CREATE SKILL (Step 4/7) \xB7 Effect: ${ef}
-Configure params (or tap Next for Icon):`,
-          withNav(
-            [
-              [btn("1 Target", "sk:cp:tc:1"), btn("2 Targets", "sk:cp:tc:2"), btn("3 Targets", "sk:cp:tc:3")],
-              [btn("WAR", "sk:cp:sc:WARRIOR"), btn("SEN", "sk:cp:sc:SENTINEL"), btn("MAG", "sk:cp:sc:MAGE"), btn("ALL", "sk:cp:sc:ALL")],
-              ...ef === "BOOSTER" || ef === "STANCE_NERF" ? [[btn("Stat: ATK", "sk:cp:st:ATK"), btn("Stat: DEF", "sk:cp:st:DEF"), btn("Stat: HP", "sk:cp:st:HP")]] : [],
-              ...ef === "BOOSTER" ? [[btn("Dur: Phase", "sk:cp:du:PHASE"), btn("Dur: Duel", "sk:cp:du:DUEL")]] : [],
-              [btn("1\xD7/Duel", "sk:cp:fr:ONCE_PER_DUEL"), btn("1\xD7/Phase", "sk:cp:fr:ONCE_PER_PHASE")],
-              [btn("CD 0s", "sk:cp:cd:0"), btn("CD 30m", "sk:cp:cd:1800"), btn("CD 2h", "sk:cp:cd:7200")],
-              [btn("\u27A1\uFE0F Next: Choose Icon", "sk:cp:next")]
-            ],
-            { back: "menu:skills:1" }
-          )
-        );
-        return;
-      }
-      if (data.startsWith("sk:cp:") && wiz2?.flow === "skill") {
-        const parts = data.split(":");
-        const sub = parts[2];
-        const val = parts[3] ?? "";
-        if (sub === "tc") wiz2.draft.target_count = Number(val);
-        else if (sub === "sc") wiz2.draft.target_scope = val;
-        else if (sub === "st") wiz2.draft.stat_type = val;
-        else if (sub === "du") wiz2.draft.duration = val;
-        else if (sub === "fr") wiz2.draft.frequency = val;
-        else if (sub === "tr") wiz2.draft.trigger_phase = val;
-        else if (sub === "cd") wiz2.draft.cooldown_seconds = Number(val);
-        if (sub === "next") {
-          wiz2.step = 5;
-          const picker = buildSkillIconPickerRows(1, "sk:cik:", "sk:new");
-          reply(`CREATE SKILL (Step 5/7) \xB7 Pick Drawn Icon Motif (${picker.page}/${picker.totalPages}):`, picker.replyMarkup);
-          return;
-        }
-        const ef = String(wiz2.draft.effect_type ?? "HEALING");
-        reply(
-          `CREATE SKILL (Step 4/7) \xB7 ${String(wiz2.draft.name ?? "")} [${ef}]
-${wiz2.draft.target_count}\xD7 ${String(wiz2.draft.target_scope)} \xB7 ${String(wiz2.draft.frequency)} \xB7 CD ${formatSkillCooldownDuration(Number(wiz2.draft.cooldown_seconds ?? 0))}
-Tap numeric reply or continue:`,
-          withNav(
-            [
-              [btn("1 Target", "sk:cp:tc:1"), btn("2 Targets", "sk:cp:tc:2"), btn("3 Targets", "sk:cp:tc:3")],
-              [btn("WAR", "sk:cp:sc:WARRIOR"), btn("SEN", "sk:cp:sc:SENTINEL"), btn("MAG", "sk:cp:sc:MAGE"), btn("ALL", "sk:cp:sc:ALL")],
-              ...ef === "BOOSTER" || ef === "STANCE_NERF" ? [[btn("Stat: ATK", "sk:cp:st:ATK"), btn("Stat: DEF", "sk:cp:st:DEF"), btn("Stat: HP", "sk:cp:st:HP")]] : [],
-              [btn("CD 0s", "sk:cp:cd:0"), btn("CD 30m", "sk:cp:cd:1800"), btn("CD 2h", "sk:cp:cd:7200")],
-              [btn("\u27A1\uFE0F Next: Choose Icon", "sk:cp:next")]
-            ],
-            { back: "menu:skills:1" }
-          )
-        );
-        return;
-      }
-      if (data.startsWith("sk:ci:") && wiz2?.flow === "skill") {
-        const pg = Math.max(1, Number(data.slice("sk:ci:".length)) || 1);
-        const picker = buildSkillIconPickerRows(pg, "sk:cik:", "sk:new");
-        reply(`CREATE SKILL (Step 5/7) \xB7 Pick Drawn Icon Motif (${picker.page}/${picker.totalPages}):`, picker.replyMarkup);
-        return;
-      }
-      if (data.startsWith("sk:cik:") && wiz2?.flow === "skill") {
-        wiz2.draft.icon_key = data.slice("sk:cik:".length);
-        wiz2.step = 6;
-        reply(
-          `CREATE SKILL (Step 6/7) \xB7 Icon: ${String(wiz2.draft.icon_key)}
-Choose Unlock Source:`,
-          withNav(
-            [
-              [btn("\u{1F3C5} Rank E\u2013S Tier", "sk:cs:RANK"), btn("\u{1F4DC} Quest Reward", "sk:cs:QUEST")],
-              [btn("\u{1F311} Scenario Reward", "sk:cs:SCENARIO"), btn("\u{1F381} Admin Gift Only", "sk:cs:ADMIN_GIFT")]
-            ],
-            { back: "sk:ci:1" }
-          )
-        );
-        return;
-      }
-      if (data.startsWith("sk:cs:") && wiz2?.flow === "skill") {
-        const kind = data.slice("sk:cs:".length);
-        if (kind === "RANK") {
-          reply(
-            "CREATE SKILL (Step 6/7) \xB7 Pick Rank Tier:",
-            withNav(
-              [
-                ["E", "D", "C"].map((r) => btn(`Rank ${r}`, `sk:cr:${r}`)),
-                ["B", "A", "S"].map((r) => btn(`Rank ${r}`, `sk:cr:${r}`))
-              ],
-              { back: "sk:ci:1" }
-            )
-          );
-          return;
-        }
-        wiz2.draft.unlock_source = { kind };
-        wiz2.step = 7;
-        reply(
-          `CREATE SKILL \xB7 REVIEW & CONFIRM
-Name: ${String(wiz2.draft.name)}
-Type: ${String(wiz2.draft.type)} \xB7 Effect: ${String(wiz2.draft.effect_type)}
-Icon: ${String(wiz2.draft.icon_key)} \xB7 Targets: ${String(wiz2.draft.target_count)}\xD7 ${String(wiz2.draft.target_scope)}
-Cooldown: ${formatSkillCooldownDuration(Number(wiz2.draft.cooldown_seconds ?? 0))}
-Unlock: ${kind}`,
-          withNav([[btn("\u2705 Confirm Create Skill", "sk:ok")]], { back: "menu:skills:1" })
-        );
-        return;
-      }
-      if (data.startsWith("sk:cr:") && wiz2?.flow === "skill") {
-        const rk = data.slice("sk:cr:".length);
-        wiz2.draft.unlock_source = { kind: "RANK", rank: rk };
-        wiz2.step = 7;
-        reply(
-          `CREATE SKILL \xB7 REVIEW & CONFIRM
-Name: ${String(wiz2.draft.name)}
-Type: ${String(wiz2.draft.type)} \xB7 Effect: ${String(wiz2.draft.effect_type)}
-Icon: ${String(wiz2.draft.icon_key)} \xB7 Targets: ${String(wiz2.draft.target_count)}\xD7 ${String(wiz2.draft.target_scope)}
-Cooldown: ${formatSkillCooldownDuration(Number(wiz2.draft.cooldown_seconds ?? 0))}
-Unlock: Rank ${rk}`,
-          withNav([[btn("\u2705 Confirm Create Skill", "sk:ok")]], { back: "menu:skills:1" })
-        );
-        return;
-      }
-      if (data === "sk:ok" && wiz2?.flow === "skill" && wiz2.draft.mode === "create") {
-        const res = adminCreateSkill(db, actor, wiz2.draft);
-        clearWizard();
-        const page = formatSkillsPage(db, 1);
-        reply(
-          res.ok ? `Skill Created: ${res.data.skill.name} (${res.data.skill.skill_id})
-${getSkillEffectSummary(res.data.skill)}
-
-${page.text}` : `Create Skill failed: ${res.error}`,
-          page.replyMarkup
-        );
-        return;
-      }
-      if (wiz2?.flow === "skill" && wiz2.draft.skillId) {
-        const skillId = String(wiz2.draft.skillId);
-        if (data === "sk:en") {
-          setWizard("skill", 20, { skillId, mode: "editName" });
-          reply(`EDIT SKILL NAME \xB7 Send new name for '${skillId}':`, withNav([], { back: "menu:skills:1" }));
-          return;
-        }
-        if (data === "sk:ep") {
-          setWizard("skill", 21, { skillId, mode: "editParams" });
-          reply(
-            "EDIT SKILL PARAMS \xB7 Send key=value pairs:\nExample: heal=4 core=2 targets=2 scope=ALL cd=0\nor stat=ATK boost=3 dur=DUEL / nerf=2",
-            withNav([], { back: "menu:skills:1" })
-          );
-          return;
-        }
-        if (data === "sk:et") {
-          const cur = db.skill_registry?.[skillId];
-          if (!cur) return;
-          adminEditSkill(db, actor, skillId, { type: cur.type === "NORMAL" ? "SPECIAL" : "NORMAL" });
-          const d = formatSkillDetail(db, skillId);
-          reply(`Skill type toggled!
-
-${d.text}`, d.replyMarkup);
-          return;
-        }
-        if (data === "sk:ee") {
-          reply(
-            `EDIT EFFECT TYPE \xB7 ${skillId}`,
-            withNav(
-              [
-                [btn("\u{1F49A} Healing", "sk:eek:HEALING"), btn("\u{1F525} Booster", "sk:eek:BOOSTER")],
-                [btn("\u{1F504} Stance Swap", "sk:eek:STANCE_SWAP"), btn("\u{1F480} Stance Nerf", "sk:eek:STANCE_NERF")]
-              ],
-              { back: "menu:skills:1" }
-            )
-          );
-          return;
-        }
-        if (data.startsWith("sk:eek:")) {
-          const ef = data.slice("sk:eek:".length);
-          adminEditSkill(db, actor, skillId, { effect_type: ef });
-          const d = formatSkillDetail(db, skillId);
-          reply(`Effect updated to ${ef}!
-
-${d.text}`, d.replyMarkup);
-          return;
-        }
-        if (data.startsWith("sk:ei:")) {
-          const pg = Math.max(1, Number(data.slice("sk:ei:".length)) || 1);
-          const picker = buildSkillIconPickerRows(pg, "sk:eik:", "menu:skills:1");
-          reply(`EDIT ICON \xB7 ${skillId} (${picker.page}/${picker.totalPages})`, picker.replyMarkup);
-          return;
-        }
-        if (data.startsWith("sk:eik:")) {
-          const key = data.slice("sk:eik:".length);
-          adminEditSkill(db, actor, skillId, { icon_key: key });
-          const d = formatSkillDetail(db, skillId);
-          reply(`Icon updated to ${key}!
-
-${d.text}`, d.replyMarkup);
-          return;
-        }
-        if (data === "sk:ecd") {
-          reply(
-            `EDIT COOLDOWN \xB7 ${skillId}`,
-            withNav(
-              [
-                [btn("0s (None)", "sk:ecdv:0"), btn("15m", "sk:ecdv:900"), btn("30m", "sk:ecdv:1800")],
-                [btn("1h", "sk:ecdv:3600"), btn("2h", "sk:ecdv:7200"), btn("4h", "sk:ecdv:14400")]
-              ],
-              { back: "menu:skills:1" }
-            )
-          );
-          return;
-        }
-        if (data.startsWith("sk:ecdv:")) {
-          const sec = Number(data.slice("sk:ecdv:".length));
-          adminEditSkill(db, actor, skillId, { cooldown_seconds: sec });
-          const d = formatSkillDetail(db, skillId);
-          reply(`Cooldown set to ${formatSkillCooldownDuration(sec)}!
-
-${d.text}`, d.replyMarkup);
-          return;
-        }
-        if (data === "sk:etr") {
-          reply(
-            `EDIT TRIGGER PHASE \xB7 ${skillId}`,
-            withNav(
-              [
-                [btn("Phase 1 Clash", "sk:etrv:PHASE_1_AUTO_CLASH"), btn("Phase 2 Flex", "sk:etrv:PHASE_2_FLEX")],
-                [btn("Post-Clash", "sk:etrv:POST_CLASH"), btn("On Core Dmg", "sk:etrv:ON_CORE_DAMAGE")]
-              ],
-              { back: "menu:skills:1" }
-            )
-          );
-          return;
-        }
-        if (data.startsWith("sk:etrv:")) {
-          const tr = data.slice("sk:etrv:".length);
-          adminEditSkill(db, actor, skillId, { trigger_phase: tr });
+          adminEditSkill(db, actor, skillId, { trigger_phase: tr, adminOverride: true });
           const d = formatSkillDetail(db, skillId);
           reply(`Trigger phase set to ${tr}!
 
@@ -12664,17 +12771,38 @@ Choose Target:`,
         wiz2.step = 4;
         reply(
           `CREATE EFFECT (Step 4/4) \xB7 Target: ${target}
-Tap a preset parameter bundle (fairness bounds enforced), or reply with JSON:`,
+Choose a separate Player HP (Vessel) / Card HP (per card) / ATK / DEF modifier (or Custom Value with Admin Override):`,
           withNav(
             [
-              [btn("ATK +2", "ew:pm:atkBoost:2"), btn("ATK +3", "ew:pm:atkBoost:3")],
-              [btn("DEF +2", "ew:pm:defBoost:2"), btn("Shield +2", "ew:pm:shield:2")],
-              [btn("Core Heal +2", "ew:pm:coreHeal:2"), btn("Card Heal +2", "ew:pm:cardHeal:2")],
-              [btn("Drain +1", "ew:pm:hpDrain:1"), btn("Pierce 50%", "ew:pm:piercePct:50")],
-              [btn("Steal DEF 2", "ew:pm:stealDef:2"), btn("Shard +1", "ew:pm:onDeathAtkShard:1")]
+              [btn("\u{1FAC0} Player HP (Vessel) +2", "ew:pm:coreHeal:2"), btn("\u{1FAC0} Player HP (Vessel) -2", "ew:pm:playerHpDamage:2")],
+              [btn("\u{1F49A} Card HP (per card) +2", "ew:pm:cardHeal:2"), btn("\u{1F494} Card HP (per card) -2", "ew:pm:cardDamage:2")],
+              [btn("\u2694\uFE0F ATK Buff +2", "ew:pm:atkBoost:2"), btn("\u2B07\uFE0F ATK Reduce -2", "ew:pm:atkReduce:2")],
+              [btn("\u{1F6E1}\uFE0F DEF Buff +2", "ew:pm:defBoost:2"), btn("\u2B07\uFE0F DEF Reduce -2", "ew:pm:defReduce:2")],
+              [btn("\u{1F6E1}\uFE0F Shield +2", "ew:pm:shield:2"), btn("\u{1FA78} Drain ATK +1", "ew:pm:hpDrain:1")],
+              [btn("\u26A1 Pierce 50%", "ew:pm:piercePct:50"), btn("\u{1F9F2} Steal DEF 2", "ew:pm:stealDef:2")],
+              [btn("\u{1F480} Shard +1", "ew:pm:onDeathAtkShard:1"), btn("\u270F\uFE0F Custom Player HP #", "ew:cu:coreHeal")],
+              [btn("\u270F\uFE0F Custom Card HP #", "ew:cu:cardHeal"), btn("\u270F\uFE0F Custom ATK/DEF #", "ew:cu:atkBoost")]
             ],
             { back: "menu:createeffect" }
           )
+        );
+        return;
+      }
+      if (data.startsWith("ew:cu:") && wiz2?.flow === "createeffect") {
+        const key = data.slice("ew:cu:".length);
+        const labels = {
+          coreHeal: "Player HP (Vessel) Heal",
+          playerHpDamage: "Player HP (Vessel) Damage",
+          cardHeal: "Card HP (per card) Heal",
+          cardDamage: "Card HP (per card) Damage",
+          atkBoost: "ATK Buff",
+          defBoost: "DEF Buff"
+        };
+        wiz2.draft.customParamKey = key;
+        wiz2.step = 41;
+        reply(
+          `CREATE EFFECT \xB7 Enter a SINGLE integer >= 1 for ${labels[key] ?? key} (Admin Override \u2014 no caps):`,
+          withNav([], { back: "menu:createeffect" })
         );
         return;
       }
@@ -12684,6 +12812,7 @@ Tap a preset parameter bundle (fairness bounds enforced), or reply with JSON:`,
         if (!pKey || !Number.isFinite(val)) return;
         const params = { [pKey]: val };
         wiz2.draft.params = params;
+        wiz2.draft.adminOverride = true;
         wiz2.draft.description_template = wiz2.draft.description_template ?? `${String(wiz2.draft.name ?? "Custom Effect")}: ${pKey} ${val}`;
         wiz2.step = 5;
         reply(
@@ -12705,7 +12834,8 @@ Tap a preset parameter bundle (fairness bounds enforced), or reply with JSON:`,
           description_template: wiz2.draft.description_template,
           trigger_phase: wiz2.draft.trigger_phase,
           target: wiz2.draft.target,
-          params: wiz2.draft.params
+          params: wiz2.draft.params,
+          adminOverride: wiz2.draft.adminOverride ?? true
         });
         clearWizard();
         reply(
@@ -13238,6 +13368,31 @@ Choose Trigger Phase:`,
         );
         return;
       }
+      if (wiz.step === 41) {
+        const pKey = String(wiz.draft.customParamKey ?? "coreHeal");
+        if (!/^\d+$/.test(trimmed)) {
+          reply('Please send a SINGLE positive integer (e.g. "5"):');
+          return;
+        }
+        const val = Math.max(1, Number(trimmed));
+        const params = { [pKey]: val };
+        wiz.draft.params = params;
+        wiz.draft.adminOverride = true;
+        wiz.draft.description_template = wiz.draft.description_template ?? `${String(wiz.draft.name ?? "Custom Effect")}: ${pKey} ${val}`;
+        wiz.step = 5;
+        reply(
+          [
+            `CREATE EFFECT \xB7 CONFIRMATION SUMMARY (Admin Override)`,
+            `Name: ${String(wiz.draft.name ?? "Unnamed")}`,
+            `Phase: ${String(wiz.draft.trigger_phase ?? "PHASE_1_AUTO_CLASH")}`,
+            `Target: ${String(wiz.draft.target ?? "SELF_WARRIOR")}`,
+            `Params: ${JSON.stringify(params)}`,
+            `Description: ${String(wiz.draft.description_template)}`
+          ].join("\n"),
+          withNav([[btn("\u2705 Confirm Create Effect", "ew:ok")]], { back: "menu:createeffect" })
+        );
+        return;
+      }
       if (wiz.step === 4) {
         let params = {};
         try {
@@ -13246,7 +13401,7 @@ Choose Trigger Phase:`,
           reply('Invalid JSON. Send params JSON like {"atkBoost":2} or /cancel:');
           return;
         }
-        const res = adminCreateEffect(db, actor, { ...wiz.draft, params });
+        const res = adminCreateEffect(db, actor, { ...wiz.draft, params, adminOverride: true });
         clearWizard();
         reply(
           res.ok ? `Effect Registered!
@@ -13629,10 +13784,63 @@ Choose Effect Type:`,
         );
         return;
       }
+      if (wiz.step === 41 && wiz.draft.mode === "create") {
+        const field = String(wiz.draft.numericField ?? "heal_per_card");
+        if (!/^\d+$/.test(trimmed)) {
+          reply('Please send a SINGLE integer >= 0 (e.g. "5"):');
+          return;
+        }
+        const num = Number(trimmed);
+        wiz.draft[field] = num;
+        if (field === "player_hp_heal") wiz.draft.core_heal = num;
+        if (field === "atk_boost") {
+          wiz.draft.stat_type = "ATK";
+          wiz.draft.boost_amount = Math.max(1, num);
+        }
+        if (field === "def_boost") {
+          wiz.draft.stat_type = "DEF";
+          wiz.draft.boost_amount = Math.max(1, num);
+        }
+        if (field === "atk_reduce") {
+          wiz.draft.stat_type = "ATK";
+          wiz.draft.reduction_amount = Math.max(1, num);
+        }
+        if (field === "def_reduce") {
+          wiz.draft.stat_type = "DEF";
+          wiz.draft.reduction_amount = Math.max(1, num);
+        }
+        wiz.step = 4;
+        const ef = String(wiz.draft.effect_type ?? "HEALING");
+        reply(
+          `Saved ${field} = ${num}!
+
+CREATE SKILL (Step 4/7) \xB7 Tap another param or Next: Choose Icon:`,
+          withNav(
+            [
+              [btn("1 Target", "sk:cp:tc:1"), btn("2 Targets", "sk:cp:tc:2"), btn("3 Targets", "sk:cp:tc:3")],
+              [btn("All Allies", "sk:cp:sc:ALL"), btn("Enemy All", "sk:cp:sc:ENEMY_ALL")],
+              ...ef === "HEALING" ? [[btn("\u{1F49A} Card HP Heal #", "sk:np:heal_per_card"), btn("\u{1FAC0} Player HP Heal #", "sk:np:player_hp_heal")]] : ef === "BOOSTER" ? [[btn("\u2694\uFE0F ATK Buff #", "sk:np:atk_boost"), btn("\u{1F6E1}\uFE0F DEF Buff #", "sk:np:def_boost")]] : [[btn("\u2B07\uFE0F ATK Reduce #", "sk:np:atk_reduce"), btn("\u{1F6E1}\uFE0F DEF Reduce #", "sk:np:def_reduce")]],
+              [btn("\u27A1\uFE0F Next: Choose Icon", "sk:cp:next")]
+            ],
+            { back: "menu:skills:1" }
+          )
+        );
+        return;
+      }
       if (wiz.step === 4 && wiz.draft.mode === "create") {
         const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
         if (kvs.heal !== void 0) wiz.draft.heal_per_card = Number(kvs.heal);
-        if (kvs.core !== void 0) wiz.draft.core_heal = Number(kvs.core);
+        if (kvs.core !== void 0 || kvs.playerHpHeal !== void 0) {
+          const ph = Number(kvs.playerHpHeal ?? kvs.core);
+          wiz.draft.core_heal = ph;
+          wiz.draft.player_hp_heal = ph;
+        }
+        if (kvs.playerHpDmg !== void 0) wiz.draft.player_hp_damage = Number(kvs.playerHpDmg);
+        if (kvs.cardDmg !== void 0) wiz.draft.card_damage = Number(kvs.cardDmg);
+        if (kvs.atkBoost !== void 0) wiz.draft.atk_boost = Number(kvs.atkBoost);
+        if (kvs.defBoost !== void 0) wiz.draft.def_boost = Number(kvs.defBoost);
+        if (kvs.atkReduce !== void 0) wiz.draft.atk_reduce = Number(kvs.atkReduce);
+        if (kvs.defReduce !== void 0) wiz.draft.def_reduce = Number(kvs.defReduce);
         if (kvs.boost !== void 0) wiz.draft.boost_amount = Number(kvs.boost);
         if (kvs.nerf !== void 0) wiz.draft.reduction_amount = Number(kvs.nerf);
         if (kvs.targets !== void 0) wiz.draft.target_count = Number(kvs.targets);
@@ -13642,12 +13850,12 @@ Choose Effect Type:`,
         if (kvs.cd !== void 0) wiz.draft.cooldown_seconds = Number(kvs.cd);
         const picker = buildSkillIconPickerRows(1, "sk:cik:", "sk:new");
         wiz.step = 5;
-        reply(`Params saved! Step 5/7 \xB7 Pick Icon Motif:`, picker.replyMarkup);
+        reply(`Params saved! Step 5/7 \xB7 Pick Icon Motif (${picker.page}/${picker.totalPages}):`, picker.replyMarkup);
         return;
       }
       if (wiz.step === 20 && wiz.draft.skillId) {
         const skillId = String(wiz.draft.skillId);
-        const res = adminEditSkill(db, actor, skillId, { name: trimmed.slice(0, 40) });
+        const res = adminEditSkill(db, actor, skillId, { name: trimmed.slice(0, 40), adminOverride: true });
         setWizard("skill", 0, { skillId, mode: "detail" });
         const d = formatSkillDetail(db, skillId);
         reply(res.ok ? `Name updated!
@@ -13658,9 +13866,19 @@ ${d.text}` : `Edit failed: ${res.error}`, d.replyMarkup);
       if (wiz.step === 21 && wiz.draft.skillId) {
         const skillId = String(wiz.draft.skillId);
         const kvs = parseInlineKeyValues(trimmed.split(/\s+/));
-        const patch = {};
+        const patch = { adminOverride: true };
         if (kvs.heal !== void 0) patch.heal_per_card = Number(kvs.heal);
-        if (kvs.core !== void 0) patch.core_heal = Number(kvs.core);
+        if (kvs.core !== void 0 || kvs.playerHpHeal !== void 0) {
+          const ph = Number(kvs.playerHpHeal ?? kvs.core);
+          patch.core_heal = ph;
+          patch.player_hp_heal = ph;
+        }
+        if (kvs.playerHpDmg !== void 0) patch.player_hp_damage = Number(kvs.playerHpDmg);
+        if (kvs.cardDmg !== void 0) patch.card_damage = Number(kvs.cardDmg);
+        if (kvs.atkBoost !== void 0) patch.atk_boost = Number(kvs.atkBoost);
+        if (kvs.defBoost !== void 0) patch.def_boost = Number(kvs.defBoost);
+        if (kvs.atkReduce !== void 0) patch.atk_reduce = Number(kvs.atkReduce);
+        if (kvs.defReduce !== void 0) patch.def_reduce = Number(kvs.defReduce);
         if (kvs.boost !== void 0) patch.boost_amount = Number(kvs.boost);
         if (kvs.nerf !== void 0) patch.reduction_amount = Number(kvs.nerf);
         if (kvs.targets !== void 0) patch.target_count = Number(kvs.targets);
@@ -13880,6 +14098,8 @@ export {
   appendAdminAuditLog,
   appendLedgerEntry,
   applyColiseumOutcome,
+  applyFlexCardSwap,
+  applyFlexCardTribute,
   applyRequestedFormationSlots,
   applyStoreUnlockToPlayerRecord,
   autoAssignTimeoutFormation,
@@ -13951,5 +14171,7 @@ export {
   upsertPlayerLeaderboardEntry,
   validatePackConfig,
   validateTelegramInitData,
-  verifySessionToken
+  verifyBattleCardOwnership,
+  verifySessionToken,
+  verifySubmittedSlotOwnership
 };

@@ -56,10 +56,14 @@ export type EffectTarget =
 
 export interface EffectParams {
   atkBoost?: number;
+  atkReduce?: number;
   defBoost?: number;
+  defReduce?: number;
   hpDrain?: number;
   coreHeal?: number;
+  playerHpDamage?: number;
   cardHeal?: number;
+  cardDamage?: number;
   shield?: number;
   piercePct?: number;
   stealDef?: number;
@@ -382,14 +386,13 @@ export interface DuelSkillActivationRecord {
 
 const RAW_FALLBACK_CARDS: Omit<ArenaCard, 'maxHp' | 'currentHp'>[] = [
   {
-    id: 'h-igris',
-    name: 'No-Color Dog',
-    rarity: 'SHADOW',
-    atk: 6,
+    id: 'h-ember',
+    name: 'Ember Striker',
+    rarity: 'RARE',
+    atk: 5,
     def: 3,
     special: 'Double Attack',
-    penaltyTag: 'FROZEN -20%',
-    artSourceName: 'No-Color Dog',
+    artSourceName: 'Fang Wolf in a Tie',
   },
   {
     id: 'h-fang',
@@ -1637,6 +1640,97 @@ export function unassignRoleSlot(
   };
 }
 
+export function applyFlexCardSwap(
+  state: ColiseumDuelState,
+  opts: { reserveCardId: string; handCardId?: string | null },
+): { nextState: ColiseumDuelState; occupiedSlot: RoleSlot | null; error?: string } {
+  if (state.phase !== 'PLANNING') {
+    return { nextState: state, occupiedSlot: null, error: 'Cannot swap outside PLANNING phase.' };
+  }
+  const chosenFlex = state.playerReserve.find((c) => c.id === opts.reserveCardId);
+  if (!chosenFlex) {
+    return { nextState: state, occupiedSlot: null, error: 'Requested flex reserve card is not available.' };
+  }
+  const swapOutHandCard =
+    (opts.handCardId ? state.playerHand.find((c) => c.id === opts.handCardId) : undefined) ??
+    state.playerHand.find((c) => isCardAssignedToSlot(state.playerSlots, c.id) === null) ??
+    state.playerHand[0];
+
+  if (!swapOutHandCard) {
+    if (state.playerHand.length >= ACTIVE_HAND_LIMIT) {
+      return { nextState: state, occupiedSlot: null, error: 'No active hand card to swap with.' };
+    }
+    return {
+      nextState: {
+        ...state,
+        playerHand: [...state.playerHand, chosenFlex],
+        playerReserve: state.playerReserve.filter((c) => c.id !== chosenFlex.id),
+        selectedHandCardId: chosenFlex.id,
+        combatLog: [
+          `FLEX DRAW: ${chosenFlex.name.split(',')[0]} entered Active Hand!`,
+          state.combatLog[1],
+        ],
+      },
+      occupiedSlot: null,
+    };
+  }
+
+  const occupiedSlot = isCardAssignedToSlot(state.playerSlots, swapOutHandCard.id);
+  const nextSlots: FormationSlots = { ...state.playerSlots };
+  if (occupiedSlot) {
+    nextSlots[occupiedSlot] = chosenFlex;
+  }
+
+  return {
+    nextState: {
+      ...state,
+      playerSlots: nextSlots,
+      playerHand: state.playerHand.map((c) => (c.id === swapOutHandCard.id ? chosenFlex : c)),
+      playerReserve: [
+        ...state.playerReserve.filter((c) => c.id !== chosenFlex.id),
+        swapOutHandCard,
+      ],
+      selectedHandCardId: chosenFlex.id,
+      combatLog: [
+        occupiedSlot
+          ? `FLEX SWAP: ${chosenFlex.name.split(',')[0]} replaced ${swapOutHandCard.name.split(',')[0]} in ${occupiedSlot}!`
+          : `FLEX SWAP: ${chosenFlex.name.split(',')[0]} entered Active Hand!`,
+        state.combatLog[1],
+      ],
+    },
+    occupiedSlot,
+  };
+}
+
+export function applyFlexCardTribute(
+  state: ColiseumDuelState,
+  opts: { reserveCardId: string },
+): { nextState: ColiseumDuelState; healedPlayerHp: boolean; error?: string } {
+  if (state.phase !== 'PLANNING') {
+    return { nextState: state, healedPlayerHp: false, error: 'Cannot tribute outside PLANNING phase.' };
+  }
+  const chosenFlex = state.playerReserve.find((c) => c.id === opts.reserveCardId);
+  if (!chosenFlex) {
+    return { nextState: state, healedPlayerHp: false, error: 'Requested flex reserve card is not available.' };
+  }
+  const healedPlayerHp = state.playerHp < state.playerMaxHp;
+  return {
+    nextState: {
+      ...state,
+      playerHp: healedPlayerHp ? Math.min(state.playerMaxHp, state.playerHp + 1) : state.playerHp,
+      playerShield: healedPlayerHp ? state.playerShield : state.playerShield + 1,
+      playerReserve: state.playerReserve.filter((c) => c.id !== chosenFlex.id),
+      combatLog: [
+        healedPlayerHp
+          ? `FLEX TRIBUTE: ${chosenFlex.name.split(',')[0]} restored +1 Player HP!`
+          : `FLEX TRIBUTE: ${chosenFlex.name.split(',')[0]} granted +1 Guard Ward!`,
+        state.combatLog[1],
+      ],
+    },
+    healedPlayerHp,
+  };
+}
+
 export function autoFillFormation(state: ColiseumDuelState): ColiseumDuelState {
   if (state.phase !== 'PLANNING') return state;
   let working = state;
@@ -1873,7 +1967,7 @@ export function resolveFormationClash(
       triggeredEffects.push({
         side: 'PLAYER',
         badge: 'HEAL',
-        text: `+${pHeal} Core HP & +${2 + mageResonance + pMageFitBonus} Card HP`,
+        text: `+${pHeal} Player HP & +${2 + mageResonance + pMageFitBonus} Card HP`,
         tone: 'emerald',
       });
     } else if (pMage.special === 'Shield') {
@@ -1970,6 +2064,10 @@ export function resolveFormationClash(
   let oCustomPiercePct: number | null = null;
   let pCustomCardHeal = 0;
   let oCustomCardHeal = 0;
+  let pCustomCardDamage = 0;
+  let oCustomCardDamage = 0;
+  let pDirectPlayerDmgToOpp = 0;
+  let oDirectPlayerDmgToPlayer = 0;
   let pOnDeathAtkShard = 0;
   let oOnDeathAtkShard = 0;
   let pMythicRecoil = 0;
@@ -2028,6 +2126,19 @@ export function resolveFormationClash(
         else oWarriorBuff += p.atkBoost;
       }
     }
+    if (p.atkReduce) {
+      if (eff.target === 'ENEMY' || eff.target === 'BOTH') {
+        if (side === 'PLAYER') oWarriorBuff -= p.atkReduce;
+        else pWarriorBuff -= p.atkReduce;
+      }
+      if (eff.target !== 'ENEMY') {
+        if (side === 'PLAYER' && eff.target === 'BOTH') pWarriorBuff -= p.atkReduce;
+        else if (eff.target !== 'BOTH') {
+          if (side === 'PLAYER') oWarriorBuff -= p.atkReduce;
+          else pWarriorBuff -= p.atkReduce;
+        }
+      }
+    }
     if (p.defBoost) {
       if (eff.target === 'ENEMY') {
         if (side === 'PLAYER') oSentinelBuff += p.defBoost;
@@ -2036,6 +2147,10 @@ export function resolveFormationClash(
         if (side === 'PLAYER') pSentinelBuff += p.defBoost;
         else oSentinelBuff += p.defBoost;
       }
+    }
+    if (p.defReduce) {
+      if (side === 'PLAYER') oSentinelBuff -= p.defReduce;
+      else pSentinelBuff -= p.defReduce;
     }
     if (p.shield) {
       if (side === 'PLAYER') {
@@ -2050,9 +2165,17 @@ export function resolveFormationClash(
       if (side === 'PLAYER') pHeal += p.coreHeal;
       else oHeal += p.coreHeal;
     }
+    if (p.playerHpDamage) {
+      if (side === 'PLAYER') pDirectPlayerDmgToOpp += p.playerHpDamage;
+      else oDirectPlayerDmgToPlayer += p.playerHpDamage;
+    }
     if (p.cardHeal) {
       if (side === 'PLAYER') pCustomCardHeal += p.cardHeal;
       else oCustomCardHeal += p.cardHeal;
+    }
+    if (p.cardDamage) {
+      if (side === 'PLAYER') oCustomCardDamage += p.cardDamage;
+      else pCustomCardDamage += p.cardDamage;
     }
     if (p.hpDrain) {
       if (side === 'PLAYER') {
@@ -2083,8 +2206,8 @@ export function resolveFormationClash(
       else oWarriorBuff += p.chainBonus;
     }
     if (p.piercePct && p.piercePct > 0) {
-      if (side === 'PLAYER') pCustomPiercePct = Math.max(pCustomPiercePct ?? 0, Math.min(75, p.piercePct));
-      else oCustomPiercePct = Math.max(oCustomPiercePct ?? 0, Math.min(75, p.piercePct));
+      if (side === 'PLAYER') pCustomPiercePct = Math.max(pCustomPiercePct ?? 0, Math.min(90, p.piercePct));
+      else oCustomPiercePct = Math.max(oCustomPiercePct ?? 0, Math.min(90, p.piercePct));
     }
     if (p.recoil) {
       if (side === 'PLAYER') pMythicRecoil += p.recoil;
@@ -2336,8 +2459,8 @@ export function resolveFormationClash(
   const pUnabsorbedMageOverflow = !oMage && pBreakthroughToMage > 0 ? Math.max(1, Math.floor(pBreakthroughToMage / 2)) : 0;
   const oUnabsorbedMageOverflow = !pMage && oBreakthroughToMage > 0 ? Math.max(1, Math.floor(oBreakthroughToMage / 2)) : 0;
 
-  const totalCoreDamageToOpponent = pCoreBreakthrough + pMageCoreDmg + pUnabsorbedMageOverflow + oMythicRecoil + pOnDeathCoreBonus;
-  const totalCoreDamageToPlayer = oCoreBreakthrough + oMageCoreDmg + oUnabsorbedMageOverflow + pMythicRecoil + oOnDeathCoreBonus;
+  const totalCoreDamageToOpponent = pCoreBreakthrough + pMageCoreDmg + pUnabsorbedMageOverflow + oMythicRecoil + pOnDeathCoreBonus + pDirectPlayerDmgToOpp;
+  const totalCoreDamageToPlayer = oCoreBreakthrough + oMageCoreDmg + oUnabsorbedMageOverflow + pMythicRecoil + oOnDeathCoreBonus + oDirectPlayerDmgToPlayer;
 
   const playerRemainingScore =
     pWarAfterHp + pSenAfterHp + pMageAfterHp + totalCoreDamageToOpponent * 4;
@@ -2351,8 +2474,8 @@ export function resolveFormationClash(
         ? 'OPPONENT'
         : 'DRAW';
 
-  const pHealCardBonus = (pMage && cardHasActiveEffect(pMage) && pMage.special === 'Heal' ? 2 + mageResonance + pMageFitBonus : 0) + pCustomCardHeal;
-  const oHealCardBonus = (oMage && cardHasActiveEffect(oMage) && oMage.special === 'Heal' ? 2 + oMageFitBonus : 0) + oCustomCardHeal;
+  const pHealCardBonus = (pMage && cardHasActiveEffect(pMage) && pMage.special === 'Heal' ? 2 + mageResonance + pMageFitBonus : 0) + pCustomCardHeal - pCustomCardDamage;
+  const oHealCardBonus = (oMage && cardHasActiveEffect(oMage) && oMage.special === 'Heal' ? 2 + oMageFitBonus : 0) + oCustomCardHeal - oCustomCardDamage;
 
   const buildPostClashCard = (
     card: ArenaCard | null,
@@ -2363,7 +2486,7 @@ export function resolveFormationClash(
     isExposed: boolean,
   ): ArenaCard | null => {
     if (!card) return null;
-    const healedHp = rawAfterHp <= 0 ? 0 : Math.min(card.maxHp, rawAfterHp + healBonus);
+    const healedHp = rawAfterHp <= 0 ? 0 : Math.max(0, Math.min(card.maxHp, rawAfterHp + healBonus));
     const defeated = healedHp <= 0;
     const tags: string[] = [];
     if (card.penaltyTag) tags.push(card.penaltyTag);
@@ -2625,9 +2748,9 @@ export function resolveFormationClash(
   const line1 = pFormulaLine;
   const line2 =
     clashWinner === 'PLAYER'
-      ? `Survivors hold board! ${newOppGraveEntries.length > 0 ? `${state.opponentName} lost ${newOppGraveEntries.length} card(s).` : `${state.opponentName} took -${totalCoreDamageToOpponent} Core HP.`}`
+      ? `Survivors hold board! ${newOppGraveEntries.length > 0 ? `${state.opponentName} lost ${newOppGraveEntries.length} card(s).` : `${state.opponentName} took -${totalCoreDamageToOpponent} Player HP.`}`
       : clashWinner === 'OPPONENT'
-        ? `Formation battered (${newPlayerGraveEntries.length} shattered to Graveyard). Took -${totalCoreDamageToPlayer} Core.`
+        ? `Formation battered (${newPlayerGraveEntries.length} shattered to Graveyard). Took -${totalCoreDamageToPlayer} Player HP.`
         : `Deadlocked Clash! Surviving cards remain on board.`;
 
   const prePlayerFormation: FormationSlots = {
@@ -3168,9 +3291,27 @@ export function activateSkillInDuel(
   }
 
   const maxTargets = Math.max(1, Math.min(3, skill.target_count || 1));
-  const matchesScope = (card: ArenaCard) => {
-    if (skill.target_scope === 'ALL') return true;
-    return getNativeRoleSlot(card) === skill.target_scope;
+  const matchesFriendlyScope = (card: ArenaCard, slotRole?: RoleSlot) => {
+    if (skill.target_scope === 'ALL' || skill.target_scope === 'SELF') return true;
+    if (skill.target_scope === 'WARRIOR_SENTINEL') {
+      return (
+        slotRole === 'WARRIOR' ||
+        slotRole === 'SENTINEL' ||
+        getNativeRoleSlot(card) === 'WARRIOR' ||
+        getNativeRoleSlot(card) === 'SENTINEL'
+      );
+    }
+    if (skill.target_scope === 'WARRIOR' || skill.target_scope === 'SENTINEL' || skill.target_scope === 'MAGE') {
+      return slotRole === skill.target_scope || getNativeRoleSlot(card) === skill.target_scope;
+    }
+    return true;
+  };
+  const matchesEnemyScope = (card: ArenaCard, slotRole?: RoleSlot) => {
+    if (skill.target_scope === 'ENEMY_ALL' || skill.target_scope === 'ALL') return true;
+    if (skill.target_scope === 'ENEMY_WARRIOR') return slotRole === 'WARRIOR' || getNativeRoleSlot(card) === 'WARRIOR';
+    if (skill.target_scope === 'ENEMY_SENTINEL') return slotRole === 'SENTINEL' || getNativeRoleSlot(card) === 'SENTINEL';
+    if (skill.target_scope === 'ENEMY_MAGE') return slotRole === 'MAGE' || getNativeRoleSlot(card) === 'MAGE';
+    return true;
   };
 
   const collectFriendlyCandidates = (): ArenaCard[] => {
@@ -3178,13 +3319,13 @@ export function activateSkillInDuel(
     const out: ArenaCard[] = [];
     for (const r of ROLE_SLOTS) {
       const c = state.playerSlots[r];
-      if (c && !seen.has(c.id) && matchesScope(c)) {
+      if (c && !seen.has(c.id) && matchesFriendlyScope(c, r)) {
         seen.add(c.id);
         out.push(c);
       }
     }
     for (const c of state.playerHand) {
-      if (!seen.has(c.id) && matchesScope(c)) {
+      if (!seen.has(c.id) && matchesFriendlyScope(c)) {
         seen.add(c.id);
         out.push(c);
       }
@@ -3194,9 +3335,31 @@ export function activateSkillInDuel(
 
   const pickFriendlyTargets = (): ArenaCard[] => {
     const pool = collectFriendlyCandidates();
+    const limit = skill.target_scope === 'SELF' ? 1 : maxTargets;
     const reqIds = (input.friendlyCardIds ?? []).filter((id) => pool.some((c) => c.id === id));
     if (reqIds.length > 0) {
-      return reqIds.slice(0, maxTargets).map((id) => pool.find((c) => c.id === id)!);
+      return reqIds.slice(0, limit).map((id) => pool.find((c) => c.id === id)!);
+    }
+    return pool.slice(0, limit);
+  };
+
+  const collectEnemyCandidates = (): ArenaCard[] => {
+    const out: ArenaCard[] = [];
+    for (const r of ROLE_SLOTS) {
+      const c = state.opponentSlots[r];
+      if (c && matchesEnemyScope(c, r)) out.push(c);
+    }
+    return out;
+  };
+
+  const pickEnemyTargets = (): ArenaCard[] => {
+    const pool = collectEnemyCandidates();
+    if (input.enemyCardId) {
+      const exact = pool.find((c) => c.id === input.enemyCardId);
+      if (exact) return [exact];
+    }
+    if (input.enemySlotRole && state.opponentSlots[input.enemySlotRole]) {
+      return [state.opponentSlots[input.enemySlotRole]!];
     }
     return pool.slice(0, maxTargets);
   };
@@ -3215,12 +3378,13 @@ export function activateSkillInDuel(
   const nextUsedDuel = usedDuel.includes(skill.skill_id) ? usedDuel : [...usedDuel, skill.skill_id];
   const nextUsedPhase = usedPhase.includes(skill.skill_id) ? usedPhase : [...usedPhase, skill.skill_id];
 
-  // A. HEALING SKILL
+  // A. HEALING SKILL (Card HP heal + separate Player HP (Vessel) heal + optional enemy Player HP damage)
   if (skill.effect_type === 'HEALING') {
     const targets = pickFriendlyTargets();
-    const coreHeal = Math.max(0, Math.min(12, Math.floor(skill.core_heal ?? 0)));
-    const healAmt = Math.max(0, Math.min(20, Math.floor(skill.heal_per_card ?? 0)));
-    if (targets.length === 0 && coreHeal === 0) {
+    const playerHpHeal = Math.max(0, Math.floor(skill.player_hp_heal ?? skill.core_heal ?? 0));
+    const healAmt = Math.max(0, Math.floor(skill.heal_per_card ?? 0));
+    const oppPlayerDmg = Math.max(0, Math.floor(skill.player_hp_damage ?? 0));
+    if (targets.length === 0 && playerHpHeal === 0 && oppPlayerDmg === 0) {
       return { ok: false, error: 'No eligible friendly target to heal.', nextDuel: state };
     }
     const targetSet = new Set(targets.map((t) => t.id));
@@ -3231,8 +3395,9 @@ export function activateSkillInDuel(
       if (nextHp > c.currentHp) healedCount += 1;
       return { ...c, currentHp: nextHp };
     });
-    const nextCoreHp = Math.min(state.playerMaxHp, state.playerHp + coreHeal);
-    const plaque = healAmt > 0 ? `+${healAmt} HP` : `+${coreHeal} CORE`;
+    const nextPlayerHp = Math.min(state.playerMaxHp, state.playerHp + playerHpHeal);
+    const nextOppHp = Math.max(0, state.opponentHp - oppPlayerDmg);
+    const plaque = healAmt > 0 ? `+${healAmt} CARD HP` : `+${playerHpHeal} PLAYER HP`;
     const activation: DuelSkillActivationRecord = {
       id: `skact-${nowMs}-${skill.skill_id}`,
       skillId: skill.skill_id,
@@ -3243,7 +3408,7 @@ export function activateSkillInDuel(
       tone: 'emerald',
       targetCardIds: Array.from(targetSet),
       cooldownStartedSec,
-      summary: `Healed ${healedCount || targets.length} ally (+${healAmt} HP)${coreHeal > 0 ? ` · +${coreHeal} Core` : ''}`,
+      summary: `Healed ${healedCount || targets.length} card (+${healAmt} Card HP)${playerHpHeal > 0 ? ` · +${playerHpHeal} Player HP` : ''}${oppPlayerDmg > 0 ? ` · -${oppPlayerDmg} Enemy Player HP` : ''}`,
       timestamp: nowMs,
     };
     return {
@@ -3253,7 +3418,8 @@ export function activateSkillInDuel(
       nextDuel: {
         ...state,
         ...mapped,
-        playerHp: nextCoreHp,
+        playerHp: nextPlayerHp,
+        opponentHp: nextOppHp,
         usedSkillIdsDuel: nextUsedDuel,
         usedSkillIdsPhase: nextUsedPhase,
         lastSkillActivation: activation,
@@ -3262,14 +3428,17 @@ export function activateSkillInDuel(
     };
   }
 
-  // B. BOOSTER SKILL
+  // B. BOOSTER SKILL (ATK/DEF/Card HP boosts + optional Player HP heal)
   if (skill.effect_type === 'BOOSTER') {
     const targets = pickFriendlyTargets();
-    if (targets.length === 0) {
+    const playerHpHeal = Math.max(0, Math.floor(skill.player_hp_heal ?? skill.core_heal ?? 0));
+    if (targets.length === 0 && playerHpHeal === 0) {
       return { ok: false, error: 'No eligible friendly target to boost.', nextDuel: state };
     }
     const stat: SkillBoostStat = skill.stat_type ?? 'ATK';
-    const boostAmt = Math.max(1, Math.min(10, Math.floor(skill.boost_amount ?? 1)));
+    const atkDelta = Math.max(0, Math.floor(skill.atk_boost ?? (stat === 'ATK' ? (skill.boost_amount ?? 1) : 0)));
+    const defDelta = Math.max(0, Math.floor(skill.def_boost ?? (stat === 'DEF' ? (skill.boost_amount ?? 1) : 0)));
+    const hpDelta = Math.max(0, Math.floor((stat === 'HP' ? (skill.boost_amount ?? 1) : 0) + (skill.heal_per_card ?? 0)));
     const targetSet = new Set(targets.map((t) => t.id));
     const newBuffs: TempSkillStatBuff[] = [];
     const recordedBuffIds = new Set<string>();
@@ -3277,21 +3446,22 @@ export function activateSkillInDuel(
       if (!targetSet.has(c.id)) return c;
       if (!recordedBuffIds.has(c.id)) {
         recordedBuffIds.add(c.id);
-        newBuffs.push({
-          cardId: c.id,
-          side: 'PLAYER',
-          stat,
-          delta: boostAmt,
-          duration: skill.duration,
-          skillId: skill.skill_id,
-          skillName: skill.name,
-        });
+        if (atkDelta > 0) newBuffs.push({ cardId: c.id, side: 'PLAYER', stat: 'ATK', delta: atkDelta, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+        if (defDelta > 0) newBuffs.push({ cardId: c.id, side: 'PLAYER', stat: 'DEF', delta: defDelta, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+        if (hpDelta > 0) newBuffs.push({ cardId: c.id, side: 'PLAYER', stat: 'HP', delta: hpDelta, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
       }
-      if (stat === 'ATK') return { ...c, atk: c.atk + boostAmt };
-      if (stat === 'DEF') return { ...c, def: c.def + boostAmt };
-      return { ...c, currentHp: Math.min(c.maxHp + boostAmt, c.currentHp + boostAmt) };
+      return {
+        ...c,
+        atk: c.atk + atkDelta,
+        def: c.def + defDelta,
+        currentHp: hpDelta > 0 ? Math.min(c.maxHp + hpDelta, c.currentHp + hpDelta) : c.currentHp,
+      };
     });
-    const plaque = `+${boostAmt} ${stat}`;
+    const plaqueParts: string[] = [];
+    if (atkDelta > 0) plaqueParts.push(`+${atkDelta} ATK`);
+    if (defDelta > 0) plaqueParts.push(`+${defDelta} DEF`);
+    if (hpDelta > 0) plaqueParts.push(`+${hpDelta} HP`);
+    const plaque = plaqueParts.join(' ') || `+${skill.boost_amount ?? 1} ${stat}`;
     const activation: DuelSkillActivationRecord = {
       id: `skact-${nowMs}-${skill.skill_id}`,
       skillId: skill.skill_id,
@@ -3302,7 +3472,7 @@ export function activateSkillInDuel(
       tone: 'amber',
       targetCardIds: Array.from(targetSet),
       cooldownStartedSec,
-      summary: `${plaque} on ${targets.length} ally (${skill.duration === 'DUEL' ? 'Duel' : 'Phase'})`,
+      summary: `${plaque} on ${targets.length} card (${skill.duration === 'DUEL' ? 'Duel' : 'Phase'})${playerHpHeal > 0 ? ` · +${playerHpHeal} Player HP` : ''}`,
       timestamp: nowMs,
     };
     return {
@@ -3312,6 +3482,7 @@ export function activateSkillInDuel(
       nextDuel: {
         ...state,
         ...mapped,
+        playerHp: Math.min(state.playerMaxHp, state.playerHp + playerHpHeal),
         usedSkillIdsDuel: nextUsedDuel,
         usedSkillIdsPhase: nextUsedPhase,
         tempStatBuffs: [...(state.tempStatBuffs ?? []), ...newBuffs],
@@ -3367,37 +3538,59 @@ export function activateSkillInDuel(
     };
   }
 
-  // C2. STANCE II — NERF
-  const enemyCandidates = ROLE_SLOTS.map((r) => state.opponentSlots[r]).filter(
-    (c): c is ArenaCard => c !== null,
-  );
-  const targetEnemy =
-    enemyCandidates.find((c) => c.id === input.enemyCardId) ??
-    (input.enemySlotRole ? state.opponentSlots[input.enemySlotRole] : null) ??
-    enemyCandidates[0] ??
-    null;
-  if (!targetEnemy) {
+  // C2. STANCE II — NERF / DRAIN / DIRECT PLAYER OR CARD HP DAMAGE
+  const enemyTargets = pickEnemyTargets();
+  const enemyPlayerDmg = Math.max(0, Math.floor(skill.player_hp_damage ?? 0));
+  if (enemyTargets.length === 0 && enemyPlayerDmg === 0) {
     return { ok: false, error: 'No enemy card on the board to nerf.', nextDuel: state };
   }
+  const enemyTargetIds = new Set(enemyTargets.map((t) => t.id));
   const stat: SkillBoostStat = input.nerfStat ?? skill.stat_type ?? 'DEF';
-  const reduction = Math.max(1, Math.min(10, Math.floor(skill.reduction_amount ?? 2)));
-  const appliedDelta =
-    stat === 'ATK'
-      ? Math.max(0, targetEnemy.atk - Math.max(1, targetEnemy.atk - reduction))
-      : stat === 'DEF'
-        ? Math.max(0, targetEnemy.def - Math.max(0, targetEnemy.def - reduction))
-        : Math.max(0, targetEnemy.currentHp - Math.max(1, targetEnemy.currentHp - reduction));
+  const atkRed = Math.max(0, Math.floor(skill.atk_reduce ?? (input.nerfStat === 'ATK' || (!skill.atk_reduce && !skill.def_reduce && !skill.card_damage && stat === 'ATK') ? (skill.reduction_amount ?? 2) : 0)));
+  const defRed = Math.max(0, Math.floor(skill.def_reduce ?? (input.nerfStat === 'DEF' || (!skill.atk_reduce && !skill.def_reduce && !skill.card_damage && stat === 'DEF') ? (skill.reduction_amount ?? 2) : 0)));
+  const cardDmg = Math.max(0, Math.floor(skill.card_damage ?? (input.nerfStat === 'HP' || (!skill.atk_reduce && !skill.def_reduce && !skill.card_damage && stat === 'HP') ? (skill.reduction_amount ?? 2) : 0)));
+  const drainAtk = Math.max(0, Math.floor(skill.drain_atk ?? 0));
+  const stealDef = Math.max(0, Math.floor(skill.steal_def ?? 0));
+  const recordedBuffs: TempSkillStatBuff[] = [];
+
   const applyNerf = (c: ArenaCard | null): ArenaCard | null => {
-    if (!c || c.id !== targetEnemy.id) return c;
-    if (stat === 'ATK') {
-      return { ...c, atk: Math.max(1, c.atk - appliedDelta) };
-    }
-    if (stat === 'DEF') {
-      return { ...c, def: Math.max(0, c.def - appliedDelta) };
-    }
-    return { ...c, currentHp: Math.max(1, c.currentHp - appliedDelta) };
+    if (!c || !enemyTargetIds.has(c.id)) return c;
+    const totalAtkDrop = atkRed + drainAtk;
+    const totalDefDrop = defRed + stealDef;
+    const actualAtkDrop = Math.min(Math.max(0, c.atk - 1), totalAtkDrop);
+    const actualDefDrop = Math.min(c.def, totalDefDrop);
+    const nextHp = cardDmg > 0 ? Math.max(1, c.currentHp - cardDmg) : c.currentHp;
+    const actualCardHpDrop = c.currentHp - nextHp;
+    if (actualAtkDrop > 0) recordedBuffs.push({ cardId: c.id, side: 'OPPONENT', stat: 'ATK', delta: -actualAtkDrop, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+    if (actualDefDrop > 0) recordedBuffs.push({ cardId: c.id, side: 'OPPONENT', stat: 'DEF', delta: -actualDefDrop, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+    if (actualCardHpDrop > 0) recordedBuffs.push({ cardId: c.id, side: 'OPPONENT', stat: 'HP', delta: -actualCardHpDrop, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+    return {
+      ...c,
+      atk: Math.max(1, c.atk - actualAtkDrop),
+      def: Math.max(0, c.def - actualDefDrop),
+      currentHp: nextHp,
+    };
   };
-  const plaque = `-${appliedDelta} ${stat}`;
+
+  // Optional Drain ATK / Steal DEF transfer to friendly Warrior/Sentinel
+  let nextPlayerSlots = { ...state.playerSlots };
+  const playerWarrior = nextPlayerSlots.WARRIOR;
+  if (drainAtk > 0 && playerWarrior) {
+    nextPlayerSlots = { ...nextPlayerSlots, WARRIOR: { ...playerWarrior, atk: playerWarrior.atk + drainAtk } };
+    recordedBuffs.push({ cardId: playerWarrior.id, side: 'PLAYER', stat: 'ATK', delta: drainAtk, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+  }
+  const playerSentinel = nextPlayerSlots.SENTINEL;
+  if (stealDef > 0 && playerSentinel) {
+    nextPlayerSlots = { ...nextPlayerSlots, SENTINEL: { ...playerSentinel, def: playerSentinel.def + stealDef } };
+    recordedBuffs.push({ cardId: playerSentinel.id, side: 'PLAYER', stat: 'DEF', delta: stealDef, duration: skill.duration, skillId: skill.skill_id, skillName: skill.name });
+  }
+
+  const plaqueParts: string[] = [];
+  if (atkRed > 0) plaqueParts.push(`-${atkRed} ATK`);
+  if (defRed > 0) plaqueParts.push(`-${defRed} DEF`);
+  if (cardDmg > 0) plaqueParts.push(`-${cardDmg} Card HP`);
+  if (enemyPlayerDmg > 0) plaqueParts.push(`-${enemyPlayerDmg} Player HP`);
+  const plaque = plaqueParts.join(' ') || `-${skill.reduction_amount ?? 2} ${stat}`;
   const activation: DuelSkillActivationRecord = {
     id: `skact-${nowMs}-${skill.skill_id}`,
     skillId: skill.skill_id,
@@ -3406,9 +3599,9 @@ export function activateSkillInDuel(
     iconKey: skill.icon_key,
     plaque,
     tone: 'crimson',
-    targetCardIds: [targetEnemy.id],
+    targetCardIds: Array.from(enemyTargetIds),
     cooldownStartedSec,
-    summary: `${targetEnemy.name} ${plaque} (${skill.duration === 'DUEL' ? 'Duel' : 'Phase'})`,
+    summary: `${enemyTargets.map((t) => t.name).join(', ') || 'Enemy'} ${plaque} (${skill.duration === 'DUEL' ? 'Duel' : 'Phase'})`,
     timestamp: nowMs,
   };
   return {
@@ -3417,28 +3610,16 @@ export function activateSkillInDuel(
     activation,
     nextDuel: {
       ...state,
+      playerSlots: nextPlayerSlots,
       opponentSlots: {
         WARRIOR: applyNerf(state.opponentSlots.WARRIOR),
         SENTINEL: applyNerf(state.opponentSlots.SENTINEL),
         MAGE: applyNerf(state.opponentSlots.MAGE),
       },
+      opponentHp: Math.max(0, state.opponentHp - enemyPlayerDmg),
       usedSkillIdsDuel: nextUsedDuel,
       usedSkillIdsPhase: nextUsedPhase,
-      tempStatBuffs:
-        appliedDelta > 0
-          ? [
-              ...(state.tempStatBuffs ?? []),
-              {
-                cardId: targetEnemy.id,
-                side: 'OPPONENT',
-                stat,
-                delta: -appliedDelta,
-                duration: skill.duration,
-                skillId: skill.skill_id,
-                skillName: skill.name,
-              },
-            ]
-          : state.tempStatBuffs,
+      tempStatBuffs: [...(state.tempStatBuffs ?? []), ...recordedBuffs],
       lastSkillActivation: activation,
       combatLog: [`${skill.name}: ${activation.summary}`, state.combatLog[0]],
     },

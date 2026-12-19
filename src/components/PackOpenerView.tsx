@@ -672,28 +672,24 @@ export const PackOpenerView: React.FC<{
       data-testid="pack-opener-screen"
       data-engine="pure-svg-2d"
       data-pack-stage={stage}
-      className="rpg-contain absolute inset-0 bottom-[58px] z-40 flex flex-col justify-between overflow-hidden animate-window-enter select-none"
-      style={{
-        background:
-          'radial-gradient(ellipse 85% 44% at 22% 14%, rgba(245, 185, 74, 0.2), transparent 68%), radial-gradient(ellipse 85% 48% at 84% 84%, rgba(242, 107, 122, 0.2), transparent 70%), linear-gradient(180deg, #141117 0%, #1C1422 100%)',
-      }}
+      className="realm-abyssal-rift rpg-contain absolute inset-0 bottom-[64px] z-40 flex flex-col justify-between overflow-hidden animate-window-enter select-none"
     >
-      {/* Top Warm Collectible Header */}
-      <header className="shrink-0 mx-3 mt-2.5 df-capsule rounded-[22px] px-3 py-1.5 flex items-center justify-between gap-2">
+      {/* Top Apple Collectible Header */}
+      <header className="shrink-0 mx-3.5 mt-3 apple-card rounded-[26px] px-4 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <span
             className="w-2.5 h-2.5 rotate-45 bg-[#F5B94A] border border-[#FFF6E9] shrink-0"
             aria-hidden="true"
           />
-          <span className="rpg-engraved-title text-[11px] font-black tracking-[0.2em] text-[#FFD479] uppercase truncate">
-            SUMMON SANCTUARY
+          <span className="text-[13px] font-extrabold tracking-tight text-[#F5B94A] truncate">
+            Summon Sanctuary
           </span>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="df-mini-well h-7 px-2.5 rounded-full flex items-center gap-1.5">
+          <div className="h-8 px-3 rounded-full bg-[#16121A] border border-white/12 flex items-center gap-1.5">
             <CoreCoinIcon className="w-4 h-4 shrink-0" />
-            <span data-testid="pack-cores-balance" className="text-xs font-black text-[#FFF6E9] tabular-nums">
+            <span data-testid="pack-cores-balance" className="text-[12px] font-extrabold text-[#FFF6E9] tabular-nums">
               {player.cores}
             </span>
           </div>
@@ -707,36 +703,29 @@ export const PackOpenerView: React.FC<{
               }
               handleClose();
             }}
-            className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer hover:scale-105 active:scale-90 transition-transform"
+            className="w-8 h-8 rounded-full bg-[#16121A] border border-white/12 flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
           >
-            <CloseRuneIcon className="w-6.5 h-6.5" />
+            <CloseRuneIcon className="w-4.5 h-4.5" />
           </button>
         </div>
       </header>
 
       {/* Stage Title & Subtitle */}
       <div className="shrink-0 px-4 pt-2 text-center flex flex-col items-center gap-1">
-        <h1
-          className="rpg-engraved-title text-[21px] leading-none font-black tracking-[0.12em] uppercase"
-          style={{
-            background: 'linear-gradient(180deg, #FFF6E9 0%, #FFD479 52%, #F5B94A 100%)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-          }}
-        >
+        <h1 className="text-[24px] leading-none font-extrabold tracking-tight text-[#FFF6E9]">
           {stage === 'idle'
-            ? 'OBSIDIAN RUNE PACK'
+            ? 'Obsidian Rune Pack'
             : stage === 'requesting'
-              ? 'VERIFYING VAULT...'
+              ? 'Verifying Vault...'
               : stage === 'tearing'
-                ? 'UNSEALING RUNE...'
+                ? 'Unsealing Rune...'
                 : stage === 'deal' || stage === 'flipping'
-                  ? 'TAP CARDS TO UNSEAL'
-                  : 'PACK UNSEALED'}
+                  ? 'Tap Cards to Unseal'
+                  : 'Pack Unsealed'}
         </h1>
-        <p className="text-[11px] font-bold text-[#B8A9C9]">
+        <p className="text-[12px] font-medium text-white/60">
           {stage === 'idle'
-            ? 'Swipe across seal or tap Unseal • 2 Vessels inside'
+            ? 'Swipe across seal or tap Unseal · 2 Vessels inside'
             : stage === 'requesting'
               ? 'Deducting Cores & rolling sanctuary odds'
               : stage === 'tearing'
@@ -962,14 +951,14 @@ export const PackOpenerView: React.FC<{
       </div>
 
       {/* Bottom Controls / Summary Bar */}
-      <footer className="shrink-0 px-3.5 pb-3 pt-1 flex flex-col gap-2">
+      <footer className="shrink-0 px-4 pb-3 pt-1 flex flex-col gap-2">
         {(stage === 'idle' || stage === 'requesting') && (
           <>
-            <div className="flex items-center justify-center gap-2 text-xs font-black text-[#FFD479]">
+            <div className="flex items-center justify-center gap-2 text-[13px] font-extrabold text-[#F5B94A]">
               <CoreCoinIcon className="w-5 h-5" />
               <span>{displayPackPrice} Cores</span>
-              <span className="text-[#B8A9C9] font-bold">·</span>
-              <span className="text-[#FFF6E9] font-extrabold">2 Vessels</span>
+              <span className="text-white/40 font-bold">·</span>
+              <span className="text-[#FFF6E9] font-bold">2 Vessels</span>
             </div>
 
             <button
@@ -979,43 +968,40 @@ export const PackOpenerView: React.FC<{
               onClick={() => {
                 void handleUnsealPack();
               }}
-              className={`rpg-bevel-cta w-full h-12 flex items-center justify-center gap-2 text-xs font-black tracking-[0.16em] text-[#231407] uppercase cursor-pointer active:scale-[0.98] transition-transform disabled:opacity-65 ${
+              className={`df-scenario-slab w-full h-12 rounded-full flex items-center justify-center gap-2 text-[14px] font-extrabold cursor-pointer active:scale-[0.98] transition-transform disabled:opacity-65 ${
                 player.cores < displayPackPrice ? 'opacity-60' : ''
               }`}
-              style={{
-                background: 'linear-gradient(180deg, #FFF6E9 0%, #FFD479 28%, #F5B94A 68%, #C98223 100%)',
-              }}
             >
               <span>
                 {stage === 'requesting'
-                  ? 'CONTACTING VAULT...'
-                  : `UNSEAL PACK (${displayPackPrice} CORES)`}
+                  ? 'Contacting Vault...'
+                  : `Unseal Pack (${displayPackPrice} Cores)`}
               </span>
             </button>
 
             <button
               type="button"
               onClick={onOpenDeck}
-              className="rpg-liquid-glass rounded-xl h-9 px-3 flex items-center justify-between text-[10.5px] font-black text-[#FFF6E9] cursor-pointer active:scale-[0.99]"
+              className="apple-card rounded-full h-10 px-4 flex items-center justify-between text-[12px] font-bold text-[#FFF6E9] cursor-pointer active:scale-[0.99]"
             >
               <span>View Shadow Arsenal</span>
-              <span className="text-[#B8A9C9] tabular-nums">{player.deck.length} Cards</span>
+              <span className="text-white/55 tabular-nums">{player.deck.length} Cards</span>
             </button>
           </>
         )}
 
         {stage === 'tearing' && (
-          <div className="h-[88px] flex items-center justify-center">
-            <span className="text-[11px] font-black tracking-[0.2em] text-[#FFD479] uppercase">
+          <div className="h-[92px] flex items-center justify-center">
+            <span className="text-[12px] font-extrabold tracking-wide text-[#F5B94A] uppercase">
               {tearPhase === 'shake' ? 'Shattering Seal Ward...' : 'Splitting Obsidian Foil...'}
             </span>
           </div>
         )}
 
         {(stage === 'deal' || stage === 'flipping' || stage === 'revealed') && (
-          <div className="h-[88px] flex items-center justify-center">
-            <div className="rpg-liquid-glass rounded-xl w-full py-2.5 px-4 text-center">
-              <p className="text-[11px] font-extrabold text-[#FFF6E9]">
+          <div className="h-[92px] flex items-center justify-center">
+            <div className="apple-card rounded-full w-full py-3 px-4 text-center">
+              <p className="text-[12px] font-bold text-[#FFF6E9]">
                 {flipped[0] && flipped[1]
                   ? 'Both vessels unsealed — finalizing transfer...'
                   : `Tap each face-down vessel to break its ward (${Number(flipped[0]) + Number(flipped[1])}/2)`}
@@ -1026,16 +1012,16 @@ export const PackOpenerView: React.FC<{
 
         {stage === 'summary' && opened && (
           <div data-testid="pack-stage-summary" className="flex flex-col gap-2">
-            <div className="rpg-liquid-glass rounded-xl px-3.5 py-2 flex items-center justify-between text-[11px] font-black">
+            <div className="apple-card rounded-2xl px-4 py-2.5 flex items-center justify-between text-[12px] font-bold">
               <span className="text-[#FFF6E9]">
                 {opened.totalDuplicateCores > 0
-                  ? `2 Cards Added • Duplicates: +${opened.totalDuplicateCores} Cores`
+                  ? `2 Cards Added · Duplicates: +${opened.totalDuplicateCores} Cores`
                   : '2 New Cards Added to Arsenal'}
               </span>
-              <span className="text-[#FFD479] tabular-nums">{player.deck.length} Total</span>
+              <span className="text-[#F5B94A] tabular-nums">{player.deck.length} Total</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 data-testid="open-another-pack-btn"
@@ -1043,15 +1029,12 @@ export const PackOpenerView: React.FC<{
                 onClick={() => {
                   void handleUnsealPack();
                 }}
-                className={`rpg-bevel-cta h-11 px-2 flex items-center justify-center gap-1.5 text-[10.5px] font-black tracking-[0.1em] text-[#231407] uppercase cursor-pointer active:scale-[0.98] ${
+                className={`df-scenario-slab h-11 rounded-full px-3 flex items-center justify-center gap-1.5 text-[12px] font-extrabold cursor-pointer active:scale-[0.98] ${
                   player.cores < displayPackPrice ? 'opacity-60' : ''
                 }`}
-                style={{
-                  background: 'linear-gradient(180deg, #FFF6E9 0%, #FFD479 28%, #F5B94A 70%, #C98223 100%)',
-                }}
               >
                 <CoreCoinIcon className="w-4 h-4 shrink-0" />
-                <span>OPEN ANOTHER ({displayPackPrice})</span>
+                <span>Open Another ({displayPackPrice})</span>
               </button>
 
               <button
@@ -1059,12 +1042,9 @@ export const PackOpenerView: React.FC<{
                 data-testid="collect-all-btn"
                 disabled={collecting}
                 onClick={handleCollectAll}
-                className="rpg-bevel-cta h-11 px-3 flex items-center justify-center text-[11px] font-black tracking-[0.14em] text-[#11241B] uppercase cursor-pointer active:scale-[0.98]"
-                style={{
-                  background: 'linear-gradient(180deg, #A3F3CF 0%, #3DDC97 48%, #2ABF84 100%)',
-                }}
+                className="apple-cta-green h-11 rounded-full px-3 flex items-center justify-center text-[12px] font-extrabold cursor-pointer active:scale-[0.98]"
               >
-                <span>{collecting ? 'STORING...' : 'COLLECT ALL'}</span>
+                <span>{collecting ? 'Storing...' : 'Collect All'}</span>
               </button>
             </div>
           </div>

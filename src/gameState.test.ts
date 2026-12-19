@@ -478,7 +478,12 @@ test('Card Burning enforces rarity gains, class weights, min +1 primary, +25% ca
 test('No default passive skills, 20 new drawn art motifs, Living Card Art 30-day renewal, Card Rarity text rules, and Season New Gods Cap', () => {
   assert.equal(PASSIVE_SKILLS_CATALOG.length, 0);
   assert.equal(DEFAULT_DYNAMIC_SKILLS.length, 0);
-  assert.equal(SKILL_ICON_MOTIFS.length, 16);
+  assert.equal(SKILL_ICON_MOTIFS.length, 54);
+  const motifKeys = new Set(SKILL_ICON_MOTIFS.map((m) => m.key));
+  assert.equal(motifKeys.size, 54);
+  for (const motif of SKILL_ICON_MOTIFS) {
+    assert.ok(motif.label.trim().length > 0, `Missing label for skill icon ${motif.key}`);
+  }
 
   // Verify 20 new drawn card art motifs are registered with labels
   const newMotifs = [

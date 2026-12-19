@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { ColiseumDuelState, RoleSlot } from '../src/arenaEngine.ts';
 import {
   DEFAULT_GAME_CONFIG,
   DEFAULT_DYNAMIC_SKILLS,
@@ -37,7 +38,7 @@ import {
   type StoreItemDef,
   type StoreItemId,
 } from '../src/gameState.ts';
-import type { ArenaCard, ColiseumDuelState, DynamicEffectDef } from '../src/arenaEngine.ts';
+import type { ArenaCard, DynamicEffectDef } from '../src/arenaEngine.ts';
 import type {
   AntiCheatLogRecord,
   CardInventoryRecord,
@@ -1751,5 +1752,78 @@ export function repairPlayerCardOnServer(
   }
 
   return { ok: false, status: 404, error: 'Card not found in collection.' };
+}
+
+export function verifyBattleCardOwnership(
+  db: DatabaseState,
+  playerId: string,
+  duel: ColiseumDuelState,
+  cardId: string,
+): { ok: true } | { ok: false; cardId: string; reason: 'NOT_OWNED' | 'NOT_EQUIPPED'; error: string } {
+  const player = db.players[playerId];
+  if (!player) {
+    return { ok: false, cardId, reason: 'NOT_OWNED', error: 'Player account not found.' };
+  }
+
+  // Allow 2v2 AI partner cards legitimately in partner pools
+  if (duel.mode === '2v2') {
+    const isPartnerCard =
+      duel.partnerHand.some((c) => c.id === cardId) ||
+      duel.partnerReserve.some((c) => c.id === cardId) ||
+      (duel.partnerOffer?.card?.id === cardId && duel.partnerOffer.fromSide === 'PARTNER') ||
+      (['WARRIOR', 'SENTINEL', 'MAGE'] as const).some(
+        (r) => duel.playerSlots[r]?.id === cardId && duel.playerSlots[r]?.ownerSide === 'PARTNER',
+      );
+    if (isPartnerCard) {
+      return { ok: true };
+    }
+  }
+
+  const ownedNormal = (db.cards_inventory[playerId] ?? []).some((rec) => rec.card_id === cardId);
+  const ownedShadow = (db.shadow_cards[playerId] ?? []).some(
+    (shd) => shd.monochrome_copy_data.id === cardId,
+  );
+  if (!ownedNormal && !ownedShadow) {
+    return {
+      ok: false,
+      cardId,
+      reason: 'NOT_OWNED',
+      error: `Card '${cardId}' is not owned by this player.`,
+    };
+  }
+
+  const equippedSet = new Set(
+    (player.deck_slots ?? []).filter((id): id is string => typeof id === 'string' && id.length > 0),
+  );
+  if (!equippedSet.has(cardId)) {
+    return {
+      ok: false,
+      cardId,
+      reason: 'NOT_EQUIPPED',
+      error: `Card '${cardId}' is not equipped in your active deck.`,
+    };
+  }
+
+  return { ok: true };
+}
+
+export function verifySubmittedSlotOwnership(
+  db: DatabaseState,
+  playerId: string,
+  duel: ColiseumDuelState,
+  slots?: Partial<Record<RoleSlot, string | null>> | null,
+): { ok: true } | { ok: false; cardId: string; reason: 'NOT_OWNED' | 'NOT_EQUIPPED'; error: string } {
+  if (!slots || typeof slots !== 'object') {
+    return { ok: true };
+  }
+  for (const role of ['WARRIOR', 'SENTINEL', 'MAGE'] as const) {
+    const cid = slots[role];
+    if (!cid || typeof cid !== 'string') continue;
+    const check = verifyBattleCardOwnership(db, playerId, duel, cid);
+    if (!check.ok) {
+      return check;
+    }
+  }
+  return { ok: true };
 }
 

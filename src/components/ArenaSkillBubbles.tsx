@@ -150,7 +150,7 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
       {/* Two equipped skill bubbles docked cleanly at far bottom-left & far bottom-right edges */}
       <div
         data-testid="duel-skill-bubbles"
-        className="pointer-events-none absolute inset-x-0 z-30 flex items-end justify-between px-2"
+        className="pointer-events-none absolute inset-x-0 z-30 flex items-end justify-between px-1.5"
         style={{ bottom: 18 }}
       >
         {visibleSkills.map((skill, idx) => {
@@ -176,7 +176,7 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                 aria-label={`${skill.name} (${skill.effect_type})${cd.onCooldown ? ` cooldown ${cd.label}` : ''}`}
                 disabled={activatingSkillId === skill.skill_id}
                 onClick={() => openPickerFor(skill)}
-                className="btn-orb-tap relative w-[44px] h-[44px] rounded-full flex items-center justify-center cursor-pointer"
+                className="btn-orb-tap relative w-[38px] h-[38px] rounded-full flex items-center justify-center cursor-pointer"
                 style={{
                   background: `radial-gradient(circle at 30% 24%, rgba(255,246,233,0.22), #2A2133 58%, #16111B 100%)`,
                   boxShadow: dimmed

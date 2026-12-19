@@ -1256,11 +1256,113 @@ export const TcgCardBackSvg: React.FC<{
   const uid = useId().replace(/:/g, '');
   const isPlayer = side === 'player';
   const isOpponent = side === 'opponent';
-  const nebulaCore = isPlayer ? '#1E5B52' : isOpponent ? '#6E263B' : '#4E2C5E';
-  const nebulaRim = isPlayer ? '#1F3647' : isOpponent ? '#3E1C2D' : '#2C1D3A';
-  const innerGem = isPlayer ? '#3DDC97' : isOpponent ? '#F26B7A' : '#FFD479';
-  const filigreeGold = isPlayer ? '#FFD479' : isOpponent ? '#F5B94A' : '#FFD479';
-  const accentRing = isPlayer ? '#6BCBEF' : isOpponent ? '#FF8FA3' : '#FFD479';
+
+  if (isOpponent) {
+    return (
+      <svg
+        viewBox="0 0 152 214"
+        fill="none"
+        data-testid="tcg-card-back-opponent"
+        className={className}
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={`oppPaper-${uid}`} x1="6" y1="6" x2="144" y2="208" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#F5EAD6" />
+            <stop offset="0.52" stopColor="#EAD6B7" />
+            <stop offset="100%" stopColor="#D7BD97" />
+          </linearGradient>
+          <pattern id={`oppPaperGrain-${uid}`} width="8" height="8" patternUnits="userSpaceOnUse">
+            <circle cx="2" cy="2" r="0.65" fill="#7D5C3E" fillOpacity="0.11" />
+            <circle cx="6" cy="5.5" r="0.55" fill="#FFFFFF" fillOpacity="0.18" />
+            <path d="M0 7H8" stroke="#8C6746" strokeOpacity="0.06" strokeWidth="0.6" />
+          </pattern>
+        </defs>
+
+        {/* Solid cast shadow */}
+        <rect x="7" y="8" width="141" height="202" rx="14" fill="#0F0B13" fillOpacity="0.88" />
+        {/* Warm sepia card thickness edge */}
+        <rect x="4.5" y="4.5" width="141" height="202" rx="14" fill="#9A7852" stroke="#2B1E1A" strokeWidth="1.4" />
+        {/* Beige Paper Cardstock Body */}
+        <rect
+          x="2.5"
+          y="2.5"
+          width="141"
+          height="202"
+          rx="14"
+          fill={`url(#oppPaper-${uid})`}
+          stroke="#2B1E1A"
+          strokeWidth="2.2"
+        />
+        <rect x="2.5" y="2.5" width="141" height="202" rx="14" fill={`url(#oppPaperGrain-${uid})`} />
+
+        {/* Inner sepia comic ink border */}
+        <rect
+          x="10.5"
+          y="10.5"
+          width="125"
+          height="186"
+          rx="10"
+          stroke="#5C4030"
+          strokeOpacity="0.55"
+          strokeWidth="1.4"
+        />
+        {/* Corner stars / rivets */}
+        <circle cx="17" cy="17" r="2" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
+        <circle cx="129" cy="17" r="2" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
+        <circle cx="17" cy="190" r="2" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
+        <circle cx="129" cy="190" r="2" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
+
+        {/* Central Line-Art Masked Gate Mascot Crest */}
+        <circle cx="73" cy="103" r="42" fill="#F8EFE0" stroke="#2B1E1A" strokeWidth="2.4" />
+        <circle cx="73" cy="103" r="35" fill="#E6CFAD" stroke="#5C4030" strokeWidth="1.2" strokeDasharray="3 3" />
+
+        {/* Comic Line-Art Horned Hood & Mask */}
+        <path
+          d="M44 128 C44 96, 54 68, 73 62 C92 68, 102 96, 102 128 Z"
+          fill="#F5EAD6"
+          stroke="#2B1E1A"
+          strokeWidth="2.4"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M52 79 L42 62 L58 70 M94 79 L104 62 L88 70"
+          fill="#D48C46"
+          stroke="#2B1E1A"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M56 100 C56 88, 90 88, 90 100 L86 122 L73 128 L60 122 Z"
+          fill="#FFF8EC"
+          stroke="#2B1E1A"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        {/* Expressive Comic Eyes */}
+        <polygon points="60,101 70,104 62,109" fill="#FF5C7A" stroke="#2B1E1A" strokeWidth="1.4" strokeLinejoin="round" />
+        <polygon points="86,101 76,104 84,109" fill="#FF5C7A" stroke="#2B1E1A" strokeWidth="1.4" strokeLinejoin="round" />
+        {/* Mascot Banner Line */}
+        {!compact && (
+          <path d="M52 154 H94" stroke="#2B1E1A" strokeOpacity="0.45" strokeWidth="1.8" strokeLinecap="round" />
+        )}
+        {/* Top-left cream highlight */}
+        <path
+          d="M15 4.2 H125 M4.2 15 V184"
+          stroke="#FFFFFF"
+          strokeOpacity="0.65"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+
+  const nebulaCore = isPlayer ? '#1E5B52' : '#4E2C5E';
+  const nebulaRim = isPlayer ? '#1F3647' : '#2C1D3A';
+  const innerGem = isPlayer ? '#3DDC97' : '#FFD479';
+  const filigreeGold = '#FFD479';
+  const accentRing = isPlayer ? '#6BCBEF' : '#FFD479';
 
   return (
     <svg
@@ -1329,7 +1431,7 @@ export const TcgCardBackSvg: React.FC<{
         strokeLinecap="round"
       />
 
-      {/* Decorative watermark rings (NO eye) */}
+      {/* Decorative watermark rings */}
       <circle cx="73" cy="103.5" r="56" stroke={accentRing} strokeOpacity="0.16" strokeWidth="1" />
       <circle cx="73" cy="103.5" r="47" stroke={filigreeGold} strokeOpacity="0.18" strokeWidth="0.9" strokeDasharray="3 4" />
       {!compact && (
@@ -2333,7 +2435,7 @@ export const MailboxEnvelopeIcon: React.FC<{
 };
 
 /* ------------------------------------------------------------------ */
-/* 12. AUTO-DRAWN UNIQUE PASSIVE SKILL EFFECT ICONS (16 MOTIFS)       */
+/* 12. AUTO-DRAWN UNIQUE PASSIVE SKILL EFFECT ICONS (54 MOTIFS)       */
 /* ------------------------------------------------------------------ */
 
 export const SkillEffectIconSvg: React.FC<{
@@ -2441,14 +2543,13 @@ export const SkillEffectIconSvg: React.FC<{
       <circle cx="7.2" cy="32" r="1.4" fill={p.rimTop} stroke="#05030C" strokeWidth="0.7" />
       <circle cx="56.8" cy="32" r="1.4" fill={p.rimBot} stroke="#05030C" strokeWidth="0.7" />
 
-      {/* ===== HEALING MOTIFS ===== */}
+      {/* ===== HEALING MOTIFS (14) ===== */}
       {resolvedKey === 'heal-chalice' && (
         <g stroke="#06120B" strokeWidth="1.5" strokeLinejoin="round">
           <path d="M21 24H43L40 36C39 40 36 42 32 42C28 42 25 40 24 36L21 24Z" fill="#FBBF24" />
           <path d="M24 26H40L38 34C37.2 37.2 34.8 39 32 39C29.2 39 26.8 37.2 26 34L24 26Z" fill="#10B981" />
           <rect x="29.5" y="42" width="5" height="6" fill="#D97706" />
           <polygon points="24,48 40,48 42,52 22,52" fill="#FEF3C7" />
-          {/* Glowing liquid drop & orbiting motes */}
           <path d="M32 13C34.5 17 36.5 19.2 36.5 21.4C36.5 24 34.5 25.5 32 25.5C29.5 25.5 27.5 24 27.5 21.4C27.5 19.2 29.5 17 32 13Z" fill="#6EE7B7" />
           <circle cx="19" cy="19" r="2.2" fill="#FEF3C7" stroke="none" />
           <circle cx="46" cy="21" r="2" fill="#6EE7B7" stroke="none" />
@@ -2483,8 +2584,85 @@ export const SkillEffectIconSvg: React.FC<{
           <circle cx="44" cy="23" r="2" fill="#6EE7B7" stroke="none" />
         </g>
       )}
+      {resolvedKey === 'heal-potion-ruby' && (
+        <g stroke="#140F1C" strokeWidth="1.7" strokeLinejoin="round">
+          <rect x="28" y="14" width="8" height="4" rx="1.5" fill="#F5B94A" />
+          <rect x="26" y="18" width="12" height="3.5" rx="1.5" fill="#FEF3C7" />
+          <circle cx="32" cy="35" r="13" fill="#FF5C7A" />
+          <path d="M21 35A11 11 0 0 0 43 35H21Z" fill="#E11D48" stroke="none" />
+          <circle cx="27" cy="29" r="3" fill="#FFE4E6" stroke="none" />
+          <path d="M30 31H34V34H37V38H34V41H30V38H27V34H30V31Z" fill="#FFFBEB" />
+        </g>
+      )}
+      {resolvedKey === 'heal-sun-halo' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <polygon points="32,13 36,21 44,17 41,25 50,28 42,33 47,41 38,40 37,49 32,42 27,49 26,40 17,41 22,33 14,28 23,25 20,17 28,21" fill="#FBBF24" />
+          <circle cx="32" cy="32" r="9.5" fill="#FEF3C7" />
+          <circle cx="32" cy="32" r="5" fill="#2BE07A" />
+        </g>
+      )}
+      {resolvedKey === 'heal-feather' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M44 16C34 17 22 26 19 42C27 40 39 34 44 16Z" fill="#ECFDF5" />
+          <path d="M44 16C36 25 28 33 16 47" stroke="#FBBF24" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+          <circle cx="22" cy="22" r="2.2" fill="#6EE7B7" stroke="none" />
+          <circle cx="43" cy="39" r="2.2" fill="#FEF3C7" stroke="none" />
+        </g>
+      )}
+      {resolvedKey === 'heal-spring-drop' && (
+        <g stroke="#140F1C" strokeWidth="1.7" strokeLinejoin="round">
+          <path d="M32 14C39 24 44 30 44 36.5C44 43.2 38.6 48 32 48C25.4 48 20 43.2 20 36.5C20 30 25 24 32 14Z" fill="#2BE0C8" />
+          <path d="M27 31C25 34 25 38 28 41" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+          <ellipse cx="32" cy="48.5" rx="13" ry="2.6" fill="#A7F3D0" />
+        </g>
+      )}
+      {resolvedKey === 'heal-scroll-mend' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <rect x="20" y="18" width="24" height="28" rx="3" fill="#FEF3C7" />
+          <rect x="17" y="16" width="30" height="5" rx="2.5" fill="#F5B94A" />
+          <rect x="17" y="43" width="30" height="5" rx="2.5" fill="#F5B94A" />
+          <path d="M30 26H34V30H38V34H34V38H30V34H26V30H30V26Z" fill="#2BE07A" />
+        </g>
+      )}
+      {resolvedKey === 'heal-phoenix-ash' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M16 32C20 22 28 20 32 28C36 20 44 22 48 32C42 30 37 33 32 45C27 33 22 30 16 32Z" fill="#FB923C" />
+          <path d="M32 15C36 20 38 24 32 32C26 24 28 20 32 15Z" fill="#FEF08A" />
+          <circle cx="32" cy="34" r="3.5" fill="#2BE07A" />
+        </g>
+      )}
+      {resolvedKey === 'heal-lanternglow' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M26 17H38" stroke="#FBBF24" strokeWidth="3" strokeLinecap="round" />
+          <rect x="23" y="21" width="18" height="23" rx="5" fill="#10B981" />
+          <rect x="27" y="25" width="10" height="15" rx="3" fill="#FEF08A" />
+          <rect x="24" y="44" width="16" height="4" rx="2" fill="#F59E0B" />
+        </g>
+      )}
+      {resolvedKey === 'heal-sacred-bell' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M32 16C25 16 22 22 21 31L18 40H46L43 31C42 22 39 16 32 16Z" fill="#FBBF24" />
+          <circle cx="32" cy="43.5" r="3.5" fill="#34D399" />
+          <circle cx="32" cy="14.5" r="2.5" fill="#FEF3C7" />
+        </g>
+      )}
+      {resolvedKey === 'heal-honey-jar' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <rect x="24" y="16" width="16" height="5" rx="2" fill="#FDE68A" />
+          <rect x="20" y="21" width="24" height="25" rx="7" fill="#F59E0B" />
+          <path d="M20 26H44V31C40 33 38 29 34 32C30 35 28 29 20 31Z" fill="#FEF08A" />
+          <circle cx="32" cy="39" r="3.5" fill="#2BE07A" />
+        </g>
+      )}
+      {resolvedKey === 'heal-heart-gem' && (
+        <g stroke="#140F1C" strokeWidth="1.7" strokeLinejoin="round">
+          <path d="M32 47C32 47 16 37 16 25.5C16 20 20 16 25 16C28.5 16 30.8 18 32 20.5C33.2 18 35.5 16 39 16C44 16 48 20 48 25.5C48 37 32 47 32 47Z" fill="#2BE07A" />
+          <polygon points="32,23 38,30 32,40 26,30" fill="#A7F3D0" />
+          <circle cx="24" cy="23" r="2.2" fill="#FFFFFF" stroke="none" />
+        </g>
+      )}
 
-      {/* ===== BOOSTER MOTIFS ===== */}
+      {/* ===== BOOSTER MOTIFS (14) ===== */}
       {resolvedKey === 'boost-chevron' && (
         <g stroke="#08040A" strokeWidth="1.5" strokeLinejoin="round">
           <polygon points="32,12 46,27 40,29 32,20 24,29 18,27" fill="#FDE047" />
@@ -2517,13 +2695,87 @@ export const SkillEffectIconSvg: React.FC<{
           <circle cx="22" cy="14" r="3" fill="#F59E0B" />
         </g>
       )}
+      {resolvedKey === 'boost-greatsword' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <polygon points="32,12 37,35 27,35" fill="#E2E8F0" />
+          <polygon points="32,12 37,35 32,35" fill="#94A3B8" stroke="none" />
+          <rect x="21" y="34" width="22" height="5" rx="2" fill="#F5B94A" />
+          <rect x="29.5" y="39" width="5" height="9" rx="1.5" fill="#EF4444" />
+          <circle cx="32" cy="49" r="3" fill="#FBBF24" />
+        </g>
+      )}
+      {resolvedKey === 'boost-twin-axes' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <line x1="19" y1="46" x2="45" y2="18" stroke="#F5B94A" strokeWidth="4" strokeLinecap="round" />
+          <line x1="45" y1="46" x2="19" y2="18" stroke="#F5B94A" strokeWidth="4" strokeLinecap="round" />
+          <path d="M16 20C21 15 27 17 26 26Z" fill="#FF5C7A" />
+          <path d="M48 20C43 15 37 17 38 26Z" fill="#38BDF8" />
+        </g>
+      )}
+      {resolvedKey === 'boost-war-drum' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <rect x="19" y="23" width="26" height="22" rx="6" fill="#DC2626" />
+          <ellipse cx="32" cy="23" rx="13" ry="5.5" fill="#FEF3C7" />
+          <line x1="16" y1="15" x2="29" y2="23" stroke="#F5B94A" strokeWidth="2.8" strokeLinecap="round" />
+          <line x1="48" y1="15" x2="35" y2="23" stroke="#F5B94A" strokeWidth="2.8" strokeLinecap="round" />
+        </g>
+      )}
+      {resolvedKey === 'boost-crown-flare' && (
+        <g stroke="#140F1C" strokeWidth="1.7" strokeLinejoin="round">
+          <polygon points="16,42 18,22 26,30 32,16 38,30 46,22 48,42" fill="#FBBF24" />
+          <rect x="16" y="42" width="32" height="5" rx="2" fill="#F59E0B" />
+          <circle cx="32" cy="34" r="3.2" fill="#FF5C7A" />
+        </g>
+      )}
+      {resolvedKey === 'boost-lion-crest' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <polygon points="32,14 44,22 48,34 39,46 25,46 16,34 20,22" fill="#F59E0B" />
+          <circle cx="32" cy="32" r="9.5" fill="#FEF3C7" />
+          <polygon points="27,29 37,29 34,37 30,37" fill="#DC2626" />
+        </g>
+      )}
+      {resolvedKey === 'boost-bolt-spear' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <polygon points="36,12 21,34 31,34 27,50 43,27 33,27" fill="#FDE047" />
+          <circle cx="20" cy="21" r="2.2" fill="#38BDF8" stroke="none" />
+          <circle cx="44" cy="43" r="2.2" fill="#FCA5A5" stroke="none" />
+        </g>
+      )}
+      {resolvedKey === 'boost-sun-shield' && (
+        <g stroke="#140F1C" strokeWidth="1.7" strokeLinejoin="round">
+          <path d="M18 19L32 15L46 19V33C46 41 39 47 32 50C25 47 18 41 18 33V19Z" fill="#38BDF8" />
+          <path d="M22 22L32 19L42 22V32C42 38 37 43 32 45C27 43 22 38 22 32V22Z" fill="#FBBF24" />
+          <polygon points="32,24 36,31 32,38 28,31" fill="#FEF3C7" />
+        </g>
+      )}
+      {resolvedKey === 'boost-gauntlet' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <rect x="20" y="21" width="24" height="16" rx="5" fill="#EF4444" />
+          <rect x="22" y="37" width="20" height="10" rx="3" fill="#F5B94A" />
+          <line x1="26" y1="21" x2="26" y2="30" stroke="#140F1C" strokeWidth="2" />
+          <line x1="32" y1="21" x2="32" y2="30" stroke="#140F1C" strokeWidth="2" />
+          <line x1="38" y1="21" x2="38" y2="30" stroke="#140F1C" strokeWidth="2" />
+        </g>
+      )}
+      {resolvedKey === 'boost-dragon-horn' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M18 42C19 28 29 19 45 16C42 24 41 31 46 39C35 45 25 46 18 42Z" fill="#F59E0B" />
+          <ellipse cx="43.5" cy="27.5" rx="4" ry="11" transform="rotate(-14 43.5 27.5)" fill="#EF4444" />
+          <circle cx="26" cy="36" r="2.5" fill="#FEF08A" stroke="none" />
+        </g>
+      )}
+      {resolvedKey === 'boost-rage-eye' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M14 32C20 21 44 21 50 32C44 43 20 43 14 32Z" fill="#FEF3C7" />
+          <circle cx="32" cy="32" r="7.5" fill="#EF4444" />
+          <polygon points="32,26 34.5,32 32,38 29.5,32" fill="#140F1C" />
+        </g>
+      )}
 
-      {/* ===== STANCE SWAP MOTIFS ===== */}
+      {/* ===== STANCE SWAP MOTIFS (13) ===== */}
       {resolvedKey === 'swap-twin-arrows' && (
         <g stroke="#090312" strokeWidth="1.5" strokeLinejoin="round">
-          {/* Upper crimson arc arrow */}
           <path d="M18 29C19 19 29 14 40 18L36 13L47 17L43 28L41 22C32 19 24 23 23 30Z" fill="#F43F5E" />
-          {/* Lower violet arc arrow */}
           <path d="M46 35C45 45 35 50 24 46L28 51L17 47L21 36L23 42C32 45 40 41 41 34Z" fill="#C084FC" />
           <polygon points="32,26 38,32 32,38 26,32" fill="#FEF3C7" />
         </g>
@@ -2553,13 +2805,81 @@ export const SkillEffectIconSvg: React.FC<{
           <polygon points="24,46 40,46 42,50 22,50" fill="#FBBF24" />
         </g>
       )}
+      {resolvedKey === 'swap-hourglass' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <rect x="20" y="15" width="24" height="4" rx="2" fill="#F5B94A" />
+          <rect x="20" y="45" width="24" height="4" rx="2" fill="#F5B94A" />
+          <polygon points="22,19 42,19 32,32" fill="#C084FC" />
+          <polygon points="32,32 42,45 22,45" fill="#F43F5E" />
+          <circle cx="32" cy="32" r="2.5" fill="#FEF3C7" />
+        </g>
+      )}
+      {resolvedKey === 'swap-twin-masks' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M16 20H32V38C32 43 27 46 24 46C21 46 16 43 16 38V20Z" fill="#A855F7" />
+          <path d="M32 18H48V36C48 41 43 44 40 44C37 44 32 41 32 36V18Z" fill="#F43F5E" />
+          <circle cx="23" cy="29" r="2" fill="#FEF3C7" />
+          <circle cx="41" cy="27" r="2" fill="#FEF3C7" />
+        </g>
+      )}
+      {resolvedKey === 'swap-compass' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <circle cx="32" cy="32" r="15" fill="#4C1D95" />
+          <polygon points="32,16 36,32 32,32" fill="#F43F5E" />
+          <polygon points="32,48 28,32 32,32" fill="#2BE0C8" />
+          <circle cx="32" cy="32" r="3" fill="#FEF3C7" />
+        </g>
+      )}
+      {resolvedKey === 'swap-portal-ring' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <circle cx="32" cy="32" r="14" stroke="#E879F9" strokeWidth="5" fill="none" />
+          <circle cx="32" cy="32" r="7" fill="#2BE0C8" />
+          <circle cx="43" cy="21" r="3" fill="#FDE047" />
+        </g>
+      )}
+      {resolvedKey === 'swap-astral-key' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <circle cx="24" cy="26" r="8" fill="#F5B94A" />
+          <circle cx="24" cy="26" r="3.5" fill="#18052A" />
+          <path d="M30 31L46 47L42 50L38 46L35 49L31 45L36 41L27 33Z" fill="#C084FC" />
+        </g>
+      )}
+      {resolvedKey === 'swap-pendulum' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <line x1="32" y1="14" x2="41" y2="38" stroke="#FEF3C7" strokeWidth="2.5" strokeLinecap="round" />
+          <polygon points="41,34 48,41 41,49 34,41" fill="#E879F9" />
+          <path d="M18 39A18 18 0 0 0 34 43" stroke="#2BE0C8" strokeWidth="2" strokeDasharray="3 3" fill="none" />
+        </g>
+      )}
+      {resolvedKey === 'swap-dice-twin' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <rect x="16" y="23" width="16" height="16" rx="3.5" fill="#C084FC" />
+          <rect x="30" y="25" width="16" height="16" rx="3.5" fill="#F43F5E" />
+          <circle cx="24" cy="31" r="2.2" fill="#FEF3C7" stroke="none" />
+          <circle cx="35" cy="30" r="1.8" fill="#FEF3C7" stroke="none" />
+          <circle cx="41" cy="36" r="1.8" fill="#FEF3C7" stroke="none" />
+        </g>
+      )}
+      {resolvedKey === 'swap-moon-phase' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <circle cx="32" cy="32" r="14" fill="#3B0764" />
+          <path d="M32 18A14 14 0 0 1 32 46A10 14 0 0 0 32 18Z" fill="#FEF08A" />
+          <circle cx="24" cy="32" r="4" fill="#E879F9" />
+        </g>
+      )}
+      {resolvedKey === 'swap-card-flip' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <rect x="17" y="19" width="16" height="23" rx="3" fill="#2BE0C8" />
+          <rect x="30" y="22" width="17" height="23" rx="3" fill="#FF5C7A" />
+          <path d="M22 16H40L37 13" stroke="#FEF3C7" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+        </g>
+      )}
 
-      {/* ===== STANCE NERF MOTIFS ===== */}
+      {/* ===== STANCE NERF MOTIFS (13) ===== */}
       {resolvedKey === 'nerf-shard' && (
         <g stroke="#080205" strokeWidth="1.5" strokeLinejoin="round">
           <polygon points="24,14 40,14 44,28 32,50 20,28" fill="#DC2626" />
           <polygon points="24,14 32,14 32,50 20,28" fill="#F87171" />
-          {/* Crack shatter lines */}
           <path d="M25 22L33 28L28 35L35 41" stroke="#080205" strokeWidth="2.4" fill="none" />
           <path d="M25 22L33 28L28 35L35 41" stroke="#FECACA" strokeWidth="0.9" fill="none" />
           <polygon points="46,35 50,39 45,42" fill="#94A3B8" />
@@ -2591,9 +2911,79 @@ export const SkillEffectIconSvg: React.FC<{
           <circle cx="32" cy="31" r="3" fill="#080205" />
         </g>
       )}
+      {resolvedKey === 'nerf-skull-curse' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M20 29C20 20 25 16 32 16C39 16 44 20 44 29C44 33 41 36 39 38V45H25V38C23 36 20 33 20 29Z" fill="#E2E8F0" />
+          <circle cx="27" cy="29" r="3" fill="#EF4444" />
+          <circle cx="37" cy="29" r="3" fill="#EF4444" />
+          <line x1="29" y1="40" x2="29" y2="45" stroke="#140F1C" strokeWidth="1.8" />
+          <line x1="35" y1="40" x2="35" y2="45" stroke="#140F1C" strokeWidth="1.8" />
+        </g>
+      )}
+      {resolvedKey === 'nerf-venom-drop' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M32 14C39 24 44 30 44 36.5C44 43 38.6 48 32 48C25.4 48 20 43 20 36.5C20 30 25 24 32 14Z" fill="#A855F7" />
+          <circle cx="35" cy="36" r="3" fill="#84CC16" stroke="none" />
+          <circle cx="28" cy="40" r="2" fill="#84CC16" stroke="none" />
+        </g>
+      )}
+      {resolvedKey === 'nerf-thorn-snare' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M16 40C22 25 32 20 48 24" stroke="#DC2626" strokeWidth="4" strokeLinecap="round" fill="none" />
+          <path d="M18 22C29 30 39 34 46 43" stroke="#991B1B" strokeWidth="4" strokeLinecap="round" fill="none" />
+          <polygon points="26,25 23,17 31,22" fill="#F87171" />
+          <polygon points="39,34 46,31 41,39" fill="#F87171" />
+        </g>
+      )}
+      {resolvedKey === 'nerf-frost-lock' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <rect x="20" y="27" width="24" height="19" rx="4" fill="#38BDF8" />
+          <path d="M25 27V21C25 17 28 15 32 15C36 15 39 17 39 21V27" stroke="#E0F2FE" strokeWidth="3.5" fill="none" />
+          <circle cx="32" cy="36" r="3" fill="#140F1C" />
+        </g>
+      )}
+      {resolvedKey === 'nerf-hex-eye' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <polygon points="32,14 48,25 43,45 21,45 16,25" fill="#7F1D1D" />
+          <path d="M19 32C24 25 40 25 45 32C40 39 24 39 19 32Z" fill="#FECACA" />
+          <circle cx="32" cy="32" r="4.5" fill="#DC2626" />
+        </g>
+      )}
+      {resolvedKey === 'nerf-broken-blade' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <polygon points="22,42 30,28 36,31 28,45" fill="#94A3B8" />
+          <polygon points="34,15 44,17 41,27 33,24" fill="#EF4444" />
+          <line x1="25" y1="22" x2="43" y2="34" stroke="#FEF08A" strokeWidth="2.4" strokeLinecap="round" />
+        </g>
+      )}
+      {resolvedKey === 'nerf-void-claw' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <path d="M18 19L30 45L24 46L15 24Z" fill="#FF5C7A" />
+          <path d="M29 15L37 46L31 46L25 18Z" fill="#DC2626" />
+          <path d="M40 18L46 44L41 46L36 22Z" fill="#991B1B" />
+        </g>
+      )}
+      {resolvedKey === 'nerf-ash-timer' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <circle cx="32" cy="33" r="14" fill="#450A0A" />
+          <circle cx="32" cy="33" r="10.5" fill="#FCA5A5" />
+          <line x1="32" y1="33" x2="32" y2="24" stroke="#140F1C" strokeWidth="2.5" strokeLinecap="round" />
+          <line x1="32" y1="33" x2="39" y2="37" stroke="#DC2626" strokeWidth="2.5" strokeLinecap="round" />
+          <rect x="28" y="14" width="8" height="4" rx="1.5" fill="#94A3B8" />
+        </g>
+      )}
+      {resolvedKey === 'nerf-soul-leech' && (
+        <g stroke="#140F1C" strokeWidth="1.6" strokeLinejoin="round">
+          <circle cx="23" cy="24" r="7" fill="#A855F7" />
+          <circle cx="42" cy="40" r="7" fill="#EF4444" />
+          <path d="M28 28L37 36" stroke="#FEF08A" strokeWidth="3" strokeLinecap="round" />
+          <polygon points="34,38 40,39 39,33" fill="#FEF08A" />
+        </g>
+      )}
     </svg>
   );
 };
+
 
 
 

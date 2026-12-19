@@ -655,6 +655,9 @@ export function adminGiftPlayer(
     player.rp += rp;
     player.rank = getRankForRp(player.rp, player.ascension_status === 'ASCENDED');
     player.peak_rp = Math.max(player.peak_rp, player.rp);
+    if (getRankOrderIndex(player.rank) > getRankOrderIndex(player.peak_rank)) {
+      player.peak_rank = player.rank;
+    }
     appendLedgerEntry(db, {
       player_id: player.player_id,
       delta_type: 'RP',
@@ -1699,6 +1702,9 @@ export function adminAdjustPlayerResources(
     player.rp = nextRp;
     player.rank = getRankForRp(player.rp, player.ascension_status === 'ASCENDED');
     player.peak_rp = Math.max(player.peak_rp, player.rp);
+    if (getRankOrderIndex(player.rank) > getRankOrderIndex(player.peak_rank)) {
+      player.peak_rank = player.rank;
+    }
     if (actualDelta !== 0) {
       appendLedgerEntry(db, {
         player_id: player.player_id,
@@ -2041,7 +2047,18 @@ export function adminGetAuditLogsPage(
 const VALID_EFFECT_TYPES = new Set<SkillEffectType>(['HEALING', 'BOOSTER', 'STANCE_SWAP', 'STANCE_NERF']);
 const VALID_ORIGIN_TYPES = new Set<SkillOriginType>(['NORMAL', 'SPECIAL']);
 const VALID_CATEGORIES = new Set<SkillCategory>(['shadow', 'oracle', 'combat', 'utility']);
-const VALID_SCOPES = new Set<SkillTargetScope>(['WARRIOR', 'SENTINEL', 'MAGE', 'ALL']);
+const VALID_SCOPES = new Set<SkillTargetScope>([
+  'SELF',
+  'WARRIOR',
+  'SENTINEL',
+  'MAGE',
+  'WARRIOR_SENTINEL',
+  'ALL',
+  'ENEMY_WARRIOR',
+  'ENEMY_SENTINEL',
+  'ENEMY_MAGE',
+  'ENEMY_ALL',
+]);
 const VALID_STATS = new Set<SkillBoostStat>(['ATK', 'DEF', 'HP']);
 const VALID_DURATIONS = new Set<SkillDuration>(['PHASE', 'DUEL']);
 const VALID_FREQUENCIES = new Set<SkillFrequency>(['ONCE_PER_DUEL', 'ONCE_PER_PHASE']);
@@ -2091,6 +2108,8 @@ function validateSkillInput(
     return { ok: false, error: 'Skill name must be at least 2 characters.' };
   }
 
+  const adminOverride = raw.adminOverride === true;
+
   const originRaw = String(raw.type ?? existing?.type ?? 'NORMAL').toUpperCase() as SkillOriginType;
   const type: SkillOriginType = VALID_ORIGIN_TYPES.has(originRaw) ? originRaw : 'NORMAL';
 
@@ -2118,7 +2137,7 @@ function validateSkillInput(
 
   const defaultCooldown = effectRaw === 'STANCE_SWAP' ? 7200 : effectRaw === 'STANCE_NERF' ? 1800 : 0;
   const rawCooldown = Number(raw.cooldown_seconds ?? existing?.cooldown_seconds ?? defaultCooldown);
-  if (!Number.isFinite(rawCooldown) || rawCooldown < 0 || rawCooldown > 86400) {
+  if (!Number.isFinite(rawCooldown) || rawCooldown < 0 || (!adminOverride && rawCooldown > 86400)) {
     return { ok: false, error: 'cooldown_seconds must be between 0 and 86400 (24h).' };
   }
   const cooldown_seconds = Math.round(rawCooldown);
@@ -2137,47 +2156,95 @@ function validateSkillInput(
 
   let heal_per_card = existing?.heal_per_card;
   let core_heal = existing?.core_heal;
+  let player_hp_heal = existing?.player_hp_heal ?? existing?.core_heal;
+  let player_hp_damage = existing?.player_hp_damage;
+  let card_damage = existing?.card_damage;
+  let atk_boost = existing?.atk_boost;
+  let atk_reduce = existing?.atk_reduce;
+  let def_boost = existing?.def_boost;
+  let def_reduce = existing?.def_reduce;
+  let drain_atk = existing?.drain_atk;
+  let steal_def = existing?.steal_def;
+  let pierce_pct = existing?.pierce_pct;
   let stat_type = existing?.stat_type;
   let boost_amount = existing?.boost_amount;
   let duration = existing?.duration;
   let reduction_amount = existing?.reduction_amount;
 
+  const parseNonNegInt = (v: unknown, fallback: number): number | null => {
+    const n = Number(v ?? fallback);
+    if (!Number.isFinite(n) || n < 0 || !Number.isInteger(Math.round(n))) return null;
+    return Math.round(n);
+  };
+
   if (effectRaw === 'HEALING') {
     const h = Number(raw.heal_per_card ?? raw.heal_amount ?? existing?.heal_per_card ?? 3);
-    if (!Number.isFinite(h) || h < 0 || h > 20) {
+    if (!Number.isFinite(h) || h < 0 || (!adminOverride && h > 20)) {
       return { ok: false, error: 'heal_per_card must be between 0 and 20.' };
     }
-    const ch = Number(raw.core_heal ?? existing?.core_heal ?? 0);
-    if (!Number.isFinite(ch) || ch < 0 || ch > 12) {
-      return { ok: false, error: 'core_heal must be between 0 and 12.' };
+    const ch = Number(raw.player_hp_heal ?? raw.core_heal ?? existing?.player_hp_heal ?? existing?.core_heal ?? 0);
+    if (!Number.isFinite(ch) || ch < 0 || (!adminOverride && ch > 12)) {
+      return { ok: false, error: 'Player HP (Vessel) heal must be between 0 and 12.' };
+    }
+    const pd = Number(raw.player_hp_damage ?? existing?.player_hp_damage ?? 0);
+    if (!Number.isFinite(pd) || pd < 0 || (!adminOverride && pd > 12)) {
+      return { ok: false, error: 'Player HP (Vessel) damage must be between 0 and 12.' };
     }
     heal_per_card = Math.round(h);
     core_heal = Math.round(ch);
+    player_hp_heal = Math.round(ch);
+    if (pd > 0) player_hp_damage = Math.round(pd);
   } else if (effectRaw === 'BOOSTER') {
     const st = String(raw.stat_type ?? existing?.stat_type ?? 'ATK').toUpperCase() as SkillBoostStat;
     if (!VALID_STATS.has(st)) {
       return { ok: false, error: 'stat_type must be ATK, DEF, or HP.' };
     }
-    const ba = Number(raw.boost_amount ?? existing?.boost_amount ?? 2);
-    if (!Number.isFinite(ba) || ba < 1 || ba > 10) {
+    const atkB = parseNonNegInt(raw.atk_boost, existing?.atk_boost ?? (st === 'ATK' ? Number(raw.boost_amount ?? 2) : 0));
+    const defB = parseNonNegInt(raw.def_boost, existing?.def_boost ?? (st === 'DEF' ? Number(raw.boost_amount ?? 2) : 0));
+    const ba = Number(raw.boost_amount ?? existing?.boost_amount ?? Math.max(atkB ?? 0, defB ?? 0, 2));
+    if (!Number.isFinite(ba) || ba < 1 || (!adminOverride && ba > 10)) {
       return { ok: false, error: 'boost_amount must be between 1 and 10.' };
     }
+    const cHeal = parseNonNegInt(raw.heal_per_card, existing?.heal_per_card ?? 0) ?? 0;
+    const pHeal = parseNonNegInt(raw.player_hp_heal ?? raw.core_heal, existing?.player_hp_heal ?? 0) ?? 0;
+    const pierce = parseNonNegInt(raw.pierce_pct, existing?.pierce_pct ?? 0) ?? 0;
     const dur = String(raw.duration ?? existing?.duration ?? 'PHASE').toUpperCase() as SkillDuration;
     stat_type = st;
     boost_amount = Math.round(ba);
+    if (atkB && atkB > 0) atk_boost = atkB;
+    if (defB && defB > 0) def_boost = defB;
+    if (cHeal > 0) heal_per_card = cHeal;
+    if (pHeal > 0) {
+      core_heal = pHeal;
+      player_hp_heal = pHeal;
+    }
+    if (pierce > 0) pierce_pct = Math.min(adminOverride ? 100 : 75, pierce);
     duration = VALID_DURATIONS.has(dur) ? dur : 'PHASE';
   } else if (effectRaw === 'STANCE_NERF') {
     const st = String(raw.stat_type ?? existing?.stat_type ?? 'DEF').toUpperCase() as SkillBoostStat;
     if (!VALID_STATS.has(st)) {
       return { ok: false, error: 'stat_type must be ATK, DEF, or HP.' };
     }
-    const ra = Number(raw.reduction_amount ?? existing?.reduction_amount ?? 2);
-    if (!Number.isFinite(ra) || ra < 1 || ra > 10) {
+    const atkR = parseNonNegInt(raw.atk_reduce, existing?.atk_reduce ?? (st === 'ATK' ? Number(raw.reduction_amount ?? 2) : 0)) ?? 0;
+    const defR = parseNonNegInt(raw.def_reduce, existing?.def_reduce ?? (st === 'DEF' ? Number(raw.reduction_amount ?? 2) : 0)) ?? 0;
+    const cDmg = parseNonNegInt(raw.card_damage, existing?.card_damage ?? (st === 'HP' ? Number(raw.reduction_amount ?? 2) : 0)) ?? 0;
+    const pDmg = parseNonNegInt(raw.player_hp_damage, existing?.player_hp_damage ?? 0) ?? 0;
+    const dAtk = parseNonNegInt(raw.drain_atk, existing?.drain_atk ?? 0) ?? 0;
+    const sDef = parseNonNegInt(raw.steal_def, existing?.steal_def ?? 0) ?? 0;
+    const ra = Number(raw.reduction_amount ?? existing?.reduction_amount ?? Math.max(atkR, defR, cDmg, 2));
+    if (!Number.isFinite(ra) || ra < 1 || (!adminOverride && ra > 10)) {
       return { ok: false, error: 'reduction_amount must be between 1 and 10.' };
     }
+    const dur = String(raw.duration ?? existing?.duration ?? 'PHASE').toUpperCase() as SkillDuration;
     stat_type = st;
     reduction_amount = Math.round(ra);
-    duration = 'PHASE';
+    if (atkR > 0) atk_reduce = atkR;
+    if (defR > 0) def_reduce = defR;
+    if (cDmg > 0) card_damage = cDmg;
+    if (pDmg > 0) player_hp_damage = pDmg;
+    if (dAtk > 0) drain_atk = dAtk;
+    if (sDef > 0) steal_def = sDef;
+    duration = VALID_DURATIONS.has(dur) ? dur : 'PHASE';
   }
 
   let unlock_source: SkillUnlockSource = existing?.unlock_source ?? (type === 'NORMAL' ? { kind: 'RANK', rank: 'E' } : { kind: 'ADMIN_GIFT' });
@@ -2217,9 +2284,33 @@ function validateSkillInput(
     frequency,
     duration: duration ?? 'PHASE',
     cooldown_seconds,
-    ...(effectRaw === 'HEALING' ? { heal_per_card, core_heal } : {}),
-    ...(effectRaw === 'BOOSTER' ? { stat_type, boost_amount, duration: duration ?? 'PHASE' } : {}),
-    ...(effectRaw === 'STANCE_NERF' ? { stat_type, reduction_amount, duration: duration ?? 'PHASE' } : {}),
+    ...(effectRaw === 'HEALING' ? {
+      heal_per_card,
+      core_heal,
+      player_hp_heal,
+      ...(player_hp_damage ? { player_hp_damage } : {}),
+    } : {}),
+    ...(effectRaw === 'BOOSTER' ? {
+      stat_type,
+      boost_amount,
+      ...(atk_boost ? { atk_boost } : {}),
+      ...(def_boost ? { def_boost } : {}),
+      ...(heal_per_card ? { heal_per_card } : {}),
+      ...(player_hp_heal ? { core_heal: player_hp_heal, player_hp_heal } : {}),
+      ...(pierce_pct ? { pierce_pct } : {}),
+      duration: duration ?? 'PHASE',
+    } : {}),
+    ...(effectRaw === 'STANCE_NERF' ? {
+      stat_type,
+      reduction_amount,
+      ...(atk_reduce ? { atk_reduce } : {}),
+      ...(def_reduce ? { def_reduce } : {}),
+      ...(card_damage ? { card_damage } : {}),
+      ...(player_hp_damage ? { player_hp_damage } : {}),
+      ...(drain_atk ? { drain_atk } : {}),
+      ...(steal_def ? { steal_def } : {}),
+      duration: duration ?? 'PHASE',
+    } : {}),
     unlock_source,
     maxLevel: existing?.maxLevel ?? 5,
     baseCost: existing?.baseCost ?? 10,

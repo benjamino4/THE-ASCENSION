@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   acceptPartnerOffer,
+  applyFlexCardSwap,
+  applyFlexCardTribute,
   assignCardToRole,
   canEndPhase,
   completeAriseExtraction,
@@ -37,6 +39,8 @@ import {
   formatSkillCooldownDuration,
   getAllDynamicSkillsForPlayer,
   getRankTierInfo,
+  getTelegramPhotoUrl,
+  sanitizeTelegramPhotoUrl,
   type ArenaMode,
   type DynamicSkillDef,
   type MatchmakingOpponentInfo,
@@ -50,6 +54,7 @@ import {
   createServer2v2Lobby,
   endServerBattlePhase,
   fetchAiMove,
+  flexBattleCard,
   hasTelegramInitData,
   isAwsBackendConfigured,
   startServerBattle,
@@ -63,19 +68,20 @@ import {
   GuardShieldIcon,
   RankCrestShield,
   StrikeSwordIcon,
+  TcgCardBackSvg,
   VexBossCrestSvg,
 } from '../icons';
 import {
   ArenaBoard25D,
   CrackedEmptySocket,
   GateRuneCoin3D,
-  HpArcGauge,
   ImpactIndicatorOverlay,
   MageBuffChannelOverlay,
   PartnerTransferRibbonSvg,
   ShatterShardsBurstSvg,
   type ClashSubPhase,
 } from './ArenaBoardSvg';
+import { CircularPlayerHpRing } from './CircularPlayerHpRing';
 import { RpgCard } from './RpgCard';
 import { TornPaperRip } from './TornPaperRip';
 import { CardVectorIllustration } from './CardIllustrations';
@@ -1118,13 +1124,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           setDuel(matchedBattle.duel as ColiseumDuelState);
           return;
         }
-        if (!isAwsBackendConfigured()) {
-          if (battleEpochRef.current === epoch) {
-            onNotice(MISSING_API_BASE_ERROR);
-          }
-          return;
-        }
-        if (!hasTelegramInitData()) {
+        if (isAwsBackendConfigured() && !hasTelegramInitData()) {
           void fetchAiMove({
             rank: player.rank,
             duelState: duelRef.current,
@@ -1153,7 +1153,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         if (battleEpochRef.current === epoch) {
           onNotice(
             !hasTelegramInitData()
-              ? 'Preview Arena outside Telegram — running local duel simulation.'
+              ? 'Preview Arena — running local duel simulation.'
               : err instanceof Error
                 ? err.message
                 : 'Unable to start server battle.',
@@ -1207,6 +1207,24 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         await assignServerBattleSlots({
           battleId: session.battleId,
           slots,
+        });
+      })
+      .catch(() => {});
+  };
+
+  const enqueueFlexSync = (payload: {
+    op: 'swap' | 'tribute';
+    reserveCardId: string;
+    handCardId?: string | null;
+  }) => {
+    assignQueueRef.current = assignQueueRef.current
+      .then(async () => {
+        await battleReadyPromiseRef.current;
+        const session = serverSessionRef.current;
+        if (!session || duelRef.current.phase !== 'PLANNING') return;
+        await flexBattleCard({
+          battleId: session.battleId,
+          ...payload,
         });
       })
       .catch(() => {});
@@ -1723,45 +1741,26 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       duel.playerHand.find((c) => c.id === duel.selectedHandCardId) ??
       duel.playerHand.find((c) => isCardAssignedToSlot(duel.playerSlots, c.id) === null) ??
       duel.playerHand[0];
-    if (!swapOutHandCard) {
+    if (!swapOutHandCard && duel.playerHand.length >= 3) {
       onNotice('No active hand card to swap with.');
       return;
     }
-    const occupiedSlot = isCardAssignedToSlot(duel.playerSlots, swapOutHandCard.id);
-    setDuel((cur) => {
-      const nextSlots = { ...cur.playerSlots };
-      if (occupiedSlot) {
-        nextSlots[occupiedSlot] = chosenFlex;
-      }
-      if (occupiedSlot) {
-        enqueueSlotsSync({
-          WARRIOR: nextSlots.WARRIOR?.id ?? null,
-          SENTINEL: nextSlots.SENTINEL?.id ?? null,
-          MAGE: nextSlots.MAGE?.id ?? null,
-        });
-      }
-      return {
-        ...cur,
-        playerSlots: nextSlots,
-        playerHand: cur.playerHand.map((c) => (c.id === swapOutHandCard.id ? chosenFlex : c)),
-        playerReserve: [
-          ...cur.playerReserve.filter((c) => c.id !== chosenFlex.id),
-          swapOutHandCard,
-        ],
-        selectedHandCardId: chosenFlex.id,
-        combatLog: [
-          occupiedSlot
-            ? `FLEX SWAP: ${chosenFlex.name.split(',')[0]} replaced ${swapOutHandCard.name.split(',')[0]} in ${occupiedSlot}!`
-            : `FLEX SWAP: ${chosenFlex.name.split(',')[0]} entered Active Hand!`,
-          cur.combatLog[1],
-        ],
-      };
+    const handCardId = swapOutHandCard?.id ?? null;
+    const previewRes = applyFlexCardSwap(duel, {
+      reserveCardId: chosenFlex.id,
+      handCardId,
     });
+    if (previewRes.error) {
+      onNotice(previewRes.error);
+      return;
+    }
+    setDuel((cur) => applyFlexCardSwap(cur, { reserveCardId: chosenFlex.id, handCardId }).nextState);
+    enqueueFlexSync({ op: 'swap', reserveCardId: chosenFlex.id, handCardId });
     setSelectedFlexCardId(null);
     setPlanningSubPhase('FLEX');
     onNotice(
-      occupiedSlot
-        ? `Swapped ${chosenFlex.name.split(',')[0]} into ${occupiedSlot}!`
+      previewRes.occupiedSlot
+        ? `Swapped ${chosenFlex.name.split(',')[0]} into ${previewRes.occupiedSlot}!`
         : `Swapped ${chosenFlex.name.split(',')[0]} into Active Hand!`,
     );
   };
@@ -1782,24 +1781,18 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       onNotice('No Flex Reserve card left to tribute.');
       return;
     }
-    const coreHealed = duel.playerHp < duel.playerMaxHp;
-    setDuel((cur) => ({
-      ...cur,
-      playerHp: coreHealed ? Math.min(cur.playerMaxHp, cur.playerHp + 1) : cur.playerHp,
-      playerShield: coreHealed ? cur.playerShield : cur.playerShield + 1,
-      playerReserve: cur.playerReserve.filter((c) => c.id !== chosenFlex.id),
-      combatLog: [
-        coreHealed
-          ? `FLEX TRIBUTE: ${chosenFlex.name.split(',')[0]} restored +1 Core HP!`
-          : `FLEX TRIBUTE: ${chosenFlex.name.split(',')[0]} granted +1 Guard Ward!`,
-        cur.combatLog[1],
-      ],
-    }));
+    const previewRes = applyFlexCardTribute(duel, { reserveCardId: chosenFlex.id });
+    if (previewRes.error) {
+      onNotice(previewRes.error);
+      return;
+    }
+    setDuel((cur) => applyFlexCardTribute(cur, { reserveCardId: chosenFlex.id }).nextState);
+    enqueueFlexSync({ op: 'tribute', reserveCardId: chosenFlex.id });
     setSelectedFlexCardId(null);
     setPlanningSubPhase('FLEX');
     setCoreHealFlash(true);
     window.setTimeout(() => setCoreHealFlash(false), 650);
-    onNotice(coreHealed ? 'Tributed Flex card for +1 Core HP!' : 'Tributed Flex card for +1 Ward!');
+    onNotice(previewRes.healedPlayerHp ? 'Tributed Flex card for +1 Player HP!' : 'Tributed Flex card for +1 Ward!');
   };
 
   const handleFlexHold = () => {
@@ -2029,24 +2022,23 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       data-mode={duel.mode}
       className="rpg-contain absolute inset-0 bottom-0 z-50 h-[100dvh] w-full overflow-hidden"
       style={{
-        backgroundColor: '#141117',
+        backgroundColor: '#1B1318',
         backgroundImage: [
-          'radial-gradient(circle at 50% 50%, transparent 48%, rgba(16, 12, 20, 0.72) 100%)',
-          'radial-gradient(ellipse 96% 36% at 50% 8%, rgba(245, 185, 74, 0.24), transparent 72%)',
-          'radial-gradient(ellipse 88% 40% at 50% 46%, rgba(242, 107, 122, 0.16), transparent 72%)',
-          'radial-gradient(ellipse 98% 42% at 50% 94%, rgba(61, 220, 151, 0.18), rgba(35, 28, 42, 0.42) 48%, transparent 78%)',
-          'linear-gradient(180deg, #141117 0%, #1C1422 50%, #15111A 100%)',
+          'radial-gradient(circle at 50% 45%, rgba(56, 36, 44, 0.56) 0%, rgba(27, 19, 24, 0.85) 68%, #141117 100%)',
+          'radial-gradient(ellipse 90% 34% at 50% 6%, rgba(245, 185, 74, 0.16), transparent 72%)',
+          'radial-gradient(ellipse 92% 40% at 50% 94%, rgba(43, 224, 122, 0.14), transparent 76%)',
+          'linear-gradient(180deg, #271B22 0%, #1E151B 52%, #141117 100%)',
         ].join(', '),
       }}
     >
-      {/* SCREEN-EDGE CORAL VIGNETTE PULSE ON CORE DAMAGE */}
+      {/* SCREEN-EDGE CORAL VIGNETTE PULSE ON PLAYER HP DAMAGE */}
       {(playerHit || oppHit) && (
         <div
           aria-hidden="true"
           className="animate-core-vignette pointer-events-none absolute inset-0 z-45"
           style={{
             background:
-              'radial-gradient(ellipse 78% 78% at 50% 50%, transparent 56%, rgba(242, 107, 122, 0.56) 100%)',
+              'radial-gradient(ellipse 78% 78% at 50% 50%, transparent 56%, rgba(255, 92, 122, 0.52) 100%)',
           }}
         />
       )}
@@ -2064,7 +2056,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           shattering={duel.phase === 'ARISE_SHATTER'}
           revealing={isRevealing}
           resolving={isResolving}
-          contentClassName="pt-[62px] pb-[222px] px-2"
+          contentClassName="pt-[74px] pb-[234px] px-2"
         >
           {/* OPPONENT FORMATION (MAGE back-center, WARRIOR front-left, SENTINEL front-right) */}
           <div
@@ -2273,42 +2265,53 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             )}
         </ArenaBoard25D>
 
-        {/* 1) FLOATING TOP-LEFT: OPPONENT CIRCULAR AVATAR + COMPACT HP / STATUS BADGE ONLY */}
+        {/* 1) FLOATING TOP-LEFT: OPPONENT CIRCULAR PLAYER HP RING + NAMEPLATE + BEIGE CARD-BACK FAN */}
         <div
           data-testid="opp-floating-profile"
           className="absolute z-30 flex items-center gap-2"
-          style={{ top: 12, left: 12 }}
+          style={{ top: 10, left: 10 }}
         >
-          <div className="w-10 h-10 rounded-full bg-[#231C2A] border-2 border-[#F5B94A]/85 flex items-center justify-center shrink-0" style={{ boxShadow: '0 3px 0 #100C14' }}>
-            <VexBossCrestSvg className="w-6 h-6" />
-          </div>
+          <CircularPlayerHpRing
+            hp={displayedOpponentHp}
+            maxHp={duel.opponentMaxHp}
+            side="opponent"
+            shield={duel.opponentShield}
+            awakened={opponentAwakened}
+            hitFlash={oppHit}
+            coreDelta={activeClash?.totalCoreDamageToOpponent ?? 0}
+            isBot={Boolean(botId) || opponent?.type === 'BOT' || Boolean(duel.opponentRankLabel?.includes('BOT'))}
+            rank={duel.opponentRank}
+            sizePx={50}
+          />
 
-          <div className="arena-capsule-opp rounded-[16px] px-2.5 py-1 flex flex-col gap-0.5">
-            <div className="flex items-center gap-1.5 text-[9.5px] leading-none whitespace-nowrap">
-              <span className="font-black text-[#FFF6E9]">{duel.opponentName}</span>
+          <div className="flex flex-col gap-1">
+            <div className="arena-capsule-opp rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[10px] leading-none whitespace-nowrap">
+              <span className="font-extrabold text-[#FFF6E9] max-w-[78px] truncate">{duel.opponentName}</span>
               <span className="text-[#FFF6E9]/35" aria-hidden="true">·</span>
               <span className="font-bold text-[#FFD479]">{oppRankTitle}</span>
             </div>
-            <HpArcGauge
-              hp={displayedOpponentHp}
-              maxHp={duel.opponentMaxHp}
-              side="opponent"
-              shield={duel.opponentShield}
-              awakened={opponentAwakened}
-              hitFlash={oppHit}
-              coreDelta={activeClash?.totalCoreDamageToOpponent ?? 0}
-              compactWidthClass="w-[108px]"
-            />
+            <div className="flex items-center -space-x-2 pl-0.5" aria-label="Opponent hidden hand">
+              {[0, 1, 2].map((bIdx) => (
+                <div
+                  key={bIdx}
+                  className="w-[18px] h-[25px]"
+                  style={{ transform: `rotate(${(bIdx - 1) * 7}deg)` }}
+                >
+                  <TcgCardBackSvg side="opponent" compact className="w-full h-full" />
+                </div>
+              ))}
+              <span className="pl-3 text-[8px] font-bold text-[#EAD6B7]">Hidden</span>
+            </div>
           </div>
         </div>
 
         {/* FLOATING TOP-RIGHT: OPPONENT GRAVEYARD & EXIT (+ 2v2 TWIN BANNER WHEN 2v2) */}
         <div
           className="absolute z-30 flex flex-col items-end gap-1.5"
-          style={{ top: 12, right: 12 }}
+          style={{ top: 10, right: 10 }}
         >
           <div className="flex items-center gap-2">
-            {/* Sculpted SVG Skull Graveyard Icon Only + Embossed Count Badge + Haptics */}
+            {/* Chunky Circle Graveyard Medallion */}
             <button
               type="button"
               data-testid="opp-graveyard-btn"
@@ -2319,19 +2322,20 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 setGraveyardModalSide('OPPONENT');
               }}
               aria-label={`Opponent Graveyard ${duel.opponentGraveyard.length} lost cards`}
-              className={`relative w-9 h-9 flex items-center justify-center cursor-pointer active:scale-90 transition-transform ${
+              className={`relative w-9 h-9 rounded-full bg-[#241B29] border border-white/15 flex items-center justify-center cursor-pointer active:scale-90 transition-transform ${
                 oppGraveBounce ? 'animate-grave-bounce' : ''
               }`}
+              style={{ boxShadow: '0 3px 0 #100C14' }}
             >
               {oppGraveBounce && (
                 <span
                   aria-hidden="true"
-                  className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#F26B7A]"
+                  className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#FF5C7A]"
                 />
               )}
-              <GraveyardSkullIcon className="w-8 h-8" activeGlow={oppGraveBounce} />
+              <GraveyardSkullIcon className="w-6.5 h-6.5" activeGlow={oppGraveBounce} />
               <span
-                className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#3A1E2E] border border-[#F26B7A]/85 flex items-center justify-center text-[8.5px] font-black text-[#FFF6E9] tabular-nums leading-none"
+                className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#5A1E2B] border border-[#FF5C7A] flex items-center justify-center text-[8.5px] font-black text-[#FFF6E9] tabular-nums leading-none"
                 style={{ boxShadow: '0 2px 0 #100C14' }}
               >
                 {duel.opponentGraveyard.length}
@@ -2347,9 +2351,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 onClose();
               }}
               aria-label="Exit arena"
-              className="btn-close-rune w-9 h-9 flex items-center justify-center cursor-pointer"
+              className="btn-close-rune w-9 h-9 rounded-full bg-[#241B29] border border-white/15 flex items-center justify-center cursor-pointer"
+              style={{ boxShadow: '0 3px 0 #100C14' }}
             >
-              <CloseRuneIcon className="w-7.5 h-7.5" />
+              <CloseRuneIcon className="w-6 h-6" />
             </button>
           </div>
 
@@ -2387,7 +2392,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   type="button"
                   data-testid="swap-leader-btn"
                   onClick={handleSwapLeader}
-                  className="arena-lock-cta rounded-full px-2 py-[2px] text-[7px] font-black uppercase tracking-wider cursor-pointer active:scale-95"
+                  className="apple-cta-green rounded-full px-2.5 py-[2px] text-[7px] font-black uppercase tracking-wider cursor-pointer active:scale-95"
                 >
                   SWAP LEADER
                 </button>
@@ -2396,105 +2401,102 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           )}
         </div>
 
-        {/* 2A) PLAYER HUD & DOCK (Strict non-overlapping band cleanly above bottom hand) */}
+        {/* 2A) PLAYER HUD & CHUNKY CIRCLE CONTROLS (Strict non-overlapping band above bottom hand) */}
         <div
           data-testid="player-floating-profile"
-          className="absolute z-30 flex flex-col items-start gap-1"
-          style={{ bottom: 162, left: 10 }}
+          className="absolute z-30 flex flex-col items-start gap-1.5"
+          style={{ bottom: 164, left: 10 }}
         >
-          <div className="flex items-center gap-1.5">
-            <TimerRingBadge
-              secondsLeft={secondsLeft}
-              maxSeconds={isPreMatch ? PRE_MATCH_SECONDS : TURN_TIMER_SECONDS}
-              active={isPlanning || isPreMatch}
-              tone="cyan"
-            >
-              <RankCrestShield rank={player.rank} className="relative z-10 w-5 h-6" />
-            </TimerRingBadge>
+          <div className="flex items-center gap-2">
+            <CircularPlayerHpRing
+              hp={displayedPlayerHp}
+              maxHp={duel.playerMaxHp}
+              side="player"
+              shield={duel.playerShield}
+              awakened={playerAwakened}
+              hitFlash={playerHit}
+              coreDelta={activeClash?.totalCoreDamageToPlayer ?? 0}
+              healFlash={coreHealFlash}
+              photoUrl={sanitizeTelegramPhotoUrl(player.avatarUrl) ?? getTelegramPhotoUrl()}
+              rank={player.rank}
+              sizePx={50}
+            />
 
-            <div className="arena-capsule-player rounded-[16px] px-2 py-1 flex flex-col gap-0.5">
-              <div className="flex items-center gap-1 text-[8.5px] leading-none whitespace-nowrap">
-                <span className="font-black text-[#FFF6E9] max-w-[68px] truncate">
+            <div className="flex flex-col gap-1">
+              <div className="arena-capsule-player rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[9px] leading-none whitespace-nowrap">
+                <span className="font-extrabold text-[#FFF6E9] max-w-[74px] truncate">
                   {is2v2 ? `${player.username} & ${duel.partnerName}` : player.username}
                 </span>
                 <span className="text-[#FFF6E9]/35" aria-hidden="true">·</span>
-                <span className="font-extrabold text-[#3DDC97] tabular-nums">
-                  T{duel.turn} · {assignedCount}/3
+                <span className="font-extrabold text-[#2BE07A] tabular-nums">
+                  {assignedCount}/3
                 </span>
               </div>
-              <HpArcGauge
-                hp={displayedPlayerHp}
-                maxHp={duel.playerMaxHp}
-                side="player"
-                shield={duel.playerShield}
-                awakened={playerAwakened}
-                hitFlash={playerHit}
-                coreDelta={activeClash?.totalCoreDamageToPlayer ?? 0}
-                healFlash={coreHealFlash}
-                compactWidthClass="w-[96px]"
-              />
+
+              {/* Left Chunky Circle Action Buttons */}
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="player-graveyard-btn"
+                  onClick={() => {
+                    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                      navigator.vibrate(12);
+                    }
+                    setGraveyardModalSide('PLAYER');
+                  }}
+                  aria-label={`Player Graveyard ${duel.playerGraveyard.length} lost cards`}
+                  className={`relative w-8 h-8 rounded-full bg-[#241B29] border border-white/15 flex items-center justify-center cursor-pointer active:scale-90 transition-transform ${
+                    playerGraveBounce ? 'animate-grave-bounce' : ''
+                  }`}
+                  style={{ boxShadow: '0 2.5px 0 #100C14' }}
+                >
+                  {playerGraveBounce && (
+                    <span
+                      aria-hidden="true"
+                      className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#2BE07A]"
+                    />
+                  )}
+                  <GraveyardSkullIcon className="w-5.5 h-5.5" activeGlow={playerGraveBounce} />
+                  <span
+                    className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#134E34] border border-[#2BE07A] flex items-center justify-center text-[7.5px] font-black text-[#FFF6E9] tabular-nums leading-none"
+                    style={{ boxShadow: '0 1.5px 0 #100C14' }}
+                  >
+                    {duel.playerGraveyard.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="flex-drawer-btn"
+                  onClick={() => setFlexDrawerOpen((cur) => !cur)}
+                  aria-label={`Tactical Flex Reserve ${activeReserveCount} cards`}
+                  className="h-8 px-2.5 rounded-full bg-[#261E2D] border border-[#F5B94A]/55 flex items-center gap-1 cursor-pointer active:scale-95"
+                  style={{ boxShadow: '0 2.5px 0 #100C14' }}
+                >
+                  <span className="text-[8.5px] font-extrabold text-[#FFD479] uppercase tabular-nums">
+                    FLEX · {activeReserveCount}
+                  </span>
+                </button>
+
+                {is2v2 && (
+                  <button
+                    type="button"
+                    data-testid={activeHandTab === 'PLAYER' ? 'tab-partner-hand' : 'tab-my-hand'}
+                    onClick={() =>
+                      setActiveHandTab((cur) => (cur === 'PLAYER' ? 'PARTNER' : 'PLAYER'))
+                    }
+                    className="h-8 px-2 rounded-full bg-[#1C2C2A] border border-[#2BE0C8]/55 text-[8px] font-extrabold text-[#2BE0C8] uppercase cursor-pointer active:scale-95"
+                    style={{ boxShadow: '0 2.5px 0 #100C14' }}
+                  >
+                    {activeHandTab === 'PLAYER' ? `→ ${duel.partnerName}` : '→ ME'}
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* Sculpted SVG Skull Graveyard Icon Only + Embossed Count Badge + Haptics */}
-            <button
-              type="button"
-              data-testid="player-graveyard-btn"
-              onClick={() => {
-                if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                  navigator.vibrate(12);
-                }
-                setGraveyardModalSide('PLAYER');
-              }}
-              aria-label={`Player Graveyard ${duel.playerGraveyard.length} lost cards`}
-              className={`relative w-9 h-9 flex items-center justify-center cursor-pointer active:scale-90 transition-transform ${
-                playerGraveBounce ? 'animate-grave-bounce' : ''
-              }`}
-            >
-              {playerGraveBounce && (
-                <span
-                  aria-hidden="true"
-                  className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#3DDC97]"
-                />
-              )}
-              <GraveyardSkullIcon className="w-8 h-8" activeGlow={playerGraveBounce} />
-              <span
-                className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#231C2A] border border-[#3DDC97]/85 flex items-center justify-center text-[8.5px] font-black text-[#FFF6E9] tabular-nums leading-none"
-                style={{ boxShadow: '0 2px 0 #100C14' }}
-              >
-                {duel.playerGraveyard.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="flex-drawer-btn"
-              onClick={() => setFlexDrawerOpen((cur) => !cur)}
-              aria-label={`Tactical Flex Reserve ${activeReserveCount} cards`}
-              className="arena-ao-well h-8 px-2.5 rounded-full border border-[#FFD479]/55 flex items-center gap-1 cursor-pointer active:scale-95"
-            >
-              <span className="text-[8.5px] font-black text-[#FFD479] uppercase tabular-nums">
-                FLEX R{activeReserveCount}
-              </span>
-            </button>
-
-            {is2v2 && (
-              <button
-                type="button"
-                data-testid={activeHandTab === 'PLAYER' ? 'tab-partner-hand' : 'tab-my-hand'}
-                onClick={() =>
-                  setActiveHandTab((cur) => (cur === 'PLAYER' ? 'PARTNER' : 'PLAYER'))
-                }
-                className="arena-ao-well h-8 px-2 rounded-full border border-[#3DDC97]/55 text-[8px] font-black text-[#3DDC97] uppercase cursor-pointer active:scale-95"
-              >
-                {activeHandTab === 'PLAYER' ? `→ ${duel.partnerName}` : '→ MY HAND'}
-              </button>
-            )}
           </div>
         </div>
 
-        {/* 2A) SINGLE EQUIPPED SKILL BUBBLES (Docked far bottom-left & far bottom-right — duplicate removed!) */}
+        {/* 2A) SINGLE EQUIPPED SKILL BUBBLES (Docked far bottom-left & far bottom-right) */}
         <ArenaSkillBubbles
           skills={equippedDynamicSkills}
           skillLevels={player.skillLevels ?? {}}
@@ -2507,48 +2509,48 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           onNotice={onNotice}
         />
 
-        {/* 2B) FLOATING BOTTOM-RIGHT EDGE: SCULPTED PHASE PILL & END TURN CTA */}
+        {/* 2B) RIGHT VERTICAL PHASE / TURN METER PILL & PRIMARY CTA */}
         <div
           data-testid="player-floating-actions"
           className="absolute z-30 flex flex-col items-end gap-1.5"
-          style={{ bottom: 162, right: 10 }}
+          style={{ bottom: 164, right: 10 }}
         >
-          <div
-            data-testid="phase-status-pill"
-            className="relative rounded-full px-3 py-[4px] flex items-center gap-1.5 whitespace-nowrap overflow-hidden"
-            style={{
-              background: isPhase2FlexDisplay
-                ? 'linear-gradient(180deg, #2D2138 0%, #1F1727 100%)'
-                : 'linear-gradient(180deg, #2C2230 0%, #1D1622 100%)',
-              borderTop: isPhase2FlexDisplay
-                ? '1px solid rgba(107, 203, 239, 0.62)'
-                : '1px solid rgba(255, 212, 121, 0.62)',
-              borderLeft: '1px solid rgba(255, 246, 233, 0.22)',
-              borderRight: '1px solid rgba(26, 20, 32, 0.85)',
-              borderBottom: '2px solid #100C14',
-              boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.16), 0 3px 0 #100C14',
-            }}
-          >
-            <span
-              aria-hidden="true"
-              className={`w-[5px] h-[5px] rounded-full shrink-0 ${
-                isPlanning ? 'animate-search-pulse' : ''
-              }`}
-              style={{
-                backgroundColor: isPhase2FlexDisplay ? '#6BCBEF' : '#F5B94A',
-              }}
-            />
-            <span className="text-[8px] font-black tracking-wide text-[#FFF6E9] tabular-nums">
-              {isPhase2FlexDisplay ? 'Phase 2: Tactical Flex' : 'Phase 1: Clash'}
-            </span>
-            <span className="text-[#FFF6E9]/30" aria-hidden="true">·</span>
-            <span
-              className={`text-[8.5px] font-black tabular-nums ${
-                secondsLeft <= 8 && isPlanning ? 'text-[#FF8FA3]' : 'text-[#FFD479]'
-              }`}
+          <div className="flex items-center gap-1.5">
+            <TimerRingBadge
+              secondsLeft={secondsLeft}
+              maxSeconds={isPreMatch ? PRE_MATCH_SECONDS : TURN_TIMER_SECONDS}
+              active={isPlanning || isPreMatch}
+              tone="cyan"
             >
-              {isPreMatch || isPlanning ? `${secondsLeft}s` : 'LOCK'}
-            </span>
+              <span
+                className={`text-[9.5px] font-black tabular-nums ${
+                  secondsLeft <= 8 && isPlanning ? 'text-[#FF5C7A]' : 'text-[#FFF6E9]'
+                }`}
+              >
+                {isPreMatch || isPlanning ? `${secondsLeft}` : '—'}
+              </span>
+            </TimerRingBadge>
+
+            {/* Vertical Phase / Turn Meter Pill */}
+            <div
+              data-testid="phase-status-pill"
+              className="rounded-[14px] px-2.5 py-1.5 bg-[#241C2B] border border-white/15 flex flex-col items-end leading-tight"
+              style={{ boxShadow: '0 3px 0 #100C14' }}
+            >
+              <div className="flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className={`w-[5px] h-[5px] rounded-full ${isPlanning ? 'animate-search-pulse' : ''}`}
+                  style={{ backgroundColor: isPhase2FlexDisplay ? '#6BCBEF' : '#2BE07A' }}
+                />
+                <span className="text-[8.5px] font-extrabold text-[#FFF6E9] tabular-nums">
+                  Turn {duel.turn}
+                </span>
+              </div>
+              <span className="text-[7.5px] font-bold text-white/60 whitespace-nowrap">
+                {isPhase2FlexDisplay ? 'Phase 2: Flex' : 'Phase 1: Clash'}
+              </span>
+            </div>
           </div>
 
           {isResolving ? (
@@ -2556,7 +2558,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               type="button"
               data-testid="clash-continue-btn"
               onClick={handleContinueAfterClash}
-              className="btn-primary-sculpted arena-lock-cta h-9 px-4 rounded-full text-[9.5px] font-black tracking-[0.08em] uppercase cursor-pointer"
+              className="apple-cta-green h-9 px-4 rounded-full text-[10px] font-extrabold tracking-[0.06em] uppercase cursor-pointer active:scale-95"
             >
               Continue
             </button>
@@ -2566,9 +2568,9 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               data-testid="end-phase-btn"
               disabled={!readyToEndPhase}
               onClick={handleEndPhase}
-              className={`btn-primary-sculpted h-9 px-4 rounded-full font-black text-[9.5px] tracking-[0.07em] uppercase whitespace-nowrap ${
+              className={`h-9 px-4 rounded-full font-extrabold text-[10px] tracking-[0.06em] uppercase whitespace-nowrap ${
                 readyToEndPhase
-                  ? 'cursor-pointer arena-lock-cta animate-end-turn-ready'
+                  ? 'cursor-pointer apple-cta-green active:scale-95'
                   : 'cursor-not-allowed arena-lock-cta-disabled opacity-75'
               }`}
             >
@@ -2597,7 +2599,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             </div>
           )}
 
-          <div className="flex items-end justify-center -space-x-2 px-2 overflow-visible">
+          <div className="flex items-end justify-center -space-x-4 px-2 overflow-visible">
             {visibleHandCards.map((card, idx, arr) => {
               const assignedRole = isCardAssignedToSlot(duel.playerSlots, card.id);
               const isSelected = isPlanning && duel.selectedHandCardId === card.id && !assignedRole;
@@ -2680,7 +2682,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 {duel.opponentName.replace(/@/g, '')}
               </h2>
               <p className="text-[9.5px] font-semibold text-[#B8A9C9] max-w-[300px] leading-tight">
-                Shared 12/12 Team Core HP • Call the 2-sided Gate Coin or Auto-Choose Commander.
+                Shared 12/12 Team Player HP • Call the 2-sided Gate Coin or Auto-Choose Commander.
               </p>
             </div>
 
@@ -2799,7 +2801,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   Phase 2: Tactical Flex ({duel.playerReserve.length})
                 </h3>
                 <p className="text-[9.5px] text-[#B8A9C9]">
-                  Swap with hand, Tribute for +1 Core HP, or Hold.
+                  Swap with hand, Tribute for +1 Player HP, or Hold.
                 </p>
               </div>
               <button

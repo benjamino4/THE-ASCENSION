@@ -19,45 +19,45 @@ const CATEGORY_STYLE: Record<
   { label: string; bg: string; border: string; text: string }
 > = {
   ADJUSTMENT: {
-    label: 'ADJUSTMENT',
+    label: 'Adjustment',
     bg: '#2C1D3B',
     border: '#C084FC',
     text: '#E9D5FF',
   },
   SYSTEM: {
-    label: 'SYSTEM',
+    label: 'System',
     bg: '#192A38',
-    border: '#6BCBEF',
+    border: '#2BE0C8',
     text: '#CFEFFF',
   },
   NEW_CARD: {
-    label: 'NEW CARD',
+    label: 'New Card',
     bg: '#352514',
     border: '#F5B94A',
     text: '#FFD479',
   },
   GIFT: {
-    label: 'GIFT',
+    label: 'Gift',
     bg: '#153328',
-    border: '#3DDC97',
+    border: '#2BE07A',
     text: '#B7F7DC',
   },
   REWARD: {
-    label: 'REWARD',
+    label: 'Reward',
     bg: '#3A1822',
-    border: '#F26B7A',
+    border: '#FF5C7A',
     text: '#FFD3DA',
   },
   STORE: {
-    label: 'STORE',
+    label: 'Store',
     bg: '#153328',
-    border: '#3DDC97',
+    border: '#2BE07A',
     text: '#B7F7DC',
   },
   RANK: {
-    label: 'RANK',
+    label: 'Rank',
     bg: '#3A1822',
-    border: '#FF8FA3',
+    border: '#FF5C7A',
     text: '#FFD3DA',
   },
 };
@@ -86,10 +86,8 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
   const [expanded, setExpanded] = useState(false);
   const [previewCard, setPreviewCard] = useState<MailboxCardPreview | null>(null);
   const [dismissingIds, setDismissingIds] = useState<Record<string, number>>({});
-  const [sweepCardId, setSweepCardId] = useState<string | null>(null);
   const [pullOffset, setPullOffset] = useState(0);
   const [pullRefreshing, setPullRefreshing] = useState(false);
-  const [refreshRippleKey, setRefreshRippleKey] = useState(0);
   const [topSwipeOffset, setTopSwipeOffset] = useState<{ x: number; y: number } | null>(null);
 
   const listScrollRef = useRef<HTMLDivElement | null>(null);
@@ -102,7 +100,6 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
       setExpanded(false);
       setPreviewCard(null);
       setDismissingIds({});
-      setSweepCardId(null);
       setPullOffset(0);
       setTopSwipeOffset(null);
     }
@@ -121,10 +118,6 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
   const triggerSingleCardDismiss = (item: MailboxNotification) => {
     if (dismissingIds[item.id] !== undefined) return;
     setDismissingIds((prev) => ({ ...prev, [item.id]: 0 }));
-    const nextFront = sorted.find((n) => n.id !== item.id);
-    if (nextFront) {
-      setSweepCardId(nextFront.id);
-    }
     onMarkRead([item.id]);
     const t = window.setTimeout(() => {
       setDismissingIds((prev) => {
@@ -132,7 +125,6 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
         delete copy[item.id];
         return copy;
       });
-      setSweepCardId(null);
     }, 340);
     timerRefs.current.push(t);
   };
@@ -154,7 +146,6 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
   };
 
   const triggerRefreshWithRipple = () => {
-    setRefreshRippleKey((k) => k + 1);
     setPullRefreshing(true);
     onRefresh();
     const t = window.setTimeout(() => {
@@ -197,12 +188,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
     const isFrontCard = !isStacked || stackIdx === 0;
     const dismissDelay = dismissingIds[item.id];
     const isDismissing = typeof dismissDelay === 'number';
-    const showGlossSweep = sweepCardId === item.id;
 
-    // Exact iOS stacked vertical deck progression:
-    // Card 0: translateY 0, scale 1.0, opacity 1.0
-    // Card 1: translateY +10px, scale 0.965, opacity 0.88
-    // Card 2: translateY +20px, scale 0.93, opacity 0.72
     const tuckedOffset = isStacked ? Math.min(stackIdx!, 2) * 10 : 0;
     const tuckedScale = isStacked ? (stackIdx === 0 ? 1 : stackIdx === 1 ? 0.965 : 0.93) : 1;
     const tuckedOpacity = isStacked ? (stackIdx === 0 ? 1 : stackIdx === 1 ? 0.88 : 0.72) : 1;
@@ -249,7 +235,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             setExpanded(true);
           }
         }}
-        className={`relative rounded-[22px] p-3 flex flex-col gap-1.5 overflow-hidden transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`apple-card relative rounded-[24px] p-3.5 flex flex-col gap-2 overflow-hidden transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           !expanded && sorted.length > 1 ? 'cursor-pointer' : ''
         } ${isDismissing ? 'animate-mail-dismiss' : 'animate-mail-stack-spring'}`}
         style={{
@@ -260,57 +246,17 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             : isStacked
               ? `${(stackIdx ?? 0) * 40}ms`
               : `${Math.min(6, stackIdx ?? 0) * 30}ms`,
-          background: item.read
-            ? 'radial-gradient(ellipse 68% 48% at 14% 10%, rgba(255, 246, 233, 0.06), transparent 64%), linear-gradient(164deg, #231C2A 0%, #1A1420 100%)'
-            : 'radial-gradient(ellipse 72% 48% at 14% 8%, rgba(255, 212, 121, 0.14), transparent 62%), radial-gradient(ellipse 66% 48% at 88% 92%, rgba(242, 107, 122, 0.16), transparent 68%), linear-gradient(164deg, #2D2235 0%, #201828 100%)',
-          borderTop: item.read
-            ? '1px solid rgba(255, 246, 233, 0.24)'
-            : '1.5px solid rgba(255, 212, 121, 0.72)',
-          borderLeft: item.read
-            ? '1px solid rgba(255, 246, 233, 0.16)'
-            : '1px solid rgba(255, 246, 233, 0.42)',
-          borderRight: '1px solid rgba(184, 169, 201, 0.24)',
-          borderBottom: item.read
-            ? '1.5px solid rgba(15, 10, 20, 0.85)'
-            : '1.5px solid rgba(245, 185, 74, 0.45)',
-          boxShadow: isStacked
-            ? stackIdx === 0
-              ? '3px 8px 0 rgba(12, 8, 16, 0.85), inset 0 1px 0 rgba(255, 246, 233, 0.24)'
-              : '2px 5px 0 rgba(12, 8, 16, 0.78), inset 0 1px 0 rgba(255, 246, 233, 0.14)'
-            : '2px 5px 0 rgba(12, 8, 16, 0.8), inset 0 1px 0 rgba(255, 246, 233, 0.18)',
+          borderColor: item.read ? 'rgba(255, 255, 255, 0.1)' : 'rgba(245, 185, 74, 0.55)',
           zIndex: isStacked ? 30 - (stackIdx ?? 0) * 10 : 1,
           position: isStacked && (stackIdx ?? 0) > 0 ? 'absolute' : 'relative',
           inset: isStacked && (stackIdx ?? 0) > 0 ? '0 0 auto 0' : undefined,
           pointerEvents: isStacked && !isFrontCard ? 'none' : 'auto',
         }}
       >
-        {/* Curved top-left specular meniscus inside each Liquid-Glass card */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-0 right-0 h-[36%]"
-          style={{
-            clipPath: 'polygon(0 0, 86% 0, 48% 100%, 0 72%)',
-            background:
-              'linear-gradient(168deg, rgba(255, 255, 255, 0.12) 0%, rgba(254, 243, 199, 0.04) 55%, transparent 100%)',
-          }}
-        />
-
-        {/* Diagonal Gloss Sweep when behind card springs forward */}
-        {showGlossSweep && (
-          <div
-            aria-hidden="true"
-            className="animate-mail-gloss-sweep pointer-events-none absolute inset-y-0 left-0 w-1/2"
-            style={{
-              background:
-                'linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.28) 50%, transparent 100%)',
-            }}
-          />
-        )}
-
-        <div className="relative z-10 flex items-start justify-between gap-2">
-          <div className="flex items-start gap-2 min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
             {item.cardPreview && (
-              <div className="w-10 h-11 rounded-xl overflow-hidden border border-[#F5B94A]/75 bg-[#18121E] shrink-0 shadow-[2px_3px_0_rgba(12,8,16,0.75)]">
+              <div className="w-11 h-12 rounded-xl overflow-hidden border border-[#F5B94A]/70 bg-[#16121A] shrink-0">
                 <CardVectorIllustration
                   name={item.cardPreview.name}
                   special={item.cardPreview.special}
@@ -326,11 +272,11 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 {!item.read && (
                   <span
                     aria-label="Unread"
-                    className="animate-mail-unread-dot w-2 h-2 rounded-full bg-[#F5B94A] border border-[#FFF6E9] shrink-0"
+                    className="w-2 h-2 rounded-full bg-[#F5B94A] shrink-0"
                   />
                 )}
                 <span
-                  className="rounded-full px-2 py-[1px] text-[8px] font-black tracking-wider uppercase border shrink-0"
+                  className="rounded-full px-2.5 py-[1px] text-[10px] font-bold border shrink-0"
                   style={{
                     backgroundColor: badge.bg,
                     borderColor: badge.border,
@@ -339,29 +285,29 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 >
                   {badge.label}
                 </span>
-                <span className="text-[9px] font-bold text-[#B8A9C9] tabular-nums ml-auto shrink-0">
+                <span className="text-[11px] font-semibold text-white/50 tabular-nums ml-auto shrink-0">
                   {formatMailTime(item.created_at)}
                 </span>
               </div>
 
-              <h3 className="text-[12.5px] font-black text-[#FFF6E9] leading-tight truncate">
+              <h3 className="text-[15px] font-extrabold text-[#FFF6E9] leading-tight truncate">
                 {item.title}
               </h3>
             </div>
           </div>
         </div>
 
-        <p className="relative z-10 text-[11px] font-semibold text-[#EADCF5] leading-snug">
+        <p className="text-[13px] font-medium text-white/80 leading-snug">
           {item.message}
         </p>
 
         {item.details && (
-          <p className="relative z-10 text-[10px] font-bold text-[#FFD479] bg-[#18121E] rounded-xl px-2.5 py-1 border border-[#F5B94A]/32">
+          <p className="text-[11px] font-bold text-[#F5B94A] bg-[#16121A] rounded-2xl px-3 py-1.5 border border-white/10">
             {item.details}
           </p>
         )}
 
-        <div className="relative z-10 flex items-center justify-end gap-1.5 pt-0.5">
+        <div className="flex items-center justify-end gap-2 pt-0.5">
           {item.cardPreview && (
             <button
               type="button"
@@ -370,7 +316,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 e.stopPropagation();
                 setPreviewCard(item.cardPreview ?? null);
               }}
-              className="rounded-full px-2.5 py-0.5 bg-[#352514] border border-[#F5B94A]/80 text-[9px] font-black text-[#FFD479] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
+              className="rounded-full px-3 py-1 bg-[#16121A] border border-[#F5B94A]/65 text-[11px] font-bold text-[#F5B94A] cursor-pointer active:scale-95 transition-transform"
             >
               View Card
             </button>
@@ -383,7 +329,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 e.stopPropagation();
                 triggerSingleCardDismiss(item);
               }}
-              className="rounded-full px-2.5 py-0.5 bg-[#153328] border border-[#3DDC97]/75 text-[9px] font-black text-[#B7F7DC] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
+              className="apple-cta-green rounded-full px-3 py-1 text-[11px] font-extrabold cursor-pointer active:scale-95 transition-transform"
             >
               Mark Read
             </button>
@@ -401,81 +347,32 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
       aria-modal="true"
       aria-label="Ascended Mailbox"
       data-testid="mailbox-overlay"
-      className="absolute inset-0 z-50 bg-[#141117]/88 flex items-center justify-center p-3 animate-window-enter select-none"
+      className="absolute inset-0 z-50 bg-[#141117]/92 flex items-center justify-center p-3.5 animate-window-enter select-none"
       onClick={onClose}
     >
-      {/* Pure 2D Warm Collectible Stacked Outer Shell (ZERO backdrop-filter, ZERO CSS blur) */}
+      {/* Pure 2D Apple-Premium Stacked Wallet Sheet (ZERO blur, ZERO backdrop-filter) */}
       <div
-        className="relative w-full max-w-[376px] max-h-[85dvh] rounded-[28px] overflow-hidden flex flex-col p-3.5"
-        style={{
-          background:
-            'radial-gradient(ellipse 64% 38% at 14% 6%, rgba(255, 212, 121, 0.16), transparent 66%), radial-gradient(ellipse 72% 48% at 88% 92%, rgba(242, 107, 122, 0.16), transparent 70%), radial-gradient(ellipse 52% 38% at 78% 12%, rgba(107, 203, 239, 0.08), transparent 66%), linear-gradient(166deg, #271E30 0%, #1E1626 58%, #16111D 100%)',
-          borderTop: '1.5px solid rgba(255, 246, 233, 0.56)',
-          borderLeft: '1.5px solid rgba(255, 212, 121, 0.36)',
-          borderRight: '1.5px solid rgba(184, 169, 201, 0.3)',
-          borderBottom: '1.5px solid rgba(245, 185, 74, 0.38)',
-          boxShadow:
-            'inset 0 1.5px 0 rgba(255, 246, 233, 0.28), inset -2px -3px 0 rgba(12, 8, 16, 0.8), 6px 10px 0 rgba(10, 7, 14, 0.92)',
-        }}
+        className="apple-card relative w-full max-w-[376px] max-h-[86dvh] rounded-[28px] overflow-hidden flex flex-col p-4"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 1 Single Subtle Solid Drifting Caustic Blob */}
-        <div
-          aria-hidden="true"
-          className="animate-mail-caustic pointer-events-none absolute -top-10 -left-10 w-[210px] h-[150px] rounded-full"
-          style={{
-            background:
-              'radial-gradient(ellipse at center, rgba(245, 185, 74, 0.22) 0%, rgba(242, 107, 122, 0.12) 55%, transparent 78%)',
-          }}
-        />
-
-        {/* Curved Upper-Third Gloss Sheen Polygon */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[34%]"
-          style={{
-            clipPath: 'polygon(0 0, 92% 0, 62% 100%, 0 64%)',
-            background:
-              'linear-gradient(170deg, rgba(255, 246, 233, 0.1) 0%, rgba(255, 212, 121, 0.04) 54%, transparent 100%)',
-          }}
-        />
-
-        {/* Warm Meniscus Top-Left Edge + 2 Specular Droplets */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-[6%] right-[14%] h-[2px] rounded-full"
-          style={{
-            background:
-              'linear-gradient(90deg, rgba(255, 246, 233, 0.88) 0%, rgba(255, 212, 121, 0.65) 45%, rgba(242, 107, 122, 0.4) 80%, transparent 100%)',
-          }}
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute top-2.5 left-4 w-2 h-1 rounded-full bg-[#FFF6E9]/85"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute top-3.5 left-7 w-1 h-1 rounded-full bg-[#FFD479]/85"
-        />
-
         {/* Header */}
-        <div className="relative z-10 flex items-center justify-between gap-2 pb-2.5 border-b border-[#FFF6E9]/12 shrink-0">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="df-mini-well w-9 h-9 rounded-2xl flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#16121A] border border-white/12 flex items-center justify-center shrink-0">
               <MailboxEnvelopeIcon unread={unreadCount > 0} className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="rpg-engraved-title text-[13.5px] font-black tracking-wider text-[#FFF6E9] uppercase leading-tight truncate">
-                  ASCENDED MAILBOX
+              <div className="flex items-center gap-2">
+                <h2 className="text-[20px] font-extrabold tracking-tight text-[#FFF6E9] leading-tight truncate">
+                  Mailbox
                 </h2>
                 {unreadCount > 0 && (
-                  <span className="rounded-full px-1.5 py-[1px] bg-[#352514] border border-[#F5B94A] text-[8.5px] font-black text-[#FFD479] tabular-nums shrink-0">
-                    {unreadCount} NEW
+                  <span className="rounded-full px-2 py-0.5 bg-[#FF5C7A] text-[10px] font-extrabold text-white tabular-nums shrink-0">
+                    {unreadCount} new
                   </span>
                 )}
               </div>
-              <p className="text-[10px] font-bold text-[#B8A9C9] tabular-nums">
+              <p className="text-[11px] font-medium text-white/55 tabular-nums">
                 {unreadCount > 0
                   ? `${unreadCount} unread dispatch${unreadCount === 1 ? '' : 'es'}`
                   : `${sorted.length} saved message${sorted.length === 1 ? '' : 's'}`}
@@ -488,37 +385,30 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             data-testid="mailbox-close-btn"
             aria-label="Close Mailbox"
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-transform shrink-0"
+            className="w-9 h-9 rounded-full bg-[#16121A] border border-white/12 flex items-center justify-center cursor-pointer active:scale-90 transition-transform shrink-0"
           >
-            <CloseRuneIcon className="w-6 h-6" />
+            <CloseRuneIcon className="w-4.5 h-4.5" />
           </button>
         </div>
 
-        {/* Sculpted Liquid-Glass Action Strip */}
-        <div className="relative z-10 flex items-center justify-between gap-2 py-2 shrink-0">
+        {/* Action Strip */}
+        <div className="flex items-center justify-between gap-2 py-2.5 shrink-0">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               data-testid="mailbox-refresh-btn"
               disabled={loading || pullRefreshing}
               onClick={triggerRefreshWithRipple}
-              className="relative overflow-hidden df-mini-well rounded-full px-3 py-1 text-[9.5px] font-black text-[#6BCBEF] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform disabled:opacity-50"
+              className="rounded-full px-3 py-1 bg-[#16121A] border border-white/12 text-[11px] font-bold text-[#2BE0C8] cursor-pointer active:scale-95 transition-transform disabled:opacity-50"
             >
-              {refreshRippleKey > 0 && (
-                <span
-                  key={refreshRippleKey}
-                  aria-hidden="true"
-                  className="animate-mail-ripple pointer-events-none absolute inset-0 rounded-full border border-[#6BCBEF]"
-                />
-              )}
-              <span>{loading || pullRefreshing ? 'Syncing...' : 'Refresh'}</span>
+              {loading || pullRefreshing ? 'Syncing...' : 'Refresh'}
             </button>
             {sorted.length > 1 && (
               <button
                 type="button"
                 data-testid="mailbox-toggle-stack-btn"
                 onClick={() => setExpanded((v) => !v)}
-                className="df-mini-well rounded-full px-2.5 py-1 text-[9.5px] font-black text-[#FFF6E9] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform"
+                className="rounded-full px-3 py-1 bg-[#16121A] border border-white/12 text-[11px] font-bold text-[#FFF6E9] cursor-pointer active:scale-95 transition-transform"
               >
                 {expanded ? 'Stack' : `Fan (${sorted.length})`}
               </button>
@@ -530,33 +420,33 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             data-testid="mailbox-mark-all-btn"
             disabled={unreadCount === 0}
             onClick={handleMarkAllAnimated}
-            className="rounded-full px-3 py-1 bg-[#352514] border border-[#F5B94A]/70 text-[9.5px] font-black text-[#FFD479] uppercase tracking-wider cursor-pointer active:scale-95 transition-transform disabled:opacity-40"
+            className="apple-cta-green rounded-full px-3.5 py-1 text-[11px] font-extrabold cursor-pointer active:scale-95 transition-transform disabled:opacity-40"
           >
             Mark All Read
           </button>
         </div>
 
-        {/* Pull-to-refresh Spinner Disc */}
+        {/* Pull-to-refresh Indicator */}
         {(pullOffset > 6 || pullRefreshing) && (
           <div
             aria-hidden="true"
-            className="relative z-10 flex items-center justify-center gap-2 overflow-hidden transition-[height,opacity] duration-150 shrink-0"
+            className="flex items-center justify-center gap-2 overflow-hidden transition-[height,opacity] duration-150 shrink-0"
             style={{
               height: pullRefreshing ? 30 : Math.max(18, Math.round(pullOffset * 0.6)),
               opacity: pullRefreshing ? 1 : Math.min(1, pullOffset / 28),
             }}
           >
             <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4 animate-pack-ring-spin">
-              <circle cx="12" cy="12" r="9" stroke="#6BCBEF" strokeOpacity="0.25" strokeWidth="2.5" />
-              <circle cx="12" cy="12" r="9" stroke="#6BCBEF" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="24 34" />
+              <circle cx="12" cy="12" r="9" stroke="#2BE0C8" strokeOpacity="0.25" strokeWidth="2.5" />
+              <circle cx="12" cy="12" r="9" stroke="#2BE0C8" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="24 34" />
             </svg>
-            <span className="text-[9px] font-black tracking-widest text-[#CFEFFF] uppercase">
+            <span className="text-[11px] font-bold text-[#2BE0C8]">
               {pullRefreshing ? 'Syncing Vault...' : pullOffset >= 32 ? 'Release to Sync' : 'Pull to Refresh'}
             </span>
           </div>
         )}
 
-        {/* iOS-Style Stacked Deck / Fanned List */}
+        {/* Stacked Wallet Deck / Fanned List */}
         <div
           ref={listScrollRef}
           data-scrollable="true"
@@ -564,7 +454,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
           onPointerMove={handleListPointerMove}
           onPointerUp={handleListPointerUp}
           onPointerCancel={handleListPointerUp}
-          className="relative z-10 flex-1 min-h-0 overflow-y-auto scrollbar-none pr-0.5 pb-4"
+          className="flex-1 min-h-0 overflow-y-auto scrollbar-none pr-0.5 pb-4"
           style={{
             transform: pullOffset > 0 ? `translate3d(0, ${pullOffset}px, 0)` : undefined,
             transition: pullOffset === 0 ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)' : undefined,
@@ -573,8 +463,8 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
           {sorted.length === 0 ? (
             <div className="py-10 px-4 flex flex-col items-center text-center gap-2">
               <MailboxEnvelopeIcon className="w-11 h-11 opacity-55" />
-              <p className="text-xs font-extrabold text-[#FFF6E9]">Mailbox Empty</p>
-              <p className="text-[10.5px] font-medium text-[#B8A9C9] max-w-[240px]">
+              <p className="text-[15px] font-extrabold text-[#FFF6E9]">Mailbox Empty</p>
+              <p className="text-[12px] font-medium text-white/55 max-w-[240px]">
                 Admin gifts, new card releases, Store grants, rank adjustments, and system dispatches arrive here live.
               </p>
             </div>
@@ -586,59 +476,49 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
               <button
                 type="button"
                 onClick={() => setExpanded(true)}
-                className="self-center rounded-full px-3.5 py-1 bg-[#2B2036] border border-[#F5B94A]/55 text-[9.5px] font-black tracking-wider text-[#FFF6E9] uppercase cursor-pointer active:scale-95 transition-transform"
+                className="self-center rounded-full px-4 py-1.5 bg-[#16121A] border border-white/14 text-[11px] font-bold text-[#FFF6E9] cursor-pointer active:scale-95 transition-transform"
               >
                 {stackDepthExtra > 0
-                  ? `+${stackDepthExtra} more • Fan all ${sorted.length} messages`
+                  ? `+${stackDepthExtra} more · Fan all ${sorted.length} messages`
                   : `Tap stack to fan all ${sorted.length} messages`}
               </button>
             </div>
           ) : (
-            <div className="flex flex-col gap-2.5 pt-1">
+            <div className="flex flex-col gap-3 pt-1">
               {sorted.map((item, idx) => renderCard(item, idx, 1))}
             </div>
           )}
         </div>
       </div>
 
-      {/* Warm Collectible Card Preview Modal (for NEW_CARD notifications) */}
+      {/* Card Preview Modal (for NEW_CARD notifications) */}
       {previewCard && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={`${previewCard.name} Preview`}
           data-testid="mailbox-card-preview-modal"
-          className="absolute inset-0 z-60 bg-[#141117]/92 flex items-center justify-center p-4 animate-window-enter"
+          className="absolute inset-0 z-60 bg-[#141117]/94 flex items-center justify-center p-4 animate-window-enter"
           onClick={(e) => {
             e.stopPropagation();
             setPreviewCard(null);
           }}
         >
           <div
-            className="relative overflow-hidden rounded-[26px] p-4 flex flex-col items-center gap-3 max-w-[304px] w-full animate-mail-stack-spring"
-            style={{
-              background:
-                'radial-gradient(ellipse 68% 42% at 14% 8%, rgba(255, 212, 121, 0.14), transparent 64%), radial-gradient(ellipse 72% 48% at 88% 92%, rgba(242, 107, 122, 0.15), transparent 70%), linear-gradient(166deg, #271E30 0%, #18131E 100%)',
-              borderTop: '1.5px solid rgba(255, 246, 233, 0.65)',
-              borderLeft: '1px solid rgba(255, 212, 121, 0.44)',
-              borderRight: '1px solid rgba(184, 169, 201, 0.34)',
-              borderBottom: '1.5px solid rgba(245, 185, 74, 0.5)',
-              boxShadow:
-                'inset 0 1px 0 rgba(255, 246, 233, 0.28), 6px 10px 0 rgba(10, 7, 14, 0.94)',
-            }}
+            className="apple-card relative overflow-hidden rounded-[28px] p-4 flex flex-col items-center gap-3 max-w-[308px] w-full animate-mail-stack-spring"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-full flex items-center justify-between gap-2">
-              <span className="rounded-full px-2.5 py-0.5 bg-[#352514] border border-[#F5B94A] text-[9px] font-black tracking-wider text-[#FFD479] uppercase">
-                NEW CARD RELEASE
+              <span className="rounded-full px-3 py-0.5 bg-[#F5B94A] text-[10px] font-extrabold text-[#1A1104] uppercase">
+                New Card Release
               </span>
               <button
                 type="button"
                 aria-label="Close Card Preview"
                 onClick={() => setPreviewCard(null)}
-                className="w-7 h-7 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+                className="w-8 h-8 rounded-full bg-[#16121A] border border-white/12 flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
               >
-                <CloseRuneIcon className="w-5.5 h-5.5" />
+                <CloseRuneIcon className="w-4.5 h-4.5" />
               </button>
             </div>
 
@@ -659,9 +539,9 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
               size="hero"
             />
 
-            <p className="text-[10.5px] font-bold text-[#B8A9C9] text-center">
-              {previewCard.rarity} • {previewCard.special} • Supply:{' '}
-              <span className="text-[#FFD479] tabular-nums">
+            <p className="text-[12px] font-semibold text-white/65 text-center">
+              {previewCard.rarity} · {previewCard.special} · Card HP {previewCard.hp} · Supply{' '}
+              <span className="text-[#F5B94A] tabular-nums">
                 {previewCard.existingCount ?? 0} / {previewCard.maxSupply ?? '∞'}
               </span>
             </p>

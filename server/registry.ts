@@ -92,16 +92,16 @@ export const EFFECT_TEMPLATES: EffectTemplateDef[] = [
   },
   {
     key: 'heal_core',
-    name: 'Heal Core',
-    description_template: 'Restores +2 Core HP post-clash.',
+    name: 'Heal Player HP',
+    description_template: 'Restores +2 Player HP (Vessel) post-clash.',
     trigger_phase: 'POST_CLASH',
     target: 'SELF_MAGE',
     params: { coreHeal: 2 },
   },
   {
     key: 'heal_card',
-    name: 'Heal Card',
-    description_template: 'Restores +2 Card HP post-clash.',
+    name: 'Heal Card HP',
+    description_template: 'Restores +2 Card HP (per card) post-clash.',
     trigger_phase: 'POST_CLASH',
     target: 'SELF_MAGE',
     params: { cardHeal: 2 },
@@ -174,10 +174,14 @@ export const EFFECT_TEMPLATES: EffectTemplateDef[] = [
 
 export const EFFECT_BOUNDS = {
   atkBoost: { min: 0, max: 4 },
+  atkReduce: { min: 0, max: 4 },
   defBoost: { min: 0, max: 4 },
+  defReduce: { min: 0, max: 4 },
   hpDrain: { min: 0, max: 2 },
   coreHeal: { min: 0, max: 3 },
+  playerHpDamage: { min: 0, max: 5 },
   cardHeal: { min: 0, max: 3 },
+  cardDamage: { min: 0, max: 5 },
   shield: { min: 0, max: 3 },
   piercePct: { min: 0, max: 75 },
   stealDef: { min: 0, max: 3 },
@@ -406,7 +410,9 @@ export function validateAndBuildEffect(
   if (rawParams.atkBoost === undefined && rawParams.atkDelta !== undefined) rawParams.atkBoost = rawParams.atkDelta;
   if (rawParams.defBoost === undefined && rawParams.defDelta !== undefined) rawParams.defBoost = rawParams.defDelta;
   if (rawParams.hpDrain === undefined && rawParams.drainAtk !== undefined) rawParams.hpDrain = rawParams.drainAtk;
-  if (rawParams.coreHeal === undefined && rawParams.coreHpDelta !== undefined) rawParams.coreHeal = rawParams.coreHpDelta;
+  if (rawParams.coreHeal === undefined && (rawParams.playerHpHeal !== undefined || rawParams.playerHpDelta !== undefined || rawParams.coreHpDelta !== undefined)) {
+    rawParams.coreHeal = rawParams.playerHpHeal ?? rawParams.playerHpDelta ?? rawParams.coreHpDelta;
+  }
   if (rawParams.cardHeal === undefined && (rawParams.cardHpDelta !== undefined || rawParams.hpDelta !== undefined)) {
     rawParams.cardHeal = rawParams.cardHpDelta ?? rawParams.hpDelta;
   }

@@ -3,6 +3,8 @@ import {
   ROLE_SLOTS,
   acceptPartnerOffer,
   advanceAfterClash,
+  applyFlexCardSwap,
+  applyFlexCardTribute,
   assignCardToRole,
   createInitialColiseumState,
   doesCardMatchRole,
@@ -21,6 +23,8 @@ import {
   type ScenarioRuleModifier,
 } from './arenaEngine.ts';
 import type { ArenaMode, PlayerRank, ShadowCard } from './gameState.ts';
+
+export { applyFlexCardSwap, applyFlexCardTribute };
 
 export interface SeededRng {
   next: () => number;

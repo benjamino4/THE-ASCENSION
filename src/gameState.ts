@@ -600,7 +600,17 @@ export type SkillTriggerPhase =
   | 'PHASE_2_FLEX'
   | 'POST_CLASH'
   | 'ON_CORE_DAMAGE';
-export type SkillTargetScope = 'WARRIOR' | 'SENTINEL' | 'MAGE' | 'ALL';
+export type SkillTargetScope =
+  | 'SELF'
+  | 'WARRIOR'
+  | 'SENTINEL'
+  | 'MAGE'
+  | 'WARRIOR_SENTINEL'
+  | 'ALL'
+  | 'ENEMY_WARRIOR'
+  | 'ENEMY_SENTINEL'
+  | 'ENEMY_MAGE'
+  | 'ENEMY_ALL';
 export type SkillFrequency = 'ONCE_PER_DUEL' | 'ONCE_PER_PHASE';
 export type SkillBoostStat = 'ATK' | 'DEF' | 'HP';
 export type SkillDuration = 'PHASE' | 'DUEL';
@@ -621,7 +631,45 @@ export type SkillIconKey =
   | 'nerf-shard'
   | 'nerf-meteor'
   | 'nerf-chain'
-  | 'nerf-crack';
+  | 'nerf-crack'
+  | 'heal-potion-ruby'
+  | 'heal-sun-halo'
+  | 'heal-feather'
+  | 'heal-spring-drop'
+  | 'heal-scroll-mend'
+  | 'heal-phoenix-ash'
+  | 'heal-lanternglow'
+  | 'heal-sacred-bell'
+  | 'heal-honey-jar'
+  | 'heal-heart-gem'
+  | 'boost-greatsword'
+  | 'boost-twin-axes'
+  | 'boost-war-drum'
+  | 'boost-crown-flare'
+  | 'boost-lion-crest'
+  | 'boost-bolt-spear'
+  | 'boost-sun-shield'
+  | 'boost-gauntlet'
+  | 'boost-dragon-horn'
+  | 'boost-rage-eye'
+  | 'swap-hourglass'
+  | 'swap-twin-masks'
+  | 'swap-compass'
+  | 'swap-portal-ring'
+  | 'swap-astral-key'
+  | 'swap-pendulum'
+  | 'swap-dice-twin'
+  | 'swap-moon-phase'
+  | 'swap-card-flip'
+  | 'nerf-skull-curse'
+  | 'nerf-venom-drop'
+  | 'nerf-thorn-snare'
+  | 'nerf-frost-lock'
+  | 'nerf-hex-eye'
+  | 'nerf-broken-blade'
+  | 'nerf-void-claw'
+  | 'nerf-ash-timer'
+  | 'nerf-soul-leech';
 
 export interface SkillIconMotifDef {
   key: SkillIconKey;
@@ -646,6 +694,44 @@ export const SKILL_ICON_MOTIFS: SkillIconMotifDef[] = [
   { key: 'nerf-meteor', label: 'Ruin Meteor', effectType: 'STANCE_NERF' },
   { key: 'nerf-chain', label: 'Iron Shackle', effectType: 'STANCE_NERF' },
   { key: 'nerf-crack', label: 'Shatter Sigil', effectType: 'STANCE_NERF' },
+  { key: 'heal-potion-ruby', label: 'Ruby Potion', effectType: 'HEALING' },
+  { key: 'heal-sun-halo', label: 'Sun Halo', effectType: 'HEALING' },
+  { key: 'heal-feather', label: 'Seraph Feather', effectType: 'HEALING' },
+  { key: 'heal-spring-drop', label: 'Spring Dew', effectType: 'HEALING' },
+  { key: 'heal-scroll-mend', label: 'Mend Scroll', effectType: 'HEALING' },
+  { key: 'heal-phoenix-ash', label: 'Phoenix Ember', effectType: 'HEALING' },
+  { key: 'heal-lanternglow', label: 'Lantern Balm', effectType: 'HEALING' },
+  { key: 'heal-sacred-bell', label: 'Grace Bell', effectType: 'HEALING' },
+  { key: 'heal-honey-jar', label: 'Ambrosia Jar', effectType: 'HEALING' },
+  { key: 'heal-heart-gem', label: 'Vital Heart', effectType: 'HEALING' },
+  { key: 'boost-greatsword', label: 'Colossus Blade', effectType: 'BOOSTER' },
+  { key: 'boost-twin-axes', label: 'Fury Axes', effectType: 'BOOSTER' },
+  { key: 'boost-war-drum', label: 'War Drum', effectType: 'BOOSTER' },
+  { key: 'boost-crown-flare', label: 'Monarch Crown', effectType: 'BOOSTER' },
+  { key: 'boost-lion-crest', label: 'Lion Crest', effectType: 'BOOSTER' },
+  { key: 'boost-bolt-spear', label: 'Storm Spear', effectType: 'BOOSTER' },
+  { key: 'boost-sun-shield', label: 'Aegis Sun', effectType: 'BOOSTER' },
+  { key: 'boost-gauntlet', label: 'Titan Fist', effectType: 'BOOSTER' },
+  { key: 'boost-dragon-horn', label: 'Dragon Horn', effectType: 'BOOSTER' },
+  { key: 'boost-rage-eye', label: 'Frenzy Eye', effectType: 'BOOSTER' },
+  { key: 'swap-hourglass', label: 'Chrono Glass', effectType: 'STANCE_SWAP' },
+  { key: 'swap-twin-masks', label: 'Janus Masks', effectType: 'STANCE_SWAP' },
+  { key: 'swap-compass', label: 'Astral Compass', effectType: 'STANCE_SWAP' },
+  { key: 'swap-portal-ring', label: 'Slipstream Ring', effectType: 'STANCE_SWAP' },
+  { key: 'swap-astral-key', label: 'Gate Key', effectType: 'STANCE_SWAP' },
+  { key: 'swap-pendulum', label: 'Fate Pendulum', effectType: 'STANCE_SWAP' },
+  { key: 'swap-dice-twin', label: 'Gamble Dice', effectType: 'STANCE_SWAP' },
+  { key: 'swap-moon-phase', label: 'Eclipse Dial', effectType: 'STANCE_SWAP' },
+  { key: 'swap-card-flip', label: 'Sleight Flip', effectType: 'STANCE_SWAP' },
+  { key: 'nerf-skull-curse', label: 'Bane Skull', effectType: 'STANCE_NERF' },
+  { key: 'nerf-venom-drop', label: 'Venom Fang', effectType: 'STANCE_NERF' },
+  { key: 'nerf-thorn-snare', label: 'Briar Snare', effectType: 'STANCE_NERF' },
+  { key: 'nerf-frost-lock', label: 'Glacial Lock', effectType: 'STANCE_NERF' },
+  { key: 'nerf-hex-eye', label: 'Evil Eye', effectType: 'STANCE_NERF' },
+  { key: 'nerf-broken-blade', label: 'Sundering Hit', effectType: 'STANCE_NERF' },
+  { key: 'nerf-void-claw', label: 'Rift Claw', effectType: 'STANCE_NERF' },
+  { key: 'nerf-ash-timer', label: 'Cinder Toll', effectType: 'STANCE_NERF' },
+  { key: 'nerf-soul-leech', label: 'Soul Siphon', effectType: 'STANCE_NERF' },
 ];
 
 export interface SkillUnlockSource {
@@ -667,6 +753,16 @@ export interface DynamicSkillDef {
   target_scope: SkillTargetScope;
   heal_per_card?: number;
   core_heal?: number;
+  player_hp_heal?: number;
+  player_hp_damage?: number;
+  card_damage?: number;
+  atk_boost?: number;
+  atk_reduce?: number;
+  def_boost?: number;
+  def_reduce?: number;
+  drain_atk?: number;
+  steal_def?: number;
+  pierce_pct?: number;
   stat_type?: SkillBoostStat;
   boost_amount?: number;
   reduction_amount?: number;
@@ -687,24 +783,46 @@ export interface DynamicSkillDef {
 export const DEFAULT_DYNAMIC_SKILLS: DynamicSkillDef[] = [];
 
 export function getSkillEffectSummary(skill: DynamicSkillDef): string {
+  const parts: string[] = [];
+  const pHeal = skill.player_hp_heal ?? skill.core_heal ?? 0;
+  const pDmg = skill.player_hp_damage ?? 0;
+  const cHeal = skill.heal_per_card ?? 0;
+
   if (skill.effect_type === 'HEALING') {
-    const h = skill.heal_per_card ?? 0;
-    const c = skill.core_heal ?? 0;
-    return `+${h} HP ×${skill.target_count} ${skill.target_scope}${c > 0 ? ` · +${c} Core` : ''}`;
+    if (cHeal > 0) parts.push(`+${cHeal} Card HP ×${skill.target_count} ${skill.target_scope}`);
+    if (pHeal > 0) parts.push(`+${pHeal} Player HP`);
+    if (pDmg > 0) parts.push(`-${pDmg} Enemy Player HP`);
+    if (parts.length === 0) parts.push(`Mend ×${skill.target_count} ${skill.target_scope}`);
+    return parts.join(' · ');
   }
   if (skill.effect_type === 'BOOSTER') {
-    const amt = skill.boost_amount ?? 1;
-    const st = skill.stat_type ?? 'ATK';
-    return `+${amt} ${st} ×${skill.target_count} ${skill.target_scope} (${skill.duration === 'DUEL' ? 'Duel' : 'Phase'})`;
+    const atkB = skill.atk_boost ?? (skill.stat_type === 'ATK' || !skill.stat_type ? (skill.boost_amount ?? 1) : 0);
+    const defB = skill.def_boost ?? (skill.stat_type === 'DEF' ? (skill.boost_amount ?? 1) : 0);
+    const hpB = skill.stat_type === 'HP' ? (skill.boost_amount ?? 1) : 0;
+    if (atkB > 0) parts.push(`+${atkB} ATK`);
+    if (defB > 0) parts.push(`+${defB} DEF`);
+    if (hpB > 0) parts.push(`+${hpB} Card HP`);
+    if (cHeal > 0) parts.push(`+${cHeal} Card HP`);
+    if (pHeal > 0) parts.push(`+${pHeal} Player HP`);
+    if ((skill.pierce_pct ?? 0) > 0) parts.push(`${skill.pierce_pct}% Pierce`);
+    const dur = skill.duration === 'DUEL' ? 'Duel' : 'Phase';
+    return `${parts.join(' / ') || '+1 ATK'} ×${skill.target_count} ${skill.target_scope} (${dur})`;
   }
   if (skill.effect_type === 'STANCE_SWAP') {
     const cd = formatSkillCooldownDuration(skill.cooldown_seconds);
     return `Swap 1 Enemy ↔ 1 Slot${cd ? ` · CD ${cd}` : ''}`;
   }
-  const st = skill.stat_type ?? 'DEF';
-  const red = skill.reduction_amount ?? 1;
+  const atkR = skill.atk_reduce ?? (skill.stat_type === 'ATK' ? (skill.reduction_amount ?? 1) : 0);
+  const defR = skill.def_reduce ?? (skill.stat_type === 'DEF' || !skill.stat_type ? (skill.reduction_amount ?? 1) : 0);
+  const hpR = skill.card_damage ?? (skill.stat_type === 'HP' ? (skill.reduction_amount ?? 1) : 0);
+  if (atkR > 0) parts.push(`-${atkR} Enemy ATK`);
+  if (defR > 0) parts.push(`-${defR} Enemy DEF`);
+  if (hpR > 0) parts.push(`-${hpR} Enemy Card HP`);
+  if (pDmg > 0) parts.push(`-${pDmg} Enemy Player HP`);
+  if ((skill.drain_atk ?? 0) > 0) parts.push(`Drain ${skill.drain_atk} ATK`);
+  if ((skill.steal_def ?? 0) > 0) parts.push(`Steal ${skill.steal_def} DEF`);
   const cd = formatSkillCooldownDuration(skill.cooldown_seconds);
-  return `-${red} Enemy ${st} (${skill.duration === 'DUEL' ? 'Duel' : 'Phase'})${cd ? ` · CD ${cd}` : ''}`;
+  return `${parts.join(' · ') || '-1 Enemy DEF'} (${skill.duration === 'DUEL' ? 'Duel' : 'Phase'})${cd ? ` · CD ${cd}` : ''}`;
 }
 
 export function formatSkillCooldownDuration(seconds: number): string {
@@ -763,7 +881,13 @@ export function getRankSkillChoicesForTier(
   rank: PlayerRank,
 ): DynamicSkillDef[] {
   return skills
-    .filter((s) => s.active !== false && s.type === 'NORMAL' && s.unlock_source.kind === 'RANK' && s.unlock_source.refId === rank)
+    .filter(
+      (s) =>
+        s.active !== false &&
+        s.type === 'NORMAL' &&
+        s.unlock_source.kind === 'RANK' &&
+        (s.unlock_source.rank ?? s.unlock_source.refId) === rank,
+    )
     .slice(0, 3);
 }
 

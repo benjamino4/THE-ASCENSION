@@ -4,6 +4,8 @@ import {
   ROLE_SLOTS,
   activateSkillInDuel,
   applyColiseumOutcome,
+  applyFlexCardSwap,
+  applyFlexCardTribute,
   applyRequestedFormationSlots,
   appendLedgerEntry,
   botFallbackServerMatchmaking,
@@ -42,7 +44,9 @@ import {
   toggleDeckCardSlot,
   upsertPlayerLeaderboardEntry,
   validateTelegramInitData,
+  verifyBattleCardOwnership,
   verifySessionToken,
+  verifySubmittedSlotOwnership,
 } from '../shared/coreBundle.mjs';
 import { createLambdaStore } from '../shared/dynamoStore.mjs';
 import { getClientIp, getHeader, jsonResponse, parseEventBody, withErrorBoundary } from '../shared/http.mjs';
@@ -191,6 +195,7 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
 
         let duel = body.initialDuel ?? createBattleStateFromPlayer({
           deck,
+          ...(Array.isArray(body.deckSlots) ? { deckSlots: body.deckSlots } : {}),
           shadowMonarchLevel: Number(body.shadowMonarchLevel ?? 1),
           mode,
           playerName: typeof body.playerName === 'string' ? body.playerName : '@Vessel',
@@ -434,10 +439,73 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
       const res = await store.runTransaction((db) => {
         const battle = db.battles[battleId];
         if (!battle || !battle.player_ids.includes(playerId)) return { status: 404, error: 'Battle not found.' };
+        const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, slots);
+        if (!ownCheck.ok) {
+          db.anticheat_logs.push(
+            createAntiCheatLog({
+              player_id: playerId,
+              telegram_id: telegramId,
+              ip,
+              device_fingerprint: 'lambda-battle-engine',
+              event_type: 'ANTI_CHEAT_UNOWNED_CARD_DEPLOY',
+              severity: 'HIGH',
+              details: `Rejected ${ownCheck.reason} card '${ownCheck.cardId}' on assign in battle ${battleId}`,
+            }),
+          );
+          return { status: 400, error: ownCheck.error };
+        }
         const applied = applyRequestedFormationSlots(battle.duel_state, slots);
         if (applied.error) return { status: 400, error: applied.error };
         battle.deploy_state = slots;
         battle.duel_state = applied.nextState;
+        battle.updated_at = new Date().toISOString();
+        return { status: 200, battleId, duel: sanitizeDuelForClient(applied.nextState) };
+      });
+      return jsonResponse(res.status, res.error ? { error: res.error } : res);
+    }
+
+    if (action === 'flex-swap') {
+      const { battleId, op, reserveCardId, handCardId } = body;
+      if (typeof battleId !== 'string' || typeof reserveCardId !== 'string' || !reserveCardId) {
+        return jsonResponse(400, { error: 'battleId and reserveCardId are required.' });
+      }
+      const flexOp = op === 'tribute' ? 'tribute' : 'swap';
+      const res = await store.runTransaction((db) => {
+        const battle = db.battles[battleId];
+        if (!battle || !battle.player_ids.includes(playerId)) return { status: 404, error: 'Battle not found.' };
+        if (battle.status === 'FINISHED' || battle.duel_state.phase !== 'PLANNING') {
+          return { status: 409, error: 'Battle is not in PLANNING phase.' };
+        }
+        const ownReserve = verifyBattleCardOwnership(db, playerId, battle.duel_state, reserveCardId);
+        if (!ownReserve.ok) {
+          db.anticheat_logs.push(
+            createAntiCheatLog({
+              player_id: playerId,
+              telegram_id: telegramId,
+              ip,
+              device_fingerprint: 'lambda-battle-engine',
+              event_type: 'ANTI_CHEAT_UNOWNED_CARD_DEPLOY',
+              severity: 'HIGH',
+              details: `Rejected ${ownReserve.reason} flex card '${ownReserve.cardId}' in battle ${battleId}`,
+            }),
+          );
+          return { status: 400, error: ownReserve.error };
+        }
+        if (typeof handCardId === 'string' && handCardId) {
+          const ownHand = verifyBattleCardOwnership(db, playerId, battle.duel_state, handCardId);
+          if (!ownHand.ok) return { status: 400, error: ownHand.error };
+        }
+        const applied =
+          flexOp === 'tribute'
+            ? applyFlexCardTribute(battle.duel_state, { reserveCardId })
+            : applyFlexCardSwap(battle.duel_state, { reserveCardId, handCardId: handCardId ?? null });
+        if (applied.error) return { status: 400, error: applied.error };
+        battle.duel_state = applied.nextState;
+        battle.deploy_state = {
+          WARRIOR: applied.nextState.playerSlots.WARRIOR?.id ?? null,
+          SENTINEL: applied.nextState.playerSlots.SENTINEL?.id ?? null,
+          MAGE: applied.nextState.playerSlots.MAGE?.id ?? null,
+        };
         battle.updated_at = new Date().toISOString();
         return { status: 200, battleId, duel: sanitizeDuelForClient(applied.nextState) };
       });
@@ -457,6 +525,21 @@ export function createBattleEngineHandler(store = createLambdaStore()) {
         }
         if (battle.status === 'FINISHED' || battle.duel_state.phase !== 'PLANNING') {
           return { status: 409, error: 'Battle phase is already locked or finished.' };
+        }
+        const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, slots);
+        if (!ownCheck.ok) {
+          db.anticheat_logs.push(
+            createAntiCheatLog({
+              player_id: playerId,
+              telegram_id: telegramId,
+              ip,
+              device_fingerprint: 'lambda-battle-engine',
+              event_type: 'ANTI_CHEAT_UNOWNED_CARD_DEPLOY',
+              severity: 'HIGH',
+              details: `Rejected ${ownCheck.reason} card '${ownCheck.cardId}' on end-phase in battle ${battleId}`,
+            }),
+          );
+          return { status: 400, error: ownCheck.error };
         }
         if (typeof clientChecksum === 'string' && clientChecksum.length > 0 && !timeoutAutoAssign) {
           const slotsForCheck = slots ?? {

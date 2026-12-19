@@ -712,7 +712,7 @@ test('Admin Bot & API Upgrades: /help, /adminhelp, /cards pagination, /stats gam
 
       const statsUpdate = await sendBot('/stats baseCoreHp=14 packPrice=35 perfectFitWarriorAtk=2');
       assert.ok(statsUpdate.replies?.[0]?.text.includes('Global Stats Updated!'));
-      assert.ok(statsUpdate.replies?.[0]?.text.includes('Core HP: 14'));
+      assert.ok(statsUpdate.replies?.[0]?.text.includes('Player HP (Vessel): 14'));
 
       const badConfigRes = await fetch(`${baseUrl}/api/admin/game-config`, {
         method: 'PUT',
@@ -991,7 +991,7 @@ test('Admin Bot Overhaul: button-driven Card Wizard, live inventory sync, Player
 
       const gsView = await sendCb('menu:stats');
       assertAllCallbacksUnder64B(gsView.replies);
-      assert.ok(gsView.replies?.[0]?.text.includes('Awakening HP'));
+      assert.ok(gsView.replies?.[0]?.text.includes('Awakening Player HP Threshold'));
 
       const auditPage = await fetch(`${baseUrl}/api/admin/audit-logs?page=1`, {
         headers: adminHeaders,
@@ -1554,17 +1554,13 @@ test('Admin Skill Wizard (Telegram bot sk:* flow + REST bounds validation + gift
 
 
 
-test('Admin Skill Wizard (Telegram bot sk:* flow + REST bounds validation + gift mailbox + delete warning)', async () => {
+test('Admin Bot Overhaul: 54 paginated skill icons <=64B, separated Player HP vs Card HP modifiers, and uncapped adminOverride', async () => {
   await withAdminEnv(async () => {
     const { baseUrl, store, close } = await startTestServer();
     try {
       const adminHeaders = {
         'Content-Type': 'application/json',
         'X-Telegram-Init-Data': makeSignedInitData(ADMIN_TG_ID, 'admin_boss'),
-      };
-      const userHeaders = {
-        'Content-Type': 'application/json',
-        'X-Telegram-Init-Data': makeSignedInitData(NORMAL_TG_ID, 'skill_recipient'),
       };
 
       const assertAllCallbacksUnder64B = (
@@ -1584,154 +1580,101 @@ test('Admin Skill Wizard (Telegram bot sk:* flow + REST bounds validation + gift
         }
       };
 
-      // Ensure normal player exists
-      const bootRes = await fetch(`${baseUrl}/api/auth/telegram`, {
-        method: 'POST',
-        headers: userHeaders,
-        body: JSON.stringify({}),
-      });
-      assert.equal(bootRes.status, 200);
-
-    // Helper to call webhook
-    let updateSeq = 500;
-    const sendUpdate = async (payload: Record<string, unknown>) => {
-      const res = await fetch(`${baseUrl}/api/telegram/webhook`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Telegram-Bot-Api-Secret-Token': WEBHOOK_SECRET,
-        },
-        body: JSON.stringify({ update_id: ++updateSeq, ...payload }),
-      });
-      assert.equal(res.status, 200);
-      return (await res.json()) as {
-        ok: boolean;
-        replies?: Array<{
-          text: string;
-          replyMarkup?: { inline_keyboard?: Array<Array<{ text: string; callback_data?: string }>> };
-        }>;
+      let updateSeq = 900;
+      const sendUpdate = async (payload: Record<string, unknown>) => {
+        const res = await fetch(`${baseUrl}/api/telegram/webhook`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Telegram-Bot-Api-Secret-Token': WEBHOOK_SECRET,
+          },
+          body: JSON.stringify({ update_id: ++updateSeq, ...payload }),
+        });
+        assert.equal(res.status, 200);
+        return (await res.json()) as {
+          ok: boolean;
+          replies?: Array<{
+            text: string;
+            replyMarkup?: { inline_keyboard?: Array<Array<{ text: string; callback_data?: string }>> };
+          }>;
+        };
       };
-    };
-    const sendCb = (data: string) =>
-      sendUpdate({
-        callback_query: {
-          id: `cb-sk-${updateSeq}`,
-          from: { id: ADMIN_TG_ID, username: 'admin_boss' },
-          message: { message_id: 1, chat: { id: ADMIN_TG_ID, type: 'private' } },
-          data,
-        },
+      const sendCb = (data: string) =>
+        sendUpdate({
+          callback_query: {
+            id: `cb-p2-${updateSeq}`,
+            from: { id: ADMIN_TG_ID, username: 'admin_boss' },
+            message: { message_id: 1, chat: { id: ADMIN_TG_ID, type: 'private' } },
+            data,
+          },
+        });
+      const sendMsg = (text: string) =>
+        sendUpdate({
+          message: {
+            message_id: updateSeq + 10,
+            from: { id: ADMIN_TG_ID, username: 'admin_boss' },
+            chat: { id: ADMIN_TG_ID, type: 'private' },
+            text,
+          },
+        });
+
+      // 1. Skill wizard supports expanded WARRIOR_SENTINEL scope, custom Player HP vs Card HP numbers, and 54 paginated icons (<=64B)
+      await sendCb('sk:new');
+      await sendCb('sk:ct:SPECIAL');
+      await sendMsg('Crimson Sanctuary');
+      await sendCb('sk:ce:HEALING');
+      await sendCb('sk:cp:sc:WARRIOR_SENTINEL');
+      await sendCb('sk:np:player_hp_heal');
+      await sendMsg('5');
+      const iconPage7 = await sendCb('sk:ci:7');
+      assertAllCallbacksUnder64B(iconPage7.replies);
+      assert.ok(
+        iconPage7.replies?.[0]?.replyMarkup?.inline_keyboard?.some((row) =>
+          row.some((b) => b.callback_data === 'sk:cik:53'),
+        ),
+      );
+      const picked53 = await sendCb('sk:cik:53');
+      assertAllCallbacksUnder64B(picked53.replies);
+      await sendCb('sk:cs:RANK');
+      const okSkill = await sendCb('sk:ok');
+      assert.match(okSkill.replies?.[0]?.text ?? '', /Crimson Sanctuary/);
+
+      await store.readOnly((db) => {
+        const created = Object.values(db.skill_registry ?? {}).find((s) => s.name === 'Crimson Sanctuary');
+        assert.ok(created);
+        assert.equal(created.target_scope, 'WARRIOR_SENTINEL');
+        assert.equal(created.player_hp_heal, 5);
+        assert.equal(created.icon_key, 'nerf-soul-leech');
       });
-    const sendMsg = (text: string) =>
-      sendUpdate({
-        message: {
-          message_id: updateSeq + 10,
-          from: { id: ADMIN_TG_ID, username: 'admin_boss' },
-          chat: { id: ADMIN_TG_ID, type: 'private' },
-          text,
-        },
+
+      // 2. Effect wizard distinguishes Player HP (Vessel) vs Card HP (per card) and supports uncapped adminOverride
+      const effStart = await sendCb('menu:createeffect');
+      assertAllCallbacksUnder64B(effStart.replies);
+      await sendMsg('Vessel Mender');
+      await sendCb('ew:ph:PHASE_1_AUTO_CLASH');
+      const tgMenu = await sendCb('ew:tg:SELF_WARRIOR');
+      assertAllCallbacksUnder64B(tgMenu.replies);
+      assert.match(tgMenu.replies?.[0]?.text ?? '', /Player HP \(Vessel\)/);
+      assert.match(tgMenu.replies?.[0]?.text ?? '', /Card HP \(per card\)/);
+      await sendCb('ew:cu:playerHpHeal');
+      const afterVal = await sendMsg('8');
+      assertAllCallbacksUnder64B(afterVal.replies);
+      const effOk = await sendCb('ew:ok');
+      assert.match(effOk.replies?.[0]?.text ?? '', /Effect Registered!/);
+
+      const overrideRes = await fetch(`${baseUrl}/api/admin/effects`, {
+        method: 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: 'Apex Admin Override',
+          description_template: 'Uncapped admin boost',
+          trigger_phase: 'PHASE_1_AUTO_CLASH',
+          target: 'SELF_WARRIOR',
+          params: { atkBoost: 15, cardDamage: 10 },
+          adminOverride: true,
+        }),
       });
-
-    // 1. Open Skills manager list
-    const listView = await sendCb('menu:skills:1');
-    assertAllCallbacksUnder64B(listView.replies);
-    assert.match(listView.replies?.[0]?.text ?? '', /SKILLS/i);
-
-    // 2. Create Skill wizard (7 steps via inline buttons + text)
-    const s1 = await sendCb('sk:new');
-    assertAllCallbacksUnder64B(s1.replies);
-    const s2 = await sendCb('sk:ct:SPECIAL');
-    assertAllCallbacksUnder64B(s2.replies);
-    const s3 = await sendMsg('Solstice Balm');
-    assertAllCallbacksUnder64B(s3.replies);
-    const s4 = await sendCb('sk:ce:HEALING');
-    assertAllCallbacksUnder64B(s4.replies);
-    const s4tc = await sendCb('sk:cp:tc:2');
-    assertAllCallbacksUnder64B(s4tc.replies);
-    const s4sc = await sendCb('sk:cp:sc:ALL');
-    assertAllCallbacksUnder64B(s4sc.replies);
-    const s4next = await sendCb('sk:cp:next');
-    assertAllCallbacksUnder64B(s4next.replies);
-    const s5 = await sendCb('sk:cik:heal-bloom');
-    assertAllCallbacksUnder64B(s5.replies);
-    const s6 = await sendCb('sk:cs:ADMIN_GIFT');
-    assertAllCallbacksUnder64B(s6.replies);
-    const s7 = await sendCb('sk:ok');
-    assertAllCallbacksUnder64B(s7.replies);
-    assert.match(s7.replies?.[0]?.text ?? '', /Solstice Balm/);
-
-    // Verify created skill exists in skill_registry with canonical heal_per_card
-    const createdId = await store.readOnly((db) => {
-      const match = Object.values(db.skill_registry ?? {}).find((s) => s.name === 'Solstice Balm');
-      assert.ok(match);
-      assert.equal(match.effect_type, 'HEALING');
-      assert.equal(match.heal_per_card, 3);
-      assert.equal(match.target_count, 2);
-      assert.equal(match.icon_key, 'heal-bloom');
-      return match.skill_id;
-    });
-
-    // 3. REST bounds validation rejects out-of-range heal_per_card
-    const badSkillRes = await fetch(`${baseUrl}/api/admin/skills`, {
-      method: 'POST',
-      headers: adminHeaders,
-      body: JSON.stringify({
-        name: 'Broken Heal',
-        type: 'NORMAL',
-        effect_type: 'HEALING',
-        heal_per_card: 99,
-        target_count: 1,
-      }),
-    });
-    assert.equal(badSkillRes.status, 400);
-
-    // 4. Edit skill params & toggle active via REST
-    const patchRes = await fetch(`${baseUrl}/api/admin/skills/${createdId}`, {
-      method: 'PATCH',
-      headers: adminHeaders,
-      body: JSON.stringify({ heal_per_card: 5, cooldown_seconds: 900 }),
-    });
-    assert.equal(patchRes.status, 200);
-    const toggleOff = await fetch(`${baseUrl}/api/admin/skills/${createdId}/toggle`, {
-      method: 'PATCH',
-      headers: adminHeaders,
-    });
-    assert.equal(toggleOff.status, 200);
-    const toggleOn = await fetch(`${baseUrl}/api/admin/skills/${createdId}/toggle`, {
-      method: 'PATCH',
-      headers: adminHeaders,
-    });
-    assert.equal(toggleOn.status, 200);
-
-    // 5. Gift skill to player -> grants ownership + creates Mailbox notification
-    const giftRes = await fetch(`${baseUrl}/api/admin/skills/${createdId}/gift`, {
-      method: 'POST',
-      headers: adminHeaders,
-      body: JSON.stringify({ telegramId: String(NORMAL_TG_ID) }),
-    });
-    assert.equal(giftRes.status, 200);
-    const giftCheck = await store.readOnly((db) => {
-      const pid = db.telegramIndex[String(NORMAL_TG_ID)]!;
-      return {
-        owned: db.players[pid]?.owned_skill_ids?.includes(createdId) ?? false,
-        mail: (db.player_mailboxes[pid] ?? []).some((m) => m.message.includes('Solstice Balm')),
-      };
-    });
-    assert.equal(giftCheck.owned, true);
-    assert.equal(giftCheck.mail, true);
-
-    // 6. Delete returns 409 warning when owned, then succeeds with ?force=true
-    const delWarn = await fetch(`${baseUrl}/api/admin/skills/${createdId}`, {
-      method: 'DELETE',
-      headers: adminHeaders,
-    });
-    assert.equal(delWarn.status, 409);
-
-    const delForce = await fetch(`${baseUrl}/api/admin/skills/${createdId}`, {
-      method: 'DELETE',
-      headers: adminHeaders,
-      body: JSON.stringify({ force: true }),
-    });
-    assert.equal(delForce.status, 200);
+      assert.equal(overrideRes.status, 201);
     } finally {
       await close();
     }

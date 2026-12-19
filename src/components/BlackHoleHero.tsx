@@ -1,188 +1,179 @@
 import React from 'react';
-import type { PlayerState } from '../gameState';
+import { getNextRankThreshold, getRankTierInfo, type PlayerState } from '../gameState';
 
 interface BlackHoleHeroProps {
   player: PlayerState;
-  onEnterScenario: () => void;
+  onEnterArena: () => void;
 }
 
-function formatScenarioTitle(raw: string): string {
-  return raw
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
-
-export const BlackHoleHero: React.FC<BlackHoleHeroProps> = ({ player, onEnterScenario }) => {
-  const titleText = formatScenarioTitle(player.scenarioTitle);
-  const progressRatio = Math.max(
-    0,
-    Math.min(1, player.scenarioDay / Math.max(1, player.scenarioTotalDays)),
-  );
+export const DuelGateHero: React.FC<BlackHoleHeroProps> = ({ player, onEnterArena }) => {
+  const rankInfo = getRankTierInfo(player.rank);
+  const nextThreshold =
+    player.rank === 'ASCENDED' ? null : getNextRankThreshold(player.rank, player.rp);
+  const rpRatio = nextThreshold ? Math.max(0.04, nextThreshold.progressRatio) : 1;
 
   return (
     <section
-      aria-label="Active Scenario"
-      className="rpg-contain relative flex-1 min-h-0 flex flex-col justify-center py-1 overflow-hidden"
+      aria-label="Arena Duel Gate"
+      data-testid="duel-gate-hero"
+      className="rpg-contain relative flex-1 min-h-0 flex flex-col justify-center overflow-hidden"
     >
-      {/* Warm Modern Collectible Scenario Card */}
-      <div
-        className="relative w-full h-full max-h-[372px] rounded-[26px] p-3.5 flex flex-col justify-between overflow-hidden"
-        style={{
-          background:
-            'radial-gradient(circle at 22% 16%, rgba(245, 185, 74, 0.2), transparent 52%), radial-gradient(circle at 82% 84%, rgba(242, 107, 122, 0.16), transparent 54%), linear-gradient(168deg, #2B2134 0%, #211929 56%, #18131E 100%)',
-          border: '1.5px solid rgba(255, 246, 233, 0.16)',
-          boxShadow:
-            'inset 1px 1.5px 0 rgba(255, 246, 233, 0.22), inset -1px -1.5px 0 rgba(12, 9, 16, 0.72), 4px 6px 0 rgba(12, 9, 16, 0.9)',
-        }}
-      >
-        {/* Subtle paper grain overlay */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-[26px] opacity-60"
-          style={{
-            backgroundImage:
-              'repeating-linear-gradient(135deg, rgba(255, 246, 233, 0.025) 0px, rgba(255, 246, 233, 0.025) 1px, transparent 1px, transparent 5px)',
-          }}
-        />
-
-        {/* Top Badges & Title */}
-        <div className="relative z-10 flex flex-col items-center text-center gap-1.5">
-          <div className="flex items-center justify-center gap-2">
-            <span className="rounded-full px-2.5 py-0.5 bg-[#3B261C] border border-[#FFD479]/55 text-[10px] font-black text-[#FFD479] tabular-nums">
-              Day {player.scenarioDay} / {player.scenarioTotalDays}
-            </span>
-            <span className="rounded-full px-2.5 py-0.5 bg-[#1B1422] border border-[#FFF6E9]/14 text-[10px] font-bold text-[#D9CCE6] tabular-nums">
-              {player.watchers} Watchers
-            </span>
-          </div>
-
-          <h1
-            className="rpg-display-font text-[23px] leading-tight font-black tracking-[0.01em] text-[#FFF6E9]"
-            style={{ textShadow: '0 2px 0 #141117' }}
-          >
-            {titleText}
-          </h1>
-
-          <div className="df-rule-capsule rounded-full inline-flex items-center gap-1.5 px-3 py-1">
-            <span className="text-[10.5px] font-bold text-[#B8A9C9]">Hidden Rule:</span>
-            <span className="text-[11px] font-black text-[#FFD479]">
-              {player.hiddenRuleRevealed ? player.hiddenRuleText : '???'}
-            </span>
-          </div>
+      <div className="apple-card relative w-full h-full rounded-[28px] px-4 py-3.5 flex flex-col justify-between overflow-hidden">
+        {/* Top Season & Rank RP Header */}
+        <div className="relative z-10 flex items-center justify-between gap-2">
+          <span className="rounded-full px-3 py-1 bg-[#16121A]/85 border border-white/12 text-[11px] font-bold text-[#F5B94A] tabular-nums">
+            Season {player.seasonNumber} • Day {player.seasonDay}/{player.seasonTotalDays}
+          </span>
+          <span className="rounded-full px-3 py-1 bg-[#16121A]/85 border border-white/12 text-[11px] font-bold text-[#FF8FA3] tabular-nums">
+            Streak x{player.streak}
+          </span>
         </div>
 
-        {/* Friendly Drawn Warm Gate / Rift Illustration */}
+        {/* Center Crossed Greatswords + Glowing Ember Gate 2D SVG Artwork */}
         <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center my-1">
           <svg
-            viewBox="0 0 280 156"
+            viewBox="0 0 280 142"
             fill="none"
-            className="w-full max-w-[260px] h-full max-h-[148px]"
-            aria-label={`Scenario progress ${player.scenarioDay} of ${player.scenarioTotalDays} days`}
+            className="w-full max-w-[250px] h-full max-h-[132px]"
+            aria-hidden="true"
           >
             <defs>
-              <radialGradient id="warmGateGlow" cx="50%" cy="52%" r="50%">
-                <stop offset="0%" stopColor="#FFD479" stopOpacity="0.95" />
-                <stop offset="42%" stopColor="#F26B7A" stopOpacity="0.82" />
-                <stop offset="78%" stopColor="#8B5CF6" stopOpacity="0.48" />
-                <stop offset="100%" stopColor="#1B1422" stopOpacity="0" />
+              <radialGradient id="duelGateEmber" cx="50%" cy="54%" r="50%">
+                <stop offset="0%" stopColor="#FFD479" stopOpacity="0.96" />
+                <stop offset="44%" stopColor="#FF5C7A" stopOpacity="0.72" />
+                <stop offset="82%" stopColor="#6E3B78" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="#141117" stopOpacity="0" />
               </radialGradient>
-              <linearGradient id="warmGateArch" x1="64" y1="16" x2="216" y2="140" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#5C446B" />
-                <stop offset="48%" stopColor="#3B2B47" />
-                <stop offset="100%" stopColor="#231C2A" />
-              </linearGradient>
-              <linearGradient id="warmGateGold" x1="90" y1="18" x2="190" y2="132" gradientUnits="userSpaceOnUse">
+              <linearGradient id="duelSwordBladeL" x1="58" y1="18" x2="188" y2="118" gradientUnits="userSpaceOnUse">
                 <stop offset="0%" stopColor="#FFF6E9" />
-                <stop offset="0.42" stopColor="#FFD479" />
-                <stop offset="100%" stopColor="#C77624" />
+                <stop offset="0.52" stopColor="#D7E3F4" />
+                <stop offset="100%" stopColor="#7C8BA6" />
+              </linearGradient>
+              <linearGradient id="duelSwordBladeR" x1="222" y1="18" x2="92" y2="118" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#FFF6E9" />
+                <stop offset="0.52" stopColor="#FFE1A3" />
+                <stop offset="100%" stopColor="#D4842A" />
+              </linearGradient>
+              <linearGradient id="duelGateStone" x1="94" y1="16" x2="186" y2="128" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#4A3858" />
+                <stop offset="100%" stopColor="#231B2C" />
               </linearGradient>
             </defs>
 
-            {/* Ground Pedestal Shadow */}
-            <ellipse cx="140" cy="138" rx="98" ry="12" fill="#141117" fillOpacity="0.88" />
-            {/* Radiant Warm Sunset Bloom */}
-            <circle cx="140" cy="76" r="70" fill="url(#warmGateGlow)" />
+            {/* Tabletop shadow + ember bloom */}
+            <ellipse cx="140" cy="128" rx="92" ry="10" fill="#0C0910" fillOpacity="0.88" />
+            <circle cx="140" cy="68" r="64" fill="url(#duelGateEmber)" />
 
-            {/* Warm Stepped Stone Threshold */}
-            <rect x="44" y="128" width="192" height="12" rx="6" fill="#2A2033" stroke="#141117" strokeWidth="2.5" />
-            <rect x="64" y="118" width="152" height="12" rx="5" fill="#3B2E48" stroke="#141117" strokeWidth="2.5" />
-            <path d="M68 120H210" stroke="#FFF6E9" strokeOpacity="0.28" strokeWidth="1.5" strokeLinecap="round" />
-
-            {/* Left & Right Carved Stone Pillars */}
-            <rect x="68" y="42" width="26" height="78" rx="7" fill="url(#warmGateArch)" stroke="#141117" strokeWidth="2.8" />
-            <rect x="186" y="42" width="26" height="78" rx="7" fill="url(#warmGateArch)" stroke="#141117" strokeWidth="2.8" />
-            <path d="M74 46V112" stroke="#FFF6E9" strokeOpacity="0.25" strokeWidth="1.6" strokeLinecap="round" />
-            <path d="M192 46V112" stroke="#FFF6E9" strokeOpacity="0.2" strokeWidth="1.6" strokeLinecap="round" />
-
-            {/* Crowned Crimson Gate Arch */}
+            {/* Ember Gate Arch */}
             <path
-              d="M64 48C64 21 98 10 140 10C182 10 216 21 216 48V56H190V48C190 34 168 27 140 27C112 27 90 34 90 48V56H64V48Z"
-              fill="url(#warmGateArch)"
+              d="M84 122V56C84 28 109 14 140 14C171 14 196 28 196 56V122H174V58C174 42 159 34 140 34C121 34 106 42 106 58V122H84Z"
+              fill="url(#duelGateStone)"
               stroke="#141117"
-              strokeWidth="2.8"
+              strokeWidth="3"
               strokeLinejoin="round"
             />
-            {/* Top Keystone Crest */}
-            <polygon points="140,4 152,18 140,32 128,18" fill="url(#warmGateGold)" stroke="#141117" strokeWidth="2.2" strokeLinejoin="round" />
-            <polygon points="140,7 140,18 131,18" fill="#FFF6E9" />
+            <rect x="74" y="116" width="132" height="12" rx="6" fill="#2F233A" stroke="#141117" strokeWidth="2.6" />
+            <path d="M110 116V59C110 44 123 36 140 36C157 36 170 44 170 59V116Z" fill="#1C1222" stroke="#F5B94A" strokeWidth="2" />
 
-            {/* Inner Warm Rift Core */}
+            {/* Glowing Ember Flame Core inside Gate */}
             <path
-              d="M96 118V54C96 39 115 31 140 31C165 31 184 39 184 54V118Z"
-              fill="#1E1324"
-              stroke="url(#warmGateGold)"
-              strokeWidth="2.5"
-            />
-            <ellipse cx="140" cy="76" rx="28" ry="34" fill="#F26B7A" fillOpacity="0.28" stroke="#FFD479" strokeOpacity="0.55" strokeWidth="1.5" />
-            <path
-              d="M140 46C151 58 156 68 152 84C149 95 144 104 140 110C136 104 131 95 128 84C124 68 129 58 140 46Z"
-              fill="#FFD479"
+              d="M140 46C152 58 156 70 151 86C148 97 143 104 140 109C137 104 132 97 129 86C124 70 128 58 140 46Z"
+              fill="#F5B94A"
               stroke="#141117"
-              strokeWidth="2"
-              className="animate-void-breathe"
+              strokeWidth="2.2"
             />
             <path
-              d="M140 57C145 64 147 71 145 81C143 88 141 93 140 97C139 93 137 88 135 81C133 71 135 64 140 57Z"
+              d="M140 59C146 66 147 73 145 83C143 90 141 94 140 98C139 94 137 90 135 83C133 73 134 66 140 59Z"
               fill="#FFF6E9"
             />
 
-            {/* Two Warm Floating Sparks (Pure transform/opacity) */}
-            <g className="animate-ember-mote">
-              <polygon points="44,44 48,50 44,56 40,50" fill="#FFD479" stroke="#141117" strokeWidth="1.3" />
-              <polygon points="236,36 240,42 236,48 232,42" fill="#FF8FA3" stroke="#141117" strokeWidth="1.3" />
+            {/* Crossed Greatsword Left */}
+            <g transform="rotate(-38 140 72)">
+              <path
+                d="M133 14L140 4L147 14V92H133V14Z"
+                fill="url(#duelSwordBladeL)"
+                stroke="#141117"
+                strokeWidth="2.8"
+                strokeLinejoin="round"
+              />
+              <path d="M140 14V88" stroke="#141117" strokeOpacity="0.45" strokeWidth="1.6" strokeLinecap="round" />
+              <rect x="122" y="90" width="36" height="8" rx="4" fill="#F5B94A" stroke="#141117" strokeWidth="2.4" />
+              <rect x="135" y="98" width="10" height="18" rx="3" fill="#4A2738" stroke="#141117" strokeWidth="2.4" />
+              <circle cx="140" cy="120" r="6" fill="#FFD479" stroke="#141117" strokeWidth="2.4" />
             </g>
+
+            {/* Crossed Greatsword Right */}
+            <g transform="rotate(38 140 72)">
+              <path
+                d="M133 14L140 4L147 14V92H133V14Z"
+                fill="url(#duelSwordBladeR)"
+                stroke="#141117"
+                strokeWidth="2.8"
+                strokeLinejoin="round"
+              />
+              <path d="M140 14V88" stroke="#8C4B12" strokeOpacity="0.55" strokeWidth="1.6" strokeLinecap="round" />
+              <rect x="122" y="90" width="36" height="8" rx="4" fill="#FF5C7A" stroke="#141117" strokeWidth="2.4" />
+              <rect x="135" y="98" width="10" height="18" rx="3" fill="#2A1C33" stroke="#141117" strokeWidth="2.4" />
+              <circle cx="140" cy="120" r="6" fill="#F5B94A" stroke="#141117" strokeWidth="2.4" />
+            </g>
+
+            {/* Center Emblem Gem */}
+            <polygon
+              points="140,62 150,72 140,82 130,72"
+              fill="#FF5C7A"
+              stroke="#141117"
+              strokeWidth="2.4"
+              strokeLinejoin="round"
+            />
+            <polygon points="140,65 144,72 140,72 136,72" fill="#FFF6E9" />
           </svg>
         </div>
 
-        {/* Scenario Progress Strip + Warm Gold CTA */}
-        <div className="relative z-10 flex flex-col gap-2">
-          <div className="w-full h-[7px] rounded-full bg-[#141117] p-[1px] overflow-hidden">
-            <div
-              className="h-full w-full rounded-full bg-gradient-to-r from-[#F5B94A] via-[#FFD479] to-[#F26B7A]"
-              style={{
-                transform: `scaleX(${Math.max(0.08, progressRatio)})`,
-                transformOrigin: 'left center',
-              }}
-            />
+        {/* Title, Ranked Rewards Copy, Liquid RP Progress Bar & Golden CTA */}
+        <div className="relative z-10 flex flex-col gap-2.5">
+          <div className="text-center">
+            <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-[#FFF6E9]">
+              Arena Duel
+            </h1>
+            <p className="mt-0.5 text-[12px] font-semibold text-white/65">
+              Ranked 1v1 • Win +25 RP • Loss -15 RP
+            </p>
+          </div>
+
+          {/* Liquid RP Progress Bar */}
+          <div className="rounded-2xl bg-[#16121A]/85 border border-white/10 px-3 py-2 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+              <span className="text-[#2BE0C8] truncate">{rankInfo.title}</span>
+              <span className="text-[#F5B94A] tabular-nums shrink-0">
+                {nextThreshold
+                  ? `${player.rp} / ${nextThreshold.nextFloor} RP to ${nextThreshold.nextTitle}`
+                  : `${player.rp} RP • Pantheon Eternal`}
+              </span>
+            </div>
+            <div className="relative h-2.5 w-full rounded-full bg-[#0E0B12] p-[1.5px] overflow-hidden">
+              <div
+                className="rpg-bar-fill h-full w-full rounded-full bg-gradient-to-r from-[#2BE07A] via-[#F5B94A] to-[#FF5C7A]"
+                style={{ transform: `scaleX(${rpRatio})` }}
+              />
+            </div>
           </div>
 
           <button
             type="button"
-            onClick={onEnterScenario}
-            className="df-scenario-slab w-full h-[44px] rounded-full flex items-center justify-center gap-2 cursor-pointer active:scale-[0.985] transition-transform"
+            data-testid="enter-arena-hero-btn"
+            onClick={onEnterArena}
+            className="w-full h-[48px] rounded-full flex items-center justify-center gap-2 text-[15px] font-extrabold text-[#1A1104] cursor-pointer active:scale-[0.98] transition-transform border-t border-white/65 border-b-[3px] border-[#9A5B0A]"
+            style={{
+              background: 'linear-gradient(180deg, #FFE08A 0%, #F5B94A 62%, #E29B25 100%)',
+              boxShadow: '3px 5px 0 rgba(10, 6, 14, 0.72)',
+            }}
           >
-            <span
-              className="rpg-display-font text-[15px] font-black tracking-[0.03em] text-[#24160A]"
-              style={{ textShadow: '0 1px 0 rgba(255, 246, 233, 0.48)' }}
-            >
-              Enter Scenario
-            </span>
+            <span>Enter Arena</span>
           </button>
         </div>
       </div>
     </section>
   );
 };
+
+export const BlackHoleHero = DuelGateHero;
