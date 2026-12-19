@@ -837,4 +837,16 @@ test('computeClashAdvantage enforces 65/35 split by rank, wins, RP, and 50/50 wh
   assert.equal(even.opponentPct, 50);
 });
 
-
+test('sanitizeTelegramPhotoUrl allows valid HTTPS URLs and rejects unsafe or malformed values', async () => {
+  const { sanitizeTelegramPhotoUrl } = await import('./gameState.ts');
+  assert.equal(
+    sanitizeTelegramPhotoUrl('https://t.me/i/userpic/320/example.jpg'),
+    'https://t.me/i/userpic/320/example.jpg',
+  );
+  assert.equal(sanitizeTelegramPhotoUrl('http://insecure.example.com/a.png'), null);
+  assert.equal(sanitizeTelegramPhotoUrl('javascript:alert(1)'), null);
+  assert.equal(sanitizeTelegramPhotoUrl('data:image/png;base64,abc'), null);
+  assert.equal(sanitizeTelegramPhotoUrl(''), null);
+  assert.equal(sanitizeTelegramPhotoUrl(null), null);
+  assert.equal(sanitizeTelegramPhotoUrl(`https://t.me/${'a'.repeat(520)}.jpg`), null);
+});

@@ -7,15 +7,30 @@ export interface TelegramUserPayload {
   last_name?: string;
   language_code?: string;
   is_premium?: boolean;
+  photo_url?: string;
 }
 
 export interface ValidatedTelegramInitData {
   telegramId: string;
   username: string;
+  photoUrl?: string | null;
   authDateSec: number;
   queryId?: string;
   accountAgeDaysEstimate: number;
   user: TelegramUserPayload;
+}
+
+export function sanitizeTelegramPhotoUrl(raw?: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 512) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
 }
 
 export interface SessionTokenPayload {
@@ -158,6 +173,7 @@ export function validateTelegramInitData(
     data: {
       telegramId: String(parsedUser.id),
       username,
+      photoUrl: sanitizeTelegramPhotoUrl(parsedUser.photo_url),
       authDateSec,
       queryId: params.get('query_id') ?? undefined,
       accountAgeDaysEstimate: estimateTelegramAccountAgeDays(parsedUser.id),

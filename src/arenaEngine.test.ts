@@ -860,3 +860,93 @@ test('Passive Skill Effect engine: HEALING, BOOSTER, STANCE_SWAP, STANCE_NERF, c
   assert.equal(nerfCleared.opponentSlots.WARRIOR?.def, 4);
 });
 
+test('Card Exhaustion Loss Rule ends duel immediately with zero graveyard recycling even when Core HP > 0', () => {
+  const base = createInitialColiseumState(INITIAL_DECK, { mode: '1v1', unlimitedTurns: true });
+  const clash = resolveFormationClash(endPlanningPhase(base));
+
+  // 1. All player cards destroyed/gone while playerHp = 10 -> immediate DEFEAT
+  const exhaustedPlayer = advanceAfterClash({
+    ...clash,
+    unlimitedTurns: true,
+    playerHp: 10,
+    opponentHp: 10,
+    playerHand: [],
+    playerReserve: [],
+    playerSlots: { WARRIOR: null, SENTINEL: null, MAGE: null },
+    playerGraveyard: base.playerHand.map((c) => ({
+      card: { ...c, currentHp: 0, defeated: true },
+      role: 'WARRIOR' as const,
+      turnLost: 1,
+      causeOfDeath: 'Destroyed',
+    })),
+  });
+  assert.equal(exhaustedPlayer.phase, 'DUEL_END');
+  assert.equal(exhaustedPlayer.winner, 'OPPONENT');
+  assert.equal(exhaustedPlayer.defeatReason, 'Vessel Exhausted — all cards destroyed');
+  assert.equal(exhaustedPlayer.playerHand.length, 0);
+  assert.equal(exhaustedPlayer.playerReserve.length, 0);
+
+  // 2. Living card in slot + 0 hand/reserve keeps duel alive (no exhaustion loss)
+  const survivor = { ...base.playerHand[0]!, currentHp: 5, defeated: false };
+  const survivingState = advanceAfterClash({
+    ...clash,
+    unlimitedTurns: true,
+    playerHp: 10,
+    opponentHp: 10,
+    playerHand: [],
+    playerReserve: [],
+    playerSlots: { WARRIOR: survivor, SENTINEL: null, MAGE: null },
+    opponentSlots: { WARRIOR: { ...base.opponentPool[0]!, currentHp: 5, defeated: false }, SENTINEL: null, MAGE: null },
+    playerGraveyard: base.playerHand.slice(1).map((c) => ({
+      card: { ...c, currentHp: 0, defeated: true },
+      role: 'SENTINEL' as const,
+      turnLost: 1,
+      causeOfDeath: 'Destroyed',
+    })),
+  });
+  assert.equal(survivingState.phase, 'PLANNING');
+  assert.equal(survivingState.playerHand.length, 0);
+  assert.equal(survivingState.playerSlots.WARRIOR?.id, survivor.id);
+
+  // 3. Opponent exhaustion -> immediate VICTORY even if opponentHp > 0
+  const exhaustedOpp = advanceAfterClash({
+    ...clash,
+    unlimitedTurns: true,
+    playerHp: 6,
+    opponentHp: 10,
+    opponentPool: [],
+    opponentSlots: { WARRIOR: null, SENTINEL: null, MAGE: null },
+    opponentGraveyard: base.opponentPool.slice(0, 3).map((c) => ({
+      card: { ...c, currentHp: 0, defeated: true },
+      role: 'MAGE' as const,
+      turnLost: 1,
+      causeOfDeath: 'Destroyed',
+    })),
+  });
+  assert.equal(exhaustedOpp.phase, 'DUEL_END');
+  assert.equal(exhaustedOpp.winner, 'PLAYER');
+});
+
+test('autoAssignTimeoutFormation prioritizes global Perfect Fit matches before off-role fallback', async () => {
+  const { autoAssignTimeoutFormation } = await import('./gameCore.ts');
+  const base = createInitialColiseumState(INITIAL_DECK, { mode: '1v1', unlimitedTurns: true });
+  const warCard = { ...base.playerHand[0]!, id: 'fit-war', special: 'Double Attack' as const, rarity: 'COMMON' as const, atk: 6, def: 2, currentHp: 8, maxHp: 8, defeated: false };
+  const senCard = { ...base.playerHand[1]!, id: 'fit-sen', special: 'Shield' as const, rarity: 'COMMON' as const, atk: 2, def: 6, currentHp: 10, maxHp: 10, defeated: false };
+  const magCard = { ...base.playerHand[2]!, id: 'fit-mag', special: 'Heal' as const, rarity: 'COMMON' as const, atk: 3, def: 3, currentHp: 8, maxHp: 8, defeated: false };
+
+  const assigned = autoAssignTimeoutFormation(
+    {
+      ...base,
+      phase: 'PLANNING',
+      playerSlots: { WARRIOR: null, SENTINEL: null, MAGE: null },
+      playerHand: [magCard, senCard, warCard],
+    },
+    'seed-timeout',
+    'nonce-1',
+  );
+  assert.equal(assigned.playerSlots.WARRIOR?.id, 'fit-war');
+  assert.equal(assigned.playerSlots.SENTINEL?.id, 'fit-sen');
+  assert.equal(assigned.playerSlots.MAGE?.id, 'fit-mag');
+});
+
+

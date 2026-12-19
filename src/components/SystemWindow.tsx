@@ -139,7 +139,7 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
                 onClose();
               }}
               aria-label="Close system window"
-              className="w-7.5 h-7.5 -mr-1 rounded-full flex items-center justify-center text-[#E2E8F0] hover:text-[#FFFFFF] hover:brightness-125 active:scale-90 transition-transform cursor-pointer"
+              className="btn-close-rune w-7.5 h-7.5 -mr-1 rounded-full flex items-center justify-center text-[#E2E8F0] hover:text-[#FFFFFF] hover:brightness-125 cursor-pointer"
             >
               <CloseRuneIcon className="w-6 h-6" />
             </button>

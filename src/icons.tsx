@@ -1484,51 +1484,61 @@ export const TcgCardBackSvg: React.FC<{
       <path d="M131 186C131 190.5 129.5 192 125 192" stroke={accentRing} strokeOpacity="0.45" strokeWidth="0.85" strokeLinecap="round" />
       <circle cx="130.5" cy="191.5" r="1.25" fill="#FFFBEB" fillOpacity="0.88" />
 
-      {/* Large Central Embossed Sculpted Monarch / Gate Sigil */}
+      {/* Large Central Embossed Sculpted Crowned Gate & Rift Blade Sigil */}
       {/* Deep bottom-right relief cast shadow */}
-      <circle cx="75.5" cy="106.5" r="39" fill="#020107" fillOpacity="0.92" />
-      <polygon points="75.5,58 112.5,106.5 75.5,155 38.5,106.5" fill="#020107" fillOpacity="0.86" />
+      <circle cx="75.8" cy="106.8" r="39.5" fill="#020107" fillOpacity="0.94" />
+      <polygon points="75.8,51 113.5,106.8 75.8,162.5 38.2,106.8" fill="#020107" fillOpacity="0.88" />
 
-      {/* Outer sculpted dark obsidian gate seal + warm top-left bevel */}
-      <circle cx="73" cy="103.5" r="38" fill="#0B071B" stroke={`url(#tcgSigilGold-${uid})`} strokeWidth="1.8" />
-      <path d="M41 82A38 38 0 0 1 100 73" stroke="#FFFBEB" strokeOpacity="0.78" strokeWidth="1.2" strokeLinecap="round" />
-      <path d="M41 124A38 38 0 0 0 104 128" stroke="#030109" strokeOpacity="0.95" strokeWidth="1.6" strokeLinecap="round" />
+      {/* Outer sculpted obsidian seal with thick beveled bronze-gold rim */}
+      <circle cx="73" cy="103.5" r="39" fill="#0A0619" stroke={`url(#tcgSigilGold-${uid})`} strokeWidth="2.8" />
+      <circle cx="73" cy="103.5" r="34.5" fill="#070412" stroke="#1E163B" strokeWidth="1.2" />
+      <path d="M40 80A39 39 0 0 1 101 71" stroke="#FFFBEB" strokeOpacity="0.84" strokeWidth="1.3" strokeLinecap="round" />
+      <path d="M40 126A39 39 0 0 0 105 130" stroke="#030109" strokeOpacity="0.95" strokeWidth="2" strokeLinecap="round" />
 
-      {/* Embossed sculpted outer diamond & wings */}
-      <polygon points="73,54 109,103.5 73,153 37,103.5" fill="#120C29" stroke={filigreeGold} strokeOpacity="0.7" strokeWidth="1.25" strokeLinejoin="round" />
-      {/* Faceted shading on sculpted diamond */}
-      <polygon points="73,54 73,103.5 37,103.5" fill="#FDE68A" fillOpacity="0.22" />
-      <polygon points="73,54 109,103.5 73,103.5" fill="#818CF8" fillOpacity="0.16" />
-      <polygon points="37,103.5 73,103.5 73,153" fill="#050311" fillOpacity="0.55" />
-      <polygon points="73,103.5 109,103.5 73,153" fill="#020108" fillOpacity="0.72" />
+      {/* Embossed Gate Pillars & Diamond Facets */}
+      <polygon points="73,50 110,103.5 73,157 36,103.5" fill="#110B26" stroke={filigreeGold} strokeOpacity="0.78" strokeWidth="1.4" strokeLinejoin="round" />
+      <polygon points="73,50 73,103.5 36,103.5" fill="#FDE68A" fillOpacity="0.24" />
+      <polygon points="73,50 110,103.5 73,103.5" fill="#A855F7" fillOpacity="0.2" />
+      <polygon points="36,103.5 73,103.5 73,157" fill="#050311" fillOpacity="0.6" />
+      <polygon points="73,103.5 110,103.5 73,157" fill="#020108" fillOpacity="0.78" />
 
       {/* Sculpted Monarch Crown & Gate Horns */}
       <path
-        d="M46 84L56 58L66.5 75L73 58.5L79.5 75L90 58L100 84L88 94.5H58L46 84Z"
-        fill="#191335"
+        d="M44 83L54 55L65.5 73L73 53L80.5 73L92 55L102 83L89 94H57L44 83Z"
+        fill="#191136"
         stroke={`url(#tcgSigilGold-${uid})`}
-        strokeWidth="1.4"
+        strokeWidth="1.6"
         strokeLinejoin="round"
       />
-      <polygon points="56,58 66.5,75 58.5,87" fill="#FFFBEB" fillOpacity="0.82" />
-      <polygon points="90,58 79.5,75 87.5,87" fill="#B45309" fillOpacity="0.82" />
+      <polygon points="54,55 65.5,73 57.5,86" fill="#FFFBEB" fillOpacity="0.82" />
+      <polygon points="92,55 80.5,73 88.5,86" fill="#B45309" fillOpacity="0.86" />
+      <polygon points="73,53 77.5,71 73,79 68.5,71" fill="#C084FC" fillOpacity="0.88" />
 
-      {/* Inner Gate Eye + Glowing Core Gem */}
+      {/* Crowned Gate Twin Archways */}
       <path
-        d="M48 103.5C56 91 64.5 87.5 73 87.5C81.5 87.5 90 91 98 103.5C90 116 81.5 119.5 73 119.5C64.5 119.5 56 116 48 103.5Z"
-        fill="#070414"
-        stroke="#FDE68A"
-        strokeWidth="1.35"
+        d="M52 130V94C52 84 61 77 73 77C85 77 94 84 94 94V130L73 145L52 130Z"
+        fill="#070412"
+        stroke={`url(#tcgSigilGold-${uid})`}
+        strokeWidth="1.5"
         strokeLinejoin="round"
       />
-      <circle cx="73" cy="103.5" r="10.5" fill="#4C1D95" stroke={accentRing} strokeWidth="1.35" />
-      <circle cx="73" cy="103.5" r="6.8" fill={innerGem} />
-      <polygon points="73,94.5 77,103.5 73,112.5 69,103.5" fill="#FFFFFF" fillOpacity="0.94" />
-      <circle cx="70.8" cy="100.8" r="1.4" fill="#FFFFFF" />
+      <path d="M57 126V96C57 89 64 83 73 83" stroke="#E9D5FF" strokeOpacity="0.4" strokeWidth="1.1" strokeLinecap="round" />
 
-      {/* Sculpted Lower Gate Pin */}
-      <polygon points="73,120.5 80.5,129 73,146 65.5,129" fill="#92400E" stroke="#FDE68A" strokeWidth="1.15" />
-      <polygon points="73,120.5 73,146 65.5,129" fill="#FEF3C7" fillOpacity="0.85" />
+      {/* Vertical Rift Blade Piercing the Gate */}
+      <polygon points="73,42 78.5,96 73,164 67.5,96" fill="#03020A" stroke="#020107" strokeWidth="1.2" />
+      <polygon points="73,45 77.2,96 73,159" fill={accentRing} fillOpacity="0.9" />
+      <polygon points="73,45 68.8,96 73,159" fill="#FFFBEB" fillOpacity="0.96" />
+      {/* Sculpted Crossguard */}
+      <polygon points="54,96 73,90.5 92,96 73,101.5" fill={`url(#tcgSigilGold-${uid})`} stroke="#090516" strokeWidth="1.1" />
+      <polygon points="54,96 73,90.5 73,96" fill="#FFFBEB" fillOpacity="0.7" />
+      {/* Pommel */}
+      <polygon points="73,153 77.5,161 73,168 68.5,161" fill={`url(#tcgSigilGold-${uid})`} stroke="#090516" strokeWidth="1" />
+
+      {/* Glowing Core Gem embedded at blade crossguard */}
+      <circle cx="73" cy="96" r="8.2" fill="#2E1065" stroke="#FDE68A" strokeWidth="1.5" />
+      <polygon points="73,88.5 79.5,96 73,103.5 66.5,96" fill={innerGem} />
+      <polygon points="73,90.2 76.5,96 73,101.8 69.5,96" fill="#FFFFFF" fillOpacity="0.95" />
+      <circle cx="71.2" cy="93.8" r="1.4" fill="#FFFFFF" />
 
       {/* Diagonal curved glossy sheen polygon across upper half */}
       <path
@@ -1538,8 +1548,8 @@ export const TcgCardBackSvg: React.FC<{
       <path
         d="M3 92C44 62 92 40 143 26"
         stroke="#FFFFFF"
-        strokeOpacity="0.11"
-        strokeWidth="1.1"
+        strokeOpacity="0.14"
+        strokeWidth="1.2"
       />
     </svg>
   );

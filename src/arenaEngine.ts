@@ -315,6 +315,7 @@ export interface ColiseumDuelState {
   lastClash: ClashSummary | null;
   combatLog: [string, string];
   winner: 'PLAYER' | 'OPPONENT' | 'DRAW' | null;
+  defeatReason?: string;
   coresReward: number;
   rpReward: number;
   rpBreakdown?: {
@@ -2733,22 +2734,90 @@ export function advanceAfterClash(
 
   const koReached = state.playerHp <= 0 || state.opponentHp <= 0;
   const maxTurnsReached = !state.unlimitedTurns && state.turn >= state.maxTurns;
+  const playerAliveInSlots = ROLE_SLOTS.filter((r) => {
+    const c = state.playerSlots[r];
+    return c !== null && !c.defeated && c.currentHp > 0;
+  }).length;
+  const oppAliveInSlots = ROLE_SLOTS.filter((r) => {
+    const c = state.opponentSlots[r];
+    return c !== null && !c.defeated && c.currentHp > 0;
+  }).length;
+  const playerGraveIds = new Set(state.playerGraveyard.map((g) => g.card.id));
+  const oppGraveIds = new Set(state.opponentGraveyard.map((g) => g.card.id));
+  const playerSlotIds = new Set(
+    ROLE_SLOTS.map((r) => state.playerSlots[r]?.id).filter((id): id is string => Boolean(id)),
+  );
+  const oppSlotIds = new Set(
+    ROLE_SLOTS.map((r) => state.opponentSlots[r]?.id).filter((id): id is string => Boolean(id)),
+  );
+
+  // Deduplicate every pool strictly so an instance ID exists in at most one place (hand, slot, reserve, or graveyard).
+  const cleanPlayerHand = state.playerHand.filter(
+    (c) => !c.defeated && c.currentHp > 0 && !playerGraveIds.has(c.id) && !playerSlotIds.has(c.id),
+  );
+  const seenPlayerIds = new Set<string>([...playerGraveIds, ...playerSlotIds, ...cleanPlayerHand.map((c) => c.id)]);
+  const cleanPlayerReserve = state.playerReserve.filter((c) => {
+    if (c.defeated || c.currentHp <= 0 || seenPlayerIds.has(c.id)) return false;
+    seenPlayerIds.add(c.id);
+    return true;
+  });
+  const cleanPartnerHand =
+    state.mode === '2v2'
+      ? state.partnerHand.filter((c) => {
+          if (c.defeated || c.currentHp <= 0 || seenPlayerIds.has(c.id)) return false;
+          seenPlayerIds.add(c.id);
+          return true;
+        })
+      : [];
+  const cleanPartnerReserve =
+    state.mode === '2v2'
+      ? state.partnerReserve.filter((c) => {
+          if (c.defeated || c.currentHp <= 0 || seenPlayerIds.has(c.id)) return false;
+          seenPlayerIds.add(c.id);
+          return true;
+        })
+      : [];
+  const seenOppIds = new Set<string>([...oppGraveIds, ...oppSlotIds]);
+  const cleanOpponentPool = state.opponentPool.filter((c) => {
+    if (c.defeated || c.currentHp <= 0 || seenOppIds.has(c.id)) return false;
+    seenOppIds.add(c.id);
+    return true;
+  });
+
   const emptySlotsNeeded = ROLE_SLOTS.filter((r) => state.playerSlots[r] === null).length;
   const totalAvailableToTeam =
-    state.playerHand.length +
-    state.playerReserve.length +
-    (state.mode === '2v2' ? state.partnerHand.length + state.partnerReserve.length : 0);
-  const insufficientCards = !state.unlimitedTurns && totalAvailableToTeam < emptySlotsNeeded;
+    cleanPlayerHand.length +
+    cleanPlayerReserve.length +
+    cleanPartnerHand.length +
+    cleanPartnerReserve.length;
+  const playerExhausted = playerAliveInSlots === 0 && totalAvailableToTeam === 0;
+  const opponentExhausted = oppAliveInSlots === 0 && cleanOpponentPool.length === 0;
+  const insufficientCards =
+    !state.unlimitedTurns && playerAliveInSlots === 0 && totalAvailableToTeam < emptySlotsNeeded;
 
-  if (koReached || maxTurnsReached || insufficientCards) {
+  if (koReached || maxTurnsReached || insufficientCards || playerExhausted || opponentExhausted) {
+    const bothExhausted = playerExhausted && opponentExhausted;
     const isDraw =
       !insufficientCards &&
       ((state.playerHp <= 0 && state.opponentHp <= 0) ||
-        (state.playerHp > 0 && state.playerHp === state.opponentHp));
+        bothExhausted ||
+        (!playerExhausted &&
+          !opponentExhausted &&
+          state.playerHp > 0 &&
+          state.playerHp === state.opponentHp));
     const playerWon =
       !isDraw &&
-      (state.opponentHp <= 0 ||
-        (state.playerHp > 0 && !insufficientCards && state.playerHp > state.opponentHp));
+      (opponentExhausted ||
+        (!playerExhausted &&
+          (state.opponentHp <= 0 ||
+            (state.playerHp > 0 && !insufficientCards && state.playerHp > state.opponentHp))));
+    const defeatReason = bothExhausted
+      ? 'Mutual Vessel Exhaustion'
+      : playerExhausted
+        ? 'Vessel Exhausted — all cards destroyed'
+        : insufficientCards
+          ? 'Vessel Exhausted — insufficient cards'
+          : undefined;
 
     const is2v2 = state.mode === '2v2';
     const coresReward = isDraw ? 20 : is2v2 ? (playerWon ? 70 : 18) : playerWon ? 60 : 12;
@@ -2833,7 +2902,7 @@ export function advanceAfterClash(
         : null;
 
     const survivingById = new Map<string, ArenaCard>();
-    for (const c of [...state.playerHand, ...state.playerReserve]) {
+    for (const c of [...cleanPlayerHand, ...cleanPlayerReserve]) {
       if (!c.defeated && c.currentHp > 0) survivingById.set(c.id, c);
     }
     for (const role of ROLE_SLOTS) {
@@ -2856,6 +2925,10 @@ export function advanceAfterClash(
       ...state,
       phase: 'DUEL_END',
       winner: isDraw ? 'DRAW' : playerWon ? 'PLAYER' : 'OPPONENT',
+      defeatReason,
+      playerHand: cleanPlayerHand,
+      playerReserve: cleanPlayerReserve,
+      opponentPool: cleanOpponentPool,
       coresReward,
       rpReward,
       rpBreakdown: {
@@ -2871,59 +2944,39 @@ export function advanceAfterClash(
       damagedCards,
       combatLog: [
         isDraw
-          ? `DRAW · Even stalemate vs ${state.opponentName}. 0 RP`
+          ? `DRAW · ${bothExhausted ? 'Mutual Vessel Exhaustion' : `Even stalemate vs ${state.opponentName}`}. 0 RP`
           : playerWon
-            ? is2v2
-              ? `2v2 VICTORY · ${state.playerName} & ${state.partnerName} win! +${rpReward} RP (+${mvpBonusCores} MVP Cores)`
-              : `VICTORY · ${state.playerName} defeated ${state.opponentName}! +${rpReward} RP · +${coresReward} Cores`
-            : `DEFEAT · ${state.opponentName} broke the formation (${rpReward} RP).`,
+            ? opponentExhausted
+              ? `VICTORY · Enemy vessels exhausted! +${rpReward} RP · +${coresReward} Cores`
+              : is2v2
+                ? `2v2 VICTORY · ${state.playerName} & ${state.partnerName} win! +${rpReward} RP (+${mvpBonusCores} MVP Cores)`
+                : `VICTORY · ${state.playerName} defeated ${state.opponentName}! +${rpReward} RP · +${coresReward} Cores`
+            : defeatReason
+              ? `DEFEAT · ${defeatReason} (${rpReward} RP).`
+              : `DEFEAT · ${state.opponentName} broke the formation (${rpReward} RP).`,
         playerWon
           ? extractedShadow
             ? `Sovereign's Echo ready: extract ${defeatedFoe!.name} (-20% Frozen)`
             : echoEquipped
               ? 'No unextracted enemy card destroyed this duel.'
               : "Equip Sovereign's Echo in Passive Skills to extract defeated foes."
-          : 'Retreat & reinforce your Shadow Arsenal.',
+          : defeatReason
+            ? 'Repair or replace fallen cards in your deck before re-entering.'
+            : 'Retreat & reinforce your Shadow Arsenal.',
       ],
     };
   }
 
-  // Surviving cards stay on board! Auto-draw next cards from reserve so Active Hand stays <= 3 cards max.
-  // In non-persistent unlimitedTurns preview/test mode only, recycle graveyard vessels if reserves deplete.
-  let sourcePlayerReserve = [...state.playerReserve];
-  if (
-    state.unlimitedTurns &&
-    !state.strictEquippedDeck &&
-    state.playerHand.length + sourcePlayerReserve.length < 3 &&
-    state.playerGraveyard.length > 0
-  ) {
-    const recycled = state.playerGraveyard.map((g) => ({
-      ...g.card,
-      currentHp: g.card.maxHp,
-      defeated: false,
-    }));
-    sourcePlayerReserve = [...sourcePlayerReserve, ...recycled];
-  }
+  // Surviving cards stay on board! NEVER recycle destroyed graveyard cards back into play.
+  const playerNeed = Math.max(0, ACTIVE_HAND_LIMIT - cleanPlayerHand.length);
+  const playerDrawn = cleanPlayerReserve.slice(0, playerNeed);
+  const nextPlayerReserve = cleanPlayerReserve.slice(playerNeed);
+  const nextHand = [...cleanPlayerHand, ...playerDrawn].slice(0, ACTIVE_HAND_LIMIT);
 
-  let sourceOpponentPool = [...state.opponentPool];
-  if (state.unlimitedTurns && sourceOpponentPool.length < 3 && state.opponentGraveyard.length > 0) {
-    const recycledOpp = state.opponentGraveyard.map((g) => ({
-      ...g.card,
-      currentHp: g.card.maxHp,
-      defeated: false,
-    }));
-    sourceOpponentPool = [...sourceOpponentPool, ...recycledOpp];
-  }
-
-  const playerNeed = Math.max(0, ACTIVE_HAND_LIMIT - state.playerHand.length);
-  const playerDrawn = sourcePlayerReserve.slice(0, playerNeed);
-  const nextPlayerReserve = sourcePlayerReserve.slice(playerNeed);
-  const nextHand = [...state.playerHand, ...playerDrawn].slice(0, ACTIVE_HAND_LIMIT);
-
-  const partnerNeed = state.mode === '2v2' ? Math.max(0, ACTIVE_HAND_LIMIT - state.partnerHand.length) : 0;
-  const partnerDrawn = state.partnerReserve.slice(0, partnerNeed);
-  const nextPartnerReserve = state.partnerReserve.slice(partnerNeed);
-  const nextPartnerHand = [...state.partnerHand, ...partnerDrawn].slice(0, ACTIVE_HAND_LIMIT);
+  const partnerNeed = state.mode === '2v2' ? Math.max(0, ACTIVE_HAND_LIMIT - cleanPartnerHand.length) : 0;
+  const partnerDrawn = cleanPartnerReserve.slice(0, partnerNeed);
+  const nextPartnerReserve = cleanPartnerReserve.slice(partnerNeed);
+  const nextPartnerHand = [...cleanPartnerHand, ...partnerDrawn].slice(0, ACTIVE_HAND_LIMIT);
 
   const nextTurn = state.turn + 1;
 
@@ -2951,7 +3004,7 @@ export function advanceAfterClash(
     playerReserve: nextPlayerReserve,
     partnerHand: nextPartnerHand,
     partnerReserve: nextPartnerReserve,
-    opponentPool: sourceOpponentPool,
+    opponentPool: cleanOpponentPool,
     partnerOffer: null,
     activePings: [],
     resonanceSlotsThisTurn: {},

@@ -81,6 +81,7 @@ import { TornPaperRip } from './TornPaperRip';
 import { CardVectorIllustration } from './CardIllustrations';
 import { ArenaSkillBubbles, SkillActivationFxOverlay } from './ArenaSkillBubbles';
 import { DuelResultScreen } from './DuelResultScreen';
+import { ShockwaveBurst } from './ShockwaveFx';
 
 type SpiritAnimState = 'idle' | 'lunge' | 'guard' | 'cast' | 'hit' | 'shatter';
 
@@ -160,71 +161,98 @@ const CarvedEmptySocketWell: React.FC<{
 }> = ({ role, highlighted, highlightLabel }) => {
   const meta = ROLE_META[role];
   const Icon = meta.Icon;
+  const isPerfect = highlightLabel === 'PERFECT FIT';
+  const rimGrad =
+    role === 'WARRIOR'
+      ? highlighted
+        ? isPerfect
+          ? 'linear-gradient(145deg, #FFFBEB 0%, #F59E0B 48%, #7F1D1D 100%)'
+          : 'linear-gradient(145deg, #FCA5A5 0%, #DC2626 48%, #450A0A 100%)'
+        : 'linear-gradient(145deg, #B91C1C 0%, #450A0A 52%, #18060A 100%)'
+      : role === 'SENTINEL'
+        ? highlighted
+          ? isPerfect
+            ? 'linear-gradient(145deg, #FFFBEB 0%, #F59E0B 48%, #1E3A8A 100%)'
+            : 'linear-gradient(145deg, #7DD3FC 0%, #2563EB 48%, #172554 100%)'
+          : 'linear-gradient(145deg, #2563EB 0%, #172554 52%, #070B1A 100%)'
+        : highlighted
+          ? isPerfect
+            ? 'linear-gradient(145deg, #FFFBEB 0%, #F59E0B 48%, #4C1D95 100%)'
+            : 'linear-gradient(145deg, #E9D5FF 0%, #9333EA 48%, #2E1065 100%)'
+          : 'linear-gradient(145deg, #7C3AED 0%, #2E1065 52%, #0C0518 100%)';
 
   return (
     <div
-      className="relative w-[78px] h-[102px] rounded-[11px] flex flex-col items-center justify-between py-2 px-1.5 overflow-hidden transition-transform"
+      className="relative w-[78px] h-[100px] rounded-[13px] p-[3px] flex flex-col items-center justify-center transition-transform"
       style={{
-        background: highlighted
-          ? meta.wellGlow
-          : 'linear-gradient(168deg, rgba(16, 15, 24, 0.56) 0%, rgba(7, 7, 13, 0.78) 100%)',
-        border: highlighted
-          ? `1.5px solid ${meta.rimAccent}`
-          : '1px solid rgba(255, 255, 255, 0.1)',
-        boxShadow:
-          'inset 0 2px 6px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
+        background: rimGrad,
+        boxShadow: highlighted
+          ? `inset 0 1px 0 rgba(255,255,255,0.45), 0 0 0 2px ${isPerfect ? '#FDE047' : meta.rimAccent}, 0 5px 12px rgba(0,0,0,0.9)`
+          : 'inset 0 1px 0 rgba(255,255,255,0.28), 0 4px 10px rgba(0,0,0,0.88)',
       }}
     >
-      <svg
-        viewBox="0 0 74 96"
-        fill="none"
-        className="pointer-events-none absolute inset-[3px] w-[calc(100%-6px)] h-[calc(100%-6px)]"
-        aria-hidden="true"
-      >
-        <rect
-          x="1"
-          y="1"
-          width="72"
-          height="94"
-          rx="8"
-          fill="#040409"
-          fillOpacity="0.42"
-          stroke={highlighted ? meta.rimAccent : '#FFFFFF'}
-          strokeOpacity={highlighted ? '0.45' : '0.07'}
-          strokeWidth="1"
-        />
-      </svg>
-
-      <div className="relative z-10 flex flex-col items-center gap-1 pt-1">
-        <div
-          className="w-7 h-7 rounded-full flex items-center justify-center bg-[#06060C]/85 border border-white/10"
-          style={{
-            boxShadow: 'inset 0 1.5px 3px rgba(0, 0, 0, 0.85)',
-          }}
-        >
-          <Icon className="w-4 h-4 opacity-85" />
-        </div>
-        {highlighted && (
-          <span
-            className={`text-[5.5px] font-black tracking-wider uppercase leading-none ${
-              highlightLabel === 'PERFECT FIT' ? 'text-[#FDE68A]' : 'text-[#FFFFFF]'
-            }`}
-          >
-            {highlightLabel ?? 'PLACE'}
-          </span>
-        )}
-      </div>
-
+      {/* Chiseled recessed stone/metal socket well */}
       <div
-        className="relative z-10 rounded-full px-2 py-[2px] border text-center"
+        className="relative w-full h-full rounded-[10px] flex flex-col items-center justify-between py-2 px-1.5 overflow-hidden"
         style={{
-          background: meta.plaqueBg,
-          borderColor: meta.plaqueBorder,
+          background: highlighted
+            ? meta.wellGlow
+            : 'linear-gradient(168deg, #120F20 0%, #07050D 58%, #020105 100%)',
+          boxShadow: 'inset 0 4px 9px rgba(0,0,0,0.96), inset 0 -1px 0 rgba(255,255,255,0.08)',
         }}
       >
-        <span className="block text-[5.8px] font-black tracking-wider text-[#FFFFFF] uppercase leading-none">
-          {meta.title}
-        </span>
+        {/* Corner rivets + chiseled notches + embossed card silhouette */}
+        <svg viewBox="0 0 74 96" fill="none" className="pointer-events-none absolute inset-0 w-full h-full" aria-hidden="true">
+          <circle cx="7" cy="7" r="1.6" fill="#CBD5E1" fillOpacity="0.6" />
+          <circle cx="67" cy="7" r="1.6" fill="#64748B" fillOpacity="0.52" />
+          <circle cx="7" cy="89" r="1.6" fill="#64748B" fillOpacity="0.52" />
+          <circle cx="67" cy="89" r="1.6" fill="#334155" fillOpacity="0.55" />
+          <rect
+            x="10"
+            y="11"
+            width="54"
+            height="68"
+            rx="7"
+            fill="#06050B"
+            fillOpacity="0.82"
+            stroke={highlighted ? (isPerfect ? '#FDE047' : meta.rimAccent) : '#FFFFFF'}
+            strokeOpacity={highlighted ? '0.52' : '0.1'}
+            strokeWidth="1.2"
+          />
+          <path d="M16 11L10 17M58 11L64 17M10 73L16 79M64 73L58 79" stroke={meta.rimAccent} strokeOpacity="0.45" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
+
+        <div className="relative z-10 flex flex-col items-center gap-1 pt-1">
+          <div
+            className="w-7 h-7 rounded-full flex items-center justify-center bg-[#06060C]/90"
+            style={{
+              boxShadow: `inset 0 2px 4px rgba(0,0,0,0.92), 0 0 0 1px ${meta.rimAccent}55`,
+            }}
+          >
+            <Icon className="w-4 h-4 opacity-90" />
+          </div>
+          {highlighted && (
+            <span
+              className={`rounded px-1 py-[1px] text-[6px] font-black tracking-wider uppercase leading-none whitespace-nowrap ${
+                isPerfect ? 'bg-[#451A03] text-[#FDE68A]' : 'bg-[#0F172A] text-[#BAE6FD]'
+              }`}
+            >
+              {isPerfect ? 'PERFECT +1' : 'PLACE'}
+            </span>
+          )}
+        </div>
+
+        <div
+          className="relative z-10 rounded-md px-2 py-[2.5px] text-center"
+          style={{
+            background: meta.plaqueBg,
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.28), 0 1.5px 0 rgba(0,0,0,0.9)',
+          }}
+        >
+          <span className="block text-[6.5px] font-black tracking-[0.08em] text-[#FFFFFF] uppercase leading-none whitespace-nowrap">
+            {meta.title}
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -475,24 +503,43 @@ const PlayerRoleSocket: React.FC<{
       disabled={phase !== 'PLANNING'}
       aria-label={
         card
-          ? `${role} socket assigned ${card.name} face-down. Tap to remove or replace.`
+          ? `${role} socket assigned ${card.name} face-up. Tap to remove or replace.`
           : `${role} socket empty. Tap to assign selected card.`
       }
       className={`relative flex flex-col items-center cursor-pointer transition-transform active:scale-95 ${
-        highlighted ? 'scale-[1.06]' : ''
+        highlighted ? 'scale-[1.05]' : ''
       }`}
     >
       {card ? (
-        <div className="relative flex flex-col items-center">
-          <ArenaHiddenCardBackSvg side="player" className="w-[78px] h-[102px]" />
-          <span
-            className="mt-1 rounded-full px-1.5 py-[1px] bg-[#07070D]/95 border text-[5.2px] font-black tracking-wider text-[#FFFFFF] uppercase max-w-[76px] truncate leading-none"
-            style={{ borderColor: meta.plaqueBorder }}
-          >
-            {role.slice(0, 3)} · {card.name.split(',')[0]}
-            {getNativeRoleSlot(card) !== role && card.rarity !== 'SHADOW' ? ' (Off-Role)' : ''}
-          </span>
-        </div>
+        (() => {
+          const isPerfect = card.rarity === 'SHADOW' || getNativeRoleSlot(card) === role;
+          return (
+            <div key={card.id} className="relative flex flex-col items-center animate-card-place-drop">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-3 -z-10 flex items-center justify-center"
+              >
+                <ShockwaveBurst variant={isPerfect ? 'victory' : 'mage'} className="w-[116px] h-[88px]" triggerKey={card.id} />
+              </div>
+              <div
+                className="rounded-[11px] p-[2px]"
+                style={{
+                  background: isPerfect
+                    ? 'linear-gradient(145deg, #FFFBEB 0%, #F59E0B 55%, #78350F 100%)'
+                    : 'linear-gradient(145deg, #E0F2FE 0%, #38BDF8 50%, #4C1D95 100%)',
+                  boxShadow: '0 4px 10px rgba(0,0,0,0.88)',
+                }}
+              >
+                <LivingBoardCardDisplay
+                  side="PLAYER"
+                  role={role}
+                  card={card}
+                  subLabel={isPerfect ? 'PERFECT FIT +1' : 'OFF-ROLE'}
+                />
+              </div>
+            </div>
+          );
+        })()
       ) : (
         <CarvedEmptySocketWell role={role} highlighted={highlighted} highlightLabel={highlightLabel} />
       )}
@@ -534,15 +581,17 @@ const OpponentRoleSocket: React.FC<{
     return (
       <div data-testid={`opp-slot-${role}`} className="relative flex flex-col items-center">
         {revealed ? (
-          <LivingBoardCardDisplay
-            side="OPPONENT"
-            role={role}
-            card={revealedCard}
-            clashFx={clashFx}
-          />
+          <div className={phase === 'REVEAL' && !lockedSurvivor ? 'animate-card-reveal-flip' : ''}>
+            <LivingBoardCardDisplay
+              side="OPPONENT"
+              role={role}
+              card={revealedCard}
+              clashFx={clashFx}
+            />
+          </div>
         ) : (
           <div className="flex flex-col items-center">
-            <ArenaHiddenCardBackSvg side="opponent" className="w-[78px] h-[102px]" />
+            <ArenaHiddenCardBackSvg side="opponent" className="w-[78px] h-[100px]" />
           </div>
         )}
       </div>
@@ -1321,6 +1370,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               .then((res) => setDuel(res.duel))
               .catch(() => {});
           } else if (curPhase === 'PLANNING') {
+            onNotice('Time out — auto-assigned best-fit formation.');
             void submitEndPhaseToServer(true);
           }
           return 0;
@@ -2001,12 +2051,12 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           shattering={duel.phase === 'ARISE_SHATTER'}
           revealing={isRevealing}
           resolving={isResolving}
-          contentClassName="pt-[56px] pb-[208px] px-2"
+          contentClassName="pt-[62px] pb-[222px] px-2"
         >
           {/* OPPONENT FORMATION (MAGE back-center, WARRIOR front-left, SENTINEL front-right) */}
           <div
             data-clash-subphase={isResolving ? clashSubPhase : undefined}
-            className="relative w-full max-w-[368px] mx-auto shrink-0 h-[176px]"
+            className="relative w-full max-w-[368px] mx-auto shrink-0 h-[154px]"
           >
             <div className="absolute top-0 left-1/2 -translate-x-1/2 z-10">
               <OpponentRoleSocket
@@ -2102,7 +2152,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           </div>
 
           {/* PLAYER FORMATION (WARRIOR front-left, SENTINEL front-right, MAGE back-center) */}
-          <div className="relative w-full max-w-[368px] mx-auto shrink-0 h-[176px]">
+          <div className="relative w-full max-w-[368px] mx-auto shrink-0 h-[154px]">
             {(() => {
               const getHighlightLabel = (role: RoleSlot): string | undefined => {
                 if (!selectedHandCard) return undefined;
@@ -2278,7 +2328,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 onClose();
               }}
               aria-label="Exit arena"
-              className="w-9 h-9 flex items-center justify-center hover:scale-105 active:scale-90 transition-transform cursor-pointer"
+              className="btn-close-rune w-9 h-9 flex items-center justify-center cursor-pointer"
             >
               <CloseRuneIcon className="w-7.5 h-7.5" />
             </button>
@@ -2327,11 +2377,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           )}
         </div>
 
-        {/* 2A) FLOATING BOTTOM-LEFT EDGE STACK: PLAYER AVATAR, COMPACT HP BAR, ENERGY/TURN & VERTICAL ACTION ICONS */}
+        {/* 2A) PLAYER HUD & DOCK (Strict non-overlapping band cleanly above bottom hand) */}
         <div
           data-testid="player-floating-profile"
-          className="absolute z-30 flex flex-col items-start gap-1.5"
-          style={{ bottom: 180, left: 12 }}
+          className="absolute z-30 flex flex-col items-start gap-1"
+          style={{ bottom: 162, left: 10 }}
         >
           <div className="flex items-center gap-1.5">
             <TimerRingBadge
@@ -2425,20 +2475,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           </div>
         </div>
 
-        {/* 2A) FLOATING BOTTOM-LEFT EDGE: CIRCULAR PASSIVE SKILL BUBBLES */}
-        <ArenaSkillBubbles
-          skills={equippedDynamicSkills}
-          skillLevels={player.skillLevels ?? {}}
-          skillCooldowns={player.skillCooldowns ?? {}}
-          duel={duel}
-          canActivate={isPlanning && !initializingBattle}
-          nowMs={skillNowMs}
-          activatingSkillId={activatingSkillId}
-          onActivateSkill={handleActivateSkill}
-          onNotice={onNotice}
-        />
-
-        {/* 2A) FLOATING BOTTOM-LEFT EDGE: CIRCULAR PASSIVE SKILL BUBBLES */}
+        {/* 2A) SINGLE EQUIPPED SKILL BUBBLES (Docked far bottom-left & far bottom-right — duplicate removed!) */}
         <ArenaSkillBubbles
           skills={equippedDynamicSkills}
           skillLevels={player.skillLevels ?? {}}
@@ -2455,7 +2492,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         <div
           data-testid="player-floating-actions"
           className="absolute z-30 flex flex-col items-end gap-1.5"
-          style={{ bottom: 180, right: 12 }}
+          style={{ bottom: 162, right: 10 }}
         >
           <div
             data-testid="phase-status-pill"
@@ -2500,7 +2537,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               type="button"
               data-testid="clash-continue-btn"
               onClick={handleContinueAfterClash}
-              className="arena-lock-cta h-9 px-4 rounded-full text-[9.5px] font-black tracking-[0.08em] uppercase cursor-pointer active:scale-95"
+              className="btn-primary-sculpted arena-lock-cta h-9 px-4 rounded-full text-[9.5px] font-black tracking-[0.08em] uppercase cursor-pointer"
             >
               Continue
             </button>
@@ -2510,7 +2547,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               data-testid="end-phase-btn"
               disabled={!readyToEndPhase}
               onClick={handleEndPhase}
-              className={`h-9 px-4 rounded-full font-black text-[9.5px] tracking-[0.07em] uppercase transition-transform active:scale-95 whitespace-nowrap ${
+              className={`btn-primary-sculpted h-9 px-4 rounded-full font-black text-[9.5px] tracking-[0.07em] uppercase whitespace-nowrap ${
                 readyToEndPhase
                   ? 'cursor-pointer arena-lock-cta animate-end-turn-ready'
                   : 'cursor-not-allowed arena-lock-cta-disabled opacity-75'

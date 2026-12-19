@@ -429,6 +429,14 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
                   ? `Defeated ${duel.opponentName} • Turn ${duel.turn}`
                   : `${duel.opponentName} prevailed • Turn ${duel.turn}`}
               </p>
+              {!isVictory && !isDraw && duel.defeatReason && (
+                <p
+                  data-testid="defeat-reason-banner"
+                  className="text-[9.5px] font-black text-[#FCA5A5] mt-0.5 leading-snug"
+                >
+                  {duel.defeatReason}
+                </p>
+              )}
             </div>
           </div>
 

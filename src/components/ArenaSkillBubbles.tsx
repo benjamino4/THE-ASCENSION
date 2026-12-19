@@ -147,11 +147,11 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
 
   return (
     <>
-      {/* Bottom-left floating circular skill bubbles (zero overlap with Core HP, END TURN, or hand) */}
+      {/* Two equipped skill bubbles docked cleanly at far bottom-left & far bottom-right edges */}
       <div
         data-testid="duel-skill-bubbles"
-        className="absolute z-30 flex items-end gap-2"
-        style={{ bottom: 180, left: 10 }}
+        className="pointer-events-none absolute inset-x-0 z-30 flex items-end justify-between px-2"
+        style={{ bottom: 18 }}
       >
         {visibleSkills.map((skill, idx) => {
           const cd = formatSkillCooldownRemaining(skillCooldowns[skill.skill_id], nowMs);
@@ -166,25 +166,23 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
           const isPopping = poppedSlot?.id === skill.skill_id;
           const totalCd = Math.max(1, skill.cooldown_seconds || 1);
           const cdRatio = cd.onCooldown ? Math.min(1, cd.remainingSec / totalCd) : 0;
-          const ringCirc = 2 * Math.PI * 22;
+          const ringCirc = 2 * Math.PI * 19;
 
           return (
-            <div key={skill.skill_id} className="relative flex flex-col items-center gap-0.5">
+            <div key={skill.skill_id} className="pointer-events-auto relative flex flex-col items-center gap-1">
               <button
                 type="button"
                 data-testid={`skill-bubble-${skill.skill_id}`}
                 aria-label={`${skill.name} (${skill.effect_type})${cd.onCooldown ? ` cooldown ${cd.label}` : ''}`}
                 disabled={activatingSkillId === skill.skill_id}
                 onClick={() => openPickerFor(skill)}
-                className={`relative w-[50px] h-[50px] rounded-full flex items-center justify-center cursor-pointer active:scale-[0.92] transition-transform ${
-                  !dimmed ? 'animate-skill-bubble-bob' : ''
-                }`}
+                className="btn-orb-tap relative w-[44px] h-[44px] rounded-full flex items-center justify-center cursor-pointer"
                 style={{
-                  animationDelay: `${idx * 0.65}s`,
-                  background: `radial-gradient(circle at 30% 25%, rgba(255,255,255,0.22), #090516 74%)`,
-                  border: `2px solid ${dimmed ? '#475569' : rim}`,
-                  boxShadow: `0 4px 0 rgba(2,1,8,0.92), inset 0 1px 0 rgba(255,255,255,0.35)`,
-                  opacity: dimmed ? 0.62 : 1,
+                  background: `radial-gradient(circle at 30% 24%, rgba(255,255,255,0.28), #140B29 58%, #06030D 100%)`,
+                  boxShadow: dimmed
+                    ? 'inset 0 2px 4px rgba(0,0,0,0.92), 0 3px 0 rgba(2,1,8,0.9)'
+                    : `inset 0 2px 3px rgba(255,255,255,0.34), inset 0 -3px 6px rgba(0,0,0,0.72), 0 0 0 2px ${rim}, 0 4px 0 rgba(2,1,8,0.92)`,
+                  opacity: dimmed ? 0.6 : 1,
                 }}
               >
                 {isPopping && (
@@ -201,23 +199,24 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                   iconKey={skill.icon_key}
                   originType={skill.type}
                   level={lv}
-                  className="w-10 h-10"
+                  className="w-7 h-7"
                 />
 
-                {/* Cooldown ring overlay */}
+                {/* Thick tapered gradient cooldown ring overlay */}
                 {cd.onCooldown && (
                   <svg
-                    viewBox="0 0 50 50"
+                    viewBox="0 0 44 44"
                     className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
                     aria-hidden="true"
                   >
-                    <circle cx="25" cy="25" r="22" stroke="rgba(2,6,23,0.72)" strokeWidth="4" fill="none" />
+                    <circle cx="22" cy="22" r="19" stroke="rgba(2,6,23,0.78)" strokeWidth="4.5" fill="none" />
                     <circle
-                      cx="25"
-                      cy="25"
-                      r="22"
+                      cx="22"
+                      cy="22"
+                      r="19"
                       stroke="#FDE68A"
-                      strokeWidth="3"
+                      strokeWidth="3.6"
+                      strokeLinecap="round"
                       fill="none"
                       strokeDasharray={ringCirc}
                       strokeDashoffset={ringCirc * (1 - cdRatio)}
@@ -226,27 +225,31 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                 )}
 
                 {/* Slot badge */}
-                <span className="pointer-events-none absolute -top-1 -right-1 rounded-full bg-[#090516] border border-white/50 px-1 py-[0.5px] text-[6.5px] font-black text-[#FDE68A] leading-none">
+                <span
+                  className="pointer-events-none absolute -top-1 -right-1 rounded-full bg-[#090516] px-1 py-[1px] text-[6.5px] font-black text-[#FDE68A] leading-none"
+                  style={{ boxShadow: '0 0 0 1px rgba(255,255,255,0.45)' }}
+                >
                   S{idx + 1}
                 </span>
               </button>
 
-              {/* Status chip */}
+              {/* Tiny label strictly BELOW bubble */}
               {cd.onCooldown ? (
                 <span
                   data-testid={`skill-cd-${skill.skill_id}`}
-                  className="rounded-full bg-[#090516] border border-[#FDE68A]/70 px-1.5 py-[1px] text-[7px] font-black text-[#FDE68A] tabular-nums leading-none whitespace-nowrap"
+                  className="rounded-md bg-[#090516]/95 px-1.5 py-[1.5px] text-[7.5px] font-black text-[#FDE68A] tabular-nums leading-none whitespace-nowrap"
+                  style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), 0 1.5px 0 rgba(0,0,0,0.85)' }}
                 >
                   {cd.label}
                 </span>
               ) : exhausted ? (
-                <span className="rounded-full bg-[#090516] border border-white/25 px-1.5 py-[1px] text-[6.5px] font-black text-[#94A3B8] uppercase leading-none">
+                <span className="rounded-md bg-[#090516]/95 px-1.5 py-[1.5px] text-[7px] font-black text-[#94A3B8] uppercase leading-none">
                   USED
                 </span>
               ) : (
                 <span
-                  className="rounded-full bg-[#090516] border px-1.5 py-[1px] text-[6.5px] font-black uppercase leading-none whitespace-nowrap"
-                  style={{ borderColor: rim, color: rim }}
+                  className="rounded-md bg-[#090516]/95 px-1.5 py-[1.5px] text-[7px] font-black uppercase leading-none whitespace-nowrap"
+                  style={{ color: rim, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18), 0 1.5px 0 rgba(0,0,0,0.85)' }}
                 >
                   {skill.effect_type === 'HEALING'
                     ? 'HEAL'

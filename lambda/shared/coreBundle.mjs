@@ -3477,12 +3477,57 @@ function advanceAfterClash(state, opts) {
   if (state.phase !== "CLASH_RESOLVE") return state;
   const koReached = state.playerHp <= 0 || state.opponentHp <= 0;
   const maxTurnsReached = !state.unlimitedTurns && state.turn >= state.maxTurns;
+  const playerAliveInSlots = ROLE_SLOTS.filter((r) => {
+    const c = state.playerSlots[r];
+    return c !== null && !c.defeated && c.currentHp > 0;
+  }).length;
+  const oppAliveInSlots = ROLE_SLOTS.filter((r) => {
+    const c = state.opponentSlots[r];
+    return c !== null && !c.defeated && c.currentHp > 0;
+  }).length;
+  const playerGraveIds = new Set(state.playerGraveyard.map((g) => g.card.id));
+  const oppGraveIds = new Set(state.opponentGraveyard.map((g) => g.card.id));
+  const playerSlotIds = new Set(
+    ROLE_SLOTS.map((r) => state.playerSlots[r]?.id).filter((id) => Boolean(id))
+  );
+  const oppSlotIds = new Set(
+    ROLE_SLOTS.map((r) => state.opponentSlots[r]?.id).filter((id) => Boolean(id))
+  );
+  const cleanPlayerHand = state.playerHand.filter(
+    (c) => !c.defeated && c.currentHp > 0 && !playerGraveIds.has(c.id) && !playerSlotIds.has(c.id)
+  );
+  const seenPlayerIds = /* @__PURE__ */ new Set([...playerGraveIds, ...playerSlotIds, ...cleanPlayerHand.map((c) => c.id)]);
+  const cleanPlayerReserve = state.playerReserve.filter((c) => {
+    if (c.defeated || c.currentHp <= 0 || seenPlayerIds.has(c.id)) return false;
+    seenPlayerIds.add(c.id);
+    return true;
+  });
+  const cleanPartnerHand = state.mode === "2v2" ? state.partnerHand.filter((c) => {
+    if (c.defeated || c.currentHp <= 0 || seenPlayerIds.has(c.id)) return false;
+    seenPlayerIds.add(c.id);
+    return true;
+  }) : [];
+  const cleanPartnerReserve = state.mode === "2v2" ? state.partnerReserve.filter((c) => {
+    if (c.defeated || c.currentHp <= 0 || seenPlayerIds.has(c.id)) return false;
+    seenPlayerIds.add(c.id);
+    return true;
+  }) : [];
+  const seenOppIds = /* @__PURE__ */ new Set([...oppGraveIds, ...oppSlotIds]);
+  const cleanOpponentPool = state.opponentPool.filter((c) => {
+    if (c.defeated || c.currentHp <= 0 || seenOppIds.has(c.id)) return false;
+    seenOppIds.add(c.id);
+    return true;
+  });
   const emptySlotsNeeded = ROLE_SLOTS.filter((r) => state.playerSlots[r] === null).length;
-  const totalAvailableToTeam = state.playerHand.length + state.playerReserve.length + (state.mode === "2v2" ? state.partnerHand.length + state.partnerReserve.length : 0);
-  const insufficientCards = !state.unlimitedTurns && totalAvailableToTeam < emptySlotsNeeded;
-  if (koReached || maxTurnsReached || insufficientCards) {
-    const isDraw = !insufficientCards && (state.playerHp <= 0 && state.opponentHp <= 0 || state.playerHp > 0 && state.playerHp === state.opponentHp);
-    const playerWon = !isDraw && (state.opponentHp <= 0 || state.playerHp > 0 && !insufficientCards && state.playerHp > state.opponentHp);
+  const totalAvailableToTeam = cleanPlayerHand.length + cleanPlayerReserve.length + cleanPartnerHand.length + cleanPartnerReserve.length;
+  const playerExhausted = playerAliveInSlots === 0 && totalAvailableToTeam === 0;
+  const opponentExhausted = oppAliveInSlots === 0 && cleanOpponentPool.length === 0;
+  const insufficientCards = !state.unlimitedTurns && playerAliveInSlots === 0 && totalAvailableToTeam < emptySlotsNeeded;
+  if (koReached || maxTurnsReached || insufficientCards || playerExhausted || opponentExhausted) {
+    const bothExhausted = playerExhausted && opponentExhausted;
+    const isDraw = !insufficientCards && (state.playerHp <= 0 && state.opponentHp <= 0 || bothExhausted || !playerExhausted && !opponentExhausted && state.playerHp > 0 && state.playerHp === state.opponentHp);
+    const playerWon = !isDraw && (opponentExhausted || !playerExhausted && (state.opponentHp <= 0 || state.playerHp > 0 && !insufficientCards && state.playerHp > state.opponentHp));
+    const defeatReason = bothExhausted ? "Mutual Vessel Exhaustion" : playerExhausted ? "Vessel Exhausted \u2014 all cards destroyed" : insufficientCards ? "Vessel Exhausted \u2014 insufficient cards" : void 0;
     const is2v2 = state.mode === "2v2";
     const coresReward = isDraw ? 20 : is2v2 ? playerWon ? 70 : 18 : playerWon ? 60 : 12;
     const mvpBonusCores = is2v2 && playerWon ? 10 : 0;
@@ -3539,7 +3584,7 @@ function advanceAfterClash(state, opts) {
       equipped: false
     } : null;
     const survivingById = /* @__PURE__ */ new Map();
-    for (const c of [...state.playerHand, ...state.playerReserve]) {
+    for (const c of [...cleanPlayerHand, ...cleanPlayerReserve]) {
       if (!c.defeated && c.currentHp > 0) survivingById.set(c.id, c);
     }
     for (const role of ROLE_SLOTS) {
@@ -3559,6 +3604,10 @@ function advanceAfterClash(state, opts) {
       ...state,
       phase: "DUEL_END",
       winner: isDraw ? "DRAW" : playerWon ? "PLAYER" : "OPPONENT",
+      defeatReason,
+      playerHand: cleanPlayerHand,
+      playerReserve: cleanPlayerReserve,
+      opponentPool: cleanOpponentPool,
       coresReward,
       rpReward,
       rpBreakdown: {
@@ -3573,37 +3622,19 @@ function advanceAfterClash(state, opts) {
       extractedShadow,
       damagedCards,
       combatLog: [
-        isDraw ? `DRAW \xB7 Even stalemate vs ${state.opponentName}. 0 RP` : playerWon ? is2v2 ? `2v2 VICTORY \xB7 ${state.playerName} & ${state.partnerName} win! +${rpReward} RP (+${mvpBonusCores} MVP Cores)` : `VICTORY \xB7 ${state.playerName} defeated ${state.opponentName}! +${rpReward} RP \xB7 +${coresReward} Cores` : `DEFEAT \xB7 ${state.opponentName} broke the formation (${rpReward} RP).`,
-        playerWon ? extractedShadow ? `Sovereign's Echo ready: extract ${defeatedFoe.name} (-20% Frozen)` : echoEquipped ? "No unextracted enemy card destroyed this duel." : "Equip Sovereign's Echo in Passive Skills to extract defeated foes." : "Retreat & reinforce your Shadow Arsenal."
+        isDraw ? `DRAW \xB7 ${bothExhausted ? "Mutual Vessel Exhaustion" : `Even stalemate vs ${state.opponentName}`}. 0 RP` : playerWon ? opponentExhausted ? `VICTORY \xB7 Enemy vessels exhausted! +${rpReward} RP \xB7 +${coresReward} Cores` : is2v2 ? `2v2 VICTORY \xB7 ${state.playerName} & ${state.partnerName} win! +${rpReward} RP (+${mvpBonusCores} MVP Cores)` : `VICTORY \xB7 ${state.playerName} defeated ${state.opponentName}! +${rpReward} RP \xB7 +${coresReward} Cores` : defeatReason ? `DEFEAT \xB7 ${defeatReason} (${rpReward} RP).` : `DEFEAT \xB7 ${state.opponentName} broke the formation (${rpReward} RP).`,
+        playerWon ? extractedShadow ? `Sovereign's Echo ready: extract ${defeatedFoe.name} (-20% Frozen)` : echoEquipped ? "No unextracted enemy card destroyed this duel." : "Equip Sovereign's Echo in Passive Skills to extract defeated foes." : defeatReason ? "Repair or replace fallen cards in your deck before re-entering." : "Retreat & reinforce your Shadow Arsenal."
       ]
     };
   }
-  let sourcePlayerReserve = [...state.playerReserve];
-  if (state.unlimitedTurns && !state.strictEquippedDeck && state.playerHand.length + sourcePlayerReserve.length < 3 && state.playerGraveyard.length > 0) {
-    const recycled = state.playerGraveyard.map((g) => ({
-      ...g.card,
-      currentHp: g.card.maxHp,
-      defeated: false
-    }));
-    sourcePlayerReserve = [...sourcePlayerReserve, ...recycled];
-  }
-  let sourceOpponentPool = [...state.opponentPool];
-  if (state.unlimitedTurns && sourceOpponentPool.length < 3 && state.opponentGraveyard.length > 0) {
-    const recycledOpp = state.opponentGraveyard.map((g) => ({
-      ...g.card,
-      currentHp: g.card.maxHp,
-      defeated: false
-    }));
-    sourceOpponentPool = [...sourceOpponentPool, ...recycledOpp];
-  }
-  const playerNeed = Math.max(0, ACTIVE_HAND_LIMIT - state.playerHand.length);
-  const playerDrawn = sourcePlayerReserve.slice(0, playerNeed);
-  const nextPlayerReserve = sourcePlayerReserve.slice(playerNeed);
-  const nextHand = [...state.playerHand, ...playerDrawn].slice(0, ACTIVE_HAND_LIMIT);
-  const partnerNeed = state.mode === "2v2" ? Math.max(0, ACTIVE_HAND_LIMIT - state.partnerHand.length) : 0;
-  const partnerDrawn = state.partnerReserve.slice(0, partnerNeed);
-  const nextPartnerReserve = state.partnerReserve.slice(partnerNeed);
-  const nextPartnerHand = [...state.partnerHand, ...partnerDrawn].slice(0, ACTIVE_HAND_LIMIT);
+  const playerNeed = Math.max(0, ACTIVE_HAND_LIMIT - cleanPlayerHand.length);
+  const playerDrawn = cleanPlayerReserve.slice(0, playerNeed);
+  const nextPlayerReserve = cleanPlayerReserve.slice(playerNeed);
+  const nextHand = [...cleanPlayerHand, ...playerDrawn].slice(0, ACTIVE_HAND_LIMIT);
+  const partnerNeed = state.mode === "2v2" ? Math.max(0, ACTIVE_HAND_LIMIT - cleanPartnerHand.length) : 0;
+  const partnerDrawn = cleanPartnerReserve.slice(0, partnerNeed);
+  const nextPartnerReserve = cleanPartnerReserve.slice(partnerNeed);
+  const nextPartnerHand = [...cleanPartnerHand, ...partnerDrawn].slice(0, ACTIVE_HAND_LIMIT);
   const nextTurn = state.turn + 1;
   const nextPlayerLocks = {
     WARRIOR: state.playerSlots.WARRIOR !== null,
@@ -3626,7 +3657,7 @@ function advanceAfterClash(state, opts) {
     playerReserve: nextPlayerReserve,
     partnerHand: nextPartnerHand,
     partnerReserve: nextPartnerReserve,
-    opponentPool: sourceOpponentPool,
+    opponentPool: cleanOpponentPool,
     partnerOffer: null,
     activePings: [],
     resonanceSlotsThisTurn: {},
@@ -4056,9 +4087,20 @@ function resolveSeededPreMatchLeader(state, seed, nonce, opts) {
     autoChoose: false
   });
 }
-function autoAssignTimeoutFormation(state, seed, nonce) {
+function scoreCardRoleFit(card, role) {
+  if (role === "WARRIOR") {
+    const bonus2 = card.special === "Double Attack" ? 2.5 : card.special === "Pierce" ? 2.2 : 0;
+    return card.atk * 2 + card.currentHp * 0.25 + bonus2;
+  }
+  if (role === "SENTINEL") {
+    const bonus2 = card.special === "Shield" ? 2.5 : 0;
+    return card.def * 2 + card.currentHp * 0.5 + bonus2;
+  }
+  const bonus = card.special === "Steal" ? 2.2 : card.special === "Heal" ? 1.8 : card.special === "Drain" ? 1.8 : 0;
+  return (card.atk + card.def) * 0.8 + card.currentHp * 0.4 + bonus;
+}
+function autoAssignTimeoutFormation(state, _seed, _nonce) {
   if (state.phase !== "PLANNING") return state;
-  const rng = createSeededRng(seed, nonce, state.turn * 100 + 7);
   let working = state;
   if (working.mode === "2v2" && working.partnerOffer && !working.partnerOffer.accepted) {
     const targetRole = working.partnerOffer.targetRole;
@@ -4066,61 +4108,95 @@ function autoAssignTimeoutFormation(state, seed, nonce) {
       working = acceptPartnerOffer(working);
     }
   }
+  const getAvailablePool = (cur) => {
+    const playerAvail = cur.playerHand.filter(
+      (c) => !c.defeated && c.currentHp > 0 && isCardAssignedToSlot(cur.playerSlots, c.id) === null
+    );
+    const partnerAvail = cur.mode === "2v2" ? cur.partnerHand.filter(
+      (c) => !c.defeated && c.currentHp > 0 && isCardAssignedToSlot(cur.playerSlots, c.id) === null
+    ) : [];
+    return cur.mode === "2v2" && cur.leaderSide === "PARTNER" ? [...partnerAvail, ...playerAvail] : [...playerAvail, ...partnerAvail];
+  };
   for (const role of ROLE_SLOTS) {
     if (working.playerSlots[role]) continue;
-    const playerAvail = working.playerHand.filter(
-      (c) => isCardAssignedToSlot(working.playerSlots, c.id) === null
-    );
-    const partnerAvail = working.mode === "2v2" ? working.partnerHand.filter((c) => isCardAssignedToSlot(working.playerSlots, c.id) === null) : [];
-    const primaryPool = working.mode === "2v2" && working.leaderSide === "PARTNER" ? [...partnerAvail, ...playerAvail] : [...playerAvail, ...partnerAvail];
-    if (primaryPool.length === 0) continue;
-    const roleMatches = primaryPool.filter((c) => doesCardMatchRole(c, role));
-    const candidates = roleMatches.length > 0 ? roleMatches : primaryPool;
-    const picked = rng.pick(candidates);
-    working = assignCardToRole(working, picked.id, role);
+    const pool = getAvailablePool(working);
+    const exactMatches = pool.filter((c) => c.rarity !== "SHADOW" && doesCardMatchRole(c, role)).sort((a, b) => scoreCardRoleFit(b, role) - scoreCardRoleFit(a, role));
+    if (exactMatches.length > 0) {
+      working = assignCardToRole(working, exactMatches[0].id, role);
+    }
+  }
+  for (const role of ROLE_SLOTS) {
+    if (working.playerSlots[role]) continue;
+    const pool = getAvailablePool(working);
+    if (pool.length === 0) continue;
+    const ranked = [...pool].sort((a, b) => {
+      const aShadowNative = a.rarity === "SHADOW" && doesCardMatchRole(a, role) ? 3 : 0;
+      const bShadowNative = b.rarity === "SHADOW" && doesCardMatchRole(b, role) ? 3 : 0;
+      return scoreCardRoleFit(b, role) + bShadowNative - (scoreCardRoleFit(a, role) + aShadowNative);
+    });
+    working = assignCardToRole(working, ranked[0].id, role);
   }
   return working;
 }
 function chooseSeededOpponentFormation(state, seed, nonce) {
   const rng = createSeededRng(seed, nonce, state.turn * 100 + 31);
   const lockedSurvivors = state.opponentSlots;
-  const alivePool = state.opponentPool.filter((c) => !c.defeated && c.currentHp > 0);
-  const sourcePool = alivePool.length >= 3 ? alivePool : [...alivePool, ...state.opponentPool];
-  const shuffled = rng.shuffle(sourcePool);
+  const oppGraveIds = new Set(state.opponentGraveyard.map((g) => g.card.id));
   const used = /* @__PURE__ */ new Set();
   for (const role of ROLE_SLOTS) {
-    if (state.opponentSlotsLocked[role] && lockedSurvivors[role]) {
-      used.add(lockedSurvivors[role].id);
+    const lockedCard = state.opponentSlotsLocked[role] ? lockedSurvivors[role] : null;
+    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
+      used.add(lockedCard.id);
     }
   }
-  const pickForRole = (role) => {
-    if (state.opponentSlotsLocked[role] && lockedSurvivors[role]) {
-      return lockedSurvivors[role];
+  const alivePool = state.opponentPool.filter(
+    (c) => !c.defeated && c.currentHp > 0 && !oppGraveIds.has(c.id) && !used.has(c.id)
+  );
+  const shuffled = rng.shuffle(alivePool);
+  const chosen = {
+    WARRIOR: null,
+    SENTINEL: null,
+    MAGE: null
+  };
+  for (const role of ROLE_SLOTS) {
+    const lockedCard = state.opponentSlotsLocked[role] ? lockedSurvivors[role] : null;
+    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
+      chosen[role] = lockedCard;
     }
+  }
+  for (const role of ROLE_SLOTS) {
+    if (chosen[role]) continue;
     const exact = shuffled.find((c) => !used.has(c.id) && doesCardMatchRole(c, role));
-    const fallback = shuffled.find((c) => !used.has(c.id)) ?? sourcePool[0];
-    const picked = exact ?? fallback;
-    used.add(picked.id);
-    return picked;
-  };
-  return {
-    WARRIOR: pickForRole("WARRIOR"),
-    SENTINEL: pickForRole("SENTINEL"),
-    MAGE: pickForRole("MAGE")
-  };
+    if (exact) {
+      used.add(exact.id);
+      chosen[role] = exact;
+    }
+  }
+  for (const role of ROLE_SLOTS) {
+    if (chosen[role]) continue;
+    const fallback = shuffled.find((c) => !used.has(c.id)) ?? null;
+    if (fallback) {
+      used.add(fallback.id);
+      chosen[role] = fallback;
+    }
+  }
+  return chosen;
 }
 function selectAiFormationWithProfile(opts) {
   const { state, profile, metaCardWeights = {}, seed, nonce } = opts;
   const rng = createSeededRng(seed, nonce, state.turn * 100 + 53);
-  const alivePool = state.opponentPool.filter((c) => !c.defeated && c.currentHp > 0);
-  const sourcePool = alivePool.length >= 3 ? alivePool : [...alivePool, ...state.opponentPool];
+  const oppGraveIds = new Set(state.opponentGraveyard.map((g) => g.card.id));
   const used = /* @__PURE__ */ new Set();
   const locked = state.opponentSlots;
   for (const role of ROLE_SLOTS) {
-    if (state.opponentSlotsLocked[role] && locked[role]) {
-      used.add(locked[role].id);
+    const lockedCard = state.opponentSlotsLocked[role] ? locked[role] : null;
+    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
+      used.add(lockedCard.id);
     }
   }
+  const sourcePool = state.opponentPool.filter(
+    (c) => !c.defeated && c.currentHp > 0 && !oppGraveIds.has(c.id)
+  );
   const playerWarAtk = state.playerSlots.WARRIOR?.atk ?? 5;
   const playerSenDef = state.playerSlots.SENTINEL?.def ?? 4;
   const scoreCardForRole = (card, role) => {
@@ -4142,20 +4218,20 @@ function selectAiFormationWithProfile(opts) {
     const effectBonus = card.effectId ? 1.5 * profile.counterWeight : 0;
     return (card.atk + card.def) * 0.5 * profile.magePriority + roleMatchBonus + supportBonus + effectBonus + metaDelta + noise;
   };
-  const chosen = {};
+  const chosen = { WARRIOR: null, SENTINEL: null, MAGE: null };
   const breakdown = {};
   for (const role of ROLE_SLOTS) {
-    if (state.opponentSlotsLocked[role] && locked[role]) {
-      const card = locked[role];
-      chosen[role] = card;
-      breakdown[role] = { cardId: card.id, cardName: card.name, score: 999 };
+    const lockedCard = state.opponentSlotsLocked[role] ? locked[role] : null;
+    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
+      chosen[role] = lockedCard;
+      breakdown[role] = { cardId: lockedCard.id, cardName: lockedCard.name, score: 999 };
       continue;
     }
     const candidates = sourcePool.filter((c) => !used.has(c.id));
-    const poolToScore = candidates.length > 0 ? candidates : sourcePool;
-    let bestCard = poolToScore[0];
+    if (candidates.length === 0) continue;
+    let bestCard = candidates[0];
     let bestScore = -Infinity;
-    for (const c of poolToScore) {
+    for (const c of candidates) {
       const s = scoreCardForRole(c, role);
       if (s > bestScore) {
         bestScore = s;
@@ -4171,13 +4247,9 @@ function selectAiFormationWithProfile(opts) {
     };
   }
   return {
-    formation: {
-      WARRIOR: chosen.WARRIOR,
-      SENTINEL: chosen.SENTINEL,
-      MAGE: chosen.MAGE
-    },
+    formation: chosen,
     scoreBreakdown: breakdown,
-    rationale: `${profile.rank}-Rank AI selected ${chosen.WARRIOR.name} / ${chosen.SENTINEL.name} / ${chosen.MAGE.name} (Turn ${state.turn})`
+    rationale: `${profile.rank}-Rank AI selected ${chosen.WARRIOR?.name ?? "EMPTY"} / ${chosen.SENTINEL?.name ?? "EMPTY"} / ${chosen.MAGE?.name ?? "EMPTY"} (Turn ${state.turn})`
   };
 }
 function computePlanChecksum(params) {
@@ -4293,7 +4365,9 @@ function simulateDeterministicTurn(state, opts) {
   const nextPlayerHand = working.playerHand.filter((c) => !newlyDeployedIds.has(c.id)).slice(0, ACTIVE_HAND_LIMIT);
   const nextPartnerHand = working.partnerHand.filter((c) => !newlyDeployedIds.has(c.id)).slice(0, ACTIVE_HAND_LIMIT);
   const newlyDeployedOppIds = new Set(
-    ROLE_SLOTS.filter((r) => !working.opponentSlotsLocked[r]).map((r) => opponentFormation[r].id)
+    ROLE_SLOTS.filter((r) => opponentFormation[r] !== null && !working.opponentSlotsLocked[r]).map(
+      (r) => opponentFormation[r].id
+    )
   );
   const nextOppPool = working.opponentPool.filter((c) => !newlyDeployedOppIds.has(c.id));
   const lockedState = {
@@ -5674,8 +5748,16 @@ function createInitialPlayerInDb(db, params) {
   const existingPlayerId = db.telegramIndex[params.telegramId];
   if (existingPlayerId && db.players[existingPlayerId]) {
     const existing = db.players[existingPlayerId];
+    let changed = false;
     if (params.username && params.username !== existing.username && params.telegramId !== "preview-user") {
       existing.username = params.username;
+      changed = true;
+    }
+    if (typeof params.avatarUrl === "string" && params.avatarUrl && params.avatarUrl !== existing.avatar_url) {
+      existing.avatar_url = params.avatarUrl;
+      changed = true;
+    }
+    if (changed) {
       existing.updated_at = (/* @__PURE__ */ new Date()).toISOString();
     }
     return existing;
@@ -5686,6 +5768,7 @@ function createInitialPlayerInDb(db, params) {
     player_id: playerId,
     telegram_id: params.telegramId,
     username: params.username || INITIAL_PLAYER_STATE.username,
+    avatar_url: params.avatarUrl ?? null,
     rp: INITIAL_PLAYER_STATE.rp,
     rank: INITIAL_PLAYER_STATE.rank,
     peak_rank: INITIAL_PLAYER_STATE.peakRank,
@@ -5876,6 +5959,7 @@ function toClientPlayerState(db, playerId) {
   });
   return {
     username: p.username || "@Hunter",
+    avatarUrl: p.avatar_url ?? null,
     rank: p.rank || "E",
     ladderRank: getEstimatedLadderRank(p.rp ?? 0, p.rank || "E"),
     rp: typeof p.rp === "number" && Number.isFinite(p.rp) ? p.rp : 0,
@@ -8743,6 +8827,18 @@ function adminGetAntiCheatLogsPage(db, page = 1, pageSize = 8, filters) {
 
 // server/auth.ts
 import crypto5 from "node:crypto";
+function sanitizeTelegramPhotoUrl(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 512) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
 var MAX_INIT_DATA_BYTES = 4096;
 var MAX_AUTH_AGE_SEC = 24 * 60 * 60;
 var MAX_FUTURE_SKEW_SEC = 5 * 60;
@@ -8836,6 +8932,7 @@ function validateTelegramInitData(rawInitData, botToken, nowMs = Date.now()) {
     data: {
       telegramId: String(parsedUser.id),
       username,
+      photoUrl: sanitizeTelegramPhotoUrl(parsedUser.photo_url),
       authDateSec,
       queryId: params.get("query_id") ?? void 0,
       accountAgeDaysEstimate: estimateTelegramAccountAgeDays(parsedUser.id),

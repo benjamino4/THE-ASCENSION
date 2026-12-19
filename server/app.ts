@@ -563,6 +563,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
     let telegramId: string;
     let username: string;
     let accountAgeDaysEstimate: number;
+    let avatarUrl: string | null = null;
     let isPreview = false;
 
     if (botToken) {
@@ -578,6 +579,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
       telegramId = verified.data.telegramId;
       username = verified.data.username;
       accountAgeDaysEstimate = verified.data.accountAgeDaysEstimate;
+      avatarUrl = verified.data.photoUrl ?? null;
     } else if (rawInitData) {
       res.status(503).json({ error: 'Server TELEGRAM_BOT_TOKEN is not configured.' });
       return;
@@ -608,6 +610,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
       const player = createInitialPlayerInDb(db, {
         telegramId,
         username,
+        avatarUrl,
         ip,
         deviceFingerprint,
         accountAgeDaysEstimate,

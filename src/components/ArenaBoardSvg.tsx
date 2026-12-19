@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ClashSummary } from '../arenaEngine';
 import { PixelSpellFxOverlay, type PixelSpellKind } from './PixelSpellFxOverlay';
+import { ShockwaveBurst } from './ShockwaveFx';
 
 interface ArenaBoardProps {
   turn?: number;
@@ -69,118 +70,92 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
         )}
       </svg>
 
-      {/* CENTRAL SCULPTED CLASH EMBLEM MEDALLION */}
+      {/* CENTRAL SCULPTED TWO-SWORD CLASH EMBLEM (No Octagonal Wireframe) */}
       <div
         aria-hidden="true"
         data-testid="clash-center-emblem"
-        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[6] w-[72px] h-[72px] flex items-center justify-center"
+        className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[6] w-[96px] h-[64px] flex items-center justify-center"
       >
-        {/* Subtle Outer Pulsing Energy Ring */}
-        <div
-          className={`absolute inset-[2px] rounded-full border ${
-            chainDoubleActive || resolving
-              ? 'border-[#FDE047] animate-clash-ring-pulse'
-              : 'border-[#A855F7]/45 opacity-80'
-          }`}
-          style={{
-            background: chainDoubleActive || resolving
-              ? 'radial-gradient(circle, rgba(250, 204, 21, 0.34) 0%, rgba(124, 58, 237, 0.38) 58%, transparent 78%)'
-              : 'radial-gradient(circle, rgba(109, 40, 217, 0.28) 0%, rgba(154, 85, 24, 0.16) 55%, transparent 76%)',
-          }}
-        />
-        <svg viewBox="0 0 76 76" fill="none" className="relative z-10 w-full h-full">
+        <svg viewBox="0 0 112 72" fill="none" className="relative z-10 w-full h-full overflow-visible">
           <defs>
-            <linearGradient id="clashEmblemRim" x1="8" y1="8" x2="68" y2="68" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#FDE68A" />
-              <stop offset="28%" stopColor="#64748B" />
-              <stop offset="68%" stopColor="#1E293B" />
-              <stop offset="100%" stopColor="#090612" />
+            <linearGradient id="bladeSteelL" x1="18" y1="62" x2="84" y2="10" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#334155" />
+              <stop offset="35%" stopColor="#94A3B8" />
+              <stop offset="72%" stopColor="#F8FAFC" />
+              <stop offset="100%" stopColor="#FFFFFF" />
             </linearGradient>
-            <radialGradient id="clashEmblemCore" cx="38%" cy="32%" r="68%">
-              <stop offset="0%" stopColor="#1E1B4B" />
-              <stop offset="55%" stopColor="#0B0714" />
-              <stop offset="100%" stopColor="#030207" />
-            </radialGradient>
-            <linearGradient id="clashMoltenSeam" x1="16" y1="16" x2="60" y2="60" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#FBBF24" />
-              <stop offset="52%" stopColor="#F97316" />
-              <stop offset="100%" stopColor="#A855F7" />
+            <linearGradient id="bladeSteelR" x1="94" y1="62" x2="28" y2="10" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#78350F" />
+              <stop offset="32%" stopColor="#D97706" />
+              <stop offset="72%" stopColor="#FDE68A" />
+              <stop offset="100%" stopColor="#FFFBEB" />
+            </linearGradient>
+            <linearGradient id="hiltBronze" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#FEF3C7" />
+              <stop offset="50%" stopColor="#B45309" />
+              <stop offset="100%" stopColor="#451A03" />
             </linearGradient>
           </defs>
 
-          {/* Crisp Cast Shadow */}
-          <polygon
-            points="38,7 60,16 69,38 60,60 38,69 16,60 7,38 16,16"
-            transform="translate(1.5, 2.5)"
-            fill="rgba(2, 1, 7, 0.9)"
-          />
+          {/* Grounded Contact Shadow Ellipse */}
+          <ellipse cx="56" cy="60" rx="34" ry="6" fill="#010105" fillOpacity="0.88" />
 
-          {/* Sculpted Octagonal Metal Rim */}
-          <polygon
-            points="38,6 60,15.5 70,38 60,60.5 38,70 16,60.5 6,38 16,15.5"
-            fill="url(#clashEmblemRim)"
-            stroke="#030207"
-            strokeWidth="1.8"
-          />
+          {/* LEFT GREATSWORD (sweeping up-right) */}
+          <g
+            style={{ transformOrigin: '56px 36px' }}
+            className={revealing || resolving ? 'animate-sword-left-clash' : 'animate-sword-left-idle'}
+          >
+            {/* Cast shadow */}
+            <polygon points="18,62 24,65 88,12 83,7" transform="translate(2 3)" fill="#010105" fillOpacity="0.72" />
+            {/* Blade bevel body */}
+            <polygon points="24,54 31,60 88,11 89,5 81,7" fill="url(#bladeSteelL)" stroke="#0F172A" strokeWidth="1.4" strokeLinejoin="round" />
+            {/* Dark fuller groove */}
+            <polygon points="32,50 76,13 78,15 34,52" fill="#1E293B" fillOpacity="0.78" />
+            {/* Bright cutting-edge specular highlight */}
+            <line x1="27" y1="53" x2="83" y2="8" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" />
+            {/* Sculpted crossguard */}
+            <polygon points="18,48 39,65 42,61 21,44" fill="url(#hiltBronze)" stroke="#090516" strokeWidth="1.2" />
+            {/* Wrapped leather grip */}
+            <polygon points="15,64 21,69 30,59 24,54" fill="#3B1F0F" stroke="#090516" strokeWidth="1.1" />
+            {/* Faceted pommel */}
+            <polygon points="11,66 15,72 22,68 18,62" fill="url(#hiltBronze)" stroke="#090516" strokeWidth="1.1" />
+          </g>
 
-          {/* Recessed Obsidian Core Well */}
-          <circle
-            cx="38"
-            cy="38"
-            r="24.5"
-            fill="url(#clashEmblemCore)"
-            stroke="url(#clashMoltenSeam)"
-            strokeWidth="1.6"
-          />
+          {/* RIGHT GREATSWORD (sweeping up-left) */}
+          <g
+            style={{ transformOrigin: '56px 36px' }}
+            className={revealing || resolving ? 'animate-sword-right-clash' : 'animate-sword-right-idle'}
+          >
+            <polygon points="94,62 88,65 24,12 29,7" transform="translate(2 3)" fill="#010105" fillOpacity="0.72" />
+            <polygon points="88,54 81,60 24,11 23,5 31,7" fill="url(#bladeSteelR)" stroke="#1C0D02" strokeWidth="1.4" strokeLinejoin="round" />
+            <polygon points="80,50 36,13 34,15 78,52" fill="#451A03" fillOpacity="0.65" />
+            <line x1="85" y1="53" x2="29" y2="8" stroke="#FFFBEB" strokeWidth="1.6" strokeLinecap="round" />
+            <polygon points="94,48 73,65 70,61 91,44" fill="url(#hiltBronze)" stroke="#090516" strokeWidth="1.2" />
+            <polygon points="97,64 91,69 82,59 88,54" fill="#2E1065" stroke="#090516" strokeWidth="1.1" />
+            <polygon points="101,66 97,72 90,68 94,62" fill="url(#hiltBronze)" stroke="#090516" strokeWidth="1.1" />
+          </g>
 
-          {/* Four Cardinal Rune Ticks */}
-          <path
-            d="M38 10V15 M38 61V66 M10 38H15 M61 38H66"
-            stroke="#FDE68A"
-            strokeOpacity="0.72"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-
-          {/* Sculpted Crossed-Blade Clash Motif */}
+          {/* Center Contact Spark Star */}
           <polygon
-            points="24,52 46,24 52,24 28,54"
-            fill="#E2E8F0"
-            stroke="#090612"
-            strokeWidth="1"
+            points={
+              revealing || resolving || chainDoubleActive
+                ? '56,14 60,30 76,34 60,38 56,54 52,38 36,34 52,30'
+                : '56,26 58.5,32 64.5,34 58.5,36 56,42 53.5,36 47.5,34 53.5,32'
+            }
+            fill={revealing || resolving ? '#FFFFFF' : chainDoubleActive ? '#FDE047' : '#FDE68A'}
+            stroke={revealing || resolving ? '#F59E0B' : '#A855F7'}
+            strokeWidth="1.2"
           />
-          <polygon
-            points="52,52 30,24 24,24 48,54"
-            fill="#FDE68A"
-            stroke="#090612"
-            strokeWidth="1"
-          />
-          {/* Crossguard Hilts */}
-          <path d="M22 47L29 53 M54 47L47 53" stroke="#F59E0B" strokeWidth="2.2" strokeLinecap="round" />
-
-          {/* Center Clash Rune Gem */}
-          <polygon
-            points="38,29 45,38 38,47 31,38"
-            fill={revealing ? '#FFFFFF' : chainDoubleActive ? '#FDE047' : '#A855F7'}
-            stroke="#FEF3C7"
-            strokeWidth="1.3"
-          />
-          <circle cx="38" cy="38" r="2.2" fill="#FFFFFF" />
+          <circle cx="56" cy="34" r={revealing || resolving ? '4' : '2.2'} fill="#FFFFFF" />
         </svg>
-      </div>
 
-      {/* Expanding Solid Shockwave Ripple on Reveal */}
-      {revealing && (
-        <div
-          aria-hidden="true"
-          className="animate-shockwave pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[18] w-32 h-32 flex items-center justify-center"
-        >
-          <svg viewBox="0 0 120 120" fill="none" className="w-full h-full">
-            <circle cx="60" cy="60" r="46" stroke="#FFE08A" strokeWidth="3.5" strokeOpacity="0.82" />
-            <circle cx="60" cy="60" r="34" stroke="#A855F7" strokeWidth="2.2" strokeOpacity="0.76" />
-          </svg>
-        </div>
-      )}
+        {/* Flying Solid Spark Shards on Clash/Reveal */}
+        {(revealing || resolving) && (
+          <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[18] w-36 h-36">
+            <ShockwaveBurst variant="clash" className="w-[156px] h-[112px]" triggerKey={revealing ? 'reveal' : 'resolve'} />
+          </div>
+        )}
+      </div>
 
       <div className={`relative z-10 flex-1 min-h-0 w-full flex flex-col items-center justify-between ${contentClassName}`}>
         {children}
@@ -289,26 +264,23 @@ export const HpArcGauge: React.FC<HpArcProps> = ({
         </span>
       )}
 
-      {/* Sculpted 12-Segment Recessed Core HP Housing */}
+      {/* Sculpted Beveled Liquid-Glass Capsule Core HP Trench */}
       <div
-        className={`relative w-full h-[16px] rounded-[6px] bg-[#04020A] p-[2px] border flex items-center ${
-          hitFlash
-            ? 'border-[#FFFFFF]'
-            : healFlash
-              ? 'border-[#34D399]'
-              : isLowCore
-                ? 'border-[#FF2A5F]'
-                : isOpp
-                  ? 'border-[#F59E0B]/75'
-                  : 'border-[#2DD4BF]/75'
-        }`}
+        className="relative w-full h-[18px] rounded-[8px] p-[2.5px] flex items-center"
         style={{
+          background: hitFlash
+            ? 'linear-gradient(180deg, #FFFFFF 0%, #991B1B 100%)'
+            : healFlash
+              ? 'linear-gradient(180deg, #6EE7B7 0%, #064E3B 100%)'
+              : isOpp
+                ? 'linear-gradient(180deg, #473219 0%, #09060E 48%, #020105 100%)'
+                : 'linear-gradient(180deg, #1A3A4A 0%, #080814 48%, #020105 100%)',
           boxShadow:
-            'inset 0 2px 3px rgba(0, 0, 0, 0.96), inset 0 -1px 0 rgba(255, 255, 255, 0.14), 0 1px 0 rgba(0,0,0,0.85)',
+            'inset 0 2.5px 4px rgba(0, 0, 0, 0.96), inset 0 -1px 0 rgba(255, 255, 255, 0.16), 0 2px 0 rgba(0,0,0,0.9)',
         }}
       >
         <div
-          className={`grid grid-cols-12 gap-[1.5px] w-full h-full ${
+          className={`grid grid-cols-12 gap-[2.5px] w-full h-full ${
             isLowCore && !hitFlash ? 'animate-liquid-warn' : ''
           }`}
           data-testid={isOpp ? 'opp-core-segments' : 'player-core-segments'}
@@ -331,13 +303,13 @@ export const HpArcGauge: React.FC<HpArcProps> = ({
               <div
                 key={segIdx}
                 data-segment-state={isFilled ? 'filled' : isJustLost ? 'flashing' : 'empty'}
-                className={`relative h-full rounded-[2px] overflow-hidden bg-[#0D0A18] ${
+                className={`relative h-full rounded-[4px] overflow-hidden bg-[#0D0A18] ${
                   isJustLost ? 'animate-segment-flash' : ''
                 }`}
                 style={{
                   boxShadow: isFilled
-                    ? 'inset 0 1px 0 rgba(255,255,255,0.42), inset 0 -1px 1px rgba(0,0,0,0.6)'
-                    : 'inset 0 1.5px 2px rgba(0,0,0,0.92), inset 0 -0.5px 0 rgba(255,255,255,0.08)',
+                    ? 'inset 0 1px 0 rgba(255,255,255,0.52), inset -1px -1.5px 2px rgba(0,0,0,0.68)'
+                    : 'inset 0 2px 3px rgba(0,0,0,0.94), inset 0 -0.5px 0 rgba(255,255,255,0.08)',
                 }}
               >
                 {isFilled && (
@@ -956,57 +928,71 @@ export const ShatterShardsBurstSvg: React.FC<{ className?: string }> = ({
 );
 
 export const CrackedEmptySocket: React.FC<{ roleLabel?: string }> = ({ roleLabel }) => {
-  const pillColor =
+  const rimGrad =
     roleLabel === 'WARRIOR'
-      ? 'bg-[#7F1D1D]/90 border-[#EF4444]/60 text-[#FECACA]'
+      ? 'linear-gradient(145deg, #F87171 0%, #450A0A 45%, #16060B 100%)'
       : roleLabel === 'SENTINEL'
-        ? 'bg-[#1E3A8A]/90 border-[#3B82F6]/60 text-[#DBEAFE]'
-        : 'bg-[#4C1D95]/90 border-[#8B5CF6]/60 text-[#EDE9FE]';
+        ? 'linear-gradient(145deg, #60A5FA 0%, #1E3A8A 45%, #070B1A 100%)'
+        : 'linear-gradient(145deg, #C084FC 0%, #4C1D95 45%, #0E061A 100%)';
+  const pillStyle =
+    roleLabel === 'WARRIOR'
+      ? { background: 'linear-gradient(180deg, #991B1B 0%, #450A0A 100%)', color: '#FEE2E2' }
+      : roleLabel === 'SENTINEL'
+        ? { background: 'linear-gradient(180deg, #1D4ED8 0%, #172554 100%)', color: '#DBEAFE' }
+        : { background: 'linear-gradient(180deg, #7C3AED 0%, #2E1065 100%)', color: '#F3E8FF' };
+  const runeColor =
+    roleLabel === 'WARRIOR' ? '#F87171' : roleLabel === 'SENTINEL' ? '#60A5FA' : '#C084FC';
 
   return (
     <div
       data-testid="cracked-empty-socket"
-      className="relative w-[78px] h-[102px] rounded-[11px] flex flex-col items-center justify-between p-1.5 overflow-hidden border border-white/10"
+      className="relative w-[78px] h-[100px] rounded-[13px] p-[3px] flex flex-col items-center justify-center"
       style={{
-        background: 'linear-gradient(165deg, rgba(16, 14, 24, 0.72) 0%, rgba(6, 5, 11, 0.86) 100%)',
-        boxShadow: 'inset 0 2px 6px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.06)',
+        background: rimGrad,
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.28), 0 4px 10px rgba(0,0,0,0.88)',
       }}
     >
-      <svg
-        viewBox="0 0 60 80"
-        fill="none"
-        className="pointer-events-none absolute inset-0 w-full h-full"
-        aria-hidden="true"
+      {/* Chiseled inner dark stone well */}
+      <div
+        className="relative w-full h-full rounded-[10px] flex flex-col items-center justify-between p-1.5 overflow-hidden"
+        style={{
+          background: 'linear-gradient(165deg, #120F1F 0%, #07050D 60%, #020105 100%)',
+          boxShadow: 'inset 0 4px 9px rgba(0,0,0,0.96), inset 0 -1px 0 rgba(255,255,255,0.08)',
+        }}
       >
-        <path
-          d="M16 8L25 26L19 41L31 55L27 72"
-          stroke="#EF4444"
-          strokeOpacity="0.28"
-          strokeWidth="1.1"
-          strokeLinecap="round"
-        />
-        <path
-          d="M44 12L34 29L41 42L31 55"
-          stroke="#94A3B8"
-          strokeOpacity="0.24"
-          strokeWidth="1"
-          strokeLinecap="round"
-        />
-      </svg>
+        {/* Corner rivets + subtle cracks + embossed card silhouette & class rune */}
+        <svg viewBox="0 0 60 82" fill="none" className="pointer-events-none absolute inset-0 w-full h-full" aria-hidden="true">
+          <circle cx="6" cy="6" r="1.4" fill="#94A3B8" fillOpacity="0.65" />
+          <circle cx="54" cy="6" r="1.4" fill="#64748B" fillOpacity="0.55" />
+          <circle cx="6" cy="76" r="1.4" fill="#64748B" fillOpacity="0.55" />
+          <circle cx="54" cy="76" r="1.4" fill="#475569" fillOpacity="0.5" />
+          <rect x="11" y="13" width="38" height="52" rx="6" fill="#0B0816" fillOpacity="0.88" stroke={runeColor} strokeOpacity="0.24" strokeWidth="1.2" />
+          <path d="M18 9L25 27L20 42L31 56L27 72" stroke="#EF4444" strokeOpacity="0.28" strokeWidth="1.3" strokeLinecap="round" />
+          {roleLabel === 'WARRIOR' ? (
+            <polygon points="30,26 39,40 30,52 21,40" fill={runeColor} fillOpacity="0.2" stroke={runeColor} strokeOpacity="0.45" strokeWidth="1.2" />
+          ) : roleLabel === 'SENTINEL' ? (
+            <path d="M30 25L40 30V41C40 47 35 51 30 54C25 51 20 47 20 41V30L30 25Z" fill={runeColor} fillOpacity="0.2" stroke={runeColor} strokeOpacity="0.45" strokeWidth="1.2" />
+          ) : (
+            <polygon points="30,24 38,39 30,54 22,39" fill={runeColor} fillOpacity="0.2" stroke={runeColor} strokeOpacity="0.45" strokeWidth="1.2" />
+          )}
+        </svg>
 
-      <span className="relative z-10 text-[5.5px] font-bold tracking-wider text-[#94A3B8] uppercase">
-        SHATTERED
-      </span>
-
-      <span className="relative z-10 rounded-full px-2 py-[2px] bg-[#040407]/90 border border-white/15 text-[6.5px] font-black tracking-widest text-[#CBD5E1] uppercase leading-none">
-        EMPTY
-      </span>
-
-      <span
-        className={`relative z-10 rounded-full px-2 py-[1.5px] border text-[5.8px] font-black tracking-wider uppercase leading-none ${pillColor}`}
-      >
-        {roleLabel ?? 'SLOT'}
-      </span>
+        <span className="relative z-10 text-[6px] font-black tracking-[0.12em] text-[#94A3B8] uppercase">
+          SOCKET
+        </span>
+        <span className="relative z-10 rounded-md px-2 py-[2px] bg-[#040407]/95 text-[6.5px] font-black tracking-widest text-[#CBD5E1] uppercase leading-none">
+          EMPTY
+        </span>
+        <span
+          className="relative z-10 rounded-md px-2 py-[2px] text-[6.5px] font-black tracking-[0.08em] uppercase leading-none whitespace-nowrap"
+          style={{
+            ...pillStyle,
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.28), 0 1.5px 0 rgba(0,0,0,0.85)',
+          }}
+        >
+          {roleLabel ?? 'SLOT'}
+        </span>
+      </div>
     </div>
   );
 };

@@ -20,8 +20,10 @@ import {
   getRevealRuleCost,
   getS_RankLeaderboard,
   getShadowSlotOccupied,
+  getTelegramPhotoUrl,
   isPlayerAscensionEligible,
   previewMultiCardBurnUpgrade,
+  sanitizeTelegramPhotoUrl,
   type ActiveWindow,
   type LeaderboardEntry,
   type PlayerState,
@@ -1710,35 +1712,66 @@ export const ActiveSystemWindowHost: React.FC<{
       : 'SHADOW';
     const topContenders = getS_RankLeaderboard(player).slice(0, 3);
 
+    const totalGames = Math.max(0, player.wins + player.losses);
+    const winRatePct = totalGames > 0 ? Math.round((player.wins / totalGames) * 100) : 0;
+    const avatarSrc = sanitizeTelegramPhotoUrl(player.avatarUrl) ?? getTelegramPhotoUrl();
+
     return (
       <SystemWindow title="STATUS & PROFILE" theme="system" onClose={onClose}>
-        {/* TOP HERO: Sculpted Rank Crest + Pop-Surreal Mascot Portrait + Identity */}
+        {/* TOP HERO: Real Telegram Avatar Photo (fallback mascot) + Separate Rank Crest beside Name */}
         <div
           data-fall-panel="true"
-          className="df-sculpted-tablet rounded-2xl p-2.5 flex items-center gap-2.5"
+          className="df-sculpted-tablet rounded-2xl p-3 flex items-center gap-3"
         >
-          <div className="flex items-center -space-x-2 shrink-0">
-            <HeroRankCrestSvg
-              rank={player.rank}
-              eliteAura={eliteAuraActive}
-              className="w-[68px] h-[74px] shrink-0"
-            />
-            <PlayerMascotPortraitSvg
-              rank={player.rank}
-              living={Boolean(player.livingCardArt)}
-              className="w-[64px] h-[64px] shrink-0"
-            />
+          <div
+            data-testid="profile-avatar-frame"
+            className="relative w-[62px] h-[62px] rounded-2xl p-[2.5px] shrink-0 overflow-hidden"
+            style={{
+              background: eliteAuraActive
+                ? 'linear-gradient(145deg, #FFFBEB 0%, #F59E0B 52%, #7C3AED 100%)'
+                : 'linear-gradient(145deg, #CBD5E1 0%, #475569 52%, #1E1B4B 100%)',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.42), 0 4px 10px rgba(0,0,0,0.88)',
+            }}
+          >
+            <div className="w-full h-full rounded-[13px] overflow-hidden bg-[#090516] flex items-center justify-center">
+              {avatarSrc ? (
+                <img
+                  src={avatarSrc}
+                  alt={player.username}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                    const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
+                    if (fallback) fallback.style.display = 'flex';
+                  }}
+                />
+              ) : null}
+              <div
+                className="w-full h-full items-center justify-center"
+                style={{ display: avatarSrc ? 'none' : 'flex' }}
+              >
+                <PlayerMascotPortraitSvg
+                  rank={player.rank}
+                  living={Boolean(player.livingCardArt)}
+                  className="w-[56px] h-[56px]"
+                />
+              </div>
+            </div>
           </div>
 
-          <div className="flex-1 min-w-0 flex flex-col gap-1">
-            <h2 className="rpg-engraved-title text-[19px] leading-none font-black tracking-tight text-[#FFFFFF] truncate">
-              {player.username}
-            </h2>
-            <span className="self-start df-mini-well rounded-full px-2 py-0.5 text-[10px] font-extrabold text-[#FFE2A8] truncate max-w-full">
-              {rankInfo.title} • {player.rp.toLocaleString()} RP
+          <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="rpg-engraved-title text-[18px] leading-none font-black tracking-tight text-[#FFFFFF] truncate">
+                {player.username}
+              </h2>
+              <RankCrestShield rank={player.rank} className="w-5 h-5 shrink-0" />
+            </div>
+            <span className="self-start df-mini-well rounded-lg px-2.5 py-0.5 text-[10px] font-extrabold text-[#FFE2A8] truncate max-w-full">
+              {rankInfo.title} · {player.rp.toLocaleString()} RP
             </span>
             <p className="text-[10px] font-bold text-[#D9D2EE] tabular-nums leading-tight">
-              {player.wins}W • {player.losses}L • Streak x{player.streak} • Peak {peakLabel}
+              {player.wins}W · {player.losses}L · Streak x{player.streak} · Peak {peakLabel}
             </p>
           </div>
         </div>
@@ -1796,41 +1829,41 @@ export const ActiveSystemWindowHost: React.FC<{
           </div>
         </div>
 
-        {/* 3 SCULPTED DARK-GLASS STAT TABLETS WITH DRAWN FACETED GEMS */}
+        {/* 3 SCULPTED DARK-GLASS OVERVIEW CARDS (ATK/DEF removed) */}
         <div data-fall-panel="true" className="grid grid-cols-3 gap-2">
-          <div className="df-sculpted-tablet rounded-2xl py-2 px-2 flex flex-col items-center text-center gap-0.5">
-            <div className="flex items-center gap-1">
-              <CrimsonAtkCrystalIcon className="w-4 h-4 shrink-0" />
-              <span className="text-[9px] font-black tracking-[0.14em] text-[#FCA5A5] uppercase">
-                ATK
-              </span>
-            </div>
-            <span className="rpg-engraved-title text-[22px] leading-none font-black text-[#FFFFFF] tabular-nums">
-              {player.atk}
-            </span>
-          </div>
-
-          <div className="df-sculpted-tablet rounded-2xl py-2 px-2 flex flex-col items-center text-center gap-0.5">
-            <div className="flex items-center gap-1">
-              <CobaltDefCrystalIcon className="w-4 h-4 shrink-0" />
-              <span className="text-[9px] font-black tracking-[0.14em] text-[#7DD3FC] uppercase">
-                DEF
-              </span>
-            </div>
-            <span className="rpg-engraved-title text-[22px] leading-none font-black text-[#FFFFFF] tabular-nums">
-              {player.def}
-            </span>
-          </div>
-
-          <div className="df-sculpted-tablet rounded-2xl py-2 px-1.5 flex flex-col items-center text-center gap-0.5">
+          <div className="df-sculpted-tablet rounded-2xl py-2.5 px-2 flex flex-col items-center text-center gap-1">
             <div className="flex items-center gap-1">
               <ShadowDeckEmblem className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[9px] font-black tracking-[0.12em] text-[#DDD6FE] uppercase leading-none">
+              <span className="text-[9.5px] font-black tracking-[0.1em] text-[#DDD6FE] uppercase leading-none">
                 ARSENAL
               </span>
             </div>
             <span className="rpg-engraved-title text-[20px] leading-none font-black text-[#FDE68A] tabular-nums">
-              {getNormalizedDeckSlots(player).filter((s) => s !== null).length}/{MAX_DECK_SLOTS}
+              {equippedCount}/{MAX_DECK_SLOTS}
+            </span>
+          </div>
+
+          <div className="df-sculpted-tablet rounded-2xl py-2.5 px-2 flex flex-col items-center text-center gap-1">
+            <div className="flex items-center gap-1">
+              <TrophySolidIcon className="w-3.5 h-3.5 shrink-0 text-[#67E8F9]" />
+              <span className="text-[9.5px] font-black tracking-[0.1em] text-[#A5F3FC] uppercase leading-none">
+                WIN RATE
+              </span>
+            </div>
+            <span className="rpg-engraved-title text-[20px] leading-none font-black text-[#FFFFFF] tabular-nums">
+              {winRatePct}%
+            </span>
+          </div>
+
+          <div className="df-sculpted-tablet rounded-2xl py-2.5 px-2 flex flex-col items-center text-center gap-1">
+            <div className="flex items-center gap-1">
+              <CoreCoinIcon className="w-3.5 h-3.5 shrink-0" />
+              <span className="text-[9.5px] font-black tracking-[0.1em] text-[#FDE68A] uppercase leading-none">
+                CORES
+              </span>
+            </div>
+            <span className="rpg-engraved-title text-[20px] leading-none font-black text-[#FEF3C7] tabular-nums">
+              {player.cores.toLocaleString()}
             </span>
           </div>
         </div>

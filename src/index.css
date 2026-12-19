@@ -3758,9 +3758,127 @@
   .animate-lobby-dissolve,
   .animate-clash-arc-left,
   .animate-clash-arc-right,
-  .animate-clash-vs-slam {
+  .animate-clash-vs-slam,
+  .animate-sword-left-idle,
+  .animate-sword-right-idle,
+  .animate-sword-left-clash,
+  .animate-sword-right-clash,
+  .animate-card-place-drop,
+  .animate-card-reveal-flip {
     animation: none;
   }
+}
+
+/* ===================================================================== */
+/* UNIQUE BUTTON CLICK ANIMATIONS (transform/opacity only, zero blur)    */
+/* ===================================================================== */
+.btn-primary-sculpted {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+}
+.btn-primary-sculpted:active:not(:disabled) {
+  transform: scale(0.96) translateY(1.5px);
+}
+
+.btn-orb-tap {
+  transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 140ms ease;
+}
+.btn-orb-tap:active:not(:disabled) {
+  transform: scale(0.88) rotate(-5deg);
+}
+
+.btn-engage-sweep {
+  position: relative;
+  overflow: hidden;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.btn-engage-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 28%, rgba(255, 255, 255, 0.28) 50%, transparent 72%);
+  transform: translateX(-110%);
+  pointer-events: none;
+}
+.btn-engage-sweep:active:not(:disabled) {
+  transform: scale(0.965);
+}
+.btn-engage-sweep:active:not(:disabled)::after {
+  transform: translateX(110%);
+  transition: transform 280ms ease-out;
+}
+
+.btn-close-rune {
+  transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.btn-close-rune:active:not(:disabled) {
+  transform: scale(0.86) rotate(48deg);
+}
+
+.btn-equip-confirm {
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 120ms ease;
+}
+.btn-equip-confirm:active:not(:disabled) {
+  transform: scale(0.93);
+  opacity: 0.92;
+}
+
+/* ===================================================================== */
+/* TWO-SWORD CLASH EMBLEM, CARD PLACE DROP & CLASH-ONLY 3D FLIP REVEAL   */
+/* ===================================================================== */
+@keyframes swordLeftIdle {
+  0%, 100% { transform: translateX(-1px) rotate(-2deg); }
+  50% { transform: translateX(0.5px) rotate(0deg); }
+}
+@keyframes swordRightIdle {
+  0%, 100% { transform: translateX(1px) rotate(2deg); }
+  50% { transform: translateX(-0.5px) rotate(0deg); }
+}
+@keyframes swordLeftClash {
+  0% { transform: translate(-10px, 6px) rotate(-18deg); }
+  42% { transform: translate(2px, -1px) rotate(3deg); }
+  65% { transform: translate(-3px, 1px) rotate(-4deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+@keyframes swordRightClash {
+  0% { transform: translate(10px, 6px) rotate(18deg); }
+  42% { transform: translate(-2px, -1px) rotate(-3deg); }
+  65% { transform: translate(3px, 1px) rotate(4deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+@keyframes cardPlaceDrop {
+  0% { transform: translateY(-10px) scale(1.08); opacity: 0.85; }
+  60% { transform: translateY(2px) scale(0.97); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes cardRevealFlip {
+  0% { transform: perspective(520px) rotateY(180deg) scale(0.92); opacity: 0.9; }
+  55% { transform: perspective(520px) rotateY(-12deg) scale(1.04); opacity: 1; }
+  100% { transform: perspective(520px) rotateY(0deg) scale(1); opacity: 1; }
+}
+
+.animate-sword-left-idle {
+  will-change: transform;
+  animation: swordLeftIdle 2.8s ease-in-out infinite;
+}
+.animate-sword-right-idle {
+  will-change: transform;
+  animation: swordRightIdle 2.8s ease-in-out infinite;
+}
+.animate-sword-left-clash {
+  will-change: transform;
+  animation: swordLeftClash 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.animate-sword-right-clash {
+  will-change: transform;
+  animation: swordRightClash 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.animate-card-place-drop {
+  will-change: transform, opacity;
+  animation: cardPlaceDrop 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.animate-card-reveal-flip {
+  will-change: transform, opacity;
+  animation: cardRevealFlip 460ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 

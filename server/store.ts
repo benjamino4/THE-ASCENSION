@@ -52,6 +52,7 @@ import {
 
 export interface PlayerRecord extends PlayerRecordForScan {
   username: string;
+  avatar_url?: string | null;
   rank: PlayerState['rank'];
   peak_rank: PlayerState['rank'];
   peak_rp: number;
@@ -954,6 +955,7 @@ export function createInitialPlayerInDb(
   params: {
     telegramId: string;
     username: string;
+    avatarUrl?: string | null;
     ip: string;
     deviceFingerprint: string;
     accountAgeDaysEstimate: number;
@@ -962,8 +964,16 @@ export function createInitialPlayerInDb(
   const existingPlayerId = db.telegramIndex[params.telegramId];
   if (existingPlayerId && db.players[existingPlayerId]) {
     const existing = db.players[existingPlayerId]!;
+    let changed = false;
     if (params.username && params.username !== existing.username && params.telegramId !== 'preview-user') {
       existing.username = params.username;
+      changed = true;
+    }
+    if (typeof params.avatarUrl === 'string' && params.avatarUrl && params.avatarUrl !== existing.avatar_url) {
+      existing.avatar_url = params.avatarUrl;
+      changed = true;
+    }
+    if (changed) {
       existing.updated_at = new Date().toISOString();
     }
     return existing;
@@ -976,6 +986,7 @@ export function createInitialPlayerInDb(
     player_id: playerId,
     telegram_id: params.telegramId,
     username: params.username || INITIAL_PLAYER_STATE.username,
+    avatar_url: params.avatarUrl ?? null,
     rp: INITIAL_PLAYER_STATE.rp,
     rank: INITIAL_PLAYER_STATE.rank,
     peak_rank: INITIAL_PLAYER_STATE.peakRank,
@@ -1189,6 +1200,7 @@ export function toClientPlayerState(db: DatabaseState, playerId: string): Player
 
   return {
     username: p.username || '@Hunter',
+    avatarUrl: p.avatar_url ?? null,
     rank: p.rank || 'E',
     ladderRank: getEstimatedLadderRank(p.rp ?? 0, p.rank || 'E'),
     rp: typeof p.rp === 'number' && Number.isFinite(p.rp) ? p.rp : 0,

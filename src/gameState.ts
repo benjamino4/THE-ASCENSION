@@ -941,6 +941,7 @@ export interface RankTransitionNotice {
 
 export interface PlayerState {
   username: string;
+  avatarUrl?: string | null;
   rank: PlayerRank;
   ladderRank: string;
   rp: number;
@@ -1002,6 +1003,7 @@ export interface TelegramWebApp {
     user?: {
       username?: string;
       first_name?: string;
+      photo_url?: string;
     };
   };
 }
@@ -1331,6 +1333,28 @@ export function installTelegramWebViewGuard(): () => void {
   return () => {
     window.removeEventListener?.('message', onMessageGuard, true);
   };
+}
+
+export function sanitizeTelegramPhotoUrl(raw?: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 512) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function getTelegramPhotoUrl(tg?: TelegramWebApp): string | null {
+  const winTg =
+    tg ??
+    (typeof window !== 'undefined'
+      ? (window as unknown as { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp
+      : undefined);
+  return sanitizeTelegramPhotoUrl(winTg?.initDataUnsafe?.user?.photo_url);
 }
 
 export function initTelegramMiniApp(tg?: TelegramWebApp): string | null {
