@@ -203,6 +203,10 @@ export default function App() {
     [activeWindow],
   );
 
+  const handleCloseWindow = useCallback(() => {
+    navigateToWindow(null);
+  }, [navigateToWindow]);
+
   const syncMailboxOnly = useCallback(
     async (opts?: { notifyNew?: boolean }) => {
       try {
@@ -774,7 +778,7 @@ export default function App() {
               player={player}
               setPlayer={updatePlayer}
               onOpenWindow={navigateToWindow}
-              onClose={() => navigateToWindow(null)}
+              onClose={handleCloseWindow}
               onNotice={flashNotice}
             />
           </div>

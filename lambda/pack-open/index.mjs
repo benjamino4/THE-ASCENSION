@@ -103,6 +103,7 @@ export function createPackOpenHandler(store = createLambdaStore()) {
         seed: !hasCustomPackOrCards && clientPlayer.packOpenCount < 2 ? undefined : serverSeed,
         packConfig: db.pack_config,
         cardPool: activeCardPool,
+        effectRegistry: db.effect_registry,
       });
 
       if (!packRes.opened) {
@@ -113,8 +114,9 @@ export function createPackOpenHandler(store = createLambdaStore()) {
       }
 
       for (const drop of packRes.opened.cards) {
-        if (!drop.isDuplicate && drop.card.sourceCardId && db.global_cards[drop.card.sourceCardId]) {
-          const gc = db.global_cards[drop.card.sourceCardId];
+        const templateId = drop.card.sourceCardId ?? drop.card.id;
+        const gc = db.global_cards[templateId];
+        if (!drop.isDuplicate && gc) {
           const nextMinted = (gc.mintedCount ?? 0) + 1;
           const nextExisting = (gc.existingCount ?? gc.mintedCount ?? 0) + 1;
           gc.mintedCount = nextMinted;
@@ -128,6 +130,16 @@ export function createPackOpenHandler(store = createLambdaStore()) {
             deckCopy.existingCount = nextExisting;
             deckCopy.maxSupply = gc.maxSupply ?? null;
           }
+        } else if (gc) {
+          drop.card.existingCount = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
+          drop.card.maxSupply = gc.maxSupply ?? null;
+        }
+        const effectDef = drop.card.effectId ? db.effect_registry?.[drop.card.effectId] : undefined;
+        if (!drop.card.effectParams && effectDef?.params) {
+          drop.card.effectParams = { ...effectDef.params };
+        }
+        if (drop.card.rarity === 'SHADOW' || drop.card.penaltyTag?.includes('FROZEN')) {
+          drop.card.frozen = true;
         }
       }
 
@@ -179,6 +191,7 @@ export function createPackOpenHandler(store = createLambdaStore()) {
       return {
         status: 200,
         opened: packRes.opened,
+        weightMode: db.pack_config.cardWeightMode ?? 'relative',
         rarityWeights: db.pack_config.rarityWeights,
         player: toClientPlayerState(db, player.player_id),
       };

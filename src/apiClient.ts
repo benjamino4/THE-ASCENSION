@@ -106,6 +106,7 @@ async function apiRequest<T>(
     method?: 'POST';
     body?: unknown;
     baseUrlOverride?: string;
+    signal?: AbortSignal;
   } = {},
 ): Promise<T> {
   const url = buildApiUrl(path, opts.baseUrlOverride);
@@ -125,6 +126,7 @@ async function apiRequest<T>(
     method,
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    signal: opts.signal,
   });
 
   const json = (await res.json().catch(() => ({}))) as T & { error?: string };
@@ -191,7 +193,7 @@ function buildLocalAuthHeaders(includeJson = false): Record<string, string> {
 
 async function fetchLocalWithAuth(
   path: string,
-  init: { method?: 'GET' | 'POST'; body?: unknown } = {},
+  init: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<Response> {
   const method = init.method ?? 'GET';
   const hasBody = init.body !== undefined;
@@ -202,6 +204,7 @@ async function fetchLocalWithAuth(
     method,
     headers: buildLocalAuthHeaders(hasBody),
     body: hasBody ? JSON.stringify(init.body) : undefined,
+    signal: init.signal,
   });
   if (res.status === 401) {
     clearLocalSessionToken();
@@ -211,6 +214,7 @@ async function fetchLocalWithAuth(
         method,
         headers: buildLocalAuthHeaders(hasBody),
         body: hasBody ? JSON.stringify(init.body) : undefined,
+        signal: init.signal,
       });
     }
   }
@@ -472,29 +476,54 @@ export async function createServer2v2Lobby(params: {
   return startServerBattle({ mode: '2v2', fromScenario: params.fromScenario });
 }
 
-export async function openServerPack(packId = 'obsidian-rune-pack'): Promise<{
+export async function openServerPack(
+  packId = 'obsidian-rune-pack',
+  opts?: { timeoutMs?: number },
+): Promise<{
   opened: OpenedPackResult;
+  weightMode?: 'relative' | 'percentage';
   player: PlayerState;
 }> {
-  if (!isAwsBackendConfigured()) {
-    const res = await fetchLocalWithAuth('/api/packs/open', {
+  const timeoutMs = opts?.timeoutMs ?? 6000;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timerId =
+    controller && typeof globalThis.setTimeout === 'function'
+      ? globalThis.setTimeout(() => controller.abort(), timeoutMs)
+      : null;
+
+  try {
+    if (!isAwsBackendConfigured()) {
+      const res = await fetchLocalWithAuth('/api/packs/open', {
+        method: 'POST',
+        body: { packId },
+        signal: controller?.signal,
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        opened?: OpenedPackResult;
+        weightMode?: 'relative' | 'percentage';
+        player?: PlayerState;
+        error?: string;
+      };
+      if (!res.ok || !data.opened || !data.player) {
+        throw new Error(data.error ?? `Pack opening failed (HTTP ${res.status}).`);
+      }
+      return { opened: data.opened, weightMode: data.weightMode, player: data.player };
+    }
+    return await apiRequest('/pack-open', {
       method: 'POST',
       body: { packId },
+      signal: controller?.signal,
     });
-    const data = (await res.json().catch(() => ({}))) as {
-      opened?: OpenedPackResult;
-      player?: PlayerState;
-      error?: string;
-    };
-    if (!res.ok || !data.opened || !data.player) {
-      throw new Error(data.error ?? `Pack opening failed (HTTP ${res.status}).`);
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Vault request timed out — please try again.');
     }
-    return { opened: data.opened, player: data.player };
+    throw err;
+  } finally {
+    if (timerId !== null && typeof globalThis.clearTimeout === 'function') {
+      globalThis.clearTimeout(timerId);
+    }
   }
-  return apiRequest('/pack-open', {
-    method: 'POST',
-    body: { packId },
-  });
 }
 
 export type AdminApiActionType =

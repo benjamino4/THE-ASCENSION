@@ -34,11 +34,16 @@ export {
   applyColiseumOutcome,
   burnMultipleCardsToUpgrade,
   completeFinalTrial,
+  computeNormalizedPackOdds,
   extractAndEquipShadow,
   getCardDisplayHp,
+  getEffectiveCardWeight,
   getRankForRp,
   getRankSkillChoicesForTier,
   getSkillEffectSummary,
+  isCardPackEligible,
+  packPrngUnit,
+  rollCardFromProbabilityTable,
   sacrificeDeckCard,
   toggleDeckCardSlot,
   unsealObsidianPack,
@@ -120,6 +125,7 @@ export {
 export {
   EFFECT_TEMPLATES,
   computeScenarioRuleModifier,
+  validatePackConfig,
 } from './registry.ts';
 export {
   AI_RANK_PROFILES,

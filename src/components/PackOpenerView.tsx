@@ -1,7 +1,13 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import {
+  getCardDisplayHp,
+  type CardRarity,
+  type CardSpecial,
+  type CardStarTier,
   type OpenedPackResult,
+  type PackDropResult,
   type PlayerState,
+  type ShadowCard,
 } from '../gameState';
 import { openServerPack } from '../apiClient';
 import {
@@ -13,9 +19,108 @@ import {
 } from '../icons';
 import { RpgCard } from './RpgCard';
 
-type PackStage = 'presentation' | 'tearing' | 'reveal' | 'collect';
+type PackStage = 'idle' | 'requesting' | 'tearing' | 'deal' | 'flipping' | 'revealed' | 'summary';
+type TearPhase = 'shake' | 'split';
 
 const PACK_COST = 40;
+const REQUEST_SAFETY_TIMEOUT_MS = 6000;
+
+const VALID_RARITIES: Set<CardRarity> = new Set([
+  'COMMON',
+  'RARE',
+  'MYTHIC',
+  'EPIC',
+  'SHADOW',
+  'LEGENDARY',
+]);
+const VALID_SPECIALS: Set<CardSpecial> = new Set([
+  'Double Attack',
+  'Pierce',
+  'Shield',
+  'Drain',
+  'Heal',
+  'Steal',
+]);
+
+function normalizeDropCard(drop: PackDropResult, idx: number): PackDropResult {
+  const raw = (drop?.card ?? {}) as Partial<ShadowCard>;
+  const rarity: CardRarity = raw.rarity && VALID_RARITIES.has(raw.rarity) ? raw.rarity : 'COMMON';
+  const special: CardSpecial =
+    raw.special && VALID_SPECIALS.has(raw.special) ? raw.special : 'Pierce';
+  const atk = typeof raw.atk === 'number' && Number.isFinite(raw.atk) ? Math.max(1, raw.atk) : 3;
+  const def = typeof raw.def === 'number' && Number.isFinite(raw.def) ? Math.max(1, raw.def) : 3;
+  const hp =
+    typeof raw.hp === 'number' && Number.isFinite(raw.hp)
+      ? Math.max(1, raw.hp)
+      : getCardDisplayHp({ atk, def });
+  const rawStar =
+    typeof raw.starTier === 'number' && Number.isFinite(raw.starTier)
+      ? Math.min(5, Math.max(0, Math.round(raw.starTier)))
+      : rarity === 'LEGENDARY'
+        ? 5
+        : rarity === 'SHADOW'
+          ? 4
+          : rarity === 'MYTHIC' || rarity === 'EPIC'
+            ? 3
+            : rarity === 'RARE'
+              ? 2
+              : 1;
+  const isShadow = rarity === 'SHADOW';
+  const frozen = Boolean(raw.frozen || isShadow || raw.penaltyTag?.includes('FROZEN'));
+
+  const card: ShadowCard = {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : `pack-drop-${Date.now()}-${idx}`,
+    sourceCardId: raw.sourceCardId ?? raw.id,
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : `Ascended Vessel #${idx + 1}`,
+    rarity,
+    cost: typeof raw.cost === 'number' ? raw.cost : Math.max(1, Math.min(5, Math.ceil((atk + def) / 3))),
+    power: typeof raw.power === 'string' && raw.power ? raw.power : `ATK ${atk}`,
+    atk,
+    def,
+    hp,
+    baseAtk: raw.baseAtk ?? atk,
+    baseDef: raw.baseDef ?? def,
+    baseHp: raw.baseHp ?? hp,
+    special,
+    penaltyTag: frozen ? (raw.penaltyTag ?? 'FROZEN -20%') : raw.penaltyTag,
+    mythicPenalty: raw.mythicPenalty,
+    upgradeLevel: typeof raw.upgradeLevel === 'number' ? raw.upgradeLevel : 0,
+    starTier: rawStar as CardStarTier,
+    artSourceName: raw.artSourceName,
+    artMotifKey: raw.artMotifKey,
+    visualColor: raw.visualColor,
+    effectId: raw.effectId,
+    effectParams: raw.effectParams,
+    serialNumber: raw.serialNumber,
+    existingCount: raw.existingCount,
+    maxSupply: raw.maxSupply ?? null,
+    frozen,
+    equipped: Boolean(raw.equipped),
+  };
+
+  return {
+    card,
+    isDuplicate: Boolean(drop?.isDuplicate),
+    duplicateCores:
+      typeof drop?.duplicateCores === 'number' && Number.isFinite(drop.duplicateCores)
+        ? drop.duplicateCores
+        : 0,
+  };
+}
+
+function normalizeOpenedResult(opened: OpenedPackResult): OpenedPackResult {
+  const c0 = normalizeDropCard(opened.cards[0], 0);
+  const c1 = normalizeDropCard(opened.cards[1] ?? opened.cards[0], 1);
+  return {
+    cards: [c0, c1],
+    totalDuplicateCores:
+      typeof opened.totalDuplicateCores === 'number'
+        ? opened.totalDuplicateCores
+        : c0.duplicateCores + c1.duplicateCores,
+    unlockedFoil: opened.unlockedFoil ?? null,
+    packCost: typeof opened.packCost === 'number' ? opened.packCost : PACK_COST,
+  };
+}
 
 const ObsidianRunePackGraphic: React.FC<{
   part: 'full' | 'top' | 'bottom';
@@ -24,7 +129,6 @@ const ObsidianRunePackGraphic: React.FC<{
 }> = ({ part, seamGlow = false, uid }) => {
   const clipId = part === 'top' ? `packTopClip-${uid}` : part === 'bottom' ? `packBotClip-${uid}` : undefined;
 
-  // Build crisp sawtooth crimp paths for top and bottom seals
   const topTeeth = Array.from({ length: 18 }, (_, i) => {
     const x1 = 22 + i * 11;
     const xMid = x1 + 5.5;
@@ -100,19 +204,15 @@ const ObsidianRunePackGraphic: React.FC<{
       </defs>
 
       <g clipPath={clipId ? `url(#${clipId})` : undefined}>
-        {/* Ground cast drop silhouette behind wrapper */}
         {part === 'full' && (
           <rect x="30" y="22" width="200" height="284" rx="4" fill="#030109" fillOpacity="0.88" />
         )}
 
-        {/* Outer Foil Pack Body */}
         <path d={bodyPath} fill={`url(#obsFoil-${uid})`} stroke="#04010A" strokeWidth="3.5" strokeLinejoin="round" />
 
-        {/* Micro-diamond foil texture overlay */}
         <rect x="24" y="34" width="196" height="244" fill={`url(#microDiamond-${uid})`} />
         <rect x="24" y="34" width="196" height="244" fill={`url(#foilHatch-${uid})`} />
 
-        {/* Top & Bottom Sawtooth Crimped Metallic Seals */}
         <path
           d={`M22,14 ${topTeeth} L222,14 L222,36 L22,36 Z`}
           fill={`url(#crimpMetal-${uid})`}
@@ -152,7 +252,6 @@ const ObsidianRunePackGraphic: React.FC<{
           />
         ))}
 
-        {/* Thick Beveled Bronze-Gold Outer Frame */}
         <rect
           x="26"
           y="39"
@@ -174,7 +273,6 @@ const ObsidianRunePackGraphic: React.FC<{
           strokeWidth="1.6"
         />
 
-        {/* Carved Rune Border Strips (Left & Right) */}
         {[58, 84, 110, 136, 162, 188, 214, 240].map((ry, idx) => (
           <g key={`rune-${idx}`} opacity="0.88">
             <path
@@ -202,7 +300,6 @@ const ObsidianRunePackGraphic: React.FC<{
           </g>
         ))}
 
-        {/* Inner Recessed Obsidian Panel */}
         <rect
           x="50"
           y="50"
@@ -225,7 +322,6 @@ const ObsidianRunePackGraphic: React.FC<{
           strokeWidth="0.9"
         />
 
-        {/* Crisp Inner Corner Filigree & Rivets */}
         {[
           [58, 58],
           [186, 58],
@@ -238,25 +334,19 @@ const ObsidianRunePackGraphic: React.FC<{
           </g>
         ))}
 
-        {/* Embossed Central Crown-Rift Arcane Sigil */}
         <g transform="translate(122, 158)">
-          {/* Outer concentric seal rings */}
           <circle cx="0" cy="0" r="54" fill="#170936" stroke="#6D28D9" strokeWidth="2.2" />
           <circle cx="0" cy="0" r="47" fill="none" stroke="#F59E0B" strokeWidth="1.4" strokeDasharray="6 3" />
           <polygon points="0,-46 39,23 -39,23" fill="none" stroke="#A855F7" strokeOpacity="0.65" strokeWidth="1.4" />
           <polygon points="0,46 39,-23 -39,-23" fill="none" stroke="#FDE68A" strokeOpacity="0.55" strokeWidth="1.2" />
-          {/* Sculpted crown-rift diamond crest */}
           <polygon points="0,-40 28,-8 18,34 0,44 -18,34 -28,-8" fill="#090315" stroke="#05020A" strokeWidth="3" />
           <polygon points="0,-38 25,-8 15,31 0,40 -15,31 -25,-8" fill={`url(#sigilGold-${uid})`} stroke="#FFFBEB" strokeWidth="1.2" />
-          {/* Inner abyssal rift eye */}
           <polygon points="0,-24 14,0 0,24 -14,0" fill="#12062B" stroke="#FDE68A" strokeWidth="1.3" />
           <polygon points="0,-17 8,0 0,17 -8,0" fill="#7C3AED" />
           <polygon points="0,-13 3.5,0 0,13 -3.5,0" fill="#FFFBEB" />
-          {/* Top crown prongs */}
           <polygon points="-16,-33 -8,-48 0,-36 8,-48 16,-33 10,-28 -10,-28" fill={`url(#sigilGold-${uid})`} stroke="#451A03" strokeWidth="1.2" />
         </g>
 
-        {/* Subtle Top Engraved Emblem Banner */}
         <polygon points="64,66 180,66 174,84 70,84" fill="#120726" stroke="#F59E0B" strokeWidth="1.2" />
         <text
           x="122"
@@ -271,7 +361,6 @@ const ObsidianRunePackGraphic: React.FC<{
           THE ASCENDED
         </text>
 
-        {/* Subtle Bottom Seal Banner */}
         <polygon points="72,226 172,226 178,244 66,244" fill="#120726" stroke="#A855F7" strokeWidth="1.2" />
         <text
           x="122"
@@ -285,7 +374,6 @@ const ObsidianRunePackGraphic: React.FC<{
           2 VESSELS • RUNE SEAL
         </text>
 
-        {/* Glowing Violet-Gold Horizontal Tear Seam */}
         <path
           d="M24,108 L58,104 L88,116 L122,98 L156,118 L184,102 L220,108"
           stroke="#05020A"
@@ -310,12 +398,10 @@ const ObsidianRunePackGraphic: React.FC<{
           />
         )}
 
-        {/* Solid Cel-Shaded Gloss Polygons (Top-Left Bright Sheen + Bottom-Right Deep Shadow) */}
         <polygon points="27,39 138,39 68,272 27,272" fill="#FFFFFF" fillOpacity="0.09" />
         <polygon points="56,39 94,39 42,190 27,190" fill="#FEF3C7" fillOpacity="0.11" />
         <polygon points="168,39 217,39 217,272 118,272" fill="#030109" fillOpacity="0.24" />
 
-        {/* Crisp 1px Specular Highlight Rim */}
         <path
           d="M28,270 L28,41 L216,41"
           stroke="#FFFBEB"
@@ -324,7 +410,6 @@ const ObsidianRunePackGraphic: React.FC<{
           strokeLinecap="round"
         />
 
-        {/* Crisp Arcane Particle Dots */}
         <circle cx="68" cy="116" r="1.8" fill="#FEF3C7" />
         <circle cx="176" cy="134" r="2.1" fill="#C084FC" />
         <circle cx="74" cy="198" r="1.6" fill="#67E8F9" />
@@ -334,6 +419,30 @@ const ObsidianRunePackGraphic: React.FC<{
   );
 };
 
+const SculptedProgressRingSvg: React.FC = () => (
+  <svg viewBox="0 0 64 64" fill="none" className="w-12 h-12 animate-pack-ring-spin" aria-hidden="true">
+    <circle cx="32" cy="32" r="25" stroke="#1E103A" strokeWidth="5" />
+    <circle
+      cx="32"
+      cy="32"
+      r="25"
+      stroke="#FDE047"
+      strokeWidth="4.5"
+      strokeLinecap="round"
+      strokeDasharray="68 92"
+    />
+    <circle
+      cx="32"
+      cy="32"
+      r="19"
+      stroke="#67E8F9"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeDasharray="34 86"
+    />
+  </svg>
+);
+
 export const PackOpenerView: React.FC<{
   player: PlayerState;
   setPlayer: React.Dispatch<React.SetStateAction<PlayerState>>;
@@ -342,97 +451,155 @@ export const PackOpenerView: React.FC<{
   onNotice: (msg: string) => void;
 }> = ({ player, setPlayer, onOpenDeck, onClose, onNotice }) => {
   const uid = useId().replace(/:/g, '');
-  const [stage, setStage] = useState<PackStage>('presentation');
+  const [stage, setStage] = useState<PackStage>('idle');
+  const [tearPhase, setTearPhase] = useState<TearPhase>('shake');
   const [opened, setOpened] = useState<OpenedPackResult | null>(null);
   const [flipped, setFlipped] = useState<[boolean, boolean]>([false, false]);
   const [burstReady, setBurstReady] = useState<[boolean, boolean]>([false, false]);
   const [collecting, setCollecting] = useState(false);
-  const [isUnsealing, setIsUnsealing] = useState(false);
   const [swipeProgress, setSwipeProgress] = useState(0);
 
   const timersRef = useRef<number[]>([]);
+  const safetyTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
   const swipeStartXRef = useRef<number | null>(null);
   const unsealingRef = useRef(false);
   const playerRef = useRef(player);
   const onNoticeRef = useRef(onNotice);
   const setPlayerRef = useRef(setPlayer);
+  const onCloseRef = useRef(onClose);
 
   playerRef.current = player;
   onNoticeRef.current = onNotice;
   setPlayerRef.current = setPlayer;
+  onCloseRef.current = onClose;
 
   const clearTimers = () => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
     timersRef.current = [];
+    if (safetyTimerRef.current !== null) {
+      window.clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = null;
+    }
   };
 
   const scheduleTimer = (fn: () => void, ms: number) => {
-    const id = window.setTimeout(fn, ms);
+    const id = window.setTimeout(() => {
+      if (!mountedRef.current) return;
+      fn();
+    }, ms);
     timersRef.current.push(id);
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         clearTimers();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => {
+      mountedRef.current = false;
       window.removeEventListener('keydown', handleKey);
       clearTimers();
     };
-  }, [onClose]);
+  }, []);
 
   const handleUnsealPack = async () => {
-    if (stage === 'tearing' || collecting || unsealingRef.current) return;
+    if (
+      stage === 'requesting' ||
+      stage === 'tearing' ||
+      stage === 'deal' ||
+      collecting ||
+      unsealingRef.current
+    ) {
+      return;
+    }
     const current = playerRef.current;
-    if (current.cores < PACK_COST) {
-      onNoticeRef.current(`Not enough Cores — need ${PACK_COST}`);
+    const packPrice = opened?.packCost ?? PACK_COST;
+    if (current.cores < packPrice) {
+      onNoticeRef.current(`Not enough Cores — need ${packPrice}`);
       return;
     }
 
+    clearTimers();
     unsealingRef.current = true;
-    setIsUnsealing(true);
     setSwipeProgress(0);
     swipeStartXRef.current = null;
+    setStage('requesting');
+
+    let timedOut = false;
+    safetyTimerRef.current = window.setTimeout(() => {
+      if (!mountedRef.current) return;
+      timedOut = true;
+      unsealingRef.current = false;
+      clearTimers();
+      setStage('idle');
+      onNoticeRef.current('Unseal timed out — check connection and try again.');
+    }, REQUEST_SAFETY_TIMEOUT_MS);
 
     try {
-      const res = await openServerPack('obsidian-rune-pack');
-      // Immediately replace local player & Cores balance from authoritative server response
+      const res = await openServerPack('obsidian-rune-pack', {
+        timeoutMs: REQUEST_SAFETY_TIMEOUT_MS,
+      });
+      if (!mountedRef.current || timedOut) return;
+
+      if (safetyTimerRef.current !== null) {
+        window.clearTimeout(safetyTimerRef.current);
+        safetyTimerRef.current = null;
+      }
+
+      if (!res?.opened || !Array.isArray(res.opened.cards) || res.opened.cards.length < 2) {
+        throw new Error('Malformed pack response — no vessels returned.');
+      }
+
+      const safeOpened = normalizeOpenedResult(res.opened);
+
+      // Immediately update authoritative Cores & inventory from server
       setPlayerRef.current(() => res.player);
-      setOpened(res.opened);
+      setOpened(safeOpened);
       setFlipped([false, false]);
       setBurstReady([false, false]);
       setCollecting(false);
+      setTearPhase('shake');
       setStage('tearing');
 
       scheduleTimer(() => {
-        setStage('reveal');
-      }, 680);
+        setTearPhase('split');
+      }, 240);
+
+      scheduleTimer(() => {
+        setStage('deal');
+      }, 760);
+
+      scheduleTimer(() => {
+        setStage('flipping');
+      }, 980);
     } catch (err) {
+      if (!mountedRef.current || timedOut) return;
+      clearTimers();
       const msg = err instanceof Error ? err.message : 'Unable to unseal pack.';
       onNoticeRef.current(msg);
-      setStage('presentation');
+      setStage('idle');
     } finally {
       unsealingRef.current = false;
-      setIsUnsealing(false);
     }
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (stage !== 'presentation' || isUnsealing) return;
+    if (stage !== 'idle') return;
     swipeStartXRef.current = e.clientX;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // Ignore pointer capture issues on synthetic events
+      // Ignore synthetic pointer capture error
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (stage !== 'presentation' || swipeStartXRef.current === null || isUnsealing) return;
+    if (stage !== 'idle' || swipeStartXRef.current === null) return;
     const dx = Math.abs(e.clientX - swipeStartXRef.current);
     const pct = Math.min(1, dx / 76);
     setSwipeProgress(pct);
@@ -450,10 +617,11 @@ export const PackOpenerView: React.FC<{
   };
 
   const handleFlipCard = (idx: 0 | 1) => {
-    if (stage !== 'reveal' || flipped[idx] || !opened) return;
+    if ((stage !== 'deal' && stage !== 'flipping') || flipped[idx] || !opened) return;
     const nextFlipped: [boolean, boolean] = [...flipped] as [boolean, boolean];
     nextFlipped[idx] = true;
     setFlipped(nextFlipped);
+    if (stage === 'deal') setStage('flipping');
 
     scheduleTimer(() => {
       setBurstReady((prev) => {
@@ -461,12 +629,15 @@ export const PackOpenerView: React.FC<{
         copy[idx] = true;
         return copy;
       });
-    }, 300);
+    }, 260);
 
     if (nextFlipped[0] && nextFlipped[1]) {
       scheduleTimer(() => {
-        setStage('collect');
-      }, 460);
+        setStage('revealed');
+      }, 360);
+      scheduleTimer(() => {
+        setStage('summary');
+      }, 620);
     }
   };
 
@@ -478,15 +649,20 @@ export const PackOpenerView: React.FC<{
       setOpened(null);
       setFlipped([false, false]);
       setBurstReady([false, false]);
-      setStage('presentation');
-      onNotice('Cards stored in Shadow Arsenal!');
+      setStage('idle');
+      onNoticeRef.current('Cards stored in Shadow Arsenal!');
     }, 320);
   };
 
   const handleClose = () => {
     clearTimers();
-    onClose();
+    onCloseRef.current();
   };
+
+  const showRevealStage =
+    (stage === 'deal' || stage === 'flipping' || stage === 'revealed' || stage === 'summary') &&
+    Boolean(opened);
+  const displayPackPrice = opened?.packCost ?? PACK_COST;
 
   return (
     <div
@@ -495,6 +671,7 @@ export const PackOpenerView: React.FC<{
       aria-label="Obsidian Rune Pack Opener"
       data-testid="pack-opener-screen"
       data-engine="pure-svg-2d"
+      data-pack-stage={stage}
       className="rpg-contain absolute inset-0 bottom-[58px] z-40 flex flex-col justify-between overflow-hidden animate-window-enter select-none"
       style={{
         background:
@@ -547,28 +724,31 @@ export const PackOpenerView: React.FC<{
             WebkitTextFillColor: 'transparent',
           }}
         >
-          {stage === 'presentation'
+          {stage === 'idle'
             ? 'OBSIDIAN RUNE PACK'
-            : stage === 'tearing'
-              ? 'UNSEALING RUNE...'
-              : stage === 'reveal'
-                ? 'TAP CARDS TO UNSEAL'
-                : 'PACK UNSEALED'}
+            : stage === 'requesting'
+              ? 'VERIFYING VAULT...'
+              : stage === 'tearing'
+                ? 'UNSEALING RUNE...'
+                : stage === 'deal' || stage === 'flipping'
+                  ? 'TAP CARDS TO UNSEAL'
+                  : 'PACK UNSEALED'}
         </h1>
         <p className="text-[11px] font-bold text-[#C4B5FD]">
-          {stage === 'presentation'
+          {stage === 'idle'
             ? 'Swipe across seal or tap Unseal • 2 Vessels inside'
-            : stage === 'tearing'
-              ? 'Breaking obsidian foil seal...'
-              : stage === 'reveal'
-                ? 'Reveal both vessels to collect into your Arsenal'
-                : 'Both vessels ready for Arsenal transfer'}
+            : stage === 'requesting'
+              ? 'Deducting Cores & rolling sanctuary odds'
+              : stage === 'tearing'
+                ? 'Breaking obsidian foil seal...'
+                : stage === 'deal' || stage === 'flipping'
+                  ? 'Reveal both vessels to collect into your Arsenal'
+                  : 'Both vessels ready for Arsenal transfer'}
         </p>
       </div>
 
-      {/* Center Sculpted Pedestal & Crisp 2D SVG Pack / 2-Card Reveal Stage */}
+      {/* Center Sculpted Pedestal & Pure 2D SVG Pack / 2-Card Reveal Stage */}
       <div className="relative flex-1 min-h-0 flex flex-col items-center justify-center px-3 overflow-hidden">
-        {/* Dark Sculpted Pedestal Tray & Cast Shadow */}
         <svg
           viewBox="0 0 340 72"
           fill="none"
@@ -580,10 +760,10 @@ export const PackOpenerView: React.FC<{
           <ellipse cx="170" cy="34" rx="108" ry="9" fill="#090316" stroke="#F59E0B" strokeOpacity="0.4" strokeWidth="1.1" />
         </svg>
 
-        {/* STAGE 1: Crisp Pure-2D Interactive Pack */}
-        {stage === 'presentation' && (
+        {/* STAGE 0 & 1: Idle / Requesting Pack */}
+        {(stage === 'idle' || stage === 'requesting') && (
           <div
-            data-testid="pack-stage-presentation"
+            data-testid={stage === 'idle' ? 'pack-stage-presentation' : 'pack-stage-requesting'}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -592,21 +772,32 @@ export const PackOpenerView: React.FC<{
             className="relative z-10 w-[224px] h-[288px] cursor-grab active:cursor-grabbing flex items-center justify-center"
           >
             <div
-              className="w-full h-full"
+              className="w-full h-full transition-opacity duration-200"
               style={{
-                animation: 'packBobFloat 3.6s ease-in-out infinite',
+                animation: stage === 'idle' ? 'packBobFloat 3.6s ease-in-out infinite' : undefined,
+                opacity: stage === 'requesting' ? 0.68 : 1,
                 transform: swipeProgress > 0 ? `scale(${1 + swipeProgress * 0.04})` : undefined,
               }}
             >
               <ObsidianRunePackGraphic
                 part="full"
-                seamGlow={swipeProgress > 0.15}
+                seamGlow={stage === 'requesting' || swipeProgress > 0.15}
                 uid={uid}
               />
             </div>
 
-            {/* Interactive Swipe Guide Line */}
-            {swipeProgress > 0 && (
+            {stage === 'requesting' && (
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2">
+                <div className="rounded-2xl bg-[#090418]/92 border border-[#FDE047]/65 px-4 py-3 flex flex-col items-center gap-1.5">
+                  <SculptedProgressRingSvg />
+                  <span className="text-[10px] font-black tracking-[0.16em] text-[#FEF3C7] uppercase">
+                    Unsealing...
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {swipeProgress > 0 && stage === 'idle' && (
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute left-4 right-4 top-[34%] h-[3px] rounded-full bg-[#FFFBEB]"
@@ -620,36 +811,43 @@ export const PackOpenerView: React.FC<{
           </div>
         )}
 
-        {/* STAGE 2: Crisp Tear-Apart Animation */}
+        {/* STAGE 2: Shake → Tear-Apart Animation */}
         {stage === 'tearing' && (
           <div
             data-testid="pack-stage-tearing"
             className="relative z-10 w-[224px] h-[288px] flex items-center justify-center"
           >
-            {/* Expanding golden-violet energy burst */}
-            <div
-              aria-hidden="true"
-              className="animate-pack-plasma pointer-events-none absolute inset-x-0 top-[24%] h-[110px] rounded-full"
-              style={{
-                background:
-                  'radial-gradient(ellipse at center, rgba(255,251,235,0.95) 0%, rgba(250,204,21,0.72) 38%, rgba(168,85,247,0.38) 68%, transparent 100%)',
-              }}
-            />
-            <div className="absolute inset-0 animate-pack-top-fly">
-              <ObsidianRunePackGraphic part="top" seamGlow={true} uid={`${uid}-t`} />
-            </div>
-            <div className="absolute inset-0 animate-pack-bot-fly">
-              <ObsidianRunePackGraphic part="bottom" seamGlow={true} uid={`${uid}-b`} />
-            </div>
+            {tearPhase === 'shake' ? (
+              <div className="w-full h-full animate-pack-shake">
+                <ObsidianRunePackGraphic part="full" seamGlow={true} uid={`${uid}-shake`} />
+              </div>
+            ) : (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="animate-pack-plasma pointer-events-none absolute inset-x-0 top-[24%] h-[110px] rounded-full"
+                  style={{
+                    background:
+                      'radial-gradient(ellipse at center, rgba(255,251,235,0.95) 0%, rgba(250,204,21,0.72) 38%, rgba(168,85,247,0.38) 68%, transparent 100%)',
+                  }}
+                />
+                <div className="absolute inset-0 animate-pack-top-fly">
+                  <ObsidianRunePackGraphic part="top" seamGlow={true} uid={`${uid}-t`} />
+                </div>
+                <div className="absolute inset-0 animate-pack-bot-fly">
+                  <ObsidianRunePackGraphic part="bottom" seamGlow={true} uid={`${uid}-b`} />
+                </div>
+              </>
+            )}
           </div>
         )}
 
-        {/* STAGE 3 & 4: 2-Card Reveal */}
-        {(stage === 'reveal' || stage === 'collect') && opened && (
+        {/* STAGE 3–6: 2-Card Deal, 3D Flip, Reveal Burst, Summary */}
+        {showRevealStage && opened && (
           <div
-            data-testid={`pack-stage-${stage}`}
+            data-testid={stage === 'summary' ? 'pack-stage-collect' : 'pack-stage-reveal'}
             className={`relative z-10 w-full flex items-center justify-center gap-3.5 -mt-2 ${
-              stage === 'reveal' && !flipped[0] && !flipped[1] ? 'animate-pack-cards-rise' : ''
+              stage === 'deal' ? 'animate-pack-cards-rise' : ''
             }`}
           >
             {opened.cards.map((drop, idx) => {
@@ -688,26 +886,14 @@ export const PackOpenerView: React.FC<{
                         : `Reveal Pack Card ${idx + 1}`
                     }
                     onClick={() => handleFlipCard(cardIdx)}
-                    className="relative z-10 w-[152px] h-[214px] cursor-pointer focus:outline-none"
+                    className="pack-card-3d relative z-10 w-[152px] h-[214px] cursor-pointer focus:outline-none"
                   >
-                    <div className="relative w-full h-full">
-                      <div
-                        className={`absolute inset-0 w-full h-full transition-[transform,opacity] duration-250 ease-out ${
-                          isFlipped
-                            ? 'opacity-0 scale-95 pointer-events-none'
-                            : 'opacity-100 scale-100'
-                        }`}
-                      >
+                    <div className={`pack-card-3d-inner ${isFlipped ? 'is-flipped' : ''}`}>
+                      <div className="pack-card-face">
                         <CardBackFoilSvg className="w-full h-full" />
                       </div>
 
-                      <div
-                        className={`absolute inset-0 w-full h-full transition-[transform,opacity] duration-300 ease-out ${
-                          isFlipped
-                            ? 'opacity-100 scale-100'
-                            : 'opacity-0 scale-90 pointer-events-none'
-                        }`}
-                      >
+                      <div className="pack-card-face pack-card-face-front">
                         <RpgCard
                           cardId={drop.card.id}
                           name={drop.card.name}
@@ -754,9 +940,16 @@ export const PackOpenerView: React.FC<{
                             <CoreCoinIcon className="w-3 h-3" />+{drop.duplicateCores} Cores (Duplicate)
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full bg-[#0E2B4B] border border-[#67E8F9]/60 text-[8.5px] font-black tracking-wider text-[#67E8F9] uppercase">
-                            New Vessel
-                          </span>
+                          <div className="flex items-center gap-1">
+                            <span className="px-2 py-0.5 rounded-full bg-[#0E2B4B] border border-[#67E8F9]/60 text-[8.5px] font-black tracking-wider text-[#67E8F9] uppercase">
+                              New Vessel
+                            </span>
+                            {(drop.card.frozen || drop.card.rarity === 'SHADOW') && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-[#1E1038] border border-[#C084FC]/60 text-[8px] font-black text-[#E9D5FF] uppercase">
+                                Frozen
+                              </span>
+                            )}
+                          </div>
                         )}
                       </>
                     )}
@@ -770,11 +963,11 @@ export const PackOpenerView: React.FC<{
 
       {/* Bottom Controls / Summary Bar */}
       <footer className="shrink-0 px-3.5 pb-3 pt-1 flex flex-col gap-2">
-        {stage === 'presentation' && (
+        {(stage === 'idle' || stage === 'requesting') && (
           <>
             <div className="flex items-center justify-center gap-2 text-xs font-black text-[#FDE68A]">
               <CoreCoinIcon className="w-5 h-5" />
-              <span>{PACK_COST} Cores</span>
+              <span>{displayPackPrice} Cores</span>
               <span className="text-[#94A3B8] font-bold">·</span>
               <span className="text-[#E9D5FF] font-extrabold">2 Vessels</span>
             </div>
@@ -782,18 +975,22 @@ export const PackOpenerView: React.FC<{
             <button
               type="button"
               data-testid="unseal-pack-btn"
-              disabled={isUnsealing}
+              disabled={stage === 'requesting'}
               onClick={() => {
                 void handleUnsealPack();
               }}
-              className={`rpg-bevel-cta w-full h-12 flex items-center justify-center gap-2 text-xs font-black tracking-[0.16em] text-[#1A0D02] uppercase cursor-pointer active:scale-[0.98] transition-transform ${
-                player.cores < PACK_COST ? 'opacity-60' : ''
+              className={`rpg-bevel-cta w-full h-12 flex items-center justify-center gap-2 text-xs font-black tracking-[0.16em] text-[#1A0D02] uppercase cursor-pointer active:scale-[0.98] transition-transform disabled:opacity-65 ${
+                player.cores < displayPackPrice ? 'opacity-60' : ''
               }`}
               style={{
                 background: 'linear-gradient(180deg, #FEF3C7 0%, #F59E0B 45%, #B45309 100%)',
               }}
             >
-              <span>{isUnsealing ? 'UNSEALING...' : `UNSEAL PACK (${PACK_COST} CORES)`}</span>
+              <span>
+                {stage === 'requesting'
+                  ? 'CONTACTING VAULT...'
+                  : `UNSEAL PACK (${displayPackPrice} CORES)`}
+              </span>
             </button>
 
             <button
@@ -810,22 +1007,24 @@ export const PackOpenerView: React.FC<{
         {stage === 'tearing' && (
           <div className="h-[88px] flex items-center justify-center">
             <span className="text-[11px] font-black tracking-[0.2em] text-[#FDE68A] uppercase">
-              Channeling Abyssal Seal...
+              {tearPhase === 'shake' ? 'Shattering Seal Ward...' : 'Splitting Obsidian Foil...'}
             </span>
           </div>
         )}
 
-        {stage === 'reveal' && (
+        {(stage === 'deal' || stage === 'flipping' || stage === 'revealed') && (
           <div className="h-[88px] flex items-center justify-center">
             <div className="rpg-liquid-glass rounded-xl w-full py-2.5 px-4 text-center">
               <p className="text-[11px] font-extrabold text-[#E9D5FF]">
-                Tap each face-down vessel to break its ward ({Number(flipped[0]) + Number(flipped[1])}/2)
+                {flipped[0] && flipped[1]
+                  ? 'Both vessels unsealed — finalizing transfer...'
+                  : `Tap each face-down vessel to break its ward (${Number(flipped[0]) + Number(flipped[1])}/2)`}
               </p>
             </div>
           </div>
         )}
 
-        {stage === 'collect' && opened && (
+        {stage === 'summary' && opened && (
           <div data-testid="pack-stage-summary" className="flex flex-col gap-2">
             <div className="rpg-liquid-glass rounded-xl px-3.5 py-2 flex items-center justify-between text-[11px] font-black">
               <span className="text-[#E9D5FF]">
@@ -840,19 +1039,19 @@ export const PackOpenerView: React.FC<{
               <button
                 type="button"
                 data-testid="open-another-pack-btn"
-                disabled={isUnsealing || collecting}
+                disabled={collecting}
                 onClick={() => {
                   void handleUnsealPack();
                 }}
                 className={`rpg-bevel-cta h-11 px-2 flex items-center justify-center gap-1.5 text-[10.5px] font-black tracking-[0.1em] text-[#1A0D02] uppercase cursor-pointer active:scale-[0.98] ${
-                  player.cores < PACK_COST ? 'opacity-60' : ''
+                  player.cores < displayPackPrice ? 'opacity-60' : ''
                 }`}
                 style={{
                   background: 'linear-gradient(180deg, #FEF3C7 0%, #F59E0B 50%, #B45309 100%)',
                 }}
               >
                 <CoreCoinIcon className="w-4 h-4 shrink-0" />
-                <span>OPEN ANOTHER ({PACK_COST})</span>
+                <span>OPEN ANOTHER ({displayPackPrice})</span>
               </button>
 
               <button

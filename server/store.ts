@@ -458,6 +458,7 @@ export function hydrateDbDefaults(db: DatabaseState): DatabaseState {
   db.pack_config = {
     ...defaultPack,
     ...(db.pack_config ?? {}),
+    cardWeightMode: db.pack_config?.cardWeightMode === 'percentage' ? 'percentage' : 'relative',
     rarityWeights: {
       ...defaultPack.rarityWeights,
       ...(db.pack_config?.rarityWeights ?? {}),

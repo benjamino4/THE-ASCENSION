@@ -583,6 +583,9 @@ export interface ShadowCard {
   existingCount?: number;
   serialNumber?: number;
   shadowExtractable?: boolean;
+  frozen?: boolean;
+  effectParams?: Record<string, number>;
+  active?: boolean;
   equipped: boolean;
 }
 
@@ -2560,9 +2563,12 @@ export interface PackRarityWeights {
   LEGENDARY: number;
 }
 
+export type PackCardWeightMode = 'relative' | 'percentage';
+
 export interface DynamicPackConfig {
   packPrice: number;
   cardsPerPack: number;
+  cardWeightMode?: PackCardWeightMode;
   rarityWeights: PackRarityWeights;
   cardWeightOverrides: Record<string, number>;
   duplicateCoreValues: Record<CardRarity, number>;
@@ -2573,6 +2579,7 @@ export interface DynamicPackConfig {
 export const DEFAULT_PACK_CONFIG: DynamicPackConfig = {
   packPrice: 40,
   cardsPerPack: 2,
+  cardWeightMode: 'relative',
   rarityWeights: {
     COMMON: 38,
     RARE: 30,
@@ -2610,31 +2617,237 @@ function getDuplicateBaseCores(rarity: CardRarity, cfg?: DynamicPackConfig): num
   }
 }
 
-function pickCardFromPoolByRarity(
-  rarity: CardRarity,
-  pickSeed: number,
-  pool: Omit<ShadowCard, 'equipped'>[] = PACK_CARD_POOL,
+export function packPrngUnit(seed: number): number {
+  let t = (Math.floor(seed) ^ 0x6d2b79f5) >>> 0;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+export function isCardPackEligible(
+  card: Omit<ShadowCard, 'equipped'>,
   weightOverrides: Record<string, number> = {},
-): Omit<ShadowCard, 'equipped'> {
-  const candidates = pool.filter((c) => c.rarity === rarity);
-  const source = candidates.length > 0 ? candidates : pool.length > 0 ? pool : PACK_CARD_POOL;
-  const weighted = source.map((c) => {
-    const rawW = weightOverrides[c.id] ?? c.packWeight ?? 10;
-    return {
-      card: c,
-      weight: Math.max(0, Math.round(rawW)),
-    };
-  });
-  const eligible = weighted.filter((w) => w.weight > 0);
-  const poolToRoll = eligible.length > 0 ? eligible : weighted.map((w) => ({ ...w, weight: 1 }));
-  const totalWeight = poolToRoll.reduce((acc, w) => acc + w.weight, 0);
-  if (totalWeight <= 0) return source[0]!;
-  let roll = Math.floor(seededUnit(pickSeed) * totalWeight);
-  for (const item of poolToRoll) {
-    if (roll < item.weight) return item.card;
-    roll -= item.weight;
+): boolean {
+  if (card.active === false) return false;
+  if (typeof card.maxSupply === 'number' && card.maxSupply > 0) {
+    const current = typeof card.existingCount === 'number' ? card.existingCount : (card.mintedCount ?? 0);
+    if (current >= card.maxSupply) return false;
   }
-  return poolToRoll[Math.abs(pickSeed) % poolToRoll.length]!.card;
+  const rawW = weightOverrides[card.id] ?? card.packWeight ?? 10;
+  return Number.isFinite(rawW) && rawW > 0;
+}
+
+export function getEffectiveCardWeight(
+  card: Omit<ShadowCard, 'equipped'>,
+  weightOverrides: Record<string, number> = {},
+  mode: PackCardWeightMode = 'relative',
+): number {
+  const raw = Number(weightOverrides[card.id] ?? card.packWeight ?? 10);
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  if (mode === 'percentage') {
+    return Math.min(100, raw);
+  }
+  return raw;
+}
+
+const RARITY_FALLBACK_ORDER: Array<keyof PackRarityWeights> = [
+  'COMMON',
+  'RARE',
+  'MYTHIC',
+  'SHADOW',
+  'LEGENDARY',
+];
+
+export interface NormalizedPackOddsSummary {
+  weightMode: PackCardWeightMode;
+  rarityPct: Record<keyof PackRarityWeights, number>;
+  raritySumRaw: number;
+  eligibleCounts: Record<keyof PackRarityWeights, number>;
+  cards: Array<{
+    id: string;
+    name: string;
+    rarity: CardRarity;
+    rawWeight: number;
+    withinRarityPct: number;
+    overallPct: number;
+  }>;
+  warnings: string[];
+}
+
+export function computeNormalizedPackOdds(
+  cardPool: Omit<ShadowCard, 'equipped'>[] = PACK_CARD_POOL,
+  packConfig?: Partial<DynamicPackConfig>,
+): NormalizedPackOddsSummary {
+  const mode: PackCardWeightMode = packConfig?.cardWeightMode === 'percentage' ? 'percentage' : 'relative';
+  const overrides = packConfig?.cardWeightOverrides ?? {};
+  const rw = {
+    ...DEFAULT_PACK_CONFIG.rarityWeights,
+    ...(packConfig?.rarityWeights ?? {}),
+  };
+
+  const eligiblePool = cardPool.filter((c) => isCardPackEligible(c, overrides));
+  const eligibleCounts: Record<keyof PackRarityWeights, number> = {
+    COMMON: 0,
+    RARE: 0,
+    MYTHIC: 0,
+    SHADOW: 0,
+    LEGENDARY: 0,
+  };
+  for (const c of eligiblePool) {
+    const bucket = (c.rarity === 'EPIC' ? 'MYTHIC' : c.rarity) as keyof PackRarityWeights;
+    eligibleCounts[bucket] = (eligibleCounts[bucket] ?? 0) + 1;
+  }
+
+  const raritySumRaw = RARITY_FALLBACK_ORDER.reduce((acc, r) => acc + Math.max(0, Number(rw[r] ?? 0)), 0);
+  const effectiveRarityRaw: Record<keyof PackRarityWeights, number> = {
+    COMMON: eligibleCounts.COMMON > 0 ? Math.max(0, Number(rw.COMMON ?? 0)) : 0,
+    RARE: eligibleCounts.RARE > 0 ? Math.max(0, Number(rw.RARE ?? 0)) : 0,
+    MYTHIC: eligibleCounts.MYTHIC > 0 ? Math.max(0, Number(rw.MYTHIC ?? 0)) : 0,
+    SHADOW: eligibleCounts.SHADOW > 0 ? Math.max(0, Number(rw.SHADOW ?? 0)) : 0,
+    LEGENDARY: eligibleCounts.LEGENDARY > 0 ? Math.max(0, Number(rw.LEGENDARY ?? 0)) : 0,
+  };
+  const effectiveSum = RARITY_FALLBACK_ORDER.reduce((acc, r) => acc + effectiveRarityRaw[r], 0);
+  const denom = effectiveSum > 0 ? effectiveSum : eligiblePool.length > 0 ? 1 : 0;
+
+  const rarityPct: Record<keyof PackRarityWeights, number> = {
+    COMMON: denom > 0 ? Number(((effectiveRarityRaw.COMMON / denom) * 100).toFixed(2)) : 0,
+    RARE: denom > 0 ? Number(((effectiveRarityRaw.RARE / denom) * 100).toFixed(2)) : 0,
+    MYTHIC: denom > 0 ? Number(((effectiveRarityRaw.MYTHIC / denom) * 100).toFixed(2)) : 0,
+    SHADOW: denom > 0 ? Number(((effectiveRarityRaw.SHADOW / denom) * 100).toFixed(2)) : 0,
+    LEGENDARY: denom > 0 ? Number(((effectiveRarityRaw.LEGENDARY / denom) * 100).toFixed(2)) : 0,
+  };
+
+  const warnings: string[] = [];
+  if (Math.abs(raritySumRaw - 100) > 0.05) {
+    warnings.push(`Rarity weights sum to ${Number(raritySumRaw.toFixed(2))} (auto-normalized to 100%).`);
+  }
+  for (const r of RARITY_FALLBACK_ORDER) {
+    if (Number(rw[r] ?? 0) > 0 && eligibleCounts[r] === 0) {
+      warnings.push(`No eligible active cards in ${r}; rolls fall back to next available rarity.`);
+    }
+  }
+
+  const cardsOut: NormalizedPackOddsSummary['cards'] = [];
+  for (const r of RARITY_FALLBACK_ORDER) {
+    const bucketCards = eligiblePool.filter((c) => (c.rarity === 'EPIC' ? 'MYTHIC' : c.rarity) === r);
+    const weightSum = bucketCards.reduce((acc, c) => acc + getEffectiveCardWeight(c, overrides, mode), 0);
+    if (mode === 'percentage' && bucketCards.length > 0 && Math.abs(weightSum - 100) > 0.1) {
+      warnings.push(`${r} card percentages sum to ${Number(weightSum.toFixed(1))}% (normalized internally).`);
+    }
+    for (const c of bucketCards) {
+      const w = getEffectiveCardWeight(c, overrides, mode);
+      const withinRarityPct = weightSum > 0 ? (w / weightSum) * 100 : 0;
+      const overallPct = (rarityPct[r] * withinRarityPct) / 100;
+      cardsOut.push({
+        id: c.id,
+        name: c.name,
+        rarity: c.rarity,
+        rawWeight: w,
+        withinRarityPct: Number(withinRarityPct.toFixed(2)),
+        overallPct: Number(overallPct.toFixed(3)),
+      });
+    }
+  }
+
+  return {
+    weightMode: mode,
+    rarityPct,
+    raritySumRaw,
+    eligibleCounts,
+    cards: cardsOut,
+    warnings,
+  };
+}
+
+export function rollCardFromProbabilityTable(opts: {
+  seed: number;
+  cardPool: Omit<ShadowCard, 'equipped'>[];
+  packConfig?: Partial<DynamicPackConfig>;
+  excludeTemplateIds?: Set<string>;
+}): Omit<ShadowCard, 'equipped'> | null {
+  const mode: PackCardWeightMode = opts.packConfig?.cardWeightMode === 'percentage' ? 'percentage' : 'relative';
+  const overrides = opts.packConfig?.cardWeightOverrides ?? {};
+  const rw = {
+    ...DEFAULT_PACK_CONFIG.rarityWeights,
+    ...(opts.packConfig?.rarityWeights ?? {}),
+  };
+
+  let eligiblePool = opts.cardPool.filter((c) => isCardPackEligible(c, overrides));
+  if (eligiblePool.length === 0) return null;
+
+  if (opts.excludeTemplateIds && opts.excludeTemplateIds.size > 0) {
+    const deduped = eligiblePool.filter((c) => !opts.excludeTemplateIds!.has(c.id));
+    if (deduped.length > 0) {
+      eligiblePool = deduped;
+    }
+  }
+
+  const byRarity: Record<keyof PackRarityWeights, Omit<ShadowCard, 'equipped'>[]> = {
+    COMMON: [],
+    RARE: [],
+    MYTHIC: [],
+    SHADOW: [],
+    LEGENDARY: [],
+  };
+  for (const c of eligiblePool) {
+    const bucket = (c.rarity === 'EPIC' ? 'MYTHIC' : c.rarity) as keyof PackRarityWeights;
+    byRarity[bucket].push(c);
+  }
+
+  // Step 1: Roll target rarity using normalized rarityWeights across buckets with >0 weight
+  const weightedBuckets = RARITY_FALLBACK_ORDER.map((r) => ({
+    rarity: r,
+    weight: Math.max(0, Number(rw[r] ?? 0)),
+  })).filter((b) => b.weight > 0);
+  const bucketTotal = weightedBuckets.reduce((acc, b) => acc + b.weight, 0);
+
+  let targetRarity: keyof PackRarityWeights = 'COMMON';
+  if (bucketTotal > 0 && weightedBuckets.length > 0) {
+    let rCursor = packPrngUnit(opts.seed) * bucketTotal;
+    targetRarity = weightedBuckets[weightedBuckets.length - 1]!.rarity;
+    for (const b of weightedBuckets) {
+      if (rCursor < b.weight) {
+        targetRarity = b.rarity;
+        break;
+      }
+      rCursor -= b.weight;
+    }
+  }
+
+  // Deterministic rarity fallback when rolled rarity has no eligible cards
+  let candidates = byRarity[targetRarity];
+  if (candidates.length === 0) {
+    const targetIdx = RARITY_FALLBACK_ORDER.indexOf(targetRarity);
+    const orderedFallbacks = [...RARITY_FALLBACK_ORDER].sort((a, b) => {
+      const da = Math.abs(RARITY_FALLBACK_ORDER.indexOf(a) - targetIdx);
+      const db = Math.abs(RARITY_FALLBACK_ORDER.indexOf(b) - targetIdx);
+      return da !== db ? da - db : RARITY_FALLBACK_ORDER.indexOf(a) - RARITY_FALLBACK_ORDER.indexOf(b);
+    });
+    for (const fb of orderedFallbacks) {
+      if (byRarity[fb].length > 0) {
+        candidates = byRarity[fb];
+        break;
+      }
+    }
+  }
+  if (candidates.length === 0) return null;
+
+  // Step 2: Roll card inside chosen rarity bucket using normalized relative weight or percentage
+  const weightedCards = candidates.map((c) => ({
+    card: c,
+    weight: getEffectiveCardWeight(c, overrides, mode),
+  })).filter((item) => item.weight > 0);
+
+  if (weightedCards.length === 0) return null;
+  const totalWeight = weightedCards.reduce((acc, item) => acc + item.weight, 0);
+  if (totalWeight <= 0) return weightedCards[0]!.card;
+
+  let cursor = packPrngUnit(opts.seed + 1013904223) * totalWeight;
+  for (const item of weightedCards) {
+    if (cursor < item.weight) return item.card;
+    cursor -= item.weight;
+  }
+  return weightedCards[weightedCards.length - 1]!.card;
 }
 
 export function unsealObsidianPack(
@@ -2644,6 +2857,7 @@ export function unsealObsidianPack(
     seed?: number;
     packConfig?: DynamicPackConfig;
     cardPool?: Omit<ShadowCard, 'equipped'>[];
+    effectRegistry?: Record<string, { params?: object }>;
   },
 ): { nextState: PlayerState; opened: OpenedPackResult | null; error?: string } {
   const cfg = opts?.packConfig;
@@ -2652,56 +2866,62 @@ export function unsealObsidianPack(
     return { nextState: state, opened: null, error: `Not enough Cores — need ${cost}` };
   }
 
-  const isSupplyAvailable = (c: Omit<ShadowCard, 'equipped'>): boolean => {
-    if (typeof c.maxSupply !== 'number' || c.maxSupply <= 0) return true;
-    const current = typeof c.existingCount === 'number' ? c.existingCount : (c.mintedCount ?? 0);
-    return current < c.maxSupply;
-  };
-  const supplyFiltered =
-    opts?.cardPool && opts.cardPool.length >= 2
-      ? opts.cardPool.filter(isSupplyAvailable)
-      : PACK_CARD_POOL.filter(isSupplyAvailable);
-  const activePool = supplyFiltered.length >= 2 ? supplyFiltered : PACK_CARD_POOL;
+  const overrides = cfg?.cardWeightOverrides ?? {};
+  const sourcePool = opts?.cardPool ?? PACK_CARD_POOL;
+  const eligiblePool = sourcePool.filter((c) => isCardPackEligible(c, overrides));
+  if (eligiblePool.length === 0) {
+    return {
+      nextState: state,
+      opened: null,
+      error: 'Pack supply exhausted — no active vessels available.',
+    };
+  }
+
   const packIdx = state.packOpenCount ?? 0;
   const hasSeed = typeof opts?.seed === 'number';
+  const baseSeed = hasSeed ? Math.abs(Math.floor(opts!.seed!)) : packIdx * 7919 + state.deck.length * 104729 + 17;
 
   let rawDrops: [Omit<ShadowCard, 'equipped'>, Omit<ShadowCard, 'equipped'>];
 
   if (!hasSeed && packIdx === 0) {
-    // First Pack Showcase: Radiant Mythic + Special Shadow
-    rawDrops = [
-      activePool.find((c) => c.id === 'pack-mythic-blade') ?? activePool[0]!,
-      activePool.find((c) => c.id === 'pack-shadow-tank') ?? activePool[1 % activePool.length]!,
-    ];
+    // First Pack Showcase: Radiant Mythic + Special Shadow (when available & eligible)
+    const first =
+      eligiblePool.find((c) => c.id === 'pack-mythic-blade') ??
+      eligiblePool[0]!;
+    const second =
+      eligiblePool.find((c) => c.id === 'pack-shadow-tank' && c.id !== first.id) ??
+      eligiblePool.find((c) => c.id !== first.id) ??
+      first;
+    rawDrops = [first, second];
   } else if (!hasSeed && packIdx === 1) {
-    // Second Pack Showcase: Electric Rare + Common Duplicate conversion
-    rawDrops = [
-      activePool.find((c) => c.id === 'pack-rare-lancer') ?? activePool[0]!,
-      activePool.find((c) => c.id === 'c4') ?? activePool[1 % activePool.length]!,
-    ];
+    // Second Pack Showcase: Electric Rare + Common Duplicate conversion (when available & eligible)
+    const first =
+      eligiblePool.find((c) => c.id === 'pack-rare-lancer') ??
+      eligiblePool[0]!;
+    const second =
+      eligiblePool.find((c) => c.id === 'c4' && c.id !== first.id) ??
+      eligiblePool.find((c) => c.id !== first.id) ??
+      first;
+    rawDrops = [first, second];
   } else {
-    const baseSeed = hasSeed ? Math.abs(Math.floor(opts!.seed!)) : packIdx * 37 + state.deck.length * 13;
-    const weights = cfg?.rarityWeights ?? DEFAULT_PACK_CONFIG.rarityWeights;
-    const rollRarity = (offset: number): CardRarity => {
-      const total =
-        weights.COMMON + weights.RARE + weights.MYTHIC + weights.SHADOW + weights.LEGENDARY;
-      const n = seededUnit(baseSeed + offset) * (total > 0 ? total : 100);
-      let cursor = weights.COMMON;
-      if (n < cursor) return 'COMMON';
-      cursor += weights.RARE;
-      if (n < cursor) return 'RARE';
-      cursor += weights.MYTHIC;
-      if (n < cursor) return 'MYTHIC';
-      cursor += weights.SHADOW;
-      if (n < cursor) return 'SHADOW';
-      return 'LEGENDARY';
-    };
-    const overrides = cfg?.cardWeightOverrides ?? {};
-    const first = pickCardFromPoolByRarity(rollRarity(1), baseSeed + 3, activePool, overrides);
-    let second = pickCardFromPoolByRarity(rollRarity(2), baseSeed + 11, activePool, overrides);
-    if (second.id === first.id && activePool.length > 1) {
-      const fallbackIdx = (activePool.findIndex((c) => c.id === first.id) + 1) % activePool.length;
-      second = activePool[fallbackIdx]!;
+    const first = rollCardFromProbabilityTable({
+      seed: baseSeed + 101,
+      cardPool: eligiblePool,
+      packConfig: cfg,
+    });
+    const pickedIds = new Set<string>(first ? [first.id] : []);
+    const second = rollCardFromProbabilityTable({
+      seed: baseSeed + 9973,
+      cardPool: eligiblePool,
+      packConfig: cfg,
+      excludeTemplateIds: pickedIds,
+    });
+    if (!first || !second) {
+      return {
+        nextState: state,
+        opened: null,
+        error: 'Pack supply exhausted — no active vessels available.',
+      };
     }
     rawDrops = [first, second];
   }
@@ -2714,15 +2934,27 @@ export function unsealObsidianPack(
   let workingDeck = [...state.deck];
   let totalDuplicateCores = 0;
 
-  const baseSeed = hasSeed ? Math.abs(Math.floor(opts!.seed!)) : packIdx * 37 + state.deck.length * 13;
   const dropResults: PackDropResult[] = rawDrops.map((template, idx) => {
     const rolledStarTier = hasSeed || packIdx >= 2
-      ? rollStarTierForCard(template.rarity, baseSeed + idx * 17 + 5, template.starTier)
+      ? rollStarTierForCard(template.rarity, baseSeed + idx * 31 + 5, template.starTier)
       : (template.starTier ?? getDefaultStarTierForRarity(template.rarity));
     const scaled = scaleCardStatsForStarTier(template, rolledStarTier);
+    const regParamsRaw = template.effectId ? opts?.effectRegistry?.[template.effectId]?.params : undefined;
+    const regParams = regParamsRaw
+      ? Object.fromEntries(
+          Object.entries(regParamsRaw).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)),
+        ) as Record<string, number>
+      : undefined;
+    const resolvedEffectParams =
+      template.effectParams ??
+      (regParams && Object.keys(regParams).length > 0 ? regParams : undefined);
+    const isFrozen = Boolean(template.frozen || template.rarity === 'SHADOW' || template.penaltyTag?.includes('FROZEN'));
 
     const existing = workingDeck.find(
-      (c) => c.id === template.id || c.name.toLowerCase() === template.name.toLowerCase(),
+      (c) =>
+        (c.sourceCardId && c.sourceCardId === template.id) ||
+        c.id === template.id ||
+        c.name.toLowerCase() === template.name.toLowerCase(),
     );
     if (existing) {
       const baseDup = getDuplicateBaseCores(template.rarity, cfg);
@@ -2731,7 +2963,12 @@ export function unsealObsidianPack(
       return {
         card: {
           ...existing,
+          sourceCardId: existing.sourceCardId ?? template.id,
           starTier: existing.starTier ?? rolledStarTier,
+          frozen: existing.frozen ?? isFrozen,
+          ...(resolvedEffectParams ? { effectParams: existing.effectParams ?? resolvedEffectParams } : {}),
+          existingCount: template.existingCount ?? existing.existingCount,
+          maxSupply: template.maxSupply ?? existing.maxSupply ?? null,
         },
         isDuplicate: true,
         duplicateCores: dupCores,
@@ -2753,6 +2990,8 @@ export function unsealObsidianPack(
       serialNumber: nextSerial,
       existingCount: nextExisting,
       maxSupply: template.maxSupply ?? null,
+      frozen: isFrozen,
+      ...(resolvedEffectParams ? { effectParams: resolvedEffectParams } : {}),
       equipped: false,
     };
     workingDeck = [...workingDeck, newCard];

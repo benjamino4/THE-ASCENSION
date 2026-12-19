@@ -813,7 +813,7 @@ export function validateGameConfig(
 export function validatePackConfig(
   raw: Record<string, unknown>,
   current: DynamicPackConfig = DEFAULT_PACK_CONFIG,
-): { ok: true; config: DynamicPackConfig } | { ok: false; error: string } {
+): { ok: true; config: DynamicPackConfig; warnings?: string[] } | { ok: false; error: string } {
   const packPrice = raw.packPrice !== undefined ? Number(raw.packPrice) : current.packPrice;
   if (!Number.isInteger(packPrice) || packPrice < 10 || packPrice > 500) {
     return { ok: false, error: 'packPrice must be an integer between 10 and 500 Cores.' };
@@ -823,6 +823,11 @@ export function validatePackConfig(
   if (cardsPerPack !== 2) {
     return { ok: false, error: 'cardsPerPack must remain 2 per Obsidian Pack spec.' };
   }
+
+  const cardWeightMode =
+    raw.cardWeightMode === 'percentage' || raw.cardWeightMode === 'relative'
+      ? raw.cardWeightMode
+      : (current.cardWeightMode ?? 'relative');
 
   const rwRaw = (raw.rarityWeights ?? current.rarityWeights) as Record<string, unknown>;
   const rarityWeights = {
@@ -835,7 +840,7 @@ export function validatePackConfig(
 
   for (const [k, v] of Object.entries(rarityWeights)) {
     if (!Number.isFinite(v) || v < 0) {
-      return { ok: false, error: `Invalid rarity weight for ${k}.` };
+      return { ok: false, error: `Invalid rarity weight for ${k} (must be non-negative).` };
     }
   }
 
@@ -845,19 +850,33 @@ export function validatePackConfig(
     rarityWeights.MYTHIC +
     rarityWeights.SHADOW +
     rarityWeights.LEGENDARY;
-  if (Math.abs(sum - 100) > 0.001) {
-    return { ok: false, error: `Rarity probabilities must sum to 100% (got ${sum}%).` };
+  if (sum <= 0) {
+    return { ok: false, error: 'Sum of rarityWeights must be > 0.' };
   }
 
-  // Prevent zero-odds lockouts & guaranteed-Legendary exploits
-  if (rarityWeights.COMMON < 5 || rarityWeights.RARE < 5) {
-    return { ok: false, error: 'COMMON and RARE weights must each be >= 5% to prevent zero-odds lockouts.' };
+  const warnings: string[] = [];
+  const normPct = (w: number) => (w / sum) * 100;
+  const adminOverride = Boolean(raw.adminOverride);
+  const normalizeSum = Boolean(raw.normalizeRarityWeights) || cardWeightMode === 'relative';
+
+  if (!normalizeSum && !adminOverride && Math.abs(sum - 100) > 0.001) {
+    return { ok: false, error: `Rarity probabilities must sum to 100% (got ${sum}%).` };
   }
-  if (rarityWeights.MYTHIC < 1 || rarityWeights.SHADOW < 1 || rarityWeights.LEGENDARY < 1) {
-    return { ok: false, error: 'MYTHIC, SHADOW, and LEGENDARY weights must each be >= 1%.' };
+  if (Math.abs(sum - 100) > 0.05) {
+    warnings.push(`Rarity weights sum to ${Number(sum.toFixed(2))} (auto-normalized to 100%).`);
   }
-  if (rarityWeights.LEGENDARY > 25 || rarityWeights.SHADOW > 25) {
-    return { ok: false, error: 'LEGENDARY and SHADOW odds cannot exceed 25% (anti-exploit cap).' };
+
+  // Prevent zero-odds lockouts & guaranteed-Legendary exploits on standard updates
+  if (!adminOverride) {
+    if (normPct(rarityWeights.COMMON) < 5 || normPct(rarityWeights.RARE) < 5) {
+      return { ok: false, error: 'COMMON and RARE normalized weights must each be >= 5% to prevent zero-odds lockouts.' };
+    }
+    if (normPct(rarityWeights.MYTHIC) < 0.1 || normPct(rarityWeights.SHADOW) < 0.1 || normPct(rarityWeights.LEGENDARY) < 0.1) {
+      return { ok: false, error: 'MYTHIC, SHADOW, and LEGENDARY normalized weights must each be >= 0.1%.' };
+    }
+    if (normPct(rarityWeights.LEGENDARY) > 25 || normPct(rarityWeights.SHADOW) > 25) {
+      return { ok: false, error: 'LEGENDARY and SHADOW normalized odds cannot exceed 25% (anti-exploit cap).' };
+    }
   }
 
   const holoUnlockOddsPct =
@@ -870,10 +889,11 @@ export function validatePackConfig(
   if (raw.cardWeightOverrides && typeof raw.cardWeightOverrides === 'object') {
     for (const [cid, w] of Object.entries(raw.cardWeightOverrides as Record<string, unknown>)) {
       const num = Number(w);
-      if (!Number.isFinite(num) || num < 1 || num > 100) {
-        return { ok: false, error: `Invalid draw weight override for card '${cid}' (must be 1..100).` };
+      const maxCardW = cardWeightMode === 'percentage' ? 100 : 10000;
+      if (!Number.isFinite(num) || num < 0 || num > maxCardW) {
+        return { ok: false, error: `Invalid draw weight override for card '${cid}' (must be 0..${maxCardW}).` };
       }
-      cardWeightOverrides[cid] = Math.round(num);
+      cardWeightOverrides[cid] = Number(num.toFixed(3));
     }
   }
 
@@ -893,9 +913,11 @@ export function validatePackConfig(
 
   return {
     ok: true,
+    warnings,
     config: {
       packPrice,
       cardsPerPack,
+      cardWeightMode,
       rarityWeights,
       cardWeightOverrides,
       duplicateCoreValues,

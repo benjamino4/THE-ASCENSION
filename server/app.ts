@@ -31,6 +31,7 @@ import {
   burnCardToUpgrade,
   burnMultipleCardsToUpgrade,
   completeFinalTrial,
+  computeNormalizedPackOdds,
   declineAscension,
   dismissRankTransition,
   equipPassiveSkill,
@@ -1672,6 +1673,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
         seed: !hasCustomPackOrCards && clientPlayer.packOpenCount < 2 ? undefined : serverSeed,
         packConfig: db.pack_config,
         cardPool: activeCardPool,
+        effectRegistry: db.effect_registry,
       });
       if (!packRes.opened) {
         return {
@@ -1680,10 +1682,11 @@ export function createServerApp(store = new ServerStore()): express.Express {
         };
       }
 
-      // Atomically increment mintedCount & existingCount and assign serial/supply to new drops
+      // Atomically increment mintedCount & existingCount and assign serial/supply/effect metadata to drops
       for (const drop of packRes.opened.cards) {
-        if (!drop.isDuplicate && drop.card.sourceCardId && db.global_cards[drop.card.sourceCardId]) {
-          const gc = db.global_cards[drop.card.sourceCardId]!;
+        const templateId = drop.card.sourceCardId ?? drop.card.id;
+        const gc = db.global_cards[templateId];
+        if (!drop.isDuplicate && gc) {
           const prevExisting = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
           const nextSerial = (gc.mintedCount ?? 0) + 1;
           const nextExisting = prevExisting + 1;
@@ -1699,6 +1702,16 @@ export function createServerApp(store = new ServerStore()): express.Express {
             stateCard.existingCount = nextExisting;
             stateCard.maxSupply = gc.maxSupply ?? null;
           }
+        } else if (gc) {
+          drop.card.existingCount = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
+          drop.card.maxSupply = gc.maxSupply ?? null;
+        }
+        const effectDef = drop.card.effectId ? db.effect_registry[drop.card.effectId] : undefined;
+        if (!drop.card.effectParams && effectDef?.params) {
+          drop.card.effectParams = { ...effectDef.params };
+        }
+        if (drop.card.rarity === 'SHADOW' || drop.card.penaltyTag?.includes('FROZEN')) {
+          drop.card.frozen = true;
         }
       }
 
@@ -1730,6 +1743,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
       return {
         status: 200 as const,
         opened: packRes.opened,
+        weightMode: db.pack_config.cardWeightMode ?? 'relative',
         player: toClientPlayerState(db, playerId),
       };
     });
@@ -2962,8 +2976,11 @@ export function createServerApp(store = new ServerStore()): express.Express {
   });
 
   app.get('/api/admin/pack-config', async (_req: AuthedRequest, res: Response) => {
-    const packConfig = await store.readOnly((db) => db.pack_config);
-    res.json({ packConfig });
+    const data = await store.readOnly((db) => ({
+      packConfig: db.pack_config,
+      oddsSummary: computeNormalizedPackOdds(Object.values(db.global_cards), db.pack_config),
+    }));
+    res.json(data);
   });
 
   app.put('/api/admin/pack-config', async (req: AuthedRequest, res: Response) => {

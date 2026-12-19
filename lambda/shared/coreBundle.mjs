@@ -1358,6 +1358,7 @@ var PACK_CARD_POOL = [
 var DEFAULT_PACK_CONFIG = {
   packPrice: 40,
   cardsPerPack: 2,
+  cardWeightMode: "relative",
   rarityWeights: {
     COMMON: 38,
     RARE: 30,
@@ -1393,26 +1394,183 @@ function getDuplicateBaseCores(rarity, cfg) {
       return 30;
   }
 }
-function pickCardFromPoolByRarity(rarity, pickSeed, pool = PACK_CARD_POOL, weightOverrides = {}) {
-  const candidates = pool.filter((c) => c.rarity === rarity);
-  const source = candidates.length > 0 ? candidates : pool.length > 0 ? pool : PACK_CARD_POOL;
-  const weighted = source.map((c) => {
-    const rawW = weightOverrides[c.id] ?? c.packWeight ?? 10;
-    return {
-      card: c,
-      weight: Math.max(0, Math.round(rawW))
-    };
-  });
-  const eligible = weighted.filter((w) => w.weight > 0);
-  const poolToRoll = eligible.length > 0 ? eligible : weighted.map((w) => ({ ...w, weight: 1 }));
-  const totalWeight = poolToRoll.reduce((acc, w) => acc + w.weight, 0);
-  if (totalWeight <= 0) return source[0];
-  let roll = Math.floor(seededUnit(pickSeed) * totalWeight);
-  for (const item of poolToRoll) {
-    if (roll < item.weight) return item.card;
-    roll -= item.weight;
+function packPrngUnit(seed) {
+  let t = (Math.floor(seed) ^ 1831565813) >>> 0;
+  t = Math.imul(t ^ t >>> 15, t | 1);
+  t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+}
+function isCardPackEligible(card, weightOverrides = {}) {
+  if (card.active === false) return false;
+  if (typeof card.maxSupply === "number" && card.maxSupply > 0) {
+    const current = typeof card.existingCount === "number" ? card.existingCount : card.mintedCount ?? 0;
+    if (current >= card.maxSupply) return false;
   }
-  return poolToRoll[Math.abs(pickSeed) % poolToRoll.length].card;
+  const rawW = weightOverrides[card.id] ?? card.packWeight ?? 10;
+  return Number.isFinite(rawW) && rawW > 0;
+}
+function getEffectiveCardWeight(card, weightOverrides = {}, mode = "relative") {
+  const raw = Number(weightOverrides[card.id] ?? card.packWeight ?? 10);
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  if (mode === "percentage") {
+    return Math.min(100, raw);
+  }
+  return raw;
+}
+var RARITY_FALLBACK_ORDER = [
+  "COMMON",
+  "RARE",
+  "MYTHIC",
+  "SHADOW",
+  "LEGENDARY"
+];
+function computeNormalizedPackOdds(cardPool = PACK_CARD_POOL, packConfig) {
+  const mode = packConfig?.cardWeightMode === "percentage" ? "percentage" : "relative";
+  const overrides = packConfig?.cardWeightOverrides ?? {};
+  const rw = {
+    ...DEFAULT_PACK_CONFIG.rarityWeights,
+    ...packConfig?.rarityWeights ?? {}
+  };
+  const eligiblePool = cardPool.filter((c) => isCardPackEligible(c, overrides));
+  const eligibleCounts = {
+    COMMON: 0,
+    RARE: 0,
+    MYTHIC: 0,
+    SHADOW: 0,
+    LEGENDARY: 0
+  };
+  for (const c of eligiblePool) {
+    const bucket = c.rarity === "EPIC" ? "MYTHIC" : c.rarity;
+    eligibleCounts[bucket] = (eligibleCounts[bucket] ?? 0) + 1;
+  }
+  const raritySumRaw = RARITY_FALLBACK_ORDER.reduce((acc, r) => acc + Math.max(0, Number(rw[r] ?? 0)), 0);
+  const effectiveRarityRaw = {
+    COMMON: eligibleCounts.COMMON > 0 ? Math.max(0, Number(rw.COMMON ?? 0)) : 0,
+    RARE: eligibleCounts.RARE > 0 ? Math.max(0, Number(rw.RARE ?? 0)) : 0,
+    MYTHIC: eligibleCounts.MYTHIC > 0 ? Math.max(0, Number(rw.MYTHIC ?? 0)) : 0,
+    SHADOW: eligibleCounts.SHADOW > 0 ? Math.max(0, Number(rw.SHADOW ?? 0)) : 0,
+    LEGENDARY: eligibleCounts.LEGENDARY > 0 ? Math.max(0, Number(rw.LEGENDARY ?? 0)) : 0
+  };
+  const effectiveSum = RARITY_FALLBACK_ORDER.reduce((acc, r) => acc + effectiveRarityRaw[r], 0);
+  const denom = effectiveSum > 0 ? effectiveSum : eligiblePool.length > 0 ? 1 : 0;
+  const rarityPct = {
+    COMMON: denom > 0 ? Number((effectiveRarityRaw.COMMON / denom * 100).toFixed(2)) : 0,
+    RARE: denom > 0 ? Number((effectiveRarityRaw.RARE / denom * 100).toFixed(2)) : 0,
+    MYTHIC: denom > 0 ? Number((effectiveRarityRaw.MYTHIC / denom * 100).toFixed(2)) : 0,
+    SHADOW: denom > 0 ? Number((effectiveRarityRaw.SHADOW / denom * 100).toFixed(2)) : 0,
+    LEGENDARY: denom > 0 ? Number((effectiveRarityRaw.LEGENDARY / denom * 100).toFixed(2)) : 0
+  };
+  const warnings = [];
+  if (Math.abs(raritySumRaw - 100) > 0.05) {
+    warnings.push(`Rarity weights sum to ${Number(raritySumRaw.toFixed(2))} (auto-normalized to 100%).`);
+  }
+  for (const r of RARITY_FALLBACK_ORDER) {
+    if (Number(rw[r] ?? 0) > 0 && eligibleCounts[r] === 0) {
+      warnings.push(`No eligible active cards in ${r}; rolls fall back to next available rarity.`);
+    }
+  }
+  const cardsOut = [];
+  for (const r of RARITY_FALLBACK_ORDER) {
+    const bucketCards = eligiblePool.filter((c) => (c.rarity === "EPIC" ? "MYTHIC" : c.rarity) === r);
+    const weightSum = bucketCards.reduce((acc, c) => acc + getEffectiveCardWeight(c, overrides, mode), 0);
+    if (mode === "percentage" && bucketCards.length > 0 && Math.abs(weightSum - 100) > 0.1) {
+      warnings.push(`${r} card percentages sum to ${Number(weightSum.toFixed(1))}% (normalized internally).`);
+    }
+    for (const c of bucketCards) {
+      const w = getEffectiveCardWeight(c, overrides, mode);
+      const withinRarityPct = weightSum > 0 ? w / weightSum * 100 : 0;
+      const overallPct = rarityPct[r] * withinRarityPct / 100;
+      cardsOut.push({
+        id: c.id,
+        name: c.name,
+        rarity: c.rarity,
+        rawWeight: w,
+        withinRarityPct: Number(withinRarityPct.toFixed(2)),
+        overallPct: Number(overallPct.toFixed(3))
+      });
+    }
+  }
+  return {
+    weightMode: mode,
+    rarityPct,
+    raritySumRaw,
+    eligibleCounts,
+    cards: cardsOut,
+    warnings
+  };
+}
+function rollCardFromProbabilityTable(opts) {
+  const mode = opts.packConfig?.cardWeightMode === "percentage" ? "percentage" : "relative";
+  const overrides = opts.packConfig?.cardWeightOverrides ?? {};
+  const rw = {
+    ...DEFAULT_PACK_CONFIG.rarityWeights,
+    ...opts.packConfig?.rarityWeights ?? {}
+  };
+  let eligiblePool = opts.cardPool.filter((c) => isCardPackEligible(c, overrides));
+  if (eligiblePool.length === 0) return null;
+  if (opts.excludeTemplateIds && opts.excludeTemplateIds.size > 0) {
+    const deduped = eligiblePool.filter((c) => !opts.excludeTemplateIds.has(c.id));
+    if (deduped.length > 0) {
+      eligiblePool = deduped;
+    }
+  }
+  const byRarity = {
+    COMMON: [],
+    RARE: [],
+    MYTHIC: [],
+    SHADOW: [],
+    LEGENDARY: []
+  };
+  for (const c of eligiblePool) {
+    const bucket = c.rarity === "EPIC" ? "MYTHIC" : c.rarity;
+    byRarity[bucket].push(c);
+  }
+  const weightedBuckets = RARITY_FALLBACK_ORDER.map((r) => ({
+    rarity: r,
+    weight: Math.max(0, Number(rw[r] ?? 0))
+  })).filter((b) => b.weight > 0);
+  const bucketTotal = weightedBuckets.reduce((acc, b) => acc + b.weight, 0);
+  let targetRarity = "COMMON";
+  if (bucketTotal > 0 && weightedBuckets.length > 0) {
+    let rCursor = packPrngUnit(opts.seed) * bucketTotal;
+    targetRarity = weightedBuckets[weightedBuckets.length - 1].rarity;
+    for (const b of weightedBuckets) {
+      if (rCursor < b.weight) {
+        targetRarity = b.rarity;
+        break;
+      }
+      rCursor -= b.weight;
+    }
+  }
+  let candidates = byRarity[targetRarity];
+  if (candidates.length === 0) {
+    const targetIdx = RARITY_FALLBACK_ORDER.indexOf(targetRarity);
+    const orderedFallbacks = [...RARITY_FALLBACK_ORDER].sort((a, b) => {
+      const da = Math.abs(RARITY_FALLBACK_ORDER.indexOf(a) - targetIdx);
+      const db = Math.abs(RARITY_FALLBACK_ORDER.indexOf(b) - targetIdx);
+      return da !== db ? da - db : RARITY_FALLBACK_ORDER.indexOf(a) - RARITY_FALLBACK_ORDER.indexOf(b);
+    });
+    for (const fb of orderedFallbacks) {
+      if (byRarity[fb].length > 0) {
+        candidates = byRarity[fb];
+        break;
+      }
+    }
+  }
+  if (candidates.length === 0) return null;
+  const weightedCards = candidates.map((c) => ({
+    card: c,
+    weight: getEffectiveCardWeight(c, overrides, mode)
+  })).filter((item) => item.weight > 0);
+  if (weightedCards.length === 0) return null;
+  const totalWeight = weightedCards.reduce((acc, item) => acc + item.weight, 0);
+  if (totalWeight <= 0) return weightedCards[0].card;
+  let cursor = packPrngUnit(opts.seed + 1013904223) * totalWeight;
+  for (const item of weightedCards) {
+    if (cursor < item.weight) return item.card;
+    cursor -= item.weight;
+  }
+  return weightedCards[weightedCards.length - 1].card;
 }
 function unsealObsidianPack(state, opts) {
   const cfg = opts?.packConfig;
@@ -1420,48 +1578,47 @@ function unsealObsidianPack(state, opts) {
   if (state.cores < cost) {
     return { nextState: state, opened: null, error: `Not enough Cores \u2014 need ${cost}` };
   }
-  const isSupplyAvailable = (c) => {
-    if (typeof c.maxSupply !== "number" || c.maxSupply <= 0) return true;
-    const current = typeof c.existingCount === "number" ? c.existingCount : c.mintedCount ?? 0;
-    return current < c.maxSupply;
-  };
-  const supplyFiltered = opts?.cardPool && opts.cardPool.length >= 2 ? opts.cardPool.filter(isSupplyAvailable) : PACK_CARD_POOL.filter(isSupplyAvailable);
-  const activePool = supplyFiltered.length >= 2 ? supplyFiltered : PACK_CARD_POOL;
+  const overrides = cfg?.cardWeightOverrides ?? {};
+  const sourcePool = opts?.cardPool ?? PACK_CARD_POOL;
+  const eligiblePool = sourcePool.filter((c) => isCardPackEligible(c, overrides));
+  if (eligiblePool.length === 0) {
+    return {
+      nextState: state,
+      opened: null,
+      error: "Pack supply exhausted \u2014 no active vessels available."
+    };
+  }
   const packIdx = state.packOpenCount ?? 0;
   const hasSeed = typeof opts?.seed === "number";
+  const baseSeed = hasSeed ? Math.abs(Math.floor(opts.seed)) : packIdx * 7919 + state.deck.length * 104729 + 17;
   let rawDrops;
   if (!hasSeed && packIdx === 0) {
-    rawDrops = [
-      activePool.find((c) => c.id === "pack-mythic-blade") ?? activePool[0],
-      activePool.find((c) => c.id === "pack-shadow-tank") ?? activePool[1 % activePool.length]
-    ];
+    const first = eligiblePool.find((c) => c.id === "pack-mythic-blade") ?? eligiblePool[0];
+    const second = eligiblePool.find((c) => c.id === "pack-shadow-tank" && c.id !== first.id) ?? eligiblePool.find((c) => c.id !== first.id) ?? first;
+    rawDrops = [first, second];
   } else if (!hasSeed && packIdx === 1) {
-    rawDrops = [
-      activePool.find((c) => c.id === "pack-rare-lancer") ?? activePool[0],
-      activePool.find((c) => c.id === "c4") ?? activePool[1 % activePool.length]
-    ];
+    const first = eligiblePool.find((c) => c.id === "pack-rare-lancer") ?? eligiblePool[0];
+    const second = eligiblePool.find((c) => c.id === "c4" && c.id !== first.id) ?? eligiblePool.find((c) => c.id !== first.id) ?? first;
+    rawDrops = [first, second];
   } else {
-    const baseSeed2 = hasSeed ? Math.abs(Math.floor(opts.seed)) : packIdx * 37 + state.deck.length * 13;
-    const weights = cfg?.rarityWeights ?? DEFAULT_PACK_CONFIG.rarityWeights;
-    const rollRarity = (offset) => {
-      const total = weights.COMMON + weights.RARE + weights.MYTHIC + weights.SHADOW + weights.LEGENDARY;
-      const n = seededUnit(baseSeed2 + offset) * (total > 0 ? total : 100);
-      let cursor = weights.COMMON;
-      if (n < cursor) return "COMMON";
-      cursor += weights.RARE;
-      if (n < cursor) return "RARE";
-      cursor += weights.MYTHIC;
-      if (n < cursor) return "MYTHIC";
-      cursor += weights.SHADOW;
-      if (n < cursor) return "SHADOW";
-      return "LEGENDARY";
-    };
-    const overrides = cfg?.cardWeightOverrides ?? {};
-    const first = pickCardFromPoolByRarity(rollRarity(1), baseSeed2 + 3, activePool, overrides);
-    let second = pickCardFromPoolByRarity(rollRarity(2), baseSeed2 + 11, activePool, overrides);
-    if (second.id === first.id && activePool.length > 1) {
-      const fallbackIdx = (activePool.findIndex((c) => c.id === first.id) + 1) % activePool.length;
-      second = activePool[fallbackIdx];
+    const first = rollCardFromProbabilityTable({
+      seed: baseSeed + 101,
+      cardPool: eligiblePool,
+      packConfig: cfg
+    });
+    const pickedIds = new Set(first ? [first.id] : []);
+    const second = rollCardFromProbabilityTable({
+      seed: baseSeed + 9973,
+      cardPool: eligiblePool,
+      packConfig: cfg,
+      excludeTemplateIds: pickedIds
+    });
+    if (!first || !second) {
+      return {
+        nextState: state,
+        opened: null,
+        error: "Pack supply exhausted \u2014 no active vessels available."
+      };
     }
     rawDrops = [first, second];
   }
@@ -1471,12 +1628,17 @@ function unsealObsidianPack(state, opts) {
   const dupMultiplier = collectorEquipped ? 1 + (25 + (collectorLv - 1) * 10) / 100 : 1;
   let workingDeck = [...state.deck];
   let totalDuplicateCores = 0;
-  const baseSeed = hasSeed ? Math.abs(Math.floor(opts.seed)) : packIdx * 37 + state.deck.length * 13;
   const dropResults = rawDrops.map((template, idx) => {
-    const rolledStarTier = hasSeed || packIdx >= 2 ? rollStarTierForCard(template.rarity, baseSeed + idx * 17 + 5, template.starTier) : template.starTier ?? getDefaultStarTierForRarity(template.rarity);
+    const rolledStarTier = hasSeed || packIdx >= 2 ? rollStarTierForCard(template.rarity, baseSeed + idx * 31 + 5, template.starTier) : template.starTier ?? getDefaultStarTierForRarity(template.rarity);
     const scaled = scaleCardStatsForStarTier(template, rolledStarTier);
+    const regParamsRaw = template.effectId ? opts?.effectRegistry?.[template.effectId]?.params : void 0;
+    const regParams = regParamsRaw ? Object.fromEntries(
+      Object.entries(regParamsRaw).filter(([, v]) => typeof v === "number" && Number.isFinite(v))
+    ) : void 0;
+    const resolvedEffectParams = template.effectParams ?? (regParams && Object.keys(regParams).length > 0 ? regParams : void 0);
+    const isFrozen = Boolean(template.frozen || template.rarity === "SHADOW" || template.penaltyTag?.includes("FROZEN"));
     const existing = workingDeck.find(
-      (c) => c.id === template.id || c.name.toLowerCase() === template.name.toLowerCase()
+      (c) => c.sourceCardId && c.sourceCardId === template.id || c.id === template.id || c.name.toLowerCase() === template.name.toLowerCase()
     );
     if (existing) {
       const baseDup = getDuplicateBaseCores(template.rarity, cfg);
@@ -1485,7 +1647,12 @@ function unsealObsidianPack(state, opts) {
       return {
         card: {
           ...existing,
-          starTier: existing.starTier ?? rolledStarTier
+          sourceCardId: existing.sourceCardId ?? template.id,
+          starTier: existing.starTier ?? rolledStarTier,
+          frozen: existing.frozen ?? isFrozen,
+          ...resolvedEffectParams ? { effectParams: existing.effectParams ?? resolvedEffectParams } : {},
+          existingCount: template.existingCount ?? existing.existingCount,
+          maxSupply: template.maxSupply ?? existing.maxSupply ?? null
         },
         isDuplicate: true,
         duplicateCores: dupCores
@@ -1504,6 +1671,8 @@ function unsealObsidianPack(state, opts) {
       serialNumber: nextSerial,
       existingCount: nextExisting,
       maxSupply: template.maxSupply ?? null,
+      frozen: isFrozen,
+      ...resolvedEffectParams ? { effectParams: resolvedEffectParams } : {},
       equipped: false
     };
     workingDeck = [...workingDeck, newCard];
@@ -5015,6 +5184,7 @@ function validatePackConfig(raw, current = DEFAULT_PACK_CONFIG) {
   if (cardsPerPack !== 2) {
     return { ok: false, error: "cardsPerPack must remain 2 per Obsidian Pack spec." };
   }
+  const cardWeightMode = raw.cardWeightMode === "percentage" || raw.cardWeightMode === "relative" ? raw.cardWeightMode : current.cardWeightMode ?? "relative";
   const rwRaw = raw.rarityWeights ?? current.rarityWeights;
   const rarityWeights = {
     COMMON: Number(rwRaw.COMMON),
@@ -5025,21 +5195,33 @@ function validatePackConfig(raw, current = DEFAULT_PACK_CONFIG) {
   };
   for (const [k, v] of Object.entries(rarityWeights)) {
     if (!Number.isFinite(v) || v < 0) {
-      return { ok: false, error: `Invalid rarity weight for ${k}.` };
+      return { ok: false, error: `Invalid rarity weight for ${k} (must be non-negative).` };
     }
   }
   const sum = rarityWeights.COMMON + rarityWeights.RARE + rarityWeights.MYTHIC + rarityWeights.SHADOW + rarityWeights.LEGENDARY;
-  if (Math.abs(sum - 100) > 1e-3) {
+  if (sum <= 0) {
+    return { ok: false, error: "Sum of rarityWeights must be > 0." };
+  }
+  const warnings = [];
+  const normPct = (w) => w / sum * 100;
+  const adminOverride = Boolean(raw.adminOverride);
+  const normalizeSum = Boolean(raw.normalizeRarityWeights) || cardWeightMode === "relative";
+  if (!normalizeSum && !adminOverride && Math.abs(sum - 100) > 1e-3) {
     return { ok: false, error: `Rarity probabilities must sum to 100% (got ${sum}%).` };
   }
-  if (rarityWeights.COMMON < 5 || rarityWeights.RARE < 5) {
-    return { ok: false, error: "COMMON and RARE weights must each be >= 5% to prevent zero-odds lockouts." };
+  if (Math.abs(sum - 100) > 0.05) {
+    warnings.push(`Rarity weights sum to ${Number(sum.toFixed(2))} (auto-normalized to 100%).`);
   }
-  if (rarityWeights.MYTHIC < 1 || rarityWeights.SHADOW < 1 || rarityWeights.LEGENDARY < 1) {
-    return { ok: false, error: "MYTHIC, SHADOW, and LEGENDARY weights must each be >= 1%." };
-  }
-  if (rarityWeights.LEGENDARY > 25 || rarityWeights.SHADOW > 25) {
-    return { ok: false, error: "LEGENDARY and SHADOW odds cannot exceed 25% (anti-exploit cap)." };
+  if (!adminOverride) {
+    if (normPct(rarityWeights.COMMON) < 5 || normPct(rarityWeights.RARE) < 5) {
+      return { ok: false, error: "COMMON and RARE normalized weights must each be >= 5% to prevent zero-odds lockouts." };
+    }
+    if (normPct(rarityWeights.MYTHIC) < 0.1 || normPct(rarityWeights.SHADOW) < 0.1 || normPct(rarityWeights.LEGENDARY) < 0.1) {
+      return { ok: false, error: "MYTHIC, SHADOW, and LEGENDARY normalized weights must each be >= 0.1%." };
+    }
+    if (normPct(rarityWeights.LEGENDARY) > 25 || normPct(rarityWeights.SHADOW) > 25) {
+      return { ok: false, error: "LEGENDARY and SHADOW normalized odds cannot exceed 25% (anti-exploit cap)." };
+    }
   }
   const holoUnlockOddsPct = raw.holoUnlockOddsPct !== void 0 ? Number(raw.holoUnlockOddsPct) : current.holoUnlockOddsPct;
   if (!Number.isFinite(holoUnlockOddsPct) || holoUnlockOddsPct < 0 || holoUnlockOddsPct > 50) {
@@ -5049,10 +5231,11 @@ function validatePackConfig(raw, current = DEFAULT_PACK_CONFIG) {
   if (raw.cardWeightOverrides && typeof raw.cardWeightOverrides === "object") {
     for (const [cid, w] of Object.entries(raw.cardWeightOverrides)) {
       const num = Number(w);
-      if (!Number.isFinite(num) || num < 1 || num > 100) {
-        return { ok: false, error: `Invalid draw weight override for card '${cid}' (must be 1..100).` };
+      const maxCardW = cardWeightMode === "percentage" ? 100 : 1e4;
+      if (!Number.isFinite(num) || num < 0 || num > maxCardW) {
+        return { ok: false, error: `Invalid draw weight override for card '${cid}' (must be 0..${maxCardW}).` };
       }
-      cardWeightOverrides[cid] = Math.round(num);
+      cardWeightOverrides[cid] = Number(num.toFixed(3));
     }
   }
   const duplicateCoreValues = { ...current.duplicateCoreValues };
@@ -5070,9 +5253,11 @@ function validatePackConfig(raw, current = DEFAULT_PACK_CONFIG) {
   }
   return {
     ok: true,
+    warnings,
     config: {
       packPrice,
       cardsPerPack,
+      cardWeightMode,
       rarityWeights,
       cardWeightOverrides,
       duplicateCoreValues,
@@ -5221,6 +5406,7 @@ function hydrateDbDefaults(db) {
   db.pack_config = {
     ...defaultPack,
     ...db.pack_config ?? {},
+    cardWeightMode: db.pack_config?.cardWeightMode === "percentage" ? "percentage" : "relative",
     rarityWeights: {
       ...defaultPack.rarityWeights,
       ...db.pack_config?.rarityWeights ?? {}
@@ -6609,7 +6795,14 @@ function adminUpdatePackConfig(db, actor, rawPayload) {
     ip: actor.ip,
     result: "SUCCESS"
   });
-  return { ok: true, status: 200, data: { packConfig: db.pack_config } };
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      packConfig: db.pack_config,
+      ...res.warnings && res.warnings.length > 0 ? { warnings: res.warnings } : {}
+    }
+  };
 }
 function adminUpsertScenario(db, actor, rawPayload) {
   const res = validateScenarioInput(rawPayload, db.season_config.season_id);
@@ -12126,12 +12319,27 @@ Item: ${itemId}`,
       }
       if (data === "menu:packconfig") {
         const p = db.pack_config;
+        const odds = computeNormalizedPackOdds(Object.values(db.global_cards), p);
+        const modeLabel = odds.weightMode === "percentage" ? "Percentage (0.1%-100%)" : "Relative (Normalized \u2022 Rec.)";
+        const sampleCards = odds.cards.slice(0, 6).map(
+          (c) => `\u2022 ${c.name.slice(0, 18)} (${c.rarity[0]}): w=${c.rawWeight} \u2192 ${c.overallPct}%`
+        );
+        const warnText = odds.warnings.length > 0 ? `
+\u26A0\uFE0F ${odds.warnings[0]}` : "";
         reply(
           `PACK CONFIG
-Price: ${p.packPrice} Cores \xB7 Holo Odds: ${p.holoUnlockOddsPct}%
-Odds: C ${p.rarityWeights.COMMON}% / R ${p.rarityWeights.RARE}% / M ${p.rarityWeights.MYTHIC}% / S ${p.rarityWeights.SHADOW}% / L ${p.rarityWeights.LEGENDARY}%`,
+Price: ${p.packPrice} Cores \xB7 Holo: ${p.holoUnlockOddsPct}%
+Weight Mode: ${modeLabel}
+Rarity %: C ${odds.rarityPct.COMMON}% (${odds.eligibleCounts.COMMON}) / R ${odds.rarityPct.RARE}% (${odds.eligibleCounts.RARE}) / M ${odds.rarityPct.MYTHIC}% (${odds.eligibleCounts.MYTHIC}) / S ${odds.rarityPct.SHADOW}% (${odds.eligibleCounts.SHADOW}) / L ${odds.rarityPct.LEGENDARY}% (${odds.eligibleCounts.LEGENDARY})${sampleCards.length ? `
+
+Top Pool Odds:
+${sampleCards.join("\n")}` : ""}${warnText}`,
           withNav(
             [
+              [
+                btn(`${odds.weightMode === "relative" ? "\u2705 " : ""}Mode: Relative`, "pk:m:rel"),
+                btn(`${odds.weightMode === "percentage" ? "\u2705 " : ""}Mode: % (0.1-100)`, "pk:m:pct")
+              ],
               [btn("Price 25", "pk:p:25"), btn("Price 40", "pk:p:40"), btn("Price 60", "pk:p:60")],
               [btn("Holo 15%", "pk:h:15"), btn("Holo 30%", "pk:h:30")],
               [btn("Standard Odds", "pk:o:std"), btn("Mythic Festival", "pk:o:fest")],
@@ -12144,7 +12352,7 @@ Odds: C ${p.rarityWeights.COMMON}% / R ${p.rarityWeights.RARE}% / M ${p.rarityWe
       }
       if (data === "pk:rst") {
         reply(
-          "\u26A0\uFE0F CONFIRM RESET PACK CONFIG\nRestore default pack price (40 Cores), holo odds & rarity weights?",
+          "\u26A0\uFE0F CONFIRM RESET PACK CONFIG\nRestore default pack price (40 Cores), relative weight mode, holo odds & rarity weights?",
           withNav([[btn("\u{1F5D1}\uFE0F Confirm Reset Pack Defaults", "pk:rsk")]], { back: "menu:packconfig" })
         );
         return;
@@ -12152,22 +12360,25 @@ Odds: C ${p.rarityWeights.COMMON}% / R ${p.rarityWeights.RARE}% / M ${p.rarityWe
       if (data === "pk:rsk") {
         const res = adminUpdatePackConfig(db, actor, {
           packPrice: DEFAULT_PACK_CONFIG.packPrice,
+          cardWeightMode: DEFAULT_PACK_CONFIG.cardWeightMode,
           holoUnlockOddsPct: DEFAULT_PACK_CONFIG.holoUnlockOddsPct,
           rarityWeights: { ...DEFAULT_PACK_CONFIG.rarityWeights }
         });
         reply(
-          res.ok ? `Pack Config reset to defaults (logged)! Price: ${res.data.packConfig.packPrice} Cores` : `Reset failed: ${res.error}`,
+          res.ok ? `Pack Config reset to defaults (logged)! Price: ${res.data.packConfig.packPrice} Cores \xB7 Mode: ${res.data.packConfig.cardWeightMode}` : `Reset failed: ${res.error}`,
           buildAdminMainMenu()
         );
         return;
       }
       if (data.startsWith("pk:")) {
         const [, kind, val] = data.split(":");
-        const patch = kind === "p" ? { packPrice: Number(val) } : kind === "h" ? { holoUnlockOddsPct: Number(val) } : val === "fest" ? { rarityWeights: { COMMON: 30, RARE: 30, MYTHIC: 20, SHADOW: 10, LEGENDARY: 10 } } : { rarityWeights: { COMMON: 45, RARE: 30, MYTHIC: 13, SHADOW: 7, LEGENDARY: 5 } };
+        const patch = kind === "p" ? { packPrice: Number(val) } : kind === "h" ? { holoUnlockOddsPct: Number(val) } : kind === "m" ? { cardWeightMode: val === "pct" ? "percentage" : "relative" } : val === "fest" ? { rarityWeights: { COMMON: 30, RARE: 30, MYTHIC: 20, SHADOW: 10, LEGENDARY: 10 } } : { rarityWeights: { COMMON: 45, RARE: 30, MYTHIC: 13, SHADOW: 7, LEGENDARY: 5 } };
         const res = adminUpdatePackConfig(db, actor, patch);
+        const warnLine = res.ok && res.data?.warnings?.length ? `
+\u26A0\uFE0F ${res.data.warnings[0]}` : "";
         reply(
           res.ok ? `Pack Config Updated!
-Price: ${res.data.packConfig.packPrice} Cores \xB7 Holo: ${res.data.packConfig.holoUnlockOddsPct}%` : `Pack Config rejected: ${res.error}`,
+Price: ${res.data.packConfig.packPrice} Cores \xB7 Mode: ${res.data.packConfig.cardWeightMode ?? "relative"} \xB7 Holo: ${res.data.packConfig.holoUnlockOddsPct}%${warnLine}` : `Pack Config rejected: ${res.error}`,
           buildAdminMainMenu()
         );
         return;
@@ -12713,37 +12924,45 @@ ${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`,
         const jsonPayload = tryParseJsonTail(restStr);
         if (jsonPayload) {
           const res = adminUpdatePackConfig(db, actor, jsonPayload);
+          const warnLine = res.ok && res.data?.warnings?.length ? `
+\u26A0\uFE0F ${res.data.warnings.join(" | ")}` : "";
           reply(
-            res.ok ? `Pack Config updated: Price ${res.data.packConfig.packPrice} Cores \xB7 Odds ${JSON.stringify(res.data.packConfig.rarityWeights)}` : `Pack Config rejected: ${res.error}`
+            res.ok ? `Pack Config updated (${res.data.packConfig.cardWeightMode ?? "relative"}): Price ${res.data.packConfig.packPrice} Cores \xB7 Odds ${JSON.stringify(res.data.packConfig.rarityWeights)}${warnLine}` : `Pack Config rejected: ${res.error}`
           );
           return;
         }
         const kvs = parseInlineKeyValues(restTokens);
         if (Object.keys(kvs).length > 0) {
           const rw = { ...db.pack_config.rarityWeights };
-          if (kvs.COMMON) rw.COMMON = Number(kvs.COMMON);
-          if (kvs.RARE) rw.RARE = Number(kvs.RARE);
-          if (kvs.MYTHIC) rw.MYTHIC = Number(kvs.MYTHIC);
-          if (kvs.SHADOW) rw.SHADOW = Number(kvs.SHADOW);
-          if (kvs.LEGENDARY) rw.LEGENDARY = Number(kvs.LEGENDARY);
+          if (kvs.COMMON !== void 0) rw.COMMON = Number(kvs.COMMON);
+          if (kvs.RARE !== void 0) rw.RARE = Number(kvs.RARE);
+          if (kvs.MYTHIC !== void 0) rw.MYTHIC = Number(kvs.MYTHIC);
+          if (kvs.SHADOW !== void 0) rw.SHADOW = Number(kvs.SHADOW);
+          if (kvs.LEGENDARY !== void 0) rw.LEGENDARY = Number(kvs.LEGENDARY);
           const overrides = {};
-          if (kvs.cardId && kvs.weight) overrides[kvs.cardId] = Number(kvs.weight);
+          if (kvs.cardId && kvs.weight !== void 0) overrides[kvs.cardId] = Number(kvs.weight);
           const res = adminUpdatePackConfig(db, actor, {
             ...kvs.price ? { packPrice: Number(kvs.price) } : {},
             ...kvs.holo ? { holoUnlockOddsPct: Number(kvs.holo) } : {},
+            ...kvs.mode ? { cardWeightMode: kvs.mode === "percentage" || kvs.mode === "pct" ? "percentage" : "relative" } : {},
+            ...kvs.adminOverride === "true" ? { adminOverride: true } : {},
             rarityWeights: rw,
             ...Object.keys(overrides).length > 0 ? { cardWeightOverrides: overrides } : {}
           });
+          const warnLine = res.ok && res.data?.warnings?.length ? `
+\u26A0\uFE0F ${res.data.warnings.join(" | ")}` : "";
           reply(
-            res.ok ? `Pack Config updated: Price ${res.data.packConfig.packPrice} Cores \xB7 Odds ${JSON.stringify(res.data.packConfig.rarityWeights)}` : `Pack Config rejected: ${res.error}`
+            res.ok ? `Pack Config updated (${res.data.packConfig.cardWeightMode ?? "relative"}): Price ${res.data.packConfig.packPrice} Cores \xB7 Odds ${JSON.stringify(res.data.packConfig.rarityWeights)}${warnLine}` : `Pack Config rejected: ${res.error}`
           );
           return;
         }
         const p = db.pack_config;
+        const odds = computeNormalizedPackOdds(Object.values(db.global_cards), p);
         reply(
           `PACK CONFIG
-Price: ${p.packPrice} Cores \xB7 Cards/Pack: ${p.cardsPerPack} \xB7 Holo Odds: ${p.holoUnlockOddsPct}%
-Rarity Weights: ${JSON.stringify(p.rarityWeights)}`,
+Price: ${p.packPrice} Cores \xB7 Cards/Pack: ${p.cardsPerPack} \xB7 Mode: ${odds.weightMode}
+Normalized Rarity %: ${JSON.stringify(odds.rarityPct)}
+Warnings: ${odds.warnings.join("; ") || "None"}`,
           buildAdminMainMenu()
         );
         return;
@@ -13657,6 +13876,7 @@ export {
   checkLedgerDrift,
   chooseSeededOpponentFormation,
   completeFinalTrial,
+  computeNormalizedPackOdds,
   computeOutcomeHash,
   computePlanChecksum,
   computeScenarioRuleModifier,
@@ -13674,6 +13894,7 @@ export {
   getAdminSummary,
   getAiRankProfile,
   getCardDisplayHp,
+  getEffectiveCardWeight,
   getNativeRoleSlot,
   getPlayerCombinedDeck,
   getPlayerSkillMonarchLevel,
@@ -13686,8 +13907,10 @@ export {
   hasSovereignsEchoEquipped,
   hydrateDbDefaults,
   isAdminTelegramId,
+  isCardPackEligible,
   issueSessionToken,
   joinServerMatchmaking,
+  packPrngUnit,
   persistBattleCardStates,
   pickRankMatchedBot,
   pollServerMatchmaking,
@@ -13695,6 +13918,7 @@ export {
   repairPlayerCardOnServer,
   resolveFormationClash,
   resolveSeededPreMatchLeader,
+  rollCardFromProbabilityTable,
   runAnomalyScan,
   sacrificeDeckCard,
   sanitizeDuelForClient,
@@ -13705,6 +13929,7 @@ export {
   toggleDeckCardSlot,
   unsealObsidianPack,
   upsertPlayerLeaderboardEntry,
+  validatePackConfig,
   validateTelegramInitData,
   verifySessionToken
 };

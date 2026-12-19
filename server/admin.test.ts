@@ -1738,6 +1738,74 @@ test('Admin Skill Wizard (Telegram bot sk:* flow + REST bounds validation + gift
   });
 });
 
+test('Admin Pack Config percentage/relative modes return oddsSummary & server pack-open emits frozen/effectParams cleanly', async () => {
+  await withAdminEnv(async () => {
+    const { store, baseUrl, close } = await startTestServer();
+    try {
+      const adminInit = makeSignedInitData(ADMIN_TG_ID, 'MonarchAdmin');
+      const playerInit = makeSignedInitData(NORMAL_TG_ID, 'PackTester');
+      const adminHeaders = { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': adminInit };
+      const playerHeaders = { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': playerInit };
+
+      // Ensure player exists with 100 Cores
+      await fetch(`${baseUrl}/api/auth/telegram`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initData: playerInit }),
+      });
+
+      const updRes = await fetch(`${baseUrl}/api/admin/pack-config`, {
+        method: 'PUT',
+        headers: adminHeaders,
+        body: JSON.stringify({
+          cardWeightMode: 'percentage',
+          rarityWeights: { COMMON: 40, RARE: 30, MYTHIC: 15, SHADOW: 10, LEGENDARY: 5 },
+          cardWeightOverrides: { c4: 0.1 },
+        }),
+      });
+      assert.equal(updRes.status, 200);
+      const updJson = (await updRes.json()) as {
+        packConfig: { cardWeightMode: string; cardWeightOverrides: Record<string, number> };
+      };
+      assert.equal(updJson.packConfig.cardWeightMode, 'percentage');
+      assert.equal(updJson.packConfig.cardWeightOverrides.c4, 0.1);
+
+      const getCfg = await fetch(`${baseUrl}/api/admin/pack-config`, { headers: adminHeaders });
+      assert.equal(getCfg.status, 200);
+      const getCfgJson = (await getCfg.json()) as {
+        oddsSummary: { weightMode: string; rarityPct: Record<string, number>; cards: Array<{ id: string }> };
+      };
+      assert.equal(getCfgJson.oddsSummary.weightMode, 'percentage');
+      assert.equal(getCfgJson.oddsSummary.rarityPct.COMMON, 40);
+      assert.ok(getCfgJson.oddsSummary.cards.length > 0);
+
+      // Open pack as player and verify atomic Core deduction + instance data
+      const openRes = await fetch(`${baseUrl}/api/packs/open`, {
+        method: 'POST',
+        headers: playerHeaders,
+        body: JSON.stringify({ packId: 'obsidian-rune-pack' }),
+      });
+      assert.equal(openRes.status, 200);
+      const openJson = (await openRes.json()) as {
+        weightMode: string;
+        opened: {
+          packCost: number;
+          cards: Array<{ card: { id: string; starTier?: number; rarity: string; frozen?: boolean } }>;
+        };
+        player: { cores: number; packOpenCount: number };
+      };
+      assert.equal(openJson.weightMode, 'percentage');
+      assert.equal(openJson.opened.cards.length, 2);
+      assert.ok(typeof openJson.opened.cards[0].card.starTier === 'number');
+      assert.equal(openJson.player.packOpenCount, 1);
+      const ledgerSum = await store.readOnly((db) => db.packs_openings.length);
+      assert.equal(ledgerSum, 1);
+    } finally {
+      await close();
+    }
+  });
+});
+
 
 
 

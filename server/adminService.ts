@@ -462,7 +462,7 @@ export function adminUpdatePackConfig(
   db: DatabaseState,
   actor: AdminActorContext,
   rawPayload: Record<string, unknown>,
-): AdminOpResult<{ packConfig: DynamicPackConfig }> {
+): AdminOpResult<{ packConfig: DynamicPackConfig; warnings?: string[] }> {
   const res = validatePackConfig(rawPayload, db.pack_config);
   if (!res.ok) {
     appendAdminAuditLog(db, {
@@ -493,7 +493,14 @@ export function adminUpdatePackConfig(
     result: 'SUCCESS',
   });
 
-  return { ok: true, status: 200, data: { packConfig: db.pack_config } };
+  return {
+    ok: true,
+    status: 200,
+    data: {
+      packConfig: db.pack_config,
+      ...(res.warnings && res.warnings.length > 0 ? { warnings: res.warnings } : {}),
+    },
+  };
 }
 
 export function adminUpsertScenario(

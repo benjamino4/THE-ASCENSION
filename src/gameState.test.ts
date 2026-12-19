@@ -959,3 +959,128 @@ test('Quick Edit Deck target-slot replacement keeps 5 unique instance IDs withou
   assert.equal(new Set(replaced.nextState.deckSlots.filter(Boolean)).size, 5);
 });
 
+test('Probability engine: 1000-roll distribution matches normalized rarity weights & per-card relative weights (1 vs 100) and percentage mode', async () => {
+  const {
+    computeNormalizedPackOdds,
+    rollCardFromProbabilityTable,
+    DEFAULT_PACK_CONFIG,
+    unsealObsidianPack,
+  } = await import('./gameState.ts');
+
+  const pool = [
+    {
+      id: 'rel-heavy',
+      name: 'Heavy Common',
+      rarity: 'COMMON' as const,
+      cost: 1,
+      power: 'ATK 4',
+      atk: 4,
+      def: 2,
+      hp: 10,
+      special: 'Pierce' as const,
+      packWeight: 100,
+      active: true,
+    },
+    {
+      id: 'rel-rare',
+      name: 'Light Common',
+      rarity: 'COMMON' as const,
+      cost: 1,
+      power: 'ATK 4',
+      atk: 4,
+      def: 2,
+      hp: 10,
+      special: 'Pierce' as const,
+      packWeight: 1,
+      active: true,
+    },
+    {
+      id: 'leg-card',
+      name: 'Apex Sovereign',
+      rarity: 'LEGENDARY' as const,
+      cost: 4,
+      power: 'ATK 9',
+      atk: 8,
+      def: 5,
+      hp: 15,
+      special: 'Double Attack' as const,
+      packWeight: 10,
+      active: true,
+    },
+  ];
+
+  const cfg = {
+    ...DEFAULT_PACK_CONFIG,
+    cardWeightMode: 'relative' as const,
+    rarityWeights: { COMMON: 80, RARE: 0, MYTHIC: 0, SHADOW: 0, LEGENDARY: 20 },
+  };
+  const summary = computeNormalizedPackOdds(pool, cfg);
+  assert.equal(summary.weightMode, 'relative');
+  assert.equal(summary.rarityPct.COMMON, 80);
+  assert.equal(summary.rarityPct.LEGENDARY, 20);
+
+  let heavyHits = 0;
+  let lightHits = 0;
+  let legHits = 0;
+  for (let i = 0; i < 1000; i += 1) {
+    const rolled = rollCardFromProbabilityTable({
+      seed: (i + 1) * 7919 + 31,
+      cardPool: pool,
+      packConfig: cfg,
+    });
+    assert.ok(rolled);
+    if (rolled.id === 'rel-heavy') heavyHits += 1;
+    else if (rolled.id === 'rel-rare') lightHits += 1;
+    else if (rolled.id === 'leg-card') legHits += 1;
+  }
+
+  assert.ok(legHits >= 150 && legHits <= 260, `Expected ~200 legendary hits, got ${legHits}`);
+  assert.ok(heavyHits > lightHits * 20, `Expected heavy (${heavyHits}) >> light (${lightHits})`);
+  assert.ok(lightHits >= 1 && lightHits <= 25, `Expected ~8 light hits, got ${lightHits}`);
+
+  // Percentage mode: 0.1% vs 99.9% within same rarity bucket
+  const pctCfg = {
+    ...DEFAULT_PACK_CONFIG,
+    cardWeightMode: 'percentage' as const,
+    rarityWeights: { COMMON: 100, RARE: 0, MYTHIC: 0, SHADOW: 0, LEGENDARY: 0 },
+    cardWeightOverrides: { 'rel-heavy': 99.9, 'rel-rare': 0.1 },
+  };
+  let pctHeavy = 0;
+  let pctLight = 0;
+  for (let i = 0; i < 1000; i += 1) {
+    const rolled = rollCardFromProbabilityTable({
+      seed: (i + 1) * 104729 + 7,
+      cardPool: pool.slice(0, 2),
+      packConfig: pctCfg,
+    });
+    if (rolled?.id === 'rel-heavy') pctHeavy += 1;
+    else if (rolled?.id === 'rel-rare') pctLight += 1;
+  }
+  assert.ok(pctHeavy >= 990, `Expected >=990 hits for 99.9%, got ${pctHeavy}`);
+  assert.ok(pctLight <= 10, `Expected <=10 hits for 0.1%, got ${pctLight}`);
+
+  // Skips exhausted / inactive / zero-weight cards & falls back deterministically
+  const soldOutPool = [
+    { ...pool[0], existingCount: 5, maxSupply: 5 }, // Sold out
+    { ...pool[1], active: false }, // Inactive
+    { ...pool[2], packWeight: 5 }, // Only eligible (LEGENDARY), even if COMMON bucket rolled
+  ];
+  const fallbackPick = rollCardFromProbabilityTable({
+    seed: 123456,
+    cardPool: soldOutPool,
+    packConfig: cfg,
+  });
+  assert.equal(fallbackPick?.id, 'leg-card');
+
+  // Fully exhausted pool aborts cleanly without deducting Cores
+  const allDead = soldOutPool.map((c) => ({ ...c, maxSupply: 1, existingCount: 1 }));
+  const emptyUnseal = unsealObsidianPack(
+    { ...INITIAL_PLAYER_STATE, cores: 100, packOpenCount: 3 },
+    { cost: 40, seed: 999, cardPool: allDead },
+  );
+  assert.equal(emptyUnseal.opened, null);
+  assert.equal(emptyUnseal.nextState.cores, 100);
+  assert.ok(emptyUnseal.error?.includes('exhausted'));
+});
+
+

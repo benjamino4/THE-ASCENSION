@@ -73,6 +73,7 @@ import {
   RANK_TIERS,
   SKILL_ICON_MOTIFS,
   STORE_CATALOG,
+  computeNormalizedPackOdds,
   formatSkillCooldownDuration,
   getSkillEffectSummary,
   type CardRarity,
@@ -2934,10 +2935,20 @@ export async function handleTelegramWebhookUpdate(opts: {
       // ---- PACK CONFIG BUTTON PRESETS ----
       if (data === 'menu:packconfig') {
         const p = db.pack_config;
+        const odds = computeNormalizedPackOdds(Object.values(db.global_cards), p);
+        const modeLabel = odds.weightMode === 'percentage' ? 'Percentage (0.1%-100%)' : 'Relative (Normalized • Rec.)';
+        const sampleCards = odds.cards.slice(0, 6).map(
+          (c) => `• ${c.name.slice(0, 18)} (${c.rarity[0]}): w=${c.rawWeight} → ${c.overallPct}%`,
+        );
+        const warnText = odds.warnings.length > 0 ? `\n⚠️ ${odds.warnings[0]}` : '';
         reply(
-          `PACK CONFIG\nPrice: ${p.packPrice} Cores · Holo Odds: ${p.holoUnlockOddsPct}%\nOdds: C ${p.rarityWeights.COMMON}% / R ${p.rarityWeights.RARE}% / M ${p.rarityWeights.MYTHIC}% / S ${p.rarityWeights.SHADOW}% / L ${p.rarityWeights.LEGENDARY}%`,
+          `PACK CONFIG\nPrice: ${p.packPrice} Cores · Holo: ${p.holoUnlockOddsPct}%\nWeight Mode: ${modeLabel}\nRarity %: C ${odds.rarityPct.COMMON}% (${odds.eligibleCounts.COMMON}) / R ${odds.rarityPct.RARE}% (${odds.eligibleCounts.RARE}) / M ${odds.rarityPct.MYTHIC}% (${odds.eligibleCounts.MYTHIC}) / S ${odds.rarityPct.SHADOW}% (${odds.eligibleCounts.SHADOW}) / L ${odds.rarityPct.LEGENDARY}% (${odds.eligibleCounts.LEGENDARY})${sampleCards.length ? `\n\nTop Pool Odds:\n${sampleCards.join('\n')}` : ''}${warnText}`,
           withNav(
             [
+              [
+                btn(`${odds.weightMode === 'relative' ? '✅ ' : ''}Mode: Relative`, 'pk:m:rel'),
+                btn(`${odds.weightMode === 'percentage' ? '✅ ' : ''}Mode: % (0.1-100)`, 'pk:m:pct'),
+              ],
               [btn('Price 25', 'pk:p:25'), btn('Price 40', 'pk:p:40'), btn('Price 60', 'pk:p:60')],
               [btn('Holo 15%', 'pk:h:15'), btn('Holo 30%', 'pk:h:30')],
               [btn('Standard Odds', 'pk:o:std'), btn('Mythic Festival', 'pk:o:fest')],
@@ -2950,7 +2961,7 @@ export async function handleTelegramWebhookUpdate(opts: {
       }
       if (data === 'pk:rst') {
         reply(
-          '⚠️ CONFIRM RESET PACK CONFIG\nRestore default pack price (40 Cores), holo odds & rarity weights?',
+          '⚠️ CONFIRM RESET PACK CONFIG\nRestore default pack price (40 Cores), relative weight mode, holo odds & rarity weights?',
           withNav([[btn('🗑️ Confirm Reset Pack Defaults', 'pk:rsk')]], { back: 'menu:packconfig' }),
         );
         return;
@@ -2958,12 +2969,13 @@ export async function handleTelegramWebhookUpdate(opts: {
       if (data === 'pk:rsk') {
         const res = adminUpdatePackConfig(db, actor, {
           packPrice: DEFAULT_PACK_CONFIG.packPrice,
+          cardWeightMode: DEFAULT_PACK_CONFIG.cardWeightMode,
           holoUnlockOddsPct: DEFAULT_PACK_CONFIG.holoUnlockOddsPct,
           rarityWeights: { ...DEFAULT_PACK_CONFIG.rarityWeights },
         });
         reply(
           res.ok
-            ? `Pack Config reset to defaults (logged)! Price: ${res.data!.packConfig.packPrice} Cores`
+            ? `Pack Config reset to defaults (logged)! Price: ${res.data!.packConfig.packPrice} Cores · Mode: ${res.data!.packConfig.cardWeightMode}`
             : `Reset failed: ${res.error}`,
           buildAdminMainMenu(),
         );
@@ -2976,13 +2988,16 @@ export async function handleTelegramWebhookUpdate(opts: {
             ? { packPrice: Number(val) }
             : kind === 'h'
               ? { holoUnlockOddsPct: Number(val) }
-              : val === 'fest'
-                ? { rarityWeights: { COMMON: 30, RARE: 30, MYTHIC: 20, SHADOW: 10, LEGENDARY: 10 } }
-                : { rarityWeights: { COMMON: 45, RARE: 30, MYTHIC: 13, SHADOW: 7, LEGENDARY: 5 } };
+              : kind === 'm'
+                ? { cardWeightMode: val === 'pct' ? 'percentage' : 'relative' }
+                : val === 'fest'
+                  ? { rarityWeights: { COMMON: 30, RARE: 30, MYTHIC: 20, SHADOW: 10, LEGENDARY: 10 } }
+                  : { rarityWeights: { COMMON: 45, RARE: 30, MYTHIC: 13, SHADOW: 7, LEGENDARY: 5 } };
         const res = adminUpdatePackConfig(db, actor, patch);
+        const warnLine = res.ok && res.data?.warnings?.length ? `\n⚠️ ${res.data.warnings[0]}` : '';
         reply(
           res.ok
-            ? `Pack Config Updated!\nPrice: ${res.data!.packConfig.packPrice} Cores · Holo: ${res.data!.packConfig.holoUnlockOddsPct}%`
+            ? `Pack Config Updated!\nPrice: ${res.data!.packConfig.packPrice} Cores · Mode: ${res.data!.packConfig.cardWeightMode ?? 'relative'} · Holo: ${res.data!.packConfig.holoUnlockOddsPct}%${warnLine}`
             : `Pack Config rejected: ${res.error}`,
           buildAdminMainMenu(),
         );
@@ -3553,9 +3568,10 @@ export async function handleTelegramWebhookUpdate(opts: {
         const jsonPayload = tryParseJsonTail(restStr);
         if (jsonPayload) {
           const res = adminUpdatePackConfig(db, actor, jsonPayload);
+          const warnLine = res.ok && res.data?.warnings?.length ? `\n⚠️ ${res.data.warnings.join(' | ')}` : '';
           reply(
             res.ok
-              ? `Pack Config updated: Price ${res.data!.packConfig.packPrice} Cores · Odds ${JSON.stringify(res.data!.packConfig.rarityWeights)}`
+              ? `Pack Config updated (${res.data!.packConfig.cardWeightMode ?? 'relative'}): Price ${res.data!.packConfig.packPrice} Cores · Odds ${JSON.stringify(res.data!.packConfig.rarityWeights)}${warnLine}`
               : `Pack Config rejected: ${res.error}`,
           );
           return;
@@ -3563,29 +3579,33 @@ export async function handleTelegramWebhookUpdate(opts: {
         const kvs = parseInlineKeyValues(restTokens);
         if (Object.keys(kvs).length > 0) {
           const rw = { ...db.pack_config.rarityWeights };
-          if (kvs.COMMON) rw.COMMON = Number(kvs.COMMON);
-          if (kvs.RARE) rw.RARE = Number(kvs.RARE);
-          if (kvs.MYTHIC) rw.MYTHIC = Number(kvs.MYTHIC);
-          if (kvs.SHADOW) rw.SHADOW = Number(kvs.SHADOW);
-          if (kvs.LEGENDARY) rw.LEGENDARY = Number(kvs.LEGENDARY);
+          if (kvs.COMMON !== undefined) rw.COMMON = Number(kvs.COMMON);
+          if (kvs.RARE !== undefined) rw.RARE = Number(kvs.RARE);
+          if (kvs.MYTHIC !== undefined) rw.MYTHIC = Number(kvs.MYTHIC);
+          if (kvs.SHADOW !== undefined) rw.SHADOW = Number(kvs.SHADOW);
+          if (kvs.LEGENDARY !== undefined) rw.LEGENDARY = Number(kvs.LEGENDARY);
           const overrides: Record<string, number> = {};
-          if (kvs.cardId && kvs.weight) overrides[kvs.cardId] = Number(kvs.weight);
+          if (kvs.cardId && kvs.weight !== undefined) overrides[kvs.cardId] = Number(kvs.weight);
           const res = adminUpdatePackConfig(db, actor, {
             ...(kvs.price ? { packPrice: Number(kvs.price) } : {}),
             ...(kvs.holo ? { holoUnlockOddsPct: Number(kvs.holo) } : {}),
+            ...(kvs.mode ? { cardWeightMode: kvs.mode === 'percentage' || kvs.mode === 'pct' ? 'percentage' : 'relative' } : {}),
+            ...(kvs.adminOverride === 'true' ? { adminOverride: true } : {}),
             rarityWeights: rw,
             ...(Object.keys(overrides).length > 0 ? { cardWeightOverrides: overrides } : {}),
           });
+          const warnLine = res.ok && res.data?.warnings?.length ? `\n⚠️ ${res.data.warnings.join(' | ')}` : '';
           reply(
             res.ok
-              ? `Pack Config updated: Price ${res.data!.packConfig.packPrice} Cores · Odds ${JSON.stringify(res.data!.packConfig.rarityWeights)}`
+              ? `Pack Config updated (${res.data!.packConfig.cardWeightMode ?? 'relative'}): Price ${res.data!.packConfig.packPrice} Cores · Odds ${JSON.stringify(res.data!.packConfig.rarityWeights)}${warnLine}`
               : `Pack Config rejected: ${res.error}`,
           );
           return;
         }
         const p = db.pack_config;
+        const odds = computeNormalizedPackOdds(Object.values(db.global_cards), p);
         reply(
-          `PACK CONFIG\nPrice: ${p.packPrice} Cores · Cards/Pack: ${p.cardsPerPack} · Holo Odds: ${p.holoUnlockOddsPct}%\nRarity Weights: ${JSON.stringify(p.rarityWeights)}`,
+          `PACK CONFIG\nPrice: ${p.packPrice} Cores · Cards/Pack: ${p.cardsPerPack} · Mode: ${odds.weightMode}\nNormalized Rarity %: ${JSON.stringify(odds.rarityPct)}\nWarnings: ${odds.warnings.join('; ') || 'None'}`,
           buildAdminMainMenu(),
         );
         return;

@@ -4127,7 +4127,9 @@ html[data-perf-mode="lite"] .lca-twitch,
 html[data-perf-mode="lite"] .lca-mouth-a,
 html[data-perf-mode="lite"] .animate-lobby-orbit,
 html[data-perf-mode="lite"] .animate-sigil-spin,
-html[data-perf-mode="lite"] .animate-sigil-spin-reverse {
+html[data-perf-mode="lite"] .animate-sigil-spin-reverse,
+html[data-perf-mode="lite"] .animate-mail-caustic,
+html[data-perf-mode="lite"] .animate-mail-unread-dot {
   animation: none !important;
 }
 html[data-perf-mode="lite"] .animate-totem-ripple-2,
@@ -4136,6 +4138,147 @@ html[data-perf-mode="lite"] .sw-shards-out,
 html[data-perf-mode="lite"] .sw-shards-rise {
   display: none !important;
 }
+
+/* Pack Opener 3D Card Flip & Progress Ring (pure transform + opacity) */
+.pack-card-3d {
+  perspective: 900px;
+}
+.pack-card-3d-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.pack-card-3d-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+.pack-card-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.pack-card-face-front {
+  transform: rotateY(180deg);
+}
+.animate-pack-cards-rise {
+  will-change: transform, opacity;
+  animation: packCardsRise 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.animate-pack-ring-spin {
+  will-change: transform;
+  animation: sigilSpin 950ms linear infinite;
+}
+
+/* True iOS Liquid-Glass Stacked Mailbox Animations (GPU-only transform + opacity, zero blur) */
+@keyframes mailStackSpringIn {
+  0% {
+    transform: translate3d(0, 18px, 0) scale(0.95);
+    opacity: 0;
+  }
+  65% {
+    transform: translate3d(0, -3px, 0) scale(1.015);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+@keyframes mailGlossSweep {
+  0% {
+    transform: translate3d(-115%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(145%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+@keyframes mailDismissUpLeft {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-34px, -68px, 0) rotate(-2deg) scale(0.94);
+    opacity: 0;
+  }
+}
+@keyframes mailUnreadPulse {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+}
+@keyframes mailRippleRing {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+@keyframes mailCausticFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.24;
+  }
+  50% {
+    transform: translate3d(18px, -10px, 0) scale(1.08);
+    opacity: 0.34;
+  }
+}
+
+.animate-mail-stack-spring {
+  will-change: transform, opacity;
+  animation: mailStackSpringIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-mail-gloss-sweep {
+  will-change: transform, opacity;
+  animation: mailGlossSweep 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-mail-dismiss {
+  will-change: transform, opacity;
+  animation: mailDismissUpLeft 260ms cubic-bezier(0.32, 0, 0.67, 0) forwards;
+}
+.animate-mail-unread-dot {
+  will-change: transform, opacity;
+  animation: mailUnreadPulse 1.8s ease-in-out infinite;
+}
+.animate-mail-ripple {
+  will-change: transform, opacity;
+  animation: mailRippleRing 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-mail-caustic {
+  will-change: transform, opacity;
+  animation: mailCausticFloat 9s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-mail-caustic,
+  .animate-mail-unread-dot,
+  .animate-pack-ring-spin {
+    animation: none !important;
+  }
+  .pack-card-3d-inner {
+    transition-duration: 80ms;
+  }
+}
+
 
 
 
