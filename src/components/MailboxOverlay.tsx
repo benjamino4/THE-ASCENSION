@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { MailboxCardPreview, MailboxNotification } from '../gameState';
 import { CloseRuneIcon, MailboxEnvelopeIcon } from '../icons';
 import { CardVectorIllustration } from './CardIllustrations';
+import { LiquidGlassOverlay, useEdgeSwipeBack } from './LiquidGlassSurface';
 import { RpgCard } from './RpgCard';
 
 interface MailboxOverlayProps {
@@ -108,6 +109,14 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
       timerRefs.current = [];
     };
   }, [open]);
+
+  const swipeHandlers = useEdgeSwipeBack(
+    () => {
+      if (previewCard) setPreviewCard(null);
+      else onClose();
+    },
+    open,
+  );
 
   if (!open) return null;
 
@@ -253,7 +262,13 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
           pointerEvents: isStacked && !isFrontCard ? 'none' : 'auto',
         }}
       >
-        <div className="flex items-start justify-between gap-2.5">
+        <LiquidGlassOverlay
+          tone={item.read ? 'warm' : 'gold'}
+          compact
+          showCaustic={!isStacked || isFrontCard}
+          roundedClass="rounded-[24px]"
+        />
+        <div className="relative z-10 flex items-start justify-between gap-2.5">
           <div className="flex items-start gap-2.5 min-w-0 flex-1">
             {item.cardPreview && (
               <div className="w-11 h-12 rounded-xl overflow-hidden border border-[#F5B94A]/70 bg-[#16121A] shrink-0">
@@ -297,17 +312,17 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
           </div>
         </div>
 
-        <p className="text-[13px] font-medium text-white/80 leading-snug">
+        <p className="relative z-10 text-[13px] font-medium text-white/80 leading-snug">
           {item.message}
         </p>
 
         {item.details && (
-          <p className="text-[11px] font-bold text-[#F5B94A] bg-[#16121A] rounded-2xl px-3 py-1.5 border border-white/10">
+          <p className="relative z-10 lg-well text-[11px] font-bold text-[#F5B94A] rounded-2xl px-3 py-1.5 border border-white/10">
             {item.details}
           </p>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-0.5">
+        <div className="relative z-10 flex items-center justify-end gap-2 pt-0.5">
           {item.cardPreview && (
             <button
               type="button"
@@ -316,10 +331,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 e.stopPropagation();
                 setPreviewCard(item.cardPreview ?? null);
               }}
-              className="rounded-full px-3.5 py-1 bg-[#221A2A] border border-[#F5B94A]/70 text-[11px] font-extrabold text-[#FFD479] cursor-pointer active:scale-95 transition-transform"
-              style={{
-                boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.34), 0 2px 0 #100C14',
-              }}
+              className="apple-btn-press apple-cta-sheen df-mini-well rounded-full min-h-[34px] px-3.5 py-1 border border-[#F5B94A]/70 text-[11px] font-extrabold text-[#FFD479] cursor-pointer"
             >
               View Card
             </button>
@@ -332,10 +344,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 e.stopPropagation();
                 triggerSingleCardDismiss(item);
               }}
-              className="apple-cta-green rounded-full px-3.5 py-1 text-[11px] font-extrabold cursor-pointer active:scale-95 transition-transform"
-              style={{
-                boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.42), 0 2px 0 #100C14',
-              }}
+              className="apple-cta-green apple-cta-sheen apple-btn-press rounded-full min-h-[34px] px-3.5 py-1 text-[11px] font-extrabold cursor-pointer"
             >
               Mark Read
             </button>
@@ -353,18 +362,20 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
       aria-modal="true"
       aria-label="Ascended Mailbox"
       data-testid="mailbox-overlay"
+      {...swipeHandlers}
       className="absolute inset-0 z-50 bg-[#141117]/92 flex items-center justify-center p-3.5 animate-window-enter select-none"
       onClick={onClose}
     >
-      {/* Pure 2D Apple-Premium Stacked Wallet Sheet (ZERO blur, ZERO backdrop-filter) */}
+      {/* Pure 2D 8-Layer Liquid Glass Stacked Wallet Sheet (ZERO blur, ZERO backdrop-filter) */}
       <div
         className="apple-card relative w-full max-w-[376px] max-h-[86dvh] rounded-[28px] overflow-hidden flex flex-col p-4"
         onClick={(e) => e.stopPropagation()}
       >
+        <LiquidGlassOverlay tone="gold" showSecondaryCaustic roundedClass="rounded-[28px]" />
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10 shrink-0">
+        <div className="relative z-10 flex items-center justify-between gap-2 pb-3 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-[#16121A] border border-white/12 flex items-center justify-center shrink-0">
+            <div className="df-mini-well w-10 h-10 rounded-2xl border border-white/14 flex items-center justify-center shrink-0">
               <MailboxEnvelopeIcon unread={unreadCount > 0} className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -378,7 +389,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                   </span>
                 )}
               </div>
-              <p className="text-[11px] font-medium text-white/55 tabular-nums">
+              <p className="text-[11px] font-medium text-white/60 tabular-nums">
                 {unreadCount > 0
                   ? `${unreadCount} unread dispatch${unreadCount === 1 ? '' : 'es'}`
                   : `${sorted.length} saved message${sorted.length === 1 ? '' : 's'}`}
@@ -391,21 +402,21 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             data-testid="mailbox-close-btn"
             aria-label="Close Mailbox"
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-[#16121A] border border-white/12 flex items-center justify-center cursor-pointer active:scale-90 transition-transform shrink-0"
+            className="apple-btn-press df-mini-well w-11 h-11 min-w-[44px] min-h-[44px] -mr-1.5 rounded-full border border-white/16 flex items-center justify-center cursor-pointer shrink-0"
           >
-            <CloseRuneIcon className="w-4.5 h-4.5" />
+            <CloseRuneIcon className="w-5 h-5" />
           </button>
         </div>
 
         {/* Action Strip */}
-        <div className="flex items-center justify-between gap-2 py-2.5 shrink-0">
+        <div className="relative z-10 flex items-center justify-between gap-2 py-2.5 shrink-0">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               data-testid="mailbox-refresh-btn"
               disabled={loading || pullRefreshing}
               onClick={triggerRefreshWithRipple}
-              className="rounded-full px-3 py-1 bg-[#16121A] border border-white/12 text-[11px] font-bold text-[#2BE0C8] cursor-pointer active:scale-95 transition-transform disabled:opacity-50"
+              className="apple-btn-press df-mini-well rounded-full min-h-[34px] px-3 py-1 border border-white/14 text-[11px] font-bold text-[#2BE0C8] cursor-pointer disabled:opacity-50"
             >
               {loading || pullRefreshing ? 'Syncing...' : 'Refresh'}
             </button>
@@ -414,7 +425,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 type="button"
                 data-testid="mailbox-toggle-stack-btn"
                 onClick={() => setExpanded((v) => !v)}
-                className="rounded-full px-3 py-1 bg-[#16121A] border border-white/12 text-[11px] font-bold text-[#FFF6E9] cursor-pointer active:scale-95 transition-transform"
+                className="apple-btn-press df-mini-well rounded-full min-h-[34px] px-3 py-1 border border-white/14 text-[11px] font-bold text-[#FFF6E9] cursor-pointer"
               >
                 {expanded ? 'Stack' : `Fan (${sorted.length})`}
               </button>
@@ -426,7 +437,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             data-testid="mailbox-mark-all-btn"
             disabled={unreadCount === 0}
             onClick={handleMarkAllAnimated}
-            className="apple-cta-green rounded-full px-3.5 py-1 text-[11px] font-extrabold cursor-pointer active:scale-95 transition-transform disabled:opacity-40"
+            className="apple-cta-green apple-cta-sheen apple-btn-press rounded-full min-h-[34px] px-3.5 py-1 text-[11px] font-extrabold cursor-pointer disabled:opacity-40"
           >
             Mark All Read
           </button>
@@ -514,7 +525,8 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             className="apple-card relative overflow-hidden rounded-[28px] p-4 flex flex-col items-center gap-3 max-w-[314px] w-full animate-mail-stack-spring"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-full flex items-center justify-between gap-2">
+            <LiquidGlassOverlay tone="gold" roundedClass="rounded-[28px]" />
+            <div className="relative z-10 w-full flex items-center justify-between gap-2">
               <span className="rounded-full px-3 py-0.5 bg-[#F5B94A] text-[10px] font-extrabold text-[#1A1104] uppercase">
                 New Card Release
               </span>
@@ -522,14 +534,14 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 type="button"
                 aria-label="Close Card Preview"
                 onClick={() => setPreviewCard(null)}
-                className="w-8 h-8 rounded-full bg-[#16121A] border border-white/12 flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+                className="apple-btn-press df-mini-well w-10 h-10 min-w-[44px] min-h-[44px] -mr-1 rounded-full border border-white/16 flex items-center justify-center cursor-pointer"
               >
                 <CloseRuneIcon className="w-4.5 h-4.5" />
               </button>
             </div>
 
             <div
-              className="relative w-full py-2 flex items-center justify-center rounded-2xl"
+              className="relative z-10 w-full py-2 flex items-center justify-center rounded-2xl"
               style={{
                 background:
                   'radial-gradient(circle at 50% 50%, rgba(245,185,74,0.18) 0%, rgba(35,28,42,0.5) 60%, transparent 100%)',
@@ -555,12 +567,12 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             </div>
 
             {previewCard.effectSummary && (
-              <p className="w-full rounded-xl bg-[#16121A]/90 border border-[#F5B94A]/30 px-3 py-1.5 text-[11px] font-bold text-[#FFD479] text-center">
+              <p className="relative z-10 lg-well w-full rounded-xl border border-[#F5B94A]/30 px-3 py-1.5 text-[11px] font-bold text-[#FFD479] text-center">
                 {previewCard.effectSummary}
               </p>
             )}
 
-            <p className="text-[12px] font-semibold text-white/65 text-center">
+            <p className="relative z-10 text-[12px] font-semibold text-white/70 text-center">
               {previewCard.rarity} · {previewCard.special} · Card HP {previewCard.hp} · Supply{' '}
               <span className="text-[#F5B94A] tabular-nums">
                 {previewCard.existingCount ?? 0} / {previewCard.maxSupply ?? '∞'}
@@ -570,10 +582,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             <button
               type="button"
               onClick={() => setPreviewCard(null)}
-              className="w-full h-10 rounded-full bg-[#221A2A] border border-white/16 text-[12px] font-extrabold text-[#FFF6E9] cursor-pointer active:scale-95 transition-transform"
-              style={{
-                boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.28), 0 2px 0 #100C14',
-              }}
+              className="relative z-10 apple-btn-press df-mini-well w-full min-h-[44px] h-11 rounded-full border border-white/18 text-[12px] font-extrabold text-[#FFF6E9] cursor-pointer"
             >
               Close Preview
             </button>

@@ -17,6 +17,7 @@ import {
   CoreCoinIcon,
   RarityBurstSvg,
 } from '../icons';
+import { LiquidGlassOverlay, useEdgeSwipeBack } from './LiquidGlassSurface';
 import { RpgCard } from './RpgCard';
 
 type PackStage = 'idle' | 'requesting' | 'tearing' | 'deal' | 'flipping' | 'revealed' | 'summary';
@@ -391,10 +392,9 @@ const ObsidianRunePackGraphic: React.FC<{
           <path
             d="M24,108 L58,104 L88,116 L122,98 L156,118 L184,102 L220,108"
             stroke="#F26B7A"
-            strokeOpacity="0.6"
-            strokeWidth="4.2"
+            strokeOpacity="0.48"
+            strokeWidth="4"
             strokeLinejoin="round"
-            style={{ mixBlendMode: 'screen' }}
           />
         )}
 
@@ -663,6 +663,7 @@ export const PackOpenerView: React.FC<{
     (stage === 'deal' || stage === 'flipping' || stage === 'revealed' || stage === 'summary') &&
     Boolean(opened);
   const displayPackPrice = opened?.packCost ?? PACK_COST;
+  const swipeHandlers = useEdgeSwipeBack(handleClose, stage === 'idle' || stage === 'summary');
 
   return (
     <div
@@ -672,11 +673,13 @@ export const PackOpenerView: React.FC<{
       data-testid="pack-opener-screen"
       data-engine="pure-svg-2d"
       data-pack-stage={stage}
+      {...swipeHandlers}
       className="realm-abyssal-rift rpg-contain absolute inset-0 bottom-[64px] z-40 flex flex-col justify-between overflow-hidden animate-window-enter select-none"
     >
-      {/* Top Apple Collectible Header */}
-      <header className="shrink-0 mx-3.5 mt-3 apple-card rounded-[26px] px-4 py-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+      {/* Top Collectible Liquid Glass Header */}
+      <header className="relative overflow-hidden shrink-0 mx-3.5 mt-3 apple-card rounded-[26px] px-4 py-2 flex items-center justify-between gap-2">
+        <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-[26px]" />
+        <div className="relative z-10 flex items-center gap-2 min-w-0">
           <span
             className="w-2.5 h-2.5 rotate-45 bg-[#F5B94A] border border-[#FFF6E9] shrink-0"
             aria-hidden="true"
@@ -686,8 +689,8 @@ export const PackOpenerView: React.FC<{
           </span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="h-8 px-3 rounded-full bg-[#16121A] border border-white/12 flex items-center gap-1.5">
+        <div className="relative z-10 flex items-center gap-2 shrink-0">
+          <div className="df-mini-well h-8 px-3 rounded-full border border-white/14 flex items-center gap-1.5">
             <CoreCoinIcon className="w-4 h-4 shrink-0" />
             <span data-testid="pack-cores-balance" className="text-[12px] font-extrabold text-[#FFF6E9] tabular-nums">
               {player.cores}
@@ -703,9 +706,9 @@ export const PackOpenerView: React.FC<{
               }
               handleClose();
             }}
-            className="w-8 h-8 rounded-full bg-[#16121A] border border-white/12 flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+            className="apple-btn-press df-mini-well w-11 h-11 min-w-[44px] min-h-[44px] -mr-2 rounded-full border border-white/16 flex items-center justify-center cursor-pointer"
           >
-            <CloseRuneIcon className="w-4.5 h-4.5" />
+            <CloseRuneIcon className="w-5 h-5" />
           </button>
         </div>
       </header>
@@ -777,9 +780,10 @@ export const PackOpenerView: React.FC<{
 
             {stage === 'requesting' && (
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2">
-                <div className="rounded-[22px] bg-[#231C2A] border border-[#FFD479]/65 px-4 py-3 flex flex-col items-center gap-1.5 shadow-[4px_6px_0_rgba(12,8,16,0.9)]">
+                <div className="apple-card relative overflow-hidden rounded-[22px] border border-[#FFD479]/65 px-4 py-3 flex flex-col items-center gap-1.5">
+                  <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-[22px]" />
                   <SculptedProgressRingSvg />
-                  <span className="text-[10px] font-black tracking-[0.16em] text-[#FFF6E9] uppercase">
+                  <span className="relative z-10 text-[10px] font-black tracking-[0.16em] text-[#FFF6E9] uppercase">
                     Unsealing...
                   </span>
                 </div>
@@ -968,11 +972,12 @@ export const PackOpenerView: React.FC<{
               onClick={() => {
                 void handleUnsealPack();
               }}
-              className={`df-scenario-slab w-full h-12 rounded-full flex items-center justify-center gap-2 text-[14px] font-extrabold cursor-pointer active:scale-[0.98] transition-transform disabled:opacity-65 ${
+              className={`df-scenario-slab apple-cta-sheen apple-btn-press relative overflow-hidden w-full min-h-[46px] h-12 rounded-full flex items-center justify-center gap-2 text-[14px] font-extrabold cursor-pointer disabled:opacity-65 ${
                 player.cores < displayPackPrice ? 'opacity-60' : ''
               }`}
             >
-              <span>
+              <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-full" />
+              <span className="relative z-10">
                 {stage === 'requesting'
                   ? 'Contacting Vault...'
                   : `Unseal Pack (${displayPackPrice} Cores)`}
@@ -983,10 +988,11 @@ export const PackOpenerView: React.FC<{
               type="button"
               data-testid="pack-view-deck-btn"
               onClick={onOpenDeck}
-              className="apple-card rounded-full h-10 px-4 flex items-center justify-between text-[12px] font-bold text-[#FFF6E9] cursor-pointer active:scale-[0.99]"
+              className="apple-card apple-btn-press relative overflow-hidden rounded-full min-h-[42px] h-10.5 px-4 flex items-center justify-between text-[12px] font-bold text-[#FFF6E9] cursor-pointer"
             >
-              <span>View Deck</span>
-              <span className="text-white/55 tabular-nums">{player.deck.length} Cards</span>
+              <LiquidGlassOverlay tone="warm" compact showCaustic={false} roundedClass="rounded-full" />
+              <span className="relative z-10">View Deck</span>
+              <span className="relative z-10 text-white/60 tabular-nums">{player.deck.length} Cards</span>
             </button>
           </>
         )}
@@ -1001,8 +1007,9 @@ export const PackOpenerView: React.FC<{
 
         {(stage === 'deal' || stage === 'flipping' || stage === 'revealed') && (
           <div className="h-[92px] flex items-center justify-center">
-            <div className="apple-card rounded-full w-full py-3 px-4 text-center">
-              <p className="text-[12px] font-bold text-[#FFF6E9]">
+            <div className="apple-card relative overflow-hidden rounded-full w-full py-3 px-4 text-center">
+              <LiquidGlassOverlay tone="violet" compact showCaustic={false} roundedClass="rounded-full" />
+              <p className="relative z-10 text-[12px] font-bold text-[#FFF6E9]">
                 {flipped[0] && flipped[1]
                   ? 'Both vessels unsealed — finalizing transfer...'
                   : `Tap each face-down vessel to break its ward (${Number(flipped[0]) + Number(flipped[1])}/2)`}
@@ -1013,13 +1020,14 @@ export const PackOpenerView: React.FC<{
 
         {stage === 'summary' && opened && (
           <div data-testid="pack-stage-summary" className="flex flex-col gap-2">
-            <div className="apple-card rounded-2xl px-4 py-2.5 flex items-center justify-between text-[12px] font-bold">
-              <span className="text-[#FFF6E9]">
+            <div className="apple-card relative overflow-hidden rounded-2xl px-4 py-2.5 flex items-center justify-between text-[12px] font-bold">
+              <LiquidGlassOverlay tone="emerald" compact showCaustic={false} roundedClass="rounded-2xl" />
+              <span className="relative z-10 text-[#FFF6E9]">
                 {opened.totalDuplicateCores > 0
                   ? `2 Cards Added · Duplicates: +${opened.totalDuplicateCores} Cores`
                   : '2 New Cards Added to Arsenal'}
               </span>
-              <span className="text-[#F5B94A] tabular-nums">{player.deck.length} Total</span>
+              <span className="relative z-10 text-[#F5B94A] tabular-nums">{player.deck.length} Total</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -1030,12 +1038,13 @@ export const PackOpenerView: React.FC<{
                 onClick={() => {
                   void handleUnsealPack();
                 }}
-                className={`df-scenario-slab h-10 rounded-full px-3 flex items-center justify-center gap-1.5 text-[11.5px] font-extrabold cursor-pointer active:scale-[0.98] ${
+                className={`df-scenario-slab apple-cta-sheen apple-btn-press relative overflow-hidden min-h-[42px] h-10.5 rounded-full px-3 flex items-center justify-center gap-1.5 text-[11.5px] font-extrabold cursor-pointer ${
                   player.cores < displayPackPrice ? 'opacity-60' : ''
                 }`}
               >
-                <CoreCoinIcon className="w-3.5 h-3.5 shrink-0" />
-                <span>Open Another ({displayPackPrice})</span>
+                <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-full" />
+                <CoreCoinIcon className="relative z-10 w-3.5 h-3.5 shrink-0" />
+                <span className="relative z-10">Open Another ({displayPackPrice})</span>
               </button>
 
               <button
@@ -1043,7 +1052,7 @@ export const PackOpenerView: React.FC<{
                 data-testid="collect-all-btn"
                 disabled={collecting}
                 onClick={handleCollectAll}
-                className="apple-cta-green h-10 rounded-full px-3 flex items-center justify-center text-[11.5px] font-extrabold cursor-pointer active:scale-[0.98]"
+                className="apple-cta-green apple-cta-sheen apple-btn-press min-h-[42px] h-10.5 rounded-full px-3 flex items-center justify-center text-[11.5px] font-extrabold cursor-pointer"
               >
                 <span>{collecting ? 'Storing...' : 'Collect All'}</span>
               </button>
@@ -1054,10 +1063,11 @@ export const PackOpenerView: React.FC<{
               data-testid="pack-summary-view-deck-btn"
               disabled={collecting}
               onClick={onOpenDeck}
-              className="apple-card h-9 rounded-full px-4 flex items-center justify-between text-[11.5px] font-bold text-[#FFF6E9] cursor-pointer active:scale-[0.99]"
+              className="apple-card apple-btn-press relative overflow-hidden min-h-[40px] h-10 rounded-full px-4 flex items-center justify-between text-[11.5px] font-bold text-[#FFF6E9] cursor-pointer"
             >
-              <span>View Deck</span>
-              <span className="text-[#2BE0C8] tabular-nums">{player.deck.length} Cards →</span>
+              <LiquidGlassOverlay tone="warm" compact showCaustic={false} roundedClass="rounded-full" />
+              <span className="relative z-10">View Deck</span>
+              <span className="relative z-10 text-[#2BE0C8] tabular-nums">{player.deck.length} Cards →</span>
             </button>
           </div>
         )}

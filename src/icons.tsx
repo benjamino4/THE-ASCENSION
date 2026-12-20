@@ -481,16 +481,16 @@ export const ArenaDuelEmblem: React.FC<IconProps> = ({ className = 'w-9 h-9' }) 
 export const ArenaShieldSwordsIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
     <path
-      d="M16 4.5C11.8 6.4 7.8 6.6 5.2 5.6L6.2 16.2C7.2 22.2 10.8 26.4 16 29.2C21.2 26.4 24.8 22.2 25.8 16.2L26.8 5.6C24.2 6.6 20.2 6.4 16 4.5Z"
+      d="M16 4.2C11.8 6.2 7.8 6.4 5.2 5.4L6.2 16.2C7.2 22.4 10.8 26.6 16 29.4C21.2 26.6 24.8 22.4 25.8 16.2L26.8 5.4C24.2 6.4 20.2 6.2 16 4.2Z"
       fill="currentColor"
-      fillOpacity="0.22"
+      fillOpacity="0.28"
       stroke="currentColor"
-      strokeWidth="2.2"
+      strokeWidth="2.5"
       strokeLinejoin="round"
     />
-    <path d="M5.5 4.5L23.5 22.5M19.5 24.5L25.5 18.5M22 22L27 27" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" />
-    <path d="M26.5 4.5L8.5 22.5M12.5 24.5L6.5 18.5M10 22L5 27" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" />
-    <circle cx="16" cy="15.5" r="2.6" fill="currentColor" />
+    <path d="M5.5 4.5L23.5 22.5M19.5 24.5L25.5 18.5M22 22L27 27" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <path d="M26.5 4.5L8.5 22.5M12.5 24.5L6.5 18.5M10 22L5 27" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <circle cx="16" cy="15.5" r="2.8" fill="currentColor" />
   </svg>
 );
 
@@ -700,13 +700,13 @@ export const QuestsBurningScrollEmblem: React.FC<IconProps> = ({ className = 'w-
 
 export const BaseCitadelIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
-    <path d="M4 23.5H24" stroke="#141117" strokeWidth="3.6" strokeLinecap="round" />
-    <path d="M4 23H24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-    <path d="M6.5 22V11L9 8.5V6L11.5 8V12.5H9" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round" />
-    <path d="M21.5 22V11L19 8.5V6L16.5 8V12.5H19" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round" />
-    <path d="M10.5 22V13.5L14 10L17.5 13.5V22" fill="currentColor" fillOpacity="0.26" stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round" />
-    <polygon points="14,3.2 16.8,6.5 14,9.2 11.2,6.5" fill="currentColor" />
-    <path d="M12.2 22V16.8C12.2 15.8 13 15 14 15C15 15 15.8 15.8 15.8 16.8V22" fill="currentColor" fillOpacity="0.52" />
+    <path d="M4 23.5H24" stroke="#141117" strokeWidth="3.8" strokeLinecap="round" />
+    <path d="M4 23H24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <path d="M6.5 22V11L9 8.5V6L11.5 8V12.5H9" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="2.35" strokeLinejoin="round" />
+    <path d="M21.5 22V11L19 8.5V6L16.5 8V12.5H19" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="2.35" strokeLinejoin="round" />
+    <path d="M10.5 22V13.5L14 10L17.5 13.5V22" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="2.35" strokeLinejoin="round" />
+    <polygon points="14,3 17,6.5 14,9.5 11,6.5" fill="currentColor" />
+    <path d="M12.1 22V16.6C12.1 15.6 13 14.8 14 14.8C15 14.8 15.9 15.6 15.9 16.6V22" fill="currentColor" fillOpacity="0.62" />
   </svg>
 );
 
@@ -722,10 +722,10 @@ export const DeckTarotIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) =>
 
 export const ProfileMonarchMaskIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
-    <path d="M14 2.5L22.5 8.5L24 19L19.5 24.5H8.5L4 19L5.5 8.5L14 2.5Z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round" />
-    <polygon points="14,5 16.8,8.5 14,11.8 11.2,8.5" fill="currentColor" />
-    <path d="M7.5 12.5L14 14.5L20.5 12.5L18.5 21.5L14 23.5L9.5 21.5L7.5 12.5Z" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
-    <path d="M10 15.5L12.6 16.3M18 15.5L15.4 16.3" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
+    <path d="M14 2.5L22.5 8.5L24 19L19.5 24.5H8.5L4 19L5.5 8.5L14 2.5Z" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="2.35" strokeLinejoin="round" />
+    <polygon points="14,5 17,8.5 14,12 11,8.5" fill="currentColor" />
+    <path d="M7.5 12.5L14 14.5L20.5 12.5L18.5 21.5L14 23.5L9.5 21.5L7.5 12.5Z" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" />
+    <path d="M9.8 15.5L12.7 16.4M18.2 15.5L15.3 16.4" stroke="currentColor" strokeWidth="2.35" strokeLinecap="round" />
   </svg>
 );
 

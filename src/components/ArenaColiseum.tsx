@@ -74,6 +74,7 @@ import { wsClient } from '../wsClient';
 import { ArenaSkillBubbles, SkillActivationFxOverlay } from './ArenaSkillBubbles';
 import { DuelResultScreen } from './DuelResultScreen';
 import { LatencyPill } from './LatencyPill';
+import { LiquidGlassOverlay } from './LiquidGlassSurface';
 import { ShockwaveBurst } from './ShockwaveFx';
 
 type SpiritAnimState = 'idle' | 'lunge' | 'guard' | 'cast' | 'hit' | 'shatter';
@@ -208,6 +209,12 @@ const CarvedEmptySocketWell: React.FC<{
           boxShadow: 'inset 0 3px 6px rgba(16,12,20,0.86), inset 0 -1px 0 rgba(255,246,233,0.08)',
         }}
       >
+        <LiquidGlassOverlay
+          tone={role === 'WARRIOR' ? 'crimson' : role === 'SENTINEL' ? 'cyan' : 'emerald'}
+          compact
+          showCaustic={false}
+          roundedClass="rounded-[13px]"
+        />
         {/* Warm embossed card silhouette & corner pins */}
         <svg viewBox="0 0 74 96" fill="none" className="pointer-events-none absolute inset-0 w-full h-full" aria-hidden="true">
           <circle cx="7" cy="7" r="1.6" fill="#FFF6E9" fillOpacity="0.55" />
@@ -921,7 +928,7 @@ const GraveyardOverlay: React.FC<{
     >
       {/* Warm Cocoa Collectible Graveyard Tray */}
       <div
-        className="relative w-full max-w-[366px] rounded-[24px] overflow-hidden flex flex-col p-3.5"
+        className="apple-card relative w-full max-w-[366px] rounded-[24px] overflow-hidden flex flex-col p-3.5"
         style={{
           background: 'linear-gradient(168deg, #272030 0%, #231C2A 55%, #1A1420 100%)',
           borderTop: '2px solid rgba(255, 246, 233, 0.34)',
@@ -932,31 +939,7 @@ const GraveyardOverlay: React.FC<{
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Highlight Rim + Warm Corner Blooms */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-[6%] right-[18%] h-[2px] rounded-full"
-          style={{
-            background:
-              'linear-gradient(90deg, rgba(255,246,233,0.65) 0%, rgba(255,212,121,0.38) 55%, transparent 100%)',
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="df-caustic-blob-a pointer-events-none absolute -top-8 -left-10 w-44 h-28 rounded-full"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(245, 185, 74, 0.18) 0%, rgba(242, 107, 122, 0.08) 55%, transparent 75%)',
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="df-caustic-blob-b pointer-events-none absolute -bottom-10 -right-8 w-44 h-28 rounded-full"
-          style={{
-            background:
-              'radial-gradient(circle, rgba(242, 107, 122, 0.2) 0%, rgba(245, 185, 74, 0.06) 55%, transparent 75%)',
-          }}
-        />
+        <LiquidGlassOverlay tone="crimson" showSecondaryCaustic roundedClass="rounded-[24px]" />
 
         {/* Header */}
         <div className="relative z-10 flex items-center justify-between pb-2.5 border-b border-[#FFF6E9]/12">
@@ -980,9 +963,9 @@ const GraveyardOverlay: React.FC<{
               onClose();
             }}
             aria-label="Close Graveyard"
-            className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-transform"
+            className="apple-btn-press df-mini-well w-11 h-11 min-w-[44px] min-h-[44px] -my-1 -mr-1.5 rounded-full flex items-center justify-center cursor-pointer"
           >
-            <CloseRuneIcon className="w-6.5 h-6.5" />
+            <CloseRuneIcon className="w-5.5 h-5.5" />
           </button>
         </div>
 
@@ -1019,14 +1002,11 @@ const GraveyardOverlay: React.FC<{
                     boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.15), 0 4px 0 #100C14',
                   }}
                 >
-                  {/* Warm Gloss Polygon */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -top-4 -left-4 w-[140%] h-12 -rotate-12"
-                    style={{
-                      background:
-                        'linear-gradient(180deg, rgba(255,246,233,0.12) 0%, transparent 100%)',
-                    }}
+                  <LiquidGlassOverlay
+                    tone={entry.role === 'WARRIOR' ? 'crimson' : entry.role === 'SENTINEL' ? 'cyan' : 'emerald'}
+                    compact
+                    showCaustic={false}
+                    roundedClass="rounded-[18px]"
                   />
 
                   <div className="relative flex items-center justify-between text-[7.5px] font-black uppercase">
@@ -2689,10 +2669,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           />
 
           <div className="flex flex-col gap-1">
-            <div className="arena-capsule-opp rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[10px] leading-none whitespace-nowrap">
-              <span className="font-extrabold text-[#FFF6E9] max-w-[78px] truncate">{duel.opponentName}</span>
-              <span className="text-[#FFF6E9]/35" aria-hidden="true">·</span>
-              <span className="font-bold text-[#FFD479]">{oppRankTitle}</span>
+            <div className="arena-capsule-opp relative overflow-hidden rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[10px] leading-none whitespace-nowrap">
+              <LiquidGlassOverlay tone="crimson" compact showCaustic={false} roundedClass="rounded-[14px]" />
+              <span className="relative z-10 font-extrabold text-[#FFF6E9] max-w-[78px] truncate">{duel.opponentName}</span>
+              <span className="relative z-10 text-[#FFF6E9]/35" aria-hidden="true">·</span>
+              <span className="relative z-10 font-bold text-[#FFD479]">{oppRankTitle}</span>
             </div>
             <div className="flex items-center -space-x-2 pl-0.5" aria-label="Opponent hidden hand">
               {[0, 1, 2].map((bIdx) => (
@@ -2714,7 +2695,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           className="absolute z-30 flex flex-col items-end gap-1.5"
           style={{ top: 10, right: 10 }}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {/* Chunky Circle Graveyard Medallion */}
             <button
               type="button"
@@ -2726,10 +2707,9 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 setGraveyardModalSide('OPPONENT');
               }}
               aria-label={`Opponent Graveyard ${duel.opponentGraveyard.length} lost cards`}
-              className={`relative w-9 h-9 rounded-full bg-[#241B29] border border-white/15 flex items-center justify-center cursor-pointer active:scale-90 transition-transform ${
+              className={`apple-btn-press lg-surface relative w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
                 oppGraveBounce ? 'animate-grave-bounce' : ''
               }`}
-              style={{ boxShadow: '0 3px 0 #100C14' }}
             >
               {oppGraveBounce && (
                 <span
@@ -2737,7 +2717,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#FF5C7A]"
                 />
               )}
-              <GraveyardSkullIcon className="w-6.5 h-6.5" activeGlow={oppGraveBounce} />
+              <GraveyardSkullIcon className="w-6 h-6" activeGlow={oppGraveBounce} />
               <span
                 className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#5A1E2B] border border-[#FF5C7A] flex items-center justify-center text-[8.5px] font-black text-[#FFF6E9] tabular-nums leading-none"
                 style={{ boxShadow: '0 2px 0 #100C14' }}
@@ -2755,10 +2735,9 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 (onBase ?? onClose)();
               }}
               aria-label="Exit arena"
-              className="btn-close-rune w-9 h-9 rounded-full bg-[#241B29] border border-white/15 flex items-center justify-center cursor-pointer"
-              style={{ boxShadow: '0 3px 0 #100C14' }}
+              className="apple-btn-press df-mini-well btn-close-rune w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center cursor-pointer"
             >
-              <CloseRuneIcon className="w-6 h-6" />
+              <CloseRuneIcon className="w-5.5 h-5.5" />
             </button>
           </div>
         </div>
@@ -2786,12 +2765,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-1.5">
-                <div className="arena-capsule-player rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[9px] leading-none whitespace-nowrap">
-                  <span className="font-extrabold text-[#FFF6E9] max-w-[74px] truncate">
+                <div className="arena-capsule-player relative overflow-hidden rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[9px] leading-none whitespace-nowrap">
+                  <LiquidGlassOverlay tone="emerald" compact showCaustic={false} roundedClass="rounded-[14px]" />
+                  <span className="relative z-10 font-extrabold text-[#FFF6E9] max-w-[74px] truncate">
                     {player.username}
                   </span>
-                  <span className="text-[#FFF6E9]/35" aria-hidden="true">·</span>
-                  <span className="font-extrabold text-[#2BE07A] tabular-nums">
+                  <span className="relative z-10 text-[#FFF6E9]/35" aria-hidden="true">·</span>
+                  <span className="relative z-10 font-extrabold text-[#2BE07A] tabular-nums">
                     {assignedCount}/3
                   </span>
                 </div>
@@ -2810,10 +2790,9 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     setGraveyardModalSide('PLAYER');
                   }}
                   aria-label={`Player Graveyard ${duel.playerGraveyard.length} lost cards`}
-                  className={`relative w-8 h-8 rounded-full bg-[#241B29] border border-white/15 flex items-center justify-center cursor-pointer active:scale-90 transition-transform ${
+                  className={`apple-btn-press lg-surface relative w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
                     playerGraveBounce ? 'animate-grave-bounce' : ''
                   }`}
-                  style={{ boxShadow: '0 2.5px 0 #100C14' }}
                 >
                   {playerGraveBounce && (
                     <span
@@ -2835,10 +2814,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   data-testid="flex-drawer-btn"
                   onClick={() => setFlexDrawerOpen((cur) => !cur)}
                   aria-label={`Tactical Flex Reserve ${activeReserveCount} cards`}
-                  className="h-8 px-2.5 rounded-full bg-[#261E2D] border border-[#F5B94A]/55 flex items-center gap-1 cursor-pointer active:scale-95"
-                  style={{ boxShadow: '0 2.5px 0 #100C14' }}
+                  className="apple-btn-press lg-surface relative overflow-hidden h-8 px-2.5 rounded-full border border-[#F5B94A]/55 flex items-center gap-1 cursor-pointer"
                 >
-                  <span className="text-[8.5px] font-extrabold text-[#FFD479] uppercase tabular-nums">
+                  <LiquidGlassOverlay tone="gold" compact showCaustic={false} showGlints={false} roundedClass="rounded-full" />
+                  <span className="relative z-10 text-[8.5px] font-extrabold text-[#FFD479] uppercase tabular-nums">
                     FLEX · {activeReserveCount}
                   </span>
                 </button>
@@ -2885,10 +2864,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             {/* Vertical Phase / Turn Meter Pill */}
             <div
               data-testid="phase-status-pill"
-              className="rounded-[14px] px-2.5 py-1.5 bg-[#241C2B] border border-white/15 flex flex-col items-end leading-tight"
-              style={{ boxShadow: '0 3px 0 #100C14' }}
+              className="arena-turn-pill relative overflow-hidden rounded-[14px] px-2.5 py-1.5 flex flex-col items-end leading-tight"
             >
-              <div className="flex items-center gap-1">
+              <LiquidGlassOverlay tone="cyan" compact showCaustic={false} roundedClass="rounded-[14px]" />
+              <div className="relative z-10 flex items-center gap-1">
                 <span
                   aria-hidden="true"
                   className={`w-[5px] h-[5px] rounded-full ${isPlanning ? 'animate-search-pulse' : ''}`}
@@ -2898,7 +2877,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   Turn {duel.turn}
                 </span>
               </div>
-              <span className="text-[7.5px] font-bold text-white/60 whitespace-nowrap">
+              <span className="relative z-10 text-[7.5px] font-bold text-white/65 whitespace-nowrap">
                 {isPhase2FlexDisplay ? 'Phase 2: Flex' : 'Phase 1: Clash'}
               </span>
             </div>
@@ -2909,9 +2888,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               type="button"
               data-testid="clash-continue-btn"
               onClick={handleContinueAfterClash}
-              className="apple-cta-green h-9 px-4 rounded-full text-[10px] font-extrabold tracking-[0.06em] uppercase cursor-pointer active:scale-95"
+              className="apple-cta-green apple-cta-sheen apple-btn-press relative overflow-hidden h-9 px-4 rounded-full text-[10px] font-extrabold tracking-[0.06em] uppercase cursor-pointer"
             >
-              Continue
+              <LiquidGlassOverlay tone="emerald" compact showCaustic={false} showGlints={false} roundedClass="rounded-full" />
+              <span className="relative z-10">Continue</span>
             </button>
           ) : (
             <button
@@ -2919,13 +2899,18 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               data-testid="end-phase-btn"
               disabled={!readyToEndPhase}
               onClick={handleEndPhase}
-              className={`h-9 px-4 rounded-full font-extrabold text-[10px] tracking-[0.06em] uppercase whitespace-nowrap ${
+              className={`relative overflow-hidden h-9 px-4 rounded-full font-extrabold text-[10px] tracking-[0.06em] uppercase whitespace-nowrap ${
                 readyToEndPhase
-                  ? 'cursor-pointer apple-cta-green active:scale-95'
+                  ? 'cursor-pointer apple-cta-green apple-cta-sheen apple-btn-press'
                   : 'cursor-not-allowed arena-lock-cta-disabled opacity-75'
               }`}
             >
-              {readyToEndPhase ? 'END TURN' : isLivePvp && !isMyPvpTurn ? 'WAIT' : 'LOCKED'}
+              {readyToEndPhase && (
+                <LiquidGlassOverlay tone="emerald" compact showCaustic={false} showGlints={false} roundedClass="rounded-full" />
+              )}
+              <span className="relative z-10">
+                {readyToEndPhase ? 'END TURN' : isLivePvp && !isMyPvpTurn ? 'WAIT' : 'LOCKED'}
+              </span>
             </button>
           )}
         </div>
@@ -3012,11 +2997,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           onClick={() => setFlexDrawerOpen(false)}
         >
           <div
-            className="w-full max-w-[334px] rounded-[22px] bg-[#231C2A] border border-[#FFD479]/55 p-3.5 flex flex-col gap-2.5 touch-manipulation"
-            style={{ boxShadow: '0 8px 0 #100C14, inset 0 1px 0 rgba(255,246,233,0.18)' }}
+            className="apple-card relative overflow-hidden w-full max-w-[334px] rounded-[22px] border border-[#FFD479]/55 p-3.5 flex flex-col gap-2.5 touch-manipulation"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between">
+            <LiquidGlassOverlay tone="gold" roundedClass="rounded-[22px]" />
+            <div className="relative z-10 flex items-center justify-between">
               <div>
                 <h3 className="text-xs font-black text-[#FFF6E9] uppercase tracking-wider">
                   Phase 2: Tactical Flex ({duel.playerReserve.length})
@@ -3034,13 +3019,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   setFlexDrawerOpen(false);
                 }}
                 aria-label="Close Tactical Flex"
-                className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-transform touch-manipulation"
+                className="apple-btn-press df-mini-well w-11 h-11 min-w-[44px] min-h-[44px] -my-1 -mr-1.5 rounded-full flex items-center justify-center cursor-pointer touch-manipulation"
               >
-                <CloseRuneIcon className="w-6 h-6" />
+                <CloseRuneIcon className="w-5.5 h-5.5" />
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="relative z-10 flex items-center gap-2">
               {flexCards.length === 0 ? (
                 <p className="text-[10px] font-bold text-[#B8A9C9] py-2">
                   No reserve cards remaining.
@@ -3055,16 +3040,19 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                       onClick={() =>
                         setSelectedFlexCardId((cur) => (cur === fc.id ? null : fc.id))
                       }
-                      className={`flex-1 rounded-xl p-2 border text-left cursor-pointer transition-transform active:scale-95 touch-manipulation ${
+                      className={`apple-btn-press relative overflow-hidden flex-1 rounded-xl p-2 border text-left cursor-pointer touch-manipulation ${
                         isFlexSelected
                           ? 'bg-[#362943] border-[#FFD479]'
-                          : 'bg-[#1A1420] border-[#FFF6E9]/14'
+                          : 'lg-well border-[#FFF6E9]/14'
                       }`}
                     >
-                      <span className="block text-[10px] font-black text-[#FFF6E9] truncate">
+                      {isFlexSelected && (
+                        <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-xl" />
+                      )}
+                      <span className="relative z-10 block text-[10px] font-black text-[#FFF6E9] truncate">
                         {fc.name.split(',')[0]}
                       </span>
-                      <span className="block text-[8.5px] font-bold text-[#6BCBEF] tabular-nums mt-0.5">
+                      <span className="relative z-10 block text-[8.5px] font-bold text-[#6BCBEF] tabular-nums mt-0.5">
                         A{fc.atk} · D{fc.def} · {fc.currentHp} HP
                       </span>
                     </button>
@@ -3074,7 +3062,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             </div>
 
             {flexCards.length > 0 && duel.playerHand.length > 0 && (
-              <div className="flex flex-col gap-1">
+              <div className="relative z-10 flex flex-col gap-1">
                 <span className="text-[8px] font-black uppercase tracking-wider text-[#B8A9C9]">
                   Replace Hand Card:
                 </span>
@@ -3091,10 +3079,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                         key={hc.id}
                         type="button"
                         onClick={() => setDuel((cur) => ({ ...cur, selectedHandCardId: hc.id }))}
-                        className={`shrink-0 rounded-lg px-2 py-1 border text-[8.5px] font-extrabold cursor-pointer touch-manipulation ${
+                        className={`apple-btn-press shrink-0 rounded-lg px-2 py-1 border text-[8.5px] font-extrabold cursor-pointer touch-manipulation ${
                           isTarget
                             ? 'bg-[#23495E] border-[#6BCBEF] text-[#FFF6E9]'
-                            : 'bg-[#1A1420] border-[#FFF6E9]/14 text-[#B8A9C9]'
+                            : 'lg-well border-[#FFF6E9]/14 text-[#B8A9C9]'
                         }`}
                       >
                         {hc.name.split(',')[0].slice(0, 10)}{slotTag ? ` (${slotTag[0]})` : ''}
@@ -3105,7 +3093,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="relative z-10 grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 data-testid="flex-swap-btn"
@@ -3114,11 +3102,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   handleFlexSwap();
                   if (isPlanning && flexCards.length > 0) setFlexDrawerOpen(false);
                 }}
-                className={`h-9 rounded-full bg-[#23495E] border border-[#6BCBEF]/80 text-[9.5px] font-black text-[#FFF6E9] uppercase cursor-pointer active:scale-95 touch-manipulation ${
+                className={`apple-cta-sheen apple-btn-press relative overflow-hidden h-9 rounded-full bg-[#23495E] border border-[#6BCBEF]/80 text-[9.5px] font-black text-[#FFF6E9] uppercase cursor-pointer touch-manipulation ${
                   !isPlanning || flexCards.length === 0 ? 'opacity-45' : ''
                 }`}
               >
-                SWAP
+                <span className="relative z-10">SWAP</span>
               </button>
               <button
                 type="button"
@@ -3128,11 +3116,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   handleFlexTribute();
                   if (isPlanning && flexCards.length > 0) setFlexDrawerOpen(false);
                 }}
-                className={`h-9 rounded-full bg-[#1A4D39] border border-[#3DDC97]/80 text-[9.5px] font-black text-[#FFF6E9] uppercase cursor-pointer active:scale-95 touch-manipulation ${
+                className={`apple-cta-sheen apple-btn-press relative overflow-hidden h-9 rounded-full bg-[#1A4D39] border border-[#3DDC97]/80 text-[9.5px] font-black text-[#FFF6E9] uppercase cursor-pointer touch-manipulation ${
                   !isPlanning || flexCards.length === 0 ? 'opacity-45' : ''
                 }`}
               >
-                TRIBUTE
+                <span className="relative z-10">TRIBUTE</span>
               </button>
               <button
                 type="button"
@@ -3142,11 +3130,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   handleFlexHold();
                   if (isPlanning) setFlexDrawerOpen(false);
                 }}
-                className={`h-9 rounded-full bg-[#362943] border border-[#FFD479]/70 text-[9.5px] font-black text-[#FFF6E9] uppercase cursor-pointer active:scale-95 touch-manipulation ${
+                className={`apple-btn-press relative overflow-hidden h-9 rounded-full bg-[#362943] border border-[#FFD479]/70 text-[9.5px] font-black text-[#FFF6E9] uppercase cursor-pointer touch-manipulation ${
                   !isPlanning ? 'opacity-45' : ''
                 }`}
               >
-                HOLD
+                <span className="relative z-10">HOLD</span>
               </button>
             </div>
           </div>
@@ -3309,10 +3297,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 onNotice(`Shadow Extracted & Equipped: ${extracted.name}`);
                 (onBase ?? onClose)();
               }}
-              className="rounded-full px-5 h-11 bg-gradient-to-b from-[#3A2E47] to-[#231C2A] border border-[#FFD479]/80 text-xs font-black tracking-wider text-[#FFF6E9] uppercase cursor-pointer"
+              className="apple-cta-sheen apple-btn-press relative overflow-hidden rounded-full px-5 h-11 min-h-[44px] bg-gradient-to-b from-[#3A2E47] to-[#231C2A] border border-[#FFD479]/80 text-xs font-black tracking-wider text-[#FFF6E9] uppercase cursor-pointer"
               style={{ boxShadow: '0 4px 0 #100C14' }}
             >
-              Equip Shadow
+              <LiquidGlassOverlay tone="violet" compact showCaustic={false} roundedClass="rounded-full" />
+              <span className="relative z-10">Equip Shadow</span>
             </button>
             <button
               type="button"
@@ -3321,8 +3310,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 onNotice(`Stored Shadow: ${extracted.name} in Arsenal`);
                 (onBase ?? onClose)();
               }}
-              className="rounded-full px-5 h-11 bg-[#231C2A] border border-[#FFF6E9]/25 text-xs font-bold text-[#B8A9C9] uppercase cursor-pointer"
-              style={{ boxShadow: '0 4px 0 #100C14' }}
+              className="apple-btn-press df-mini-well rounded-full px-5 h-11 min-h-[44px] border border-[#FFF6E9]/25 text-xs font-bold text-[#B8A9C9] uppercase cursor-pointer"
             >
               Store &amp; Exit
             </button>

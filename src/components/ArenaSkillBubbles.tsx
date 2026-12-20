@@ -12,6 +12,7 @@ import {
   type RoleSlot,
 } from '../arenaEngine';
 import { SkillEffectIconSvg } from '../icons';
+import { LiquidGlassOverlay } from './LiquidGlassSurface';
 
 interface ArenaSkillBubblesProps {
   skills: DynamicSkillDef[];
@@ -272,14 +273,26 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
           aria-modal="true"
           aria-label={`Activate ${pickerSkill.name}`}
           data-testid="skill-target-picker"
-          className="absolute inset-x-3 z-[65] rounded-[22px] bg-[#231C2A] p-3 flex flex-col gap-2 animate-window-enter"
+          className="apple-card absolute inset-x-3 z-[65] rounded-[22px] p-3 flex flex-col gap-2 animate-window-enter overflow-hidden"
           style={{
             bottom: 244,
             border: `2px solid ${EFFECT_RIM[pickerSkill.effect_type]}`,
-            boxShadow: 'inset 0 1.5px 0 rgba(255,246,233,0.22), 0 8px 0 #100C14',
           }}
         >
-          <div className="flex items-center justify-between gap-2">
+          <LiquidGlassOverlay
+            tone={
+              pickerSkill.effect_type === 'HEALING'
+                ? 'emerald'
+                : pickerSkill.effect_type === 'BOOSTER'
+                  ? 'gold'
+                  : pickerSkill.effect_type === 'STANCE_SWAP'
+                    ? 'cyan'
+                    : 'crimson'
+            }
+            compact
+            roundedClass="rounded-[22px]"
+          />
+          <div className="relative z-10 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <SkillEffectIconSvg
                 effectType={pickerSkill.effect_type}
@@ -295,7 +308,8 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
             <button
               type="button"
               onClick={() => setPickerSkill(null)}
-              className="h-6 px-2 rounded-full bg-[#33293D] text-[9px] font-black text-[#FFF6E9] uppercase cursor-pointer"
+              aria-label="Close skill picker"
+              className="apple-btn-press df-mini-well w-9 h-9 rounded-full text-[11px] font-black text-[#FFF6E9] uppercase cursor-pointer flex items-center justify-center shrink-0"
             >
               ✕
             </button>
@@ -414,11 +428,11 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="relative z-10 grid grid-cols-3 gap-1.5">
             <button
               type="button"
               onClick={() => setPickerSkill(null)}
-              className="h-8 rounded-xl bg-[#2E2438] border border-[#FFF6E9]/20 text-[9.5px] font-black text-[#FFF6E9] uppercase cursor-pointer"
+              className="apple-btn-press df-mini-well h-9 rounded-xl border border-[#FFF6E9]/20 text-[9.5px] font-black text-[#FFF6E9] uppercase cursor-pointer"
             >
               Cancel
             </button>
@@ -426,7 +440,7 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
               type="button"
               data-testid="confirm-skill-activate-btn"
               onClick={confirmPicker}
-              className="col-span-2 h-8 rounded-xl text-[9.5px] font-black tracking-wider uppercase cursor-pointer active:scale-[0.98]"
+              className="apple-cta-sheen apple-btn-press relative overflow-hidden col-span-2 h-9 rounded-xl text-[9.5px] font-black tracking-wider uppercase cursor-pointer"
               style={{
                 background:
                   pickerSkill.effect_type === 'HEALING'
@@ -440,7 +454,7 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                 border: '1.5px solid rgba(255,246,233,0.55)',
               }}
             >
-              Activate {pickerSkill.name}
+              <span className="relative z-10">Activate {pickerSkill.name}</span>
             </button>
           </div>
         </div>

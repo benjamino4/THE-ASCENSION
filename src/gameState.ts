@@ -2276,6 +2276,14 @@ export function burnCardToUpgrade(
   }
 
   const { baseAtk, baseDef, baseHp } = getCardBaseStats(target);
+  const nextMaxHp =
+    typeof target.maxHp === 'number' && Number.isFinite(target.maxHp) && target.maxHp > 0
+      ? Math.max(target.maxHp + preview.gainHp, preview.nextHp)
+      : undefined;
+  const nextCurrentHp =
+    typeof target.currentHp === 'number' && Number.isFinite(target.currentHp) && nextMaxHp !== undefined
+      ? Math.max(0, Math.min(nextMaxHp, target.currentHp + preview.gainHp))
+      : target.currentHp;
   const updatedCard: ShadowCard = {
     ...target,
     baseAtk,
@@ -2284,6 +2292,8 @@ export function burnCardToUpgrade(
     atk: preview.nextAtk,
     def: preview.nextDef,
     hp: preview.nextHp,
+    ...(nextMaxHp !== undefined ? { maxHp: nextMaxHp } : {}),
+    ...(nextCurrentHp !== undefined ? { currentHp: nextCurrentHp } : {}),
     upgradeLevel: preview.nextLevel,
   };
 

@@ -4,6 +4,7 @@ import {
   RankCrestShield,
   TelegramStarCoinIcon,
 } from '../icons';
+import { LiquidGlassOverlay } from './LiquidGlassSurface';
 
 export type ToastKind = 'coin' | 'star' | 'gem' | 'shield' | 'warn';
 
@@ -107,7 +108,7 @@ export const StackedToastHost: React.FC<{
               onClick={() => onDismiss(toast.id)}
               aria-label={`${toast.title}${toast.subtitle ? ` ${toast.subtitle}` : ''}. Tap to dismiss`}
               data-testid={`stacked-toast-${idx}`}
-              className={`pointer-events-auto absolute inset-x-0 top-0 w-full rounded-[20px] px-3 py-2 flex items-center gap-2.5 text-left cursor-pointer transition-transform duration-200 ${
+              className={`apple-btn-press pointer-events-auto absolute inset-x-0 top-0 w-full rounded-[20px] px-3 py-2 flex items-center gap-2.5 text-left cursor-pointer overflow-hidden transition-transform duration-200 ${
                 toast.exiting ? 'animate-toast-exit' : 'animate-toast-enter'
               }`}
               style={{
@@ -128,10 +129,16 @@ export const StackedToastHost: React.FC<{
                       : '1px solid rgba(255, 246, 233, 0.32)',
               }}
             >
-              <div className="df-mini-well w-8 h-8 rounded-full flex items-center justify-center shrink-0">
+              <LiquidGlassOverlay
+                tone={toast.kind === 'warn' ? 'crimson' : toast.kind === 'gem' ? 'cyan' : 'gold'}
+                compact
+                showCaustic={false}
+                roundedClass="rounded-[20px]"
+              />
+              <div className="relative z-10 df-mini-well w-8 h-8 rounded-full flex items-center justify-center shrink-0">
                 <ToastIcon kind={toast.kind} />
               </div>
-              <div className="min-w-0 flex-1">
+              <div className="relative z-10 min-w-0 flex-1">
                 <p className="text-[11.5px] font-black text-[#FFF6E9] truncate leading-tight">
                   {toast.title}
                 </p>
@@ -141,7 +148,7 @@ export const StackedToastHost: React.FC<{
                   </p>
                 )}
               </div>
-              <span className="text-[9px] font-extrabold text-[#B8A9C9] shrink-0">
+              <span className="relative z-10 text-[9px] font-extrabold text-[#B8A9C9] shrink-0">
                 {idx === 0 && visible.length > 1 ? `+${visible.length - 1}` : '✕'}
               </span>
             </button>

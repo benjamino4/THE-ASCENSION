@@ -308,8 +308,12 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const roleStyle = ROLE_BODY_THEME[role];
   const microTag = getMicroSpecialTag(special);
   const effectText = effectSummary?.trim() ? effectSummary : getCardEffectText(special, rarity, mythicPenalty);
-  const displayHp = getCardDisplayHp({ atk, def, hp });
-  const effectiveMaxHp = typeof maxHp === 'number' && maxHp > 0 ? maxHp : displayHp;
+  const rawDisplayHp = getCardDisplayHp({ atk, def, hp });
+  const effectiveMaxHp =
+    typeof maxHp === 'number' && Number.isFinite(maxHp) && maxHp > 0
+      ? Math.round(maxHp)
+      : rawDisplayHp;
+  const displayHp = Math.max(0, Math.min(effectiveMaxHp, Math.round(rawDisplayHp)));
   const hpPct = Math.max(0, Math.min(1, displayHp / Math.max(1, effectiveMaxHp)));
   const hpPctInt = Math.round(hpPct * 100);
   const showCracks = !drained && displayHp > 0 && hpPctInt <= 75;
@@ -598,12 +602,18 @@ export const RpgCard: React.FC<RpgCardProps> = ({
         }}
       />
 
-      {/* Clean Solid Glow Halo when Selected / Mythic-Legendary */}
+      {/* Clean Solid Liquid Glass Rim Aura when Selected / Mythic-Legendary (no noisy opacity pulse) */}
       {showHalo && (
         <div
           aria-hidden="true"
-          className={`animate-rarity-halo pointer-events-none absolute -inset-[2.5px] ${roundedClass}`}
-          style={{ background: haloGradient }}
+          className={`pointer-events-none absolute -inset-[2.5px] ${roundedClass} ${
+            animationsPaused ? '' : 'animate-rarity-halo'
+          }`}
+          style={{
+            background: haloGradient,
+            boxShadow:
+              'inset 1px 1px 0 rgba(255, 246, 233, 0.42), inset -1px -1px 0 rgba(107, 203, 239, 0.28)',
+          }}
         />
       )}
 
@@ -613,28 +623,46 @@ export const RpgCard: React.FC<RpgCardProps> = ({
         }`}
         style={lcaActive && !isCompact ? { animationDelay: `${staggerDelaySec}s` } : undefined}
       >
-        {/* Clean Solid-Color Borderless Collectible Card Body with 1px Top/Left Specular + 2-3px Dark Bottom-Right Extrusion */}
+        {/* 8-Layer Liquid Glass Collectible Card Body (Top-Left Warm Rim + Cool Cyan/Violet Bottom-Right Edge) */}
         <div
           className={`relative w-full h-full flex flex-col justify-between overflow-hidden ${roundedClass}`}
           style={{
             background: cardBg,
-            borderTop: `1px solid ${topRimColor}`,
-            borderLeft: `1px solid ${topRimColor}`,
-            borderRight: isCompact ? `2px solid ${bottomEdgeColor}` : `3px solid ${bottomEdgeColor}`,
+            borderTop: `1.5px solid ${topRimColor}`,
+            borderLeft: `1.5px solid ${topRimColor}`,
+            borderRight: isCompact ? `2px solid ${bottomEdgeColor}` : `2.5px solid ${bottomEdgeColor}`,
             borderBottom: isCompact ? `2.5px solid ${bottomEdgeColor}` : `3px solid ${bottomEdgeColor}`,
             boxShadow:
-              'inset 1px 1px 0 rgba(255, 255, 255, 0.34), inset -1.5px -1.5px 0 rgba(3, 1, 10, 0.48)',
+              'inset 1px 1px 0 rgba(255, 246, 233, 0.36), inset -1px -1.5px 0 rgba(107, 203, 239, 0.22)',
           }}
         >
-          {/* Subtle Inner Cardstock Gradient & Micro-Grain (Pure 2D, Zero Blur) */}
+          {/* Layer 5 & 6: Curved Upper Glass Gloss + Micro-Grain + Diagonal Rim Shimmer + Corner Specular Glints */}
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute inset-0 z-[5] ${roundedClass}`}
             style={{
               backgroundImage:
-                'repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 4px), linear-gradient(142deg, rgba(255, 255, 255, 0.14) 0%, transparent 44%, rgba(2, 1, 8, 0.32) 100%)',
+                'repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0px, rgba(255, 255, 255, 0.025) 1px, transparent 1px, transparent 4px), linear-gradient(148deg, rgba(255, 246, 233, 0.14) 0%, rgba(255, 246, 233, 0.03) 34%, rgba(2, 1, 8, 0.34) 100%)',
             }}
           />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[2px] left-[6px] w-[7px] h-[2px] rounded-full bg-white/75 z-[7]"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-[3px] right-[7px] w-[5px] h-[1.5px] rounded-full bg-[#A5F3FC]/45 z-[7]"
+          />
+          {showHalo && !animationsPaused && !isCompact && (
+            <span
+              aria-hidden="true"
+              className="lg-card-shimmer pointer-events-none absolute inset-y-0 -left-1/3 w-[38%] z-[6]"
+              style={{
+                background:
+                  'linear-gradient(108deg, transparent 15%, rgba(255, 246, 233, 0.20) 50%, transparent 85%)',
+              }}
+            />
+          )}
 
           {/* Subtle Corner Filigree for Mythic / Legendary */}
           {(isMythic || isLegendary) && (
@@ -1144,9 +1172,11 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             </div>
           </div>
 
-          {/* 4) LIQUID PILL HP BAR + CLEAN NON-OVERLAPPING FOOTER */}
+          {/* 4) SEPARATED RECESSED HP TRAY + LIQUID PILL HP BAR (Cleanly separated from outer colored rim) */}
           <div
-            className={`relative z-10 w-full shrink-0 bg-[#1A1420]/95 border-t border-[#141117]/85 ${
+            className={`relative z-10 shrink-0 bg-[#15101B]/96 border-t border-white/14 ${
+              isCompact ? 'mx-[1.5px] mb-[1.5px] rounded-b-[7px]' : 'mx-[2px] mb-[2px] rounded-b-[11px]'
+            } ${
               showFooterBarMeta
                 ? isLarge
                   ? 'px-2 pt-[4px] pb-[5px] flex flex-col gap-[3px]'
@@ -1157,6 +1187,9 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   ? 'px-1 py-[2px]'
                   : 'px-1.5 py-[2.5px]'
             }`}
+            style={{
+              boxShadow: 'inset 0 1px 0 rgba(255, 246, 233, 0.08)',
+            }}
           >
             {showFooterBarMeta && (
               <div className="flex items-center justify-between leading-none tabular-nums">

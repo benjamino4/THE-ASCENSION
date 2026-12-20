@@ -24,6 +24,7 @@ import {
   ShadowDeckEmblem,
   TelegramStarCoinIcon,
 } from '../icons';
+import { LiquidGlassOverlay, useEdgeSwipeBack } from './LiquidGlassSurface';
 import { RpgCard } from './RpgCard';
 import type { NoticeInput } from './StackedToastHost';
 
@@ -264,6 +265,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
     if (filter === 'art') return it.id === 'living-card-art' || it.id === 'elite-aura';
     return it.id !== 'living-card-art' && it.id !== 'elite-aura';
   });
+  const swipeHandlers = useEdgeSwipeBack(onClose);
 
   return (
     <div
@@ -271,19 +273,21 @@ export const StoreView: React.FC<StoreViewProps> = ({
       aria-modal="true"
       aria-label="Store"
       data-testid="store-screen"
+      {...swipeHandlers}
       className="realm-royal-treasury rpg-contain absolute inset-0 z-40 pb-[76px] flex flex-col overflow-hidden animate-sheet-spring"
     >
-      {/* Top Apple Collectible Store Header */}
+      {/* Top Liquid Glass Store Header */}
       <header
         data-fall-panel="true"
-        className="shrink-0 mx-3 mt-2.5 apple-card rounded-[24px] px-3.5 py-3 flex items-center justify-between gap-2.5"
+        className="relative overflow-hidden shrink-0 mx-3 mt-2.5 apple-card rounded-[24px] px-3.5 py-2.5 flex items-center justify-between gap-2.5"
       >
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <span className="w-9 h-9 rounded-[12px] bg-[#3A2B18] border border-[#F5B94A]/45 flex items-center justify-center shrink-0">
+        <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-[24px]" />
+        <div className="relative z-10 flex items-center gap-2.5 min-w-0 flex-1">
+          <span className="df-mini-well w-9.5 h-9.5 rounded-[12px] border border-[#F5B94A]/45 flex items-center justify-center shrink-0">
             <TelegramStarCoinIcon className="w-6 h-6 shrink-0" />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-[26px] font-bold tracking-tight text-[#FFF6E9] leading-none">
+            <h1 className="text-[24px] font-bold tracking-tight text-[#FFF6E9] leading-none">
               Store
             </h1>
             <p className="text-[11px] font-medium text-[#FFD479]/85 truncate mt-1">
@@ -292,12 +296,12 @@ export const StoreView: React.FC<StoreViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="relative z-10 flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             data-testid="store-open-deck-btn"
             onClick={() => onOpenWindow({ type: 'deck' })}
-            className="apple-btn-press apple-pill min-h-[32px] rounded-full px-3 bg-[#16121A] border border-white/14 gap-1.5 text-[11px] font-bold text-[#FFF6E9] cursor-pointer"
+            className="apple-btn-press apple-pill df-mini-well min-h-[34px] rounded-full px-3 border border-white/16 gap-1.5 text-[11px] font-bold text-[#FFF6E9] cursor-pointer"
           >
             <ShadowDeckEmblem className="w-4 h-4 shrink-0" />
             <span className="tabular-nums">Deck {equippedCount}/5</span>
@@ -307,7 +311,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Store"
-            className="apple-btn-press w-8 h-8 rounded-full bg-[#16121A] border border-white/14 flex items-center justify-center cursor-pointer shrink-0"
+            className="apple-btn-press df-mini-well w-11 h-11 min-w-[44px] min-h-[44px] -mr-1.5 rounded-full border border-white/16 flex items-center justify-center cursor-pointer shrink-0"
           >
             <CloseRuneIcon className="w-5 h-5" />
           </button>
@@ -316,7 +320,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
 
       {/* Segmented Filter Tabs + Living Pass Expiry */}
       <div data-fall-panel="true" className="mx-3 mt-2.5 shrink-0 flex items-center justify-between gap-2">
-        <div className="grid grid-cols-3 rounded-full bg-[#16121A] border border-white/12 p-1 gap-1 flex-1 min-w-0">
+        <div className="lg-well grid grid-cols-3 rounded-full p-1 gap-1 flex-1 min-w-0">
           {[
             { id: 'all' as const, label: 'Featured' },
             { id: 'art' as const, label: 'Art & Aura' },
@@ -328,10 +332,10 @@ export const StoreView: React.FC<StoreViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id)}
-                className={`apple-btn-press min-h-[30px] rounded-full px-2 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap leading-none flex items-center justify-center ${
+                className={`apple-btn-press relative overflow-hidden min-h-[32px] rounded-full px-2 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap leading-none flex items-center justify-center ${
                   active
-                    ? 'bg-[#F5B94A] text-[#1A1104]'
-                    : 'text-white/65 hover:text-white'
+                    ? 'bg-gradient-to-b from-[#FFD479] to-[#E5A332] text-[#1A1104] border-t border-[#FFF6E9]/55'
+                    : 'text-white/70 hover:text-white'
                 }`}
               >
                 {tab.label}
@@ -343,61 +347,65 @@ export const StoreView: React.FC<StoreViewProps> = ({
         {isLivingCardArtActive(player) && (
           <span
             data-testid="store-living-art-expiry"
-            className="apple-pill min-h-[28px] rounded-full px-2.5 bg-[#143728] border border-[#2BD37F]/55 text-[10px] font-bold text-[#5BF0A4] shrink-0"
+            className="apple-pill df-mini-well min-h-[28px] rounded-full px-2.5 border border-[#2BD37F]/55 text-[10px] font-bold text-[#5BF0A4] shrink-0"
           >
             {formatLivingArtExpiry(player.livingCardArtExpiresAt).label}
           </span>
         )}
       </div>
 
-      {/* Hero Living Card Art Pass Showcase Banner with Warm Pedestal */}
+      {/* Hero Living Card Art Pass Showcase Banner with Liquid Glass Pedestal */}
       {player.deck[0] && (
         <div
           data-fall-panel="true"
           data-testid="store-art-preview"
-          className="mx-3 mt-2.5 shrink-0 apple-card rounded-[24px] p-4 flex items-center justify-between gap-3.5 overflow-hidden"
+          className="relative overflow-hidden mx-3 mt-2.5 shrink-0 apple-card rounded-[24px] p-4 flex items-center justify-between gap-3.5"
           style={{
             backgroundImage:
-              'radial-gradient(ellipse 64% 92% at 86% 52%, rgba(245, 185, 74, 0.2), transparent 72%), linear-gradient(166deg, rgba(44, 34, 52, 0.96) 0%, rgba(25, 20, 31, 0.98) 100%)',
+              'radial-gradient(ellipse 64% 92% at 86% 52%, rgba(245, 185, 74, 0.22), transparent 72%), linear-gradient(166deg, rgba(44, 34, 52, 0.96) 0%, rgba(25, 20, 31, 0.98) 100%)',
           }}
         >
-          <div className="min-w-0 flex-1 flex flex-col gap-1.5">
-            <span className="apple-pill self-start min-h-[24px] rounded-full px-2.5 bg-[#F5B94A]/18 border border-[#F5B94A]/40 text-[10px] font-bold uppercase tracking-wide text-[#FFD479]">
+          <LiquidGlassOverlay tone="gold" showSecondaryCaustic roundedClass="rounded-[24px]" />
+          <div className="relative z-10 min-w-0 flex-1 flex flex-col gap-1.5">
+            <span className="apple-pill df-mini-well self-start min-h-[24px] rounded-full px-2.5 border border-[#F5B94A]/45 text-[10px] font-bold uppercase tracking-wide text-[#FFD479]">
               Featured Preview
             </span>
             <p className="text-[16px] font-semibold text-[#FFF6E9] leading-snug line-clamp-2">
               {player.deck[0].name}
             </p>
-            <p className="text-[12px] font-medium text-white/60 leading-snug line-clamp-2">
+            <p className="text-[12px] font-medium text-white/65 leading-snug line-clamp-2">
               Illustrated cards with breathing motion, blinking eyes &amp; warm aura.
             </p>
           </div>
           <div
-            className="shrink-0 relative rounded-[20px] px-3 pt-2.5 pb-3 flex items-center justify-center border border-[#F5B94A]/32"
+            className="relative z-10 shrink-0 rounded-[20px] px-3 pt-2.5 pb-3 flex items-center justify-center border border-[#F5B94A]/35 overflow-hidden"
             style={{
               background:
                 'radial-gradient(ellipse 80% 70% at 50% 62%, rgba(245, 185, 74, 0.24), rgba(20, 15, 26, 0.9) 78%)',
               boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.18), 0 6px 0 rgba(10,6,14,0.58)',
             }}
           >
-            <RpgCard
-              cardId={player.deck[0].id}
-              name={player.deck[0].name}
-              rarity={player.deck[0].rarity}
-              atk={player.deck[0].atk}
-              def={player.deck[0].def}
-              hp={player.deck[0].hp}
-              special={player.deck[0].special}
-              upgradeLevel={player.deck[0].upgradeLevel}
-              starTier={player.deck[0].starTier}
-              artSourceName={player.deck[0].artSourceName}
-              artMotifKey={player.deck[0].artMotifKey}
-              serialNumber={player.deck[0].serialNumber}
-              existingCount={player.deck[0].existingCount}
-              maxSupply={player.deck[0].maxSupply}
-              livingCardArt={Boolean(player.livingCardArt)}
-              size="slot"
-            />
+            <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-[20px]" />
+            <div className="relative z-10">
+              <RpgCard
+                cardId={player.deck[0].id}
+                name={player.deck[0].name}
+                rarity={player.deck[0].rarity}
+                atk={player.deck[0].atk}
+                def={player.deck[0].def}
+                hp={player.deck[0].hp}
+                special={player.deck[0].special}
+                upgradeLevel={player.deck[0].upgradeLevel}
+                starTier={player.deck[0].starTier}
+                artSourceName={player.deck[0].artSourceName}
+                artMotifKey={player.deck[0].artMotifKey}
+                serialNumber={player.deck[0].serialNumber}
+                existingCount={player.deck[0].existingCount}
+                maxSupply={player.deck[0].maxSupply}
+                livingCardArt={Boolean(player.livingCardArt)}
+                size="slot"
+              />
+            </div>
           </div>
         </div>
       )}
@@ -416,12 +424,20 @@ export const StoreView: React.FC<StoreViewProps> = ({
           const isFreeGift = !owned && Boolean(item.isGiftedFree);
           const isBusy = busyItemId === item.id;
           const isLivingPassOwned = owned && item.id === 'living-card-art';
+          const rowTone =
+            item.id === 'living-card-art'
+              ? 'emerald'
+              : item.id === 'elite-aura'
+                ? 'gold'
+                : item.id === 'extra-emotes'
+                  ? 'crimson'
+                  : 'violet';
 
           return (
             <div
               key={item.id}
               data-testid={`store-item-${item.id}`}
-              className="apple-card shrink-0 rounded-[24px] p-3.5 flex flex-col gap-2.5 overflow-hidden"
+              className="apple-card relative shrink-0 rounded-[24px] p-3.5 flex flex-col gap-2.5 overflow-hidden"
               style={
                 item.id === 'living-card-art'
                   ? {
@@ -431,7 +447,8 @@ export const StoreView: React.FC<StoreViewProps> = ({
                   : undefined
               }
             >
-              <div className="flex items-start justify-between gap-3">
+              <LiquidGlassOverlay tone={rowTone} compact roundedClass="rounded-[24px]" />
+              <div className="relative z-10 flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3 min-w-0 flex-1">
                   <StoreItemArtwork itemId={item.id} owned={owned} />
 
@@ -449,12 +466,12 @@ export const StoreView: React.FC<StoreViewProps> = ({
                           Priceless
                         </span>
                       ) : item.badge ? (
-                        <span className="inline-flex items-center min-h-[22px] rounded-full px-2 bg-[#16121A] border border-[#F5B94A]/50 text-[10px] font-bold text-[#FFD479] whitespace-nowrap leading-none">
+                        <span className="df-mini-well inline-flex items-center min-h-[22px] rounded-full px-2 border border-[#F5B94A]/50 text-[10px] font-bold text-[#FFD479] whitespace-nowrap leading-none">
                           {item.badge}
                         </span>
                       ) : null}
                     </div>
-                    <p className="text-[12px] font-medium text-white/60 leading-snug line-clamp-2">
+                    <p className="text-[12px] font-medium text-white/65 leading-snug line-clamp-2">
                       {item.subtitle}
                     </p>
                   </div>
@@ -465,7 +482,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                     {owned ? (
                       <span
                         data-testid={`store-owned-${item.id}`}
-                        className={`apple-pill animate-check-pop min-h-[32px] rounded-full px-3 gap-1.5 text-[11px] font-bold border ${
+                        className={`apple-pill animate-check-pop min-h-[34px] rounded-full px-3 gap-1.5 text-[11px] font-bold border ${
                           gifted
                             ? 'bg-[#FF5C7A]/20 border-[#FF5C7A]/60 text-[#FF8FA3]'
                             : 'bg-[#143728] border-[#2BD37F]/60 text-[#5BF0A4]'
@@ -480,7 +497,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                         data-testid={`store-buy-${item.id}`}
                         disabled={Boolean(busyItemId)}
                         onClick={() => handlePurchase(item)}
-                        className={`apple-btn-press min-h-[36px] rounded-full px-3.5 inline-flex items-center justify-center gap-1.5 text-[12px] font-extrabold cursor-pointer disabled:opacity-50 whitespace-nowrap leading-none ${
+                        className={`apple-btn-press apple-cta-sheen min-h-[38px] rounded-full px-3.5 inline-flex items-center justify-center gap-1.5 text-[12px] font-extrabold cursor-pointer disabled:opacity-50 whitespace-nowrap leading-none ${
                           isFreeGift || isPriceless ? 'apple-cta-green' : 'df-scenario-slab'
                         }`}
                       >
@@ -496,7 +513,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
 
               {/* Dedicated uncluttered footer row when Living Card Art Pass is active */}
               {isLivingPassOwned && (
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                <div className="relative z-10 flex items-center justify-between gap-2 pt-2 border-t border-white/10">
                   <span
                     data-testid={`store-owned-${item.id}`}
                     className="apple-pill animate-check-pop min-h-[30px] rounded-full px-3 gap-1.5 text-[11px] font-bold border bg-[#143728] border-[#2BD37F]/55 text-[#5BF0A4]"
@@ -509,7 +526,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                     data-testid={`store-renew-${item.id}`}
                     disabled={Boolean(busyItemId)}
                     onClick={() => handlePurchase(item, true)}
-                    className="apple-cta-green min-h-[34px] rounded-full px-3.5 inline-flex items-center justify-center gap-1.5 text-[12px] font-extrabold cursor-pointer disabled:opacity-50 whitespace-nowrap leading-none"
+                    className="apple-cta-green apple-cta-sheen apple-btn-press min-h-[36px] rounded-full px-3.5 inline-flex items-center justify-center gap-1.5 text-[12px] font-extrabold cursor-pointer disabled:opacity-50 whitespace-nowrap leading-none"
                   >
                     <TelegramStarCoinIcon className="w-4 h-4 shrink-0" />
                     <span className="tabular-nums">{isBusy ? '...' : `Renew ${stars} ★`}</span>

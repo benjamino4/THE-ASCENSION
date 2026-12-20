@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { detectLitePingMode, useWsStatus } from '../wsClient';
 import { useConnectionStatusMeta } from './LatencyPill';
+import { LiquidGlassOverlay } from './LiquidGlassSurface';
 
 export interface LiveFeedItem {
   id: string;
@@ -69,40 +70,41 @@ export const LiveFeedPanel: React.FC<LiveFeedPanelProps> = ({ items, className =
         aria-expanded={expanded}
         aria-live="polite"
         onClick={() => setExpanded((v) => !v)}
-        className="apple-btn-press inline-flex items-center gap-2 min-h-[28px] max-w-full rounded-full px-3 border text-left cursor-pointer leading-none"
+        className="apple-btn-press relative overflow-hidden inline-flex items-center gap-2 min-h-[28px] max-w-full rounded-full px-3 border text-left cursor-pointer leading-none"
         style={{
           backgroundColor: meta.bgColor,
           borderColor: meta.borderColor,
           color: meta.textColor,
-          boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.12), 0 2px 0 #100C14',
+          boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.16), 0 2px 0 #100C14',
         }}
       >
+        <LiquidGlassOverlay tone="emerald" compact showCaustic={false} roundedClass="rounded-full" />
         <span
           aria-hidden="true"
-          className="w-2 h-2 rounded-full shrink-0"
+          className="relative z-10 w-2 h-2 rounded-full shrink-0"
           style={{ backgroundColor: meta.dotColor }}
         />
         <span
           data-testid="live-feed-ticker"
-          className="text-[11px] font-bold tracking-tight whitespace-nowrap shrink-0"
+          className="relative z-10 text-[11px] font-bold tracking-tight whitespace-nowrap shrink-0"
         >
           {meta.label}
         </span>
         {meta.secondary && (
-          <span className="text-[10px] font-semibold tabular-nums opacity-75 whitespace-nowrap shrink-0">
+          <span className="relative z-10 text-[10px] font-semibold tabular-nums opacity-75 whitespace-nowrap shrink-0">
             {meta.secondary}
           </span>
         )}
         {latest && (
           <>
-            <span aria-hidden="true" className="w-[1px] h-3 bg-white/15 shrink-0" />
-            <span className="text-[11px] font-medium text-[#EADFF5]/85 truncate min-w-0">
+            <span aria-hidden="true" className="relative z-10 w-[1px] h-3 bg-white/15 shrink-0" />
+            <span className="relative z-10 text-[11px] font-medium text-[#EADFF5]/85 truncate min-w-0">
               {latest.message}
             </span>
           </>
         )}
         {items.length > 0 && (
-          <span className="text-[10px] font-bold text-white/50 shrink-0 tabular-nums">
+          <span className="relative z-10 text-[10px] font-bold text-white/50 shrink-0 tabular-nums">
             {expanded ? '−' : liteMode ? '1' : `${Math.min(items.length, 12)}`}
           </span>
         )}
@@ -121,19 +123,20 @@ export const LiveFeedPanel: React.FC<LiveFeedPanelProps> = ({ items, className =
             aria-label="Realm Live Feed"
             data-testid="live-feed-panel"
             data-scrollable="true"
-            className="absolute left-0 right-0 min-w-[260px] top-[34px] z-40 max-h-[210px] overflow-y-auto rounded-[18px] bg-[#1B1422] border border-white/15 p-2.5 flex flex-col gap-1.5 animate-window-enter"
+            className="df-capsule absolute left-0 right-0 min-w-[260px] top-[34px] z-40 max-h-[210px] overflow-y-auto rounded-[18px] p-2.5 flex flex-col gap-1.5 animate-window-enter"
             style={{
-              boxShadow: '0 10px 0 rgba(10, 7, 14, 0.92)',
+              boxShadow: '0 8px 0 rgba(10, 7, 14, 0.92)',
             }}
           >
-            <div className="flex items-center justify-between px-1 pb-1.5 border-b border-white/10">
+            <LiquidGlassOverlay tone="warm" compact showCaustic={false} roundedClass="rounded-[18px]" />
+            <div className="relative z-10 flex items-center justify-between px-1 pb-1.5 border-b border-white/10">
               <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#FFD479]">
                 Realm Feed{liteMode ? ' · Lite' : ''}
               </span>
               <button
                 type="button"
                 onClick={() => setExpanded(false)}
-                className="text-[11px] font-semibold text-white/60 hover:text-white cursor-pointer"
+                className="min-h-[30px] px-2 text-[11px] font-semibold text-white/70 hover:text-white cursor-pointer"
               >
                 Close
               </button>

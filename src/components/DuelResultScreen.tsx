@@ -13,6 +13,7 @@ import {
   TrophySolidIcon,
   VexBossCrestSvg,
 } from '../icons';
+import { LiquidGlassOverlay, LiquidMeniscusTip, useEdgeSwipeBack } from './LiquidGlassSurface';
 import { RpgCard } from './RpgCard';
 import { ShockwaveBurst } from './ShockwaveFx';
 
@@ -203,6 +204,8 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
   const animRpSigned = animRpDelta >= 0 ? `+${animRpDelta}` : `${animRpDelta}`;
   const rankInfo = getRankTierInfo(postPlayer.rank);
   const tipPct = Math.min(97, Math.max(4, Math.round(animRpRatio * 100)));
+  const resultTone = isVictory ? 'gold' : isDraw ? 'cyan' : 'crimson';
+  const swipeHandlers = useEdgeSwipeBack(onClose);
 
   const handleShareClick = () => {
     const summary = isVictory
@@ -235,6 +238,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
     <div
       data-testid="victory-screen"
       data-outcome={outcome}
+      {...swipeHandlers}
       className={`absolute inset-0 z-50 h-[100dvh] flex flex-col justify-between px-3.5 pt-3 pb-3 overflow-hidden animate-window-enter ${
         isVictory
           ? 'realm-victory-aurora'
@@ -303,7 +307,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
               onClose();
             }}
             aria-label="Return to Arena"
-            className="apple-card w-9 h-9 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition-transform shrink-0"
+            className="apple-card apple-btn-press df-mini-well w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center cursor-pointer shrink-0"
           >
             <CloseRuneIcon className="w-5 h-5" />
           </button>
@@ -315,16 +319,9 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
           className="relative overflow-hidden rounded-[24px] p-3 flex flex-col gap-2"
           style={glassStatStyle}
         >
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-[2px] left-4 w-2 h-1 rounded-full bg-[#FFF6E9]/70"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-[4px] left-7 w-1 h-1 rounded-full bg-[#FFD479]/80"
-          />
+          <LiquidGlassOverlay tone={resultTone} compact roundedClass="rounded-[24px]" />
 
-          <div className="flex items-center justify-between gap-2.5">
+          <div className="relative z-10 flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-full bg-[#16121A] border border-white/15 flex items-center justify-center shrink-0">
                 {isVictory || isDraw ? (
@@ -362,9 +359,9 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             </span>
           </div>
 
-          <div className="flex flex-col gap-1">
+          <div className="relative z-10 flex flex-col gap-1">
             <div className="flex items-center justify-between text-[10.5px] font-bold tabular-nums">
-              <span className="text-white/65 truncate">
+              <span className="text-white/70 truncate">
                 {nextThreshold ? `Next: ${nextThreshold.nextTitle}` : 'Pantheon Eternal'}
               </span>
               <span className="text-[#F5B94A] shrink-0">
@@ -386,20 +383,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
                   <span key={i} className="w-[1px] h-full bg-[#141117]/45" />
                 ))}
               </div>
-              {/* Meniscus tip + tiny liquid bubbles */}
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-[2px] bottom-[2px] w-2.5 -translate-x-1/2 rounded-full bg-[#FFF6E9]"
-                style={{ left: `${tipPct}%`, transition: 'left 750ms cubic-bezier(0.22, 1, 0.36, 1)' }}
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-[3px] left-[22%] w-1 h-1 rounded-full bg-[#FFF6E9]/65"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute bottom-[3px] left-[46%] w-1 h-1 rounded-full bg-[#FFF6E9]/55"
-              />
+              <LiquidMeniscusTip pct={tipPct} tone={isVictory ? 'gold' : 'emerald'} />
             </div>
           </div>
         </div>
@@ -469,33 +453,26 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
         </div>
       </div>
 
-      {/* Larger Liquid-Glass Stat Rows */}
+      {/* Larger 8-Layer Liquid-Glass Stat Rows */}
       <div className="relative z-10 flex flex-col gap-1.5 shrink-0">
         <div
           className="relative overflow-hidden rounded-[20px] px-3.5 h-[50px] flex items-center justify-between gap-2"
           style={glassStatStyle}
         >
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 left-3 right-8 h-[2px] rounded-full bg-gradient-to-r from-[#FFF6E9]/70 via-[#FFD479]/35 to-transparent"
-          />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-[5px] left-5 w-1.5 h-[2.5px] rounded-full bg-[#FFF6E9]/75"
-          />
-          <div className="flex items-center gap-2.5 min-w-0">
+          <LiquidGlassOverlay tone={resultTone} compact showCaustic={false} roundedClass="rounded-[20px]" />
+          <div className="relative z-10 flex items-center gap-2.5 min-w-0">
             <TrophySolidIcon className="w-4.5 h-4.5 shrink-0" />
             <div className="min-w-0">
               <p className="text-[12.5px] font-bold text-[#FFF6E9] leading-tight truncate">
                 {isFinalTrial ? 'Pantheon Trial Reward' : 'Battle Reward'}
               </p>
-              <p className="text-[10px] font-medium text-white/60 truncate">
+              <p className="text-[10px] font-medium text-white/65 truncate">
                 {duel.rpBreakdown?.upsetBonus ? 'Upset Bonus' : rankInfo.title}
                 {(duel.rpBreakdown?.streakBonus ?? 0) > 0 ? ` · Streak +${duel.rpBreakdown?.streakBonus}` : ''}
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 text-[13.5px] font-extrabold text-[#F5B94A] tabular-nums shrink-0">
+          <span className="relative z-10 inline-flex items-center gap-1 text-[13.5px] font-extrabold text-[#F5B94A] tabular-nums shrink-0">
             <CoreCoinIcon className="w-4 h-4" /> +{animCores}
           </span>
         </div>
@@ -505,11 +482,12 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             className="relative overflow-hidden rounded-[18px] px-3 h-[44px] flex items-center justify-between gap-1.5"
             style={glassStatStyle}
           >
-            <div className="flex items-center gap-1.5 min-w-0">
+            <LiquidGlassOverlay tone="emerald" compact showCaustic={false} roundedClass="rounded-[18px]" />
+            <div className="relative z-10 flex items-center gap-1.5 min-w-0">
               <HeartSolidIcon className="w-3.5 h-3.5 shrink-0" />
               <span className="text-[11px] font-bold text-white/85 truncate">Player HP</span>
             </div>
-            <span className="text-[12.5px] font-extrabold text-[#2BE0C8] tabular-nums shrink-0">
+            <span className="relative z-10 text-[12.5px] font-extrabold text-[#2BE0C8] tabular-nums shrink-0">
               {duel.playerHp}/{duel.playerMaxHp}
             </span>
           </div>
@@ -518,13 +496,14 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             className="relative overflow-hidden rounded-[18px] px-3 h-[44px] flex items-center justify-between gap-1.5"
             style={glassStatStyle}
           >
-            <div className="flex items-center gap-1.5 min-w-0">
+            <LiquidGlassOverlay tone="violet" compact showCaustic={false} roundedClass="rounded-[18px]" />
+            <div className="relative z-10 flex items-center gap-1.5 min-w-0">
               <SkullSolidIcon className="w-3.5 h-3.5 shrink-0" />
               <span className="text-[11px] font-bold text-white/85 truncate">
                 {duel.playerGraveyard.length > 0 ? 'Graveyard' : 'Deployed'}
               </span>
             </div>
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="relative z-10 flex items-center gap-1 shrink-0">
               <div className="flex items-center -space-x-1">
                 {summaryCards.slice(0, 4).map((c) => (
                   <span
@@ -555,11 +534,12 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             className="relative overflow-hidden rounded-[18px] px-3 h-[44px] flex items-center justify-between"
             style={glassStatStyle}
           >
-            <div className="flex items-center gap-1.5 min-w-0">
+            <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-[18px]" />
+            <div className="relative z-10 flex items-center gap-1.5 min-w-0">
               <HammerSolidIcon className="w-3.5 h-3.5 shrink-0" />
               <span className="text-[11px] font-bold text-white/85 truncate">Dmg Dealt</span>
             </div>
-            <span className="text-[12.5px] font-extrabold text-[#F5B94A] tabular-nums">
+            <span className="relative z-10 text-[12.5px] font-extrabold text-[#F5B94A] tabular-nums">
               {duel.totalDamageDealt}
             </span>
           </div>
@@ -567,11 +547,12 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             className="relative overflow-hidden rounded-[18px] px-3 h-[44px] flex items-center justify-between"
             style={glassStatStyle}
           >
-            <div className="flex items-center gap-1.5 min-w-0">
+            <LiquidGlassOverlay tone="cyan" compact showCaustic={false} roundedClass="rounded-[18px]" />
+            <div className="relative z-10 flex items-center gap-1.5 min-w-0">
               <ShieldSolidIcon className="w-3.5 h-3.5 shrink-0" />
               <span className="text-[11px] font-bold text-white/85 truncate">Dmg Taken</span>
             </div>
-            <span className="text-[12.5px] font-extrabold text-[#2BE0C8] tabular-nums">
+            <span className="relative z-10 text-[12.5px] font-extrabold text-[#2BE0C8] tabular-nums">
               {duel.totalDamageTaken}
             </span>
           </div>
@@ -582,10 +563,11 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
           className="relative overflow-hidden rounded-[18px] px-3 h-[40px] flex items-center justify-between gap-2"
           style={glassStatStyle}
         >
-          <span className="text-[11px] font-bold text-white/85 shrink-0">
+          <LiquidGlassOverlay tone="crimson" compact showCaustic={false} roundedClass="rounded-[18px]" />
+          <span className="relative z-10 text-[11px] font-bold text-white/85 shrink-0">
             Card HP Damaged ({duel.damagedCards?.length ?? 0})
           </span>
-          <div className="flex items-center gap-1 overflow-hidden">
+          <div className="relative z-10 flex items-center gap-1 overflow-hidden">
             {(duel.damagedCards ?? []).length > 0 ? (
               (duel.damagedCards ?? []).slice(0, 3).map((dc) => (
                 <span
@@ -609,9 +591,10 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             type="button"
             data-testid="arise-extract-btn"
             onClick={onAriseExtract}
-            className="apple-card w-full h-9 rounded-full border border-[#F5B94A]/70 text-[11px] font-extrabold tracking-wide text-[#F5B94A] uppercase cursor-pointer active:scale-[0.98] transition-transform"
+            className="apple-card apple-cta-sheen apple-btn-press relative overflow-hidden w-full min-h-[38px] h-9.5 rounded-full border border-[#F5B94A]/70 text-[11px] font-extrabold tracking-wide text-[#F5B94A] uppercase cursor-pointer"
           >
-            Arise · Extract Shadow ({duel.extractedShadow.name})
+            <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-full" />
+            <span className="relative z-10">Arise · Extract Shadow ({duel.extractedShadow.name})</span>
           </button>
         ) : isVictory ? (
           <p className="text-center text-[10px] font-medium text-white/55">
@@ -625,15 +608,16 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
           <button
             type="button"
             onClick={handleShareClick}
-            className="apple-card h-11 rounded-full text-[12px] font-extrabold text-[#FFF6E9] cursor-pointer active:scale-95 transition-transform"
+            className="apple-card apple-btn-press relative overflow-hidden min-h-[44px] h-11 rounded-full text-[12px] font-extrabold text-[#FFF6E9] cursor-pointer"
           >
-            {shareCopied ? 'Copied!' : 'Share'}
+            <LiquidGlassOverlay tone="warm" compact showCaustic={false} roundedClass="rounded-full" />
+            <span className="relative z-10">{shareCopied ? 'Copied!' : 'Share'}</span>
           </button>
 
           <button
             type="button"
             onClick={onRetry}
-            className="apple-cta-coral h-11 rounded-full text-[12px] font-extrabold cursor-pointer active:scale-95 transition-transform"
+            className="apple-cta-coral apple-cta-sheen apple-btn-press min-h-[44px] h-11 rounded-full text-[12px] font-extrabold cursor-pointer"
           >
             Retry Duel
           </button>
@@ -642,7 +626,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             type="button"
             data-testid="result-base-btn"
             onClick={onBase}
-            className="apple-cta-green h-11 rounded-full text-[12px] font-extrabold cursor-pointer active:scale-95 transition-transform"
+            className="apple-cta-green apple-cta-sheen apple-btn-press min-h-[44px] h-11 rounded-full text-[12px] font-extrabold cursor-pointer"
           >
             Base
           </button>

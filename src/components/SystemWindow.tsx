@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import type { WindowTheme } from '../gameState';
 import { CloseRuneIcon } from '../icons';
+import { LiquidGlassOverlay, useEdgeSwipeBack, type LiquidGlassTone } from './LiquidGlassSurface';
 
 const THEME_STYLES: Record<
   WindowTheme,
@@ -11,6 +12,7 @@ const THEME_STYLES: Record<
     headerText: string;
     nodeFill: string;
     nodeRim: string;
+    glassTone: LiquidGlassTone;
   }
 > = {
   system: {
@@ -20,6 +22,7 @@ const THEME_STYLES: Record<
     headerText: 'text-[#FFF6E9]',
     nodeFill: '#F5B94A',
     nodeRim: '#FFF6E9',
+    glassTone: 'warm',
   },
   scenario: {
     accent: '#F5B94A',
@@ -28,6 +31,7 @@ const THEME_STYLES: Record<
     headerText: 'text-[#FFD479]',
     nodeFill: '#F26B7A',
     nodeRim: '#FFF6E9',
+    glassTone: 'crimson',
   },
   ascended: {
     accent: '#FFD479',
@@ -36,6 +40,7 @@ const THEME_STYLES: Record<
     headerText: 'text-[#FFD479]',
     nodeFill: '#F5B94A',
     nodeRim: '#FFF6E9',
+    glassTone: 'gold',
   },
   danger: {
     accent: '#FF8FA3',
@@ -44,6 +49,7 @@ const THEME_STYLES: Record<
     headerText: 'text-[#FFF6E9]',
     nodeFill: '#F26B7A',
     nodeRim: '#FFF6E9',
+    glassTone: 'crimson',
   },
 };
 
@@ -68,6 +74,7 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
 }) => {
   const palette = THEME_STYLES[theme];
   const noScrollBody = compactArena || lockBodyScroll;
+  const swipeHandlers = useEdgeSwipeBack(onClose);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -82,8 +89,9 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      {...swipeHandlers}
       className={`rpg-contain absolute inset-0 z-40 flex items-center justify-center bg-[#141117]/92 ${
-        compactArena ? 'p-1.5 pb-[68px]' : 'p-2.5 pb-[76px]'
+        compactArena ? 'p-1.5 pb-[70px]' : 'p-2.5 pb-[78px]'
       }`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -94,29 +102,33 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
           noScrollBody ? 'h-full flex flex-col' : 'max-h-full'
         }`}
       >
-        {/* Solid cast shadow offset down-right */}
+        {/* Solid cast shadow offset down-right (<= 8px depth, zero blur) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 translate-x-[4px] translate-y-[6px] rounded-[26px] bg-[#0D0A10]/95"
+          className="pointer-events-none absolute inset-0 translate-x-[3px] translate-y-[5px] rounded-[26px] bg-[#0B0810]/94"
         />
 
-        {/* Warm Cocoa/Plum Rounded Panel */}
+        {/* 8-Layer Liquid Glass Rounded Panel */}
         <div
           className={`rpg-reliquary-panel relative w-full rounded-[26px] flex flex-col overflow-hidden ${
-            noScrollBody ? 'flex-1 min-h-0' : 'max-h-[calc(100dvh-88px)]'
+            noScrollBody ? 'flex-1 min-h-0' : 'max-h-[calc(100dvh-92px)]'
           }`}
           style={{
-            background: `radial-gradient(circle at 14% 8%, ${palette.accent}1C, transparent 48%), radial-gradient(circle at 92% 94%, ${palette.bounce}1A, transparent 52%), linear-gradient(172deg, #271E30 0%, #1F1826 58%, #18121E 100%)`,
-            border: '1.5px solid rgba(255, 246, 233, 0.16)',
-            boxShadow: 'inset 1px 1.5px 0 rgba(255, 246, 233, 0.2)',
+            background: `radial-gradient(circle at 14% 8%, ${palette.accent}22, transparent 48%), radial-gradient(circle at 92% 94%, ${palette.bounce}1C, transparent 52%), linear-gradient(172deg, rgba(40,31,49,0.94) 0%, rgba(28,22,35,0.96) 58%, rgba(18,14,24,0.98) 100%)`,
           }}
         >
-          {/* Sleek Warm Header Rail */}
+          <LiquidGlassOverlay
+            tone={palette.glassTone}
+            showSecondaryCaustic={!compactArena}
+            roundedClass="rounded-[26px]"
+          />
+
+          {/* Sleek Liquid-Glass Header Rail */}
           <div
-            className="relative z-20 shrink-0 h-11 px-4 flex items-center justify-between border-b border-[#FFF6E9]/10"
+            className="relative z-20 shrink-0 h-12 px-4 flex items-center justify-between border-b border-[#FFF6E9]/12"
             style={{
               background:
-                'linear-gradient(180deg, rgba(255,246,233,0.06) 0%, rgba(26,20,32,0.68) 100%)',
+                'linear-gradient(180deg, rgba(255,246,233,0.08) 0%, rgba(22,17,28,0.72) 100%)',
             }}
           >
             <div className="flex items-center gap-2.5 min-w-0">
@@ -138,9 +150,9 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
                 onClose();
               }}
               aria-label="Close system window"
-              className="btn-close-rune apple-btn-press w-8 h-8 -mr-1 rounded-full flex items-center justify-center text-[#FFF6E9] hover:brightness-110 cursor-pointer"
+              className="btn-close-rune apple-btn-press df-mini-well w-11 h-11 min-w-[44px] min-h-[44px] -mr-2 rounded-full border border-[#FFF6E9]/16 flex items-center justify-center text-[#FFF6E9] hover:brightness-110 cursor-pointer"
             >
-              <CloseRuneIcon className="w-6 h-6" />
+              <CloseRuneIcon className="w-5.5 h-5.5" />
             </button>
           </div>
 
