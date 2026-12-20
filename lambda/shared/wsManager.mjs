@@ -168,6 +168,7 @@ export class WsConnectionRepository {
 
   async putBattleSummary(battle, countdownEndsAt, nowMs = Date.now()) {
     if (!this.docClient || !this.battlesTable || !battle) return;
+    const pvp = battle.deploy_state?.pvp ?? null;
     await this.docClient.send(
       new PutCommand({
         TableName: this.battlesTable,
@@ -181,6 +182,17 @@ export class WsConnectionRepository {
           nonce: battle.nonce,
           phase: battle.duel_state?.phase ?? 'PLANNING',
           turn: battle.duel_state?.turn ?? 1,
+          phaseNumber: pvp?.phaseNumber ?? battle.duel_state?.turn ?? 1,
+          turnStage: pvp?.turnStage ?? 'FIRST_PLAYER_TURN',
+          firstPlayerId: pvp?.firstPlayerId ?? null,
+          firstLockedAt: pvp?.firstLockedAt ?? null,
+          firstDeadline: pvp?.firstDeadline ?? null,
+          secondDeadline: pvp?.secondDeadline ?? null,
+          firstFormation: pvp?.firstFormation ?? null,
+          secondFormation: pvp?.secondFormation ?? null,
+          pendingSkills: pvp?.pendingSkills ?? {},
+          slotStateByPlayer: pvp?.slotStateByPlayer ?? {},
+          endReason: pvp?.endReason ?? null,
           countdownEndsAt: countdownEndsAt ?? nowMs + 30_000,
           stateJson: JSON.stringify(battle.duel_state ?? {}),
           status: battle.status,

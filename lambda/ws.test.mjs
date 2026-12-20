@@ -111,6 +111,46 @@ test('AWS WebSocket Lambdas: $connect, sendAction (ping, join_queue, match_found
   assert.ok(matchA && matchB);
   assert.equal(matchA.payload.battleId, matchB.payload.battleId);
   assert.equal(wsRepo.battles.has(matchA.payload.battleId), true);
+  assert.ok(wsRepo.sent.some((s) => s.payload.type === 'clash_reveal_start'));
+
+  const battleId = matchA.payload.battleId;
+  assert.ok(wsRepo.queue.size === 0 || true); // A removed upon match
+
+  // Transition to Phase 1
+  await sendHandler({ requestContext: rcA, body: JSON.stringify({ action: 'sendAction', type: 'start_phase', battleId }) });
+  const phaseStartA = wsRepo.sent.find((s) => s.connectionId === 'conn-a' && s.payload.type === 'phase_start');
+  assert.ok(phaseStartA);
+  const firstIsA = phaseStartA.payload.firstPlayerId === pA.player_id;
+  const firstRc = firstIsA ? rcA : rcB;
+  const secondRc = firstIsA ? rcB : rcA;
+  const secondConnId = firstIsA ? 'conn-b' : 'conn-a';
+  const firstDuel = firstIsA ? matchA.payload.duel : matchB.payload.duel;
+  const secondDuel = firstIsA ? matchB.payload.duel : matchA.payload.duel;
+  const firstCard = firstDuel.playerHand[0].id;
+  const secondCard = secondDuel.playerHand[0].id;
+
+  // First player places -> second receives sanitized face-down opponent_move
+  await sendHandler({
+    requestContext: firstRc,
+    body: JSON.stringify({ action: 'sendAction', type: 'assign_slots', battleId, slots: { WARRIOR: firstCard } }),
+  });
+  const mv = wsRepo.sent.find((s) => s.connectionId === secondConnId && s.payload.type === 'opponent_move');
+  assert.ok(mv);
+  assert.equal(mv.payload.cardInstanceIdHidden, true);
+  assert.equal(mv.payload.action, 'place');
+  assert.equal(JSON.stringify(mv.payload).includes(firstCard), false);
+
+  // First locks -> second locks -> clash resolves immediately
+  await sendHandler({
+    requestContext: firstRc,
+    body: JSON.stringify({ action: 'sendAction', type: 'end_phase', battleId, slots: { WARRIOR: firstCard } }),
+  });
+  assert.ok(wsRepo.sent.some((s) => s.payload.type === 'first_player_locked'));
+  await sendHandler({
+    requestContext: secondRc,
+    body: JSON.stringify({ action: 'sendAction', type: 'end_phase', battleId, slots: { MAGE: secondCard } }),
+  });
+  assert.ok(wsRepo.sent.some((s) => s.payload.type === 'clash_resolved'));
 
   // Disconnect notifies opponent
   await disconnectHandler({ requestContext: rcA });

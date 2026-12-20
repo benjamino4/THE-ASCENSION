@@ -15,10 +15,12 @@ import {
   WS_CONSTANTS,
   handleWsDisconnectForPlayer,
   handleWsReconnectForPlayer,
+  handleWsTurnTimeout,
   processWsAction,
   type WsClientMessage,
   type WsOutboundEnvelope,
   type WsOutgoingEvent,
+  type WsTurnTimerSchedule,
 } from './wsCore.ts';
 
 interface LiveConnectionMeta {
@@ -61,6 +63,7 @@ export function attachWsServer(
   const conns = new Map<WebSocket, LiveConnectionMeta>();
   const playerSockets = new Map<string, Set<WebSocket>>();
   const botFallbackTimers = new Map<string, NodeJS.Timeout>();
+  const turnTimers = new Map<string, NodeJS.Timeout>();
 
   const broadcastToPlayer = (playerId: string, event: WsOutgoingEvent): number => {
     const sockets = playerSockets.get(playerId);
@@ -76,6 +79,36 @@ export function attachWsServer(
     for (const env of envelopes) {
       broadcastToPlayer(env.targetPlayerId, env.event);
     }
+  };
+
+  const clearTurnTimer = (battleId: string) => {
+    const existing = turnTimers.get(battleId);
+    if (existing) {
+      clearTimeout(existing);
+      turnTimers.delete(battleId);
+    }
+  };
+
+  const scheduleTurnTimer = (sched: WsTurnTimerSchedule) => {
+    clearTurnTimer(sched.battleId);
+    const delayMs = Math.max(50, sched.deadlineMs - Date.now());
+    const timer = setTimeout(() => {
+      turnTimers.delete(sched.battleId);
+      void store
+        .runTransaction((db) =>
+          handleWsTurnTimeout(db, sched.battleId, sched.stage, sched.phaseNumber, Date.now()),
+        )
+        .then((res) => {
+          if (res.clearTurnTimerBattleId) clearTurnTimer(res.clearTurnTimerBattleId);
+          dispatchOutbound(res.outbound);
+          if (res.scheduleTurnTimer) {
+            scheduleTurnTimer(res.scheduleTurnTimer);
+          }
+        })
+        .catch(() => {});
+    }, delayMs);
+    timer.unref?.();
+    turnTimers.set(sched.battleId, timer);
   };
 
   const clearFallbackTimer = (playerId: string) => {
@@ -264,6 +297,9 @@ export function attachWsServer(
           if (res.cancelBotFallbackPlayerIds) {
             for (const pid of res.cancelBotFallbackPlayerIds) clearFallbackTimer(pid);
           }
+          if (res.clearTurnTimerBattleId) {
+            clearTurnTimer(res.clearTurnTimerBattleId);
+          }
           dispatchOutbound(res.outbound);
           if (res.scheduleBotFallback) {
             scheduleFallbackTimer(
@@ -271,6 +307,9 @@ export function attachWsServer(
               res.scheduleBotFallback.delayMs,
               res.scheduleBotFallback.fromScenario,
             );
+          }
+          if (res.scheduleTurnTimer) {
+            scheduleTurnTimer(res.scheduleTurnTimer);
           }
         })
         .catch((err) => {
@@ -307,6 +346,8 @@ export function attachWsServer(
   const close = () => {
     for (const t of botFallbackTimers.values()) clearTimeout(t);
     botFallbackTimers.clear();
+    for (const t of turnTimers.values()) clearTimeout(t);
+    turnTimers.clear();
     for (const ws of conns.keys()) {
       try {
         ws.close();

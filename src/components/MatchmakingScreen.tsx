@@ -841,6 +841,23 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
         suggestedBotRef.current = bot;
       }
     });
+    const unsubQueueStatus = wsClient.on('queue_status', (ev) => {
+      if (!active) return;
+      if (ev.status === 'IDLE' && stageRef.current === 'searching') {
+        setStage('searching');
+      }
+    });
+    const unsubRevealStart = wsClient.on('clash_reveal_start', (ev) => {
+      if (!active) return;
+      if (typeof ev.serverNowMs === 'number' && Number.isFinite(ev.serverNowMs)) {
+        serverClockOffsetRef.current = ev.serverNowMs - Date.now();
+      }
+      if (typeof ev.countdownEndsAt === 'number' && Number.isFinite(ev.countdownEndsAt)) {
+        countdownEndsAtRef.current = ev.countdownEndsAt;
+        const remaining = Math.max(1, Math.ceil((ev.countdownEndsAt - (Date.now() + serverClockOffsetRef.current)) / 1000));
+        setClashSecondsLeft(remaining);
+      }
+    });
     const unsubMatch = wsClient.on('match_found', (ev) => handleWsMatchEvent(ev, false));
     const unsubBot = wsClient.on('bot_fallback', (ev) => handleWsMatchEvent(ev, true));
 
@@ -871,6 +888,8 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     return () => {
       active = false;
       unsubQueue();
+      unsubQueueStatus();
+      unsubRevealStart();
       unsubMatch();
       unsubBot();
       window.clearTimeout(fallbackTimer);

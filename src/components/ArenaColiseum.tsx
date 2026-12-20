@@ -98,9 +98,23 @@ interface ArenaColiseumProps {
   onNotice: (msg: string) => void;
 }
 
-const TURN_TIMER_SECONDS = 40;
+const TURN_TIMER_SECONDS = 30;
 const REVEAL_DURATION_MS = 650;
 const CLASH_DURATION_MS = 4900;
+
+interface LiveOppSlotVisual {
+  occupied: boolean;
+  cardBackId: string | null;
+  animKey: number;
+  lastAction: 'idle' | 'place' | 'move' | 'remove';
+  skillFlashKey: number;
+}
+
+const DEFAULT_OPP_SLOT_VISUALS: Record<RoleSlot, LiveOppSlotVisual> = {
+  WARRIOR: { occupied: false, cardBackId: null, animKey: 0, lastAction: 'idle', skillFlashKey: 0 },
+  SENTINEL: { occupied: false, cardBackId: null, animKey: 0, lastAction: 'idle', skillFlashKey: 0 },
+  MAGE: { occupied: false, cardBackId: null, animKey: 0, lastAction: 'idle', skillFlashKey: 0 },
+};
 
 const ROLE_META: Record<
   RoleSlot,
@@ -559,7 +573,20 @@ const OpponentRoleSocket: React.FC<{
   revealedCard?: ArenaCard | null;
   clashFx?: SocketClashVisualProps;
   livingArt?: boolean;
-}> = ({ role, phase, lockedSurvivorCard, lockedSurvivor, flipReady, revealedCard, clashFx, livingArt = false }) => {
+  isLivePvp?: boolean;
+  liveSlot?: LiveOppSlotVisual;
+}> = ({
+  role,
+  phase,
+  lockedSurvivorCard,
+  lockedSurvivor,
+  flipReady,
+  revealedCard,
+  clashFx,
+  livingArt = false,
+  isLivePvp = false,
+  liveSlot,
+}) => {
   const meta = ROLE_META[role];
   const isRevealOrClash = phase === 'REVEAL' || phase === 'CLASH_RESOLVE';
 
@@ -606,14 +633,58 @@ const OpponentRoleSocket: React.FC<{
   if (lockedSurvivor && lockedSurvivorCard) {
     return (
       <div data-testid={`opp-slot-${role}`} className="relative flex flex-col items-center">
+        {(liveSlot?.skillFlashKey ?? 0) > 0 && (
+          <span
+            key={`sk-${liveSlot?.skillFlashKey}`}
+            aria-hidden="true"
+            className="animate-opp-skill-target pointer-events-none absolute -inset-1.5 rounded-[16px] border-2 border-[#FFD479]"
+          />
+        )}
         <LivingBoardCardDisplay side="OPPONENT" role={role} card={lockedSurvivorCard} livingArt={livingArt} />
       </div>
     );
   }
 
+  // In live PvP, render an empty carved socket until the opponent actually places a face-down card back live
+  if (isLivePvp && !liveSlot?.occupied) {
+    return (
+      <div data-testid={`opp-slot-${role}`} data-opp-occupied="false" className="relative flex flex-col items-center">
+        {(liveSlot?.skillFlashKey ?? 0) > 0 && (
+          <span
+            key={`sk-${liveSlot?.skillFlashKey}`}
+            aria-hidden="true"
+            className="animate-opp-skill-target pointer-events-none absolute -inset-1.5 rounded-[16px] border-2 border-[#FFD479]"
+          />
+        )}
+        <CarvedEmptySocketWell role={role} highlighted={false} />
+      </div>
+    );
+  }
+
   return (
-    <div data-testid={`opp-slot-${role}`} className="relative flex flex-col items-center">
-      <div className="relative flex flex-col items-center">
+    <div
+      data-testid={`opp-slot-${role}`}
+      data-opp-occupied="true"
+      data-card-back-id={liveSlot?.cardBackId ?? undefined}
+      className="relative flex flex-col items-center"
+    >
+      <div
+        key={isLivePvp ? `${liveSlot?.cardBackId ?? 'back'}-${liveSlot?.animKey ?? 0}` : undefined}
+        className={`relative flex flex-col items-center ${isLivePvp && liveSlot?.animKey ? 'animate-opp-card-slide-in' : ''}`}
+      >
+        {isLivePvp && (liveSlot?.animKey ?? 0) > 0 && (
+          <span
+            aria-hidden="true"
+            className="animate-opp-place-flash pointer-events-none absolute -inset-1 rounded-[16px] border-2 border-[#FFD479]"
+          />
+        )}
+        {(liveSlot?.skillFlashKey ?? 0) > 0 && (
+          <span
+            key={`sk-${liveSlot?.skillFlashKey}`}
+            aria-hidden="true"
+            className="animate-opp-skill-target pointer-events-none absolute -inset-2 rounded-[18px] border-2 border-[#F5B94A]"
+          />
+        )}
         <ArenaHiddenCardBackSvg side="opponent" className="w-[78px] h-[102px]" />
         <span
           className="mt-1 rounded-full px-1.5 py-[1px] border text-[5.2px] font-black tracking-wider text-[#FFF6E9] uppercase leading-none"
@@ -1063,9 +1134,18 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const [wsSelfLocked, setWsSelfLocked] = useState<boolean>(false);
   const [wsOppDisconnected, setWsOppDisconnected] = useState<boolean>(false);
   const [wsGraceEndsAt, setWsGraceEndsAt] = useState<number | null>(null);
+  const [wsTurnStage, setWsTurnStage] = useState<'CLASH_REVEAL' | 'FIRST_PLAYER_TURN' | 'SECOND_PLAYER_TURN' | 'CLASH_ANIM' | 'FINISHED'>('CLASH_REVEAL');
+  const [wsPhaseNumber, setWsPhaseNumber] = useState<number>(1);
+  const [wsFirstPlayerId, setWsFirstPlayerId] = useState<string | null>(null);
+  const [wsFirstPlayerName, setWsFirstPlayerName] = useState<string>('');
+  const [wsPhaseBanner, setWsPhaseBanner] = useState<string | null>(null);
+  const [wsOppSkillPulse, setWsOppSkillPulse] = useState<number>(0);
+  const [wsOppSlotState, setWsOppSlotState] = useState<Record<RoleSlot, LiveOppSlotVisual>>(DEFAULT_OPP_SLOT_VISUALS);
   const isLivePvp = opponent?.type === 'PLAYER' && Boolean(matchedBattle?.battleId);
   const serverTurnEndsAtRef = useRef<number | null>(null);
   const serverClockOffsetRef = useRef<number>(0);
+  const lastOppSeqRef = useRef<number>(0);
+  const clashStartTimerRef = useRef<number | null>(null);
   const skillFxTimerRef = useRef<number | null>(null);
   const prevGraveCountRef = useRef({ player: 0, opponent: 0 });
   const outcomeAppliedRef = useRef(false);
@@ -1159,23 +1239,49 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     };
   }, [mode, fromScenario, isFinalTrial, botId, matchedBattle?.battleId]);
 
-  // Real-time WebSocket push subscription for live multiplayer & ping/latency
+  // Real-time WebSocket push subscription for exact sequential turn model, live opponent moves & ping/latency
   useEffect(() => {
     const activeBattleId = matchedBattle?.battleId ?? serverSessionRef.current?.battleId ?? null;
     wsClient.connect();
     if (activeBattleId) {
       wsClient.setActiveBattleId(activeBattleId);
-      wsClient.send({ type: 'join_battle', battleId: activeBattleId });
+      wsClient.send({ type: 'join_battle', battleId: activeBattleId, enterArena: true, readyForPhase: true });
     }
 
-    const applyPushedClash = (ev: Record<string, unknown>) => {
+    const syncOppSlotsFromSnapshot = (rawSlots: unknown, seqHint?: number) => {
+      if (!rawSlots || typeof rawSlots !== 'object') return;
+      const rec = rawSlots as Record<string, { occupied?: boolean; cardBackId?: string | null }>;
+      if (typeof seqHint === 'number' && seqHint >= lastOppSeqRef.current) {
+        lastOppSeqRef.current = seqHint;
+      }
+      setWsOppSlotState((prev) => {
+        const next: Record<RoleSlot, LiveOppSlotVisual> = { ...prev };
+        for (const r of ROLE_SLOTS) {
+          const entry = rec[r];
+          if (!entry) continue;
+          const occ = Boolean(entry.occupied);
+          next[r] = {
+            ...prev[r],
+            occupied: occ,
+            cardBackId: typeof entry.cardBackId === 'string' ? entry.cardBackId : null,
+          };
+        }
+        return next;
+      });
+    };
+
+    const startSynchronizedClash = (ev: Record<string, unknown>) => {
       const clashedDuel = ev.clashedDuel as ColiseumDuelState | undefined;
       const nextDuel = ev.nextDuel as ColiseumDuelState | undefined;
       const serverPlayer = (ev.player as PlayerState | undefined) ?? player;
       if (!clashedDuel || !nextDuel) return;
+      if (typeof ev.serverNowMs === 'number') {
+        serverClockOffsetRef.current = ev.serverNowMs - Date.now();
+      }
       if (typeof ev.countdownEndsAt === 'number') {
         serverTurnEndsAtRef.current = ev.countdownEndsAt;
       }
+      setWsTurnStage('CLASH_ANIM');
       setWsSelfLocked(false);
       setWsOppLocked(false);
       setWsOppAssignedCount(0);
@@ -1188,26 +1294,167 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         rewardsBlocked: Boolean(ev.rewardsBlocked),
       };
 
-      const revealedPlayerForm = clashedDuel.lastClash?.playerFormation ?? null;
-      const revealedOppForm = clashedDuel.lastClash?.opponentFormation ?? null;
-      const deployedIds = new Set(
-        revealedPlayerForm
-          ? ROLE_SLOTS.map((r) => revealedPlayerForm[r]?.id).filter((id): id is string => Boolean(id))
-          : [],
-      );
+      const revealNow = () => {
+        const revealedPlayerForm = clashedDuel.lastClash?.playerFormation ?? null;
+        const revealedOppForm = clashedDuel.lastClash?.opponentFormation ?? null;
+        const deployedIds = new Set(
+          revealedPlayerForm
+            ? ROLE_SLOTS.map((r) => revealedPlayerForm[r]?.id).filter((id): id is string => Boolean(id))
+            : [],
+        );
 
-      setDuel((prev) => ({
-        ...prev,
-        phase: 'REVEAL',
-        playerHand: prev.playerHand.filter((c) => !deployedIds.has(c.id)),
-        pendingPlayerFormation: revealedPlayerForm,
-        pendingOpponentFormation: revealedOppForm,
-        combatLog: [
-          'Both commanders lock formations — REVEALING...',
-          'WARRIOR · SENTINEL · MAGE prepare simultaneous clash!',
-        ],
-      }));
+        setDuel((prev) => ({
+          ...prev,
+          phase: 'REVEAL',
+          playerHand: prev.playerHand.filter((c) => !deployedIds.has(c.id)),
+          pendingPlayerFormation: revealedPlayerForm,
+          pendingOpponentFormation: revealedOppForm,
+          combatLog: [
+            'Both commanders locked — REVEALING...',
+            'WARRIOR · SENTINEL · MAGE prepare simultaneous clash!',
+          ],
+        }));
+
+        // Clear face-down opponent tracking slots for non-survivors in next phase
+        if (!ev.battleEnded) {
+          setWsOppSlotState(DEFAULT_OPP_SLOT_VISUALS);
+        }
+      };
+
+      if (clashStartTimerRef.current !== null) {
+        window.clearTimeout(clashStartTimerRef.current);
+        clashStartTimerRef.current = null;
+      }
+      const clashStartAt = typeof ev.clashStartAt === 'number' ? ev.clashStartAt : null;
+      const delayMs = clashStartAt !== null
+        ? Math.max(0, clashStartAt - (Date.now() + serverClockOffsetRef.current))
+        : 0;
+      if (delayMs > 16) {
+        clashStartTimerRef.current = window.setTimeout(revealNow, delayMs);
+      } else {
+        revealNow();
+      }
     };
+
+    const unsubPhaseStart = wsClient.on('phase_start', (ev) => {
+      const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
+      const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+      if (curBid && bid && bid !== curBid) return;
+      if (typeof ev.serverNowMs === 'number') {
+        serverClockOffsetRef.current = ev.serverNowMs - Date.now();
+      }
+      const phaseNum = typeof ev.phaseNumber === 'number' ? ev.phaseNumber : 1;
+      const firstId = typeof ev.firstPlayerId === 'string' ? ev.firstPlayerId : null;
+      const firstName = typeof ev.firstPlayerName === 'string' ? ev.firstPlayerName : 'Commander';
+      setWsPhaseNumber(phaseNum);
+      setWsFirstPlayerId(firstId);
+      setWsFirstPlayerName(firstName);
+      setWsTurnStage('FIRST_PLAYER_TURN');
+      setWsSelfLocked(false);
+      setWsOppLocked(false);
+      setWsOppAssignedCount(0);
+      submittingPhaseRef.current = false;
+      if (typeof ev.firstDeadline === 'number') {
+        serverTurnEndsAtRef.current = ev.firstDeadline;
+      }
+      if (ev.slotStateByPlayer && typeof ev.slotStateByPlayer === 'object') {
+        const map = ev.slotStateByPlayer as Record<string, unknown>;
+        const myId = wsClient.getSelfPlayerId();
+        const oppEntry = Object.entries(map).find(([pid]) => (myId ? pid !== myId : pid !== firstId));
+        if (oppEntry) syncOppSlotsFromSnapshot(oppEntry[1]);
+      }
+      const banner = `Phase ${phaseNum} • ${firstName} acts first`;
+      setWsPhaseBanner(banner);
+      window.setTimeout(() => setWsPhaseBanner((cur) => (cur === banner ? null : cur)), 2600);
+      onNotice(banner);
+    });
+
+    const unsubOppMove = wsClient.on('opponent_move', (ev) => {
+      const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
+      const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+      if (curBid && bid && bid !== curBid) return;
+      const seq = typeof ev.seq === 'number' ? ev.seq : 0;
+      if (seq > 0 && seq <= lastOppSeqRef.current) return;
+      if (seq > 0) lastOppSeqRef.current = seq;
+      if (typeof ev.occupiedCount === 'number') {
+        setWsOppAssignedCount(ev.occupiedCount);
+      }
+
+      const moveAction = String(ev.action ?? '');
+      const slot = ev.slot === 'WARRIOR' || ev.slot === 'SENTINEL' || ev.slot === 'MAGE' ? ev.slot : null;
+      const fromSlot = ev.fromSlot === 'WARRIOR' || ev.fromSlot === 'SENTINEL' || ev.fromSlot === 'MAGE' ? ev.fromSlot : null;
+      const backId = typeof ev.cardBackId === 'string' ? ev.cardBackId : null;
+
+      if (moveAction === 'skill_select') {
+        setWsOppSkillPulse((k) => k + 1);
+        if (slot) {
+          setWsOppSlotState((prev) => ({
+            ...prev,
+            [slot]: { ...prev[slot], skillFlashKey: prev[slot].skillFlashKey + 1 },
+          }));
+        }
+        return;
+      }
+
+      setWsOppSlotState((prev) => {
+        const next: Record<RoleSlot, LiveOppSlotVisual> = { ...prev };
+        if (moveAction === 'move' && fromSlot && slot) {
+          next[fromSlot] = { ...prev[fromSlot], occupied: false, cardBackId: null, lastAction: 'remove' };
+          next[slot] = {
+            ...prev[slot],
+            occupied: true,
+            cardBackId: backId ?? prev[fromSlot].cardBackId,
+            animKey: prev[slot].animKey + 1,
+            lastAction: 'move',
+          };
+        } else if (moveAction === 'remove' && slot) {
+          next[slot] = { ...prev[slot], occupied: false, cardBackId: null, lastAction: 'remove' };
+        } else if (moveAction === 'place' && slot) {
+          next[slot] = {
+            ...prev[slot],
+            occupied: true,
+            cardBackId: backId,
+            animKey: prev[slot].animKey + 1,
+            lastAction: 'place',
+          };
+        }
+        return next;
+      });
+    });
+
+    const unsubFirstLocked = wsClient.on('first_player_locked', (ev) => {
+      const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
+      const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+      if (curBid && bid && bid !== curBid) return;
+      if (typeof ev.serverNowMs === 'number') {
+        serverClockOffsetRef.current = ev.serverNowMs - Date.now();
+      }
+      if (typeof ev.secondDeadline === 'number') {
+        serverTurnEndsAtRef.current = ev.secondDeadline;
+      }
+      setWsTurnStage('SECOND_PLAYER_TURN');
+      if (typeof ev.assignedCount === 'number') {
+        setWsOppAssignedCount(ev.assignedCount);
+      }
+      const isSelfFirst = Boolean(ev.isSelfFirst);
+      if (isSelfFirst) {
+        setWsSelfLocked(true);
+        submittingPhaseRef.current = false;
+      } else {
+        setWsOppLocked(true);
+        submittingPhaseRef.current = false;
+        onNotice(`${duelRef.current.opponentName} locked formation — YOUR TURN!`);
+      }
+    });
+
+    const unsubTimeoutAuto = wsClient.on('turn_timeout_autoassigned', (ev) => {
+      const myId = wsClient.getSelfPlayerId();
+      if (ev.playerId && myId && ev.playerId === myId) {
+        onNotice('Time out — server auto-assigned best-fit formation.');
+      } else {
+        onNotice(`${duelRef.current.opponentName} timed out — auto-assigned formation.`);
+      }
+    });
 
     const unsubState = wsClient.on('state_update', (ev) => {
       const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
@@ -1219,8 +1466,29 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       if (typeof ev.countdownEndsAt === 'number') {
         serverTurnEndsAtRef.current = ev.countdownEndsAt;
       }
+      if (typeof ev.phaseNumber === 'number') {
+        setWsPhaseNumber(ev.phaseNumber);
+      }
+      if (typeof ev.firstPlayerId === 'string') {
+        setWsFirstPlayerId(ev.firstPlayerId);
+      }
+      if (typeof ev.firstPlayerName === 'string') {
+        setWsFirstPlayerName(ev.firstPlayerName);
+      }
+      if (
+        ev.turnStage === 'CLASH_REVEAL' ||
+        ev.turnStage === 'FIRST_PLAYER_TURN' ||
+        ev.turnStage === 'SECOND_PLAYER_TURN' ||
+        ev.turnStage === 'CLASH_ANIM' ||
+        ev.turnStage === 'FINISHED'
+      ) {
+        setWsTurnStage(ev.turnStage);
+      }
       if (typeof ev.opponentAssignedCount === 'number') {
         setWsOppAssignedCount(ev.opponentAssignedCount);
+      }
+      if (ev.opponentSlotState) {
+        syncOppSlotsFromSnapshot(ev.opponentSlotState, typeof ev.opponentMoveSeq === 'number' ? ev.opponentMoveSeq : undefined);
       }
       if (typeof ev.opponentLocked === 'boolean') {
         setWsOppLocked(ev.opponentLocked);
@@ -1241,24 +1509,42 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
       const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
       if (curBid && bid && bid !== curBid) return;
-      applyPushedClash(ev);
+      startSynchronizedClash(ev);
     });
 
     const unsubEnd = wsClient.on('battle_end', (ev) => {
       const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
       const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
       if (curBid && bid && bid !== curBid) return;
-      if (ev.forfeit && ev.nextDuel) {
+      setWsTurnStage('FINISHED');
+      const reason = typeof ev.reason === 'string' ? ev.reason : '';
+      if (ev.nextDuel) {
+        const nextDuel = ev.nextDuel as ColiseumDuelState;
         const serverPlayer = (ev.player as PlayerState | undefined) ?? player;
         pendingTurnRef.current = {
-          clashedDuel: ev.nextDuel as ColiseumDuelState,
-          nextDuel: ev.nextDuel as ColiseumDuelState,
+          clashedDuel: pendingTurnRef.current?.clashedDuel ?? nextDuel,
+          nextDuel: {
+            ...nextDuel,
+            phase: 'DUEL_END',
+            ...(reason && !nextDuel.defeatReason
+              ? {
+                  defeatReason:
+                    reason === 'EXHAUSTION'
+                      ? 'Vessel Exhaustion — no cards left in hand or slots.'
+                      : reason === 'FORFEIT'
+                        ? 'Victory by opponent disconnect forfeit.'
+                        : 'KO — Vessel HP reached 0.',
+                }
+              : {}),
+          },
           serverPlayer,
           rewardsBlocked: false,
         };
-        setDuel(ev.nextDuel as ColiseumDuelState);
-        setWsOppDisconnected(false);
-        setWsGraceEndsAt(null);
+        if (ev.forfeit) {
+          setDuel(pendingTurnRef.current.nextDuel);
+          setWsOppDisconnected(false);
+          setWsGraceEndsAt(null);
+        }
       }
     });
 
@@ -1290,12 +1576,20 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     });
 
     return () => {
+      unsubPhaseStart();
+      unsubOppMove();
+      unsubFirstLocked();
+      unsubTimeoutAuto();
       unsubState();
       unsubClash();
       unsubEnd();
       unsubSupply();
       unsubOppDisc();
       unsubOppRec();
+      if (clashStartTimerRef.current !== null) {
+        window.clearTimeout(clashStartTimerRef.current);
+        clashStartTimerRef.current = null;
+      }
       wsClient.setActiveBattleId(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1509,7 +1803,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     }
   };
 
-  // Planning Countdown (server timestamp authoritative in live PvP)
+  // Planning Countdown (server timestamp authoritative in live PvP; no client auto-end while waiting on opponent)
   useEffect(() => {
     if (duel.phase !== 'PLANNING' || initializingBattle) return;
     if (!serverTurnEndsAtRef.current || !isLivePvp) {
@@ -1521,7 +1815,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       if (!endsAt) return;
       const remaining = Math.max(0, Math.ceil((endsAt - (Date.now() + serverClockOffsetRef.current)) / 1000));
       setSecondsLeft(remaining);
-      if (remaining <= 0 && duelRef.current.phase === 'PLANNING') {
+      if (!isLivePvp && remaining <= 0 && duelRef.current.phase === 'PLANNING') {
         onNotice('Time out — auto-assigned best-fit formation.');
         void submitEndPhaseToServer(true);
       }
@@ -1530,7 +1824,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     const interval = window.setInterval(updateTimer, 250);
 
     return () => window.clearInterval(interval);
-  }, [duel.phase, duel.turn, initializingBattle, isLivePvp]);
+  }, [duel.phase, duel.turn, initializingBattle, isLivePvp, wsTurnStage]);
 
   // Stage A: Simultaneous 3D flip upon entering REVEAL
   useEffect(() => {
@@ -1640,10 +1934,20 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     };
   }, [duel.playerGraveyard.length, duel.opponentGraveyard.length]);
 
+  const myWsPlayerId = wsClient.getSelfPlayerId();
+  const isMyPvpTurn =
+    !isLivePvp ||
+    (wsTurnStage === 'FIRST_PLAYER_TURN' && wsFirstPlayerId === myWsPlayerId && !wsSelfLocked) ||
+    (wsTurnStage === 'SECOND_PLAYER_TURN' && wsFirstPlayerId !== null && wsFirstPlayerId !== myWsPlayerId && !wsSelfLocked);
+  const isWaitFirstPlayer =
+    isLivePvp && wsTurnStage === 'FIRST_PLAYER_TURN' && wsFirstPlayerId !== null && wsFirstPlayerId !== myWsPlayerId;
+  const isWaitSecondPlayer =
+    isLivePvp && wsTurnStage === 'SECOND_PLAYER_TURN' && (wsFirstPlayerId === myWsPlayerId || wsSelfLocked);
+
   const handleCardTap = (cardId: string) => {
     if (duel.phase !== 'PLANNING' || initializingBattle) return;
     const assignedSlot = isCardAssignedToSlot(duel.playerSlots, cardId);
-    if (assignedSlot) {
+    if (assignedSlot && isMyPvpTurn) {
       setDuel((cur) => {
         const next = unassignRoleSlot(cur, assignedSlot);
         enqueueSlotsSync({
@@ -1663,6 +1967,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
   const handleSocketTap = (role: RoleSlot) => {
     if (duel.phase !== 'PLANNING' || initializingBattle) return;
+    if (isLivePvp && !isMyPvpTurn) {
+      onNotice(`Waiting for ${duel.opponentName}'s turn...`);
+      return;
+    }
     const existing = duel.playerSlots[role];
     const selectedId = duel.selectedHandCardId;
 
@@ -1726,6 +2034,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
   const handleEndPhase = () => {
     if (duel.phase !== 'PLANNING' || initializingBattle || !canEndPhase(duel)) return;
+    if (isLivePvp && !isMyPvpTurn) return;
     // Empty slots skip cleanly in the clash absorption chain — never block or force-fill on manual END TURN
     void submitEndPhaseToServer(false);
   };
@@ -1862,11 +2171,30 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     nerfStat?: SkillBoostStat;
   }) => {
     if (activatingSkillId || duel.phase !== 'PLANNING') return;
+    if (isLivePvp && !isMyPvpTurn) {
+      onNotice(`Wait for ${duel.opponentName}'s turn to use skills.`);
+      return;
+    }
     setActivatingSkillId(payload.skill.skill_id);
     try {
+      const liveBattleId = matchedBattle?.battleId ?? serverSessionRef.current?.battleId ?? null;
+      if (isLivePvp && liveBattleId) {
+        wsClient.send({
+          type: 'use_skill',
+          battleId: liveBattleId,
+          skillId: payload.skill.skill_id,
+          friendlyCardIds: payload.friendlyCardIds,
+          playerSlotRole: payload.playerSlotRole,
+          enemySlotRole: payload.enemySlotRole,
+          enemyCardId: payload.enemyCardId,
+          nerfStat: payload.nerfStat,
+        });
+        onNotice(`Skill queued: ${payload.skill.name} (effect revealed on clash)`);
+        return;
+      }
       const res = await activateServerSkill({
         skillId: payload.skill.skill_id,
-        battleId: serverSessionRef.current?.battleId ?? null,
+        battleId: liveBattleId,
         duel: duelRef.current,
         player,
         friendlyCardIds: payload.friendlyCardIds,
@@ -1929,7 +2257,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const isPlanning = duel.phase === 'PLANNING';
   const isRevealing = duel.phase === 'REVEAL';
   const isResolving = duel.phase === 'CLASH_RESOLVE';
-  const readyToEndPhase = isPlanning && !initializingBattle;
+  const readyToEndPhase = isPlanning && !initializingBattle && (!isLivePvp || isMyPvpTurn);
   const assignedCount = ROLE_SLOTS.filter((r) => duel.playerSlots[r] !== null).length;
 
   const visibleHandCards = duel.playerHand.slice(0, 3);
@@ -2063,6 +2391,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 flipReady={flipReady}
                 revealedCard={getDisplayedRoleCard('OPPONENT', 'MAGE')}
                 livingArt={Boolean(duel.opponentLivingArt)}
+                isLivePvp={isLivePvp}
+                liveSlot={wsOppSlotState.MAGE}
                 clashFx={
                   activeClash
                     ? buildSocketClashVisuals('OPPONENT', 'MAGE', activeClash, clashSubPhase, lungePulse)
@@ -2079,6 +2409,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 flipReady={flipReady}
                 revealedCard={getDisplayedRoleCard('OPPONENT', 'WARRIOR')}
                 livingArt={Boolean(duel.opponentLivingArt)}
+                isLivePvp={isLivePvp}
+                liveSlot={wsOppSlotState.WARRIOR}
                 clashFx={
                   activeClash
                     ? buildSocketClashVisuals('OPPONENT', 'WARRIOR', activeClash, clashSubPhase, lungePulse)
@@ -2095,6 +2427,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 flipReady={flipReady}
                 revealedCard={getDisplayedRoleCard('OPPONENT', 'SENTINEL')}
                 livingArt={Boolean(duel.opponentLivingArt)}
+                isLivePvp={isLivePvp}
+                liveSlot={wsOppSlotState.SENTINEL}
                 clashFx={
                   activeClash
                     ? buildSocketClashVisuals('OPPONENT', 'SENTINEL', activeClash, clashSubPhase, lungePulse)
@@ -2146,9 +2480,36 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   </button>
                 )}
               </div>
-            ) : wsSelfLocked ? (
-              <div className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#6BCBEF]/65 text-[8.5px] font-extrabold tracking-wide text-[#CFF2FF]">
-                Locked — waiting for opponent...
+            ) : wsSelfLocked || isWaitSecondPlayer ? (
+              <div
+                data-testid="wait-opponent-banner"
+                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#6BCBEF]/65 text-[8.5px] font-extrabold tracking-wide text-[#CFF2FF]"
+              >
+                Waiting for {duel.opponentName}... {secondsLeft}s
+              </div>
+            ) : isWaitFirstPlayer ? (
+              <div
+                data-testid="wait-first-player-banner"
+                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#F5B94A]/60 text-[8.5px] font-extrabold tracking-wide text-[#FFE9B8]"
+              >
+                {wsFirstPlayerName || duel.opponentName} is choosing... {secondsLeft}s
+                {wsOppAssignedCount > 0 ? ` · ${wsOppAssignedCount}/3` : ''}
+                {wsOppSkillPulse > 0 ? ' · Skill' : ''}
+              </div>
+            ) : wsPhaseBanner && isLivePvp ? (
+              <div
+                data-testid="phase-start-banner"
+                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#FFD479]/70 text-[8.5px] font-extrabold text-[#FFF6E9]"
+              >
+                {wsPhaseBanner}
+              </div>
+            ) : isLivePvp && isMyPvpTurn ? (
+              <div
+                data-testid="my-turn-banner"
+                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#3DDC97]/65 text-[8.5px] font-extrabold tracking-wide text-[#C9FFE6]"
+              >
+                Phase {wsPhaseNumber} · YOUR TURN · {secondsLeft}s
+                {wsOppAssignedCount > 0 ? ` · Opp ${wsOppAssignedCount}/3` : ''}
               </div>
             ) : isLivePvp && (wsOppAssignedCount > 0 || wsOppLocked) ? (
               <div
@@ -2448,7 +2809,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           skillLevels={player.skillLevels ?? {}}
           skillCooldowns={player.skillCooldowns ?? {}}
           duel={duel}
-          canActivate={isPlanning && !initializingBattle}
+          canActivate={isPlanning && !initializingBattle && (!isLivePvp || isMyPvpTurn)}
           nowMs={skillNowMs}
           activatingSkillId={activatingSkillId}
           onActivateSkill={handleActivateSkill}
@@ -2520,7 +2881,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   : 'cursor-not-allowed arena-lock-cta-disabled opacity-75'
               }`}
             >
-              {isPlanning ? 'END TURN' : 'LOCKED'}
+              {readyToEndPhase ? 'END TURN' : isLivePvp && !isMyPvpTurn ? 'WAIT' : 'LOCKED'}
             </button>
           )}
         </div>

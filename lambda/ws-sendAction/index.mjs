@@ -31,7 +31,8 @@ export function createWsSendActionHandler({
       return { statusCode: 400, body: 'Bad JSON' };
     }
 
-    const kind = String(msg?.action ?? msg?.type ?? '').trim();
+    const rawKind = String(msg?.action ?? '').trim();
+    const kind = rawKind && rawKind !== 'sendAction' ? rawKind : String(msg?.type ?? '').trim();
 
     // Fast-path ping/pong with minimal payload
     if (kind === 'ping') {

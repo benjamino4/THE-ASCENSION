@@ -46,6 +46,7 @@ class AscendedWsClient {
   private ws: WebSocket | null = null;
   private status: WsConnectionStatus = 'idle';
   private authenticated = false;
+  private selfPlayerId: string | null = null;
   private rttMs: number | null = null;
   private retryAttempt = 0;
   private manualClose = false;
@@ -67,6 +68,10 @@ class AscendedWsClient {
       retryAttempt: this.retryAttempt,
       authenticated: this.authenticated,
     };
+  }
+
+  getSelfPlayerId(): string | null {
+    return this.selfPlayerId;
   }
 
   setActiveBattleId(battleId: string | null): void {
@@ -180,6 +185,9 @@ class AscendedWsClient {
 
       if (parsed.type === 'authenticated') {
         this.authenticated = true;
+        if (typeof parsed.playerId === 'string') {
+          this.selfPlayerId = parsed.playerId;
+        }
         this.updateStatus('connected', true);
         // Flush any queued messages once authenticated
         const queued = this.pendingQueue.splice(0, this.pendingQueue.length);
@@ -241,10 +249,21 @@ class AscendedWsClient {
     fromScenario?: boolean;
     turn?: number;
     slots?: Partial<Record<RoleSlot, string | null>>;
+    slot?: RoleSlot;
+    fromSlot?: RoleSlot;
+    toSlot?: RoleSlot;
     reserveCardId?: string;
     handCardId?: string | null;
     skillId?: string;
+    target?: string | null;
+    friendlyCardIds?: string[];
+    playerSlotRole?: RoleSlot;
+    enemySlotRole?: RoleSlot;
+    enemyCardId?: string;
+    nerfStat?: string;
     timeoutAutoAssign?: boolean;
+    enterArena?: boolean;
+    readyForPhase?: boolean;
     botId?: string;
     t0?: number;
   }): boolean {

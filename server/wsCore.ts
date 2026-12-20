@@ -5,20 +5,19 @@ import {
   advanceAfterClash,
   applyFlexCardSwap,
   applyFlexCardTribute,
-  assignCardToRole,
   createInitialColiseumState,
   getPlayerSkillMonarchLevel,
   hasSovereignsEchoEquipped,
   resolveFormationClash,
   type ArenaCard,
   type ColiseumDuelState,
+  type DuelSkillActivationRecord,
   type FormationSlots,
   type RoleSlot,
 } from '../src/arenaEngine.ts';
 import {
   applyRequestedFormationSlots,
   autoAssignTimeoutFormation,
-  chooseSeededOpponentFormation,
   computeOutcomeHash,
   createBattleStateFromPlayer,
   sanitizeDuelForClient,
@@ -26,7 +25,6 @@ import {
 } from '../src/gameCore.ts';
 import {
   applyColiseumOutcome,
-  applyCardDamageAndDestruction,
   getRankOrderIndex,
   isLivingCardArtActive,
   type ArenaMode,
@@ -34,6 +32,7 @@ import {
   type PlayerRank,
   type PlayerState,
   type ShadowCard,
+  type SkillBoostStat,
 } from '../src/gameState.ts';
 import {
   AUTO_BOT_FALLBACK_MS,
@@ -62,11 +61,44 @@ import {
 export const WS_CONSTANTS = {
   AUTO_BOT_FALLBACK_MS,
   CLASH_REVEAL_MS: 30_000,
-  TURN_PLANNING_MS: 40_000,
+  TURN_PLANNING_MS: 30_000,
+  FIRST_TURN_MS: 30_000,
+  SECOND_TURN_MS: 30_000,
+  CLASH_ANIM_MS: 4_900,
   DISCONNECT_GRACE_MS: 20_000,
   QUEUE_TTL_MS: 30_000,
   MAX_RANK_BRACKET_DIST: 1,
 } as const;
+
+export type BattleEndReason = 'HP_ZERO' | 'EXHAUSTION' | 'FORFEIT';
+
+export type PvpTurnStage =
+  | 'CLASH_REVEAL'
+  | 'FIRST_PLAYER_TURN'
+  | 'SECOND_PLAYER_TURN'
+  | 'CLASH_ANIM'
+  | 'FINISHED';
+
+export type OpponentMoveAction = 'place' | 'move' | 'remove' | 'skill_select';
+
+export interface SlotBackEntry {
+  occupied: boolean;
+  cardBackId: string | null;
+  lockedSurvivor?: boolean;
+}
+
+export type SlotBackState = Record<RoleSlot, SlotBackEntry>;
+
+export interface PendingSkillEntry {
+  skillId: string;
+  target?: string;
+  playerSlotRole?: RoleSlot;
+  enemySlotRole?: RoleSlot;
+  friendlyCardIds?: string[];
+  enemyCardId?: string;
+  nerfStat?: SkillBoostStat;
+  activatedAt: number;
+}
 
 export interface WsClientMessage {
   type?: string;
@@ -78,10 +110,21 @@ export interface WsClientMessage {
   battleId?: string;
   turn?: number;
   slots?: Partial<Record<RoleSlot, string | null>>;
+  slot?: RoleSlot;
+  fromSlot?: RoleSlot;
+  toSlot?: RoleSlot;
   reserveCardId?: string;
   handCardId?: string | null;
   skillId?: string;
+  target?: string;
+  friendlyCardIds?: string[];
+  playerSlotRole?: RoleSlot;
+  enemySlotRole?: RoleSlot;
+  enemyCardId?: string;
+  nerfStat?: SkillBoostStat;
   timeoutAutoAssign?: boolean;
+  enterArena?: boolean;
+  readyForPhase?: boolean;
   botId?: string;
   t0?: number;
 }
@@ -90,9 +133,15 @@ export interface WsOutgoingEvent {
   type:
     | 'authenticated'
     | 'queue_joined'
+    | 'queue_status'
     | 'queue_cancelled'
     | 'match_found'
     | 'bot_fallback'
+    | 'clash_reveal_start'
+    | 'phase_start'
+    | 'opponent_move'
+    | 'first_player_locked'
+    | 'turn_timeout_autoassigned'
     | 'state_update'
     | 'clash_resolved'
     | 'supply_updated'
@@ -109,6 +158,13 @@ export interface WsOutboundEnvelope {
   event: WsOutgoingEvent;
 }
 
+export interface WsTurnTimerSchedule {
+  battleId: string;
+  stage: 'CLASH_REVEAL' | 'FIRST_PLAYER_TURN' | 'SECOND_PLAYER_TURN';
+  deadlineMs: number;
+  phaseNumber: number;
+}
+
 export interface WsActionResult {
   ok: boolean;
   outbound: WsOutboundEnvelope[];
@@ -119,6 +175,8 @@ export interface WsActionResult {
     fromScenario: boolean;
   };
   cancelBotFallbackPlayerIds?: string[];
+  scheduleTurnTimer?: WsTurnTimerSchedule | null;
+  clearTurnTimerBattleId?: string;
   error?: { code: string; message: string };
 }
 
@@ -130,7 +188,25 @@ export interface PvpBattleMeta {
   slots_by_player: Record<string, Partial<Record<RoleSlot, string | null>>>;
   locked_by_player: Record<string, boolean>;
   ready_by_player: Record<string, boolean>;
+  entered_arena_by_player: Record<string, boolean>;
   countdown_ends_at: number;
+  clash_reveal_ends_at: number;
+  phaseNumber: number;
+  turnStage: PvpTurnStage;
+  firstPlayerId: string;
+  secondPlayerId: string;
+  firstLockedAt: number | null;
+  firstDeadline: number | null;
+  secondDeadline: number | null;
+  clashStartAt: number | null;
+  firstFormation: Partial<Record<RoleSlot, string | null>> | null;
+  secondFormation: Partial<Record<RoleSlot, string | null>> | null;
+  pendingSkills: Record<string, PendingSkillEntry[]>;
+  activatedSkillsThisPhase: Record<string, DuelSkillActivationRecord[]>;
+  slotStateByPlayer: Record<string, SlotBackState>;
+  moveSeqByPlayer: Record<string, number>;
+  autoAssignedByPlayer: Record<string, boolean>;
+  endReason: BattleEndReason | null;
   disconnected_at: Record<string, number | null>;
   disconnect_grace_ends_at: Record<string, number | null>;
   last_clash_by_player?: Record<string, ColiseumDuelState>;
@@ -157,6 +233,128 @@ function setPvpMeta(battle: BattleRecord, meta: PvpBattleMeta): void {
 
 function getOpponentId(meta: PvpBattleMeta, playerId: string): string {
   return meta.player_a_id === playerId ? meta.player_b_id : meta.player_a_id;
+}
+
+function pickRandomFirstPlayerId(
+  seed: string,
+  nonce: string,
+  phaseNumber: number,
+  playerAId: string,
+  playerBId: string,
+): string {
+  const digest = crypto
+    .createHmac('sha256', seed)
+    .update(`first:${nonce}:${phaseNumber}:${playerAId}:${playerBId}`)
+    .digest();
+  return (digest[0]! & 1) === 0 ? playerAId : playerBId;
+}
+
+function mintOpaqueCardBackId(
+  seed: string,
+  playerId: string,
+  role: RoleSlot,
+  phaseNumber: number,
+  seq: number,
+): string {
+  const hex = crypto
+    .createHmac('sha256', seed)
+    .update(`back:${playerId}:${role}:${phaseNumber}:${seq}`)
+    .digest('hex')
+    .slice(0, 8);
+  return `bk-${hex}`;
+}
+
+function emptySlotBackState(): SlotBackState {
+  return {
+    WARRIOR: { occupied: false, cardBackId: null },
+    SENTINEL: { occupied: false, cardBackId: null },
+    MAGE: { occupied: false, cardBackId: null },
+  };
+}
+
+function countOccupiedSlots(slotState: SlotBackState | undefined): number {
+  if (!slotState) return 0;
+  return ROLE_SLOTS.filter((r) => slotState[r]?.occupied).length;
+}
+
+function nextMoveSeq(meta: PvpBattleMeta, playerId: string): number {
+  const next = (meta.moveSeqByPlayer[playerId] ?? 0) + 1;
+  meta.moveSeqByPlayer[playerId] = next;
+  return next;
+}
+
+function isRoleSlot(raw: unknown): raw is RoleSlot {
+  return raw === 'WARRIOR' || raw === 'SENTINEL' || raw === 'MAGE';
+}
+
+function livingSlotCardsCount(duel: ColiseumDuelState): number {
+  return ROLE_SLOTS.filter((r) => {
+    const c = duel.playerSlots[r];
+    return c !== null && !c.defeated && c.currentHp > 0;
+  }).length;
+}
+
+function livingHandAndReserveCount(duel: ColiseumDuelState): number {
+  const graveIds = new Set(duel.playerGraveyard.map((g) => g.card.id));
+  const slotIds = new Set(
+    ROLE_SLOTS.map((r) => duel.playerSlots[r]?.id).filter((id): id is string => Boolean(id)),
+  );
+  const seen = new Set<string>();
+  let count = 0;
+  for (const c of [...duel.playerHand, ...duel.playerReserve]) {
+    if (c.defeated || c.currentHp <= 0 || graveIds.has(c.id) || slotIds.has(c.id) || seen.has(c.id)) {
+      continue;
+    }
+    seen.add(c.id);
+    count += 1;
+  }
+  return count;
+}
+
+/**
+ * Explicit server-enforced Match End Rule (Section A):
+ * A battle ends ONLY when:
+ *   1) Either player's Player HP <= 0 -> HP_ZERO
+ *   2) Either player has ZERO cards left in hand/reserve AND ZERO living cards in any of their 3 slots -> EXHAUSTION
+ * Never ends by turn count, phase count, or time limit.
+ */
+export function evaluateExplicitMatchEnd(
+  playerAId: string,
+  playerBId: string,
+  duelA: ColiseumDuelState,
+  duelB: ColiseumDuelState,
+  canonicalAHp: number,
+  canonicalBHp: number,
+): {
+  ended: boolean;
+  winnerId: string | null;
+  loserId: string | null;
+  isDraw: boolean;
+  reason: BattleEndReason | null;
+} {
+  const hpZeroA = canonicalAHp <= 0;
+  const hpZeroB = canonicalBHp <= 0;
+  if (hpZeroA || hpZeroB) {
+    if (hpZeroA && hpZeroB) {
+      return { ended: true, winnerId: null, loserId: null, isDraw: true, reason: 'HP_ZERO' };
+    }
+    const winnerId = hpZeroB ? playerAId : playerBId;
+    const loserId = hpZeroB ? playerBId : playerAId;
+    return { ended: true, winnerId, loserId, isDraw: false, reason: 'HP_ZERO' };
+  }
+
+  const exhaustedA = livingSlotCardsCount(duelA) === 0 && livingHandAndReserveCount(duelA) === 0;
+  const exhaustedB = livingSlotCardsCount(duelB) === 0 && livingHandAndReserveCount(duelB) === 0;
+  if (exhaustedA || exhaustedB) {
+    if (exhaustedA && exhaustedB) {
+      return { ended: true, winnerId: null, loserId: null, isDraw: true, reason: 'EXHAUSTION' };
+    }
+    const winnerId = exhaustedB ? playerAId : playerBId;
+    const loserId = exhaustedB ? playerBId : playerAId;
+    return { ended: true, winnerId, loserId, isDraw: false, reason: 'EXHAUSTION' };
+  }
+
+  return { ended: false, winnerId: null, loserId: null, isDraw: false, reason: null };
 }
 
 function buildPvpPoolFromPlayer(db: DatabaseState, targetPlayerId: string) {
@@ -258,6 +456,150 @@ function toOpponentInfo(player: {
   };
 }
 
+function buildHpSnapshot(db: DatabaseState, meta: PvpBattleMeta) {
+  const pA = db.players[meta.player_a_id];
+  const pB = db.players[meta.player_b_id];
+  const dA = meta.duels_by_player[meta.player_a_id];
+  const dB = meta.duels_by_player[meta.player_b_id];
+  return {
+    [meta.player_a_id]: {
+      username: pA?.username ?? 'Player',
+      hp: dA?.playerHp ?? 12,
+      maxHp: dA?.playerMaxHp ?? 12,
+      shield: dA?.playerShield ?? 0,
+      handCount: dA?.playerHand.length ?? 0,
+      reserveCount: dA?.playerReserve.length ?? 0,
+      graveyardCount: dA?.playerGraveyard.length ?? 0,
+    },
+    [meta.player_b_id]: {
+      username: pB?.username ?? 'Opponent',
+      hp: dB?.playerHp ?? 12,
+      maxHp: dB?.playerMaxHp ?? 12,
+      shield: dB?.playerShield ?? 0,
+      handCount: dB?.playerHand.length ?? 0,
+      reserveCount: dB?.playerReserve.length ?? 0,
+      graveyardCount: dB?.playerGraveyard.length ?? 0,
+    },
+  };
+}
+
+function buildSanitizedSlotStateMap(meta: PvpBattleMeta): Record<string, SlotBackState> {
+  return {
+    [meta.player_a_id]: {
+      WARRIOR: { ...(meta.slotStateByPlayer[meta.player_a_id]?.WARRIOR ?? { occupied: false, cardBackId: null }) },
+      SENTINEL: { ...(meta.slotStateByPlayer[meta.player_a_id]?.SENTINEL ?? { occupied: false, cardBackId: null }) },
+      MAGE: { ...(meta.slotStateByPlayer[meta.player_a_id]?.MAGE ?? { occupied: false, cardBackId: null }) },
+    },
+    [meta.player_b_id]: {
+      WARRIOR: { ...(meta.slotStateByPlayer[meta.player_b_id]?.WARRIOR ?? { occupied: false, cardBackId: null }) },
+      SENTINEL: { ...(meta.slotStateByPlayer[meta.player_b_id]?.SENTINEL ?? { occupied: false, cardBackId: null }) },
+      MAGE: { ...(meta.slotStateByPlayer[meta.player_b_id]?.MAGE ?? { occupied: false, cardBackId: null }) },
+    },
+  };
+}
+
+function buildPhaseStartOutbound(
+  db: DatabaseState,
+  battle: BattleRecord,
+  meta: PvpBattleMeta,
+  nowMs: number,
+): WsOutboundEnvelope[] {
+  const firstPlayer = db.players[meta.firstPlayerId];
+  const hpSnapshot = buildHpSnapshot(db, meta);
+  const slotStateByPlayer = buildSanitizedSlotStateMap(meta);
+  const eventBase = {
+    type: 'phase_start' as const,
+    battleId: battle.battle_id,
+    phaseNumber: meta.phaseNumber,
+    firstPlayerId: meta.firstPlayerId,
+    firstPlayerName: firstPlayer?.username ?? 'Commander',
+    secondPlayerId: meta.secondPlayerId,
+    firstDeadline: meta.firstDeadline,
+    secondDeadline: null,
+    turnStage: 'FIRST_PLAYER_TURN' as const,
+    serverNowMs: nowMs,
+    hpSnapshot,
+    slotStateByPlayer,
+  };
+  return [
+    { targetPlayerId: meta.player_a_id, event: { ...eventBase, isFirstPlayer: meta.firstPlayerId === meta.player_a_id } },
+    { targetPlayerId: meta.player_b_id, event: { ...eventBase, isFirstPlayer: meta.firstPlayerId === meta.player_b_id } },
+  ];
+}
+
+function transitionToPhaseStart(
+  db: DatabaseState,
+  battle: BattleRecord,
+  meta: PvpBattleMeta,
+  phaseNumber: number,
+  deadlineBaseMs: number,
+  nowMs: number,
+): { outbound: WsOutboundEnvelope[]; timer: WsTurnTimerSchedule } {
+  const firstPlayerId = pickRandomFirstPlayerId(
+    battle.seed,
+    battle.nonce,
+    phaseNumber,
+    meta.player_a_id,
+    meta.player_b_id,
+  );
+  const secondPlayerId = firstPlayerId === meta.player_a_id ? meta.player_b_id : meta.player_a_id;
+  const firstDeadline = deadlineBaseMs + WS_CONSTANTS.FIRST_TURN_MS;
+
+  meta.phaseNumber = phaseNumber;
+  meta.turnStage = 'FIRST_PLAYER_TURN';
+  meta.firstPlayerId = firstPlayerId;
+  meta.secondPlayerId = secondPlayerId;
+  meta.firstLockedAt = null;
+  meta.firstDeadline = firstDeadline;
+  meta.secondDeadline = null;
+  meta.countdown_ends_at = firstDeadline;
+  meta.firstFormation = null;
+  meta.secondFormation = null;
+  meta.locked_by_player = { [meta.player_a_id]: false, [meta.player_b_id]: false };
+  meta.pendingSkills = { [meta.player_a_id]: [], [meta.player_b_id]: [] };
+  meta.activatedSkillsThisPhase = { [meta.player_a_id]: [], [meta.player_b_id]: [] };
+  meta.autoAssignedByPlayer = { [meta.player_a_id]: false, [meta.player_b_id]: false };
+
+  // Preserve locked survivor card backs while clearing empty/destroyed slots
+  for (const pid of [meta.player_a_id, meta.player_b_id]) {
+    const duel = meta.duels_by_player[pid]!;
+    const prevSlots = meta.slotStateByPlayer[pid] ?? emptySlotBackState();
+    const nextBackState = emptySlotBackState();
+    const nextSlotMap: Partial<Record<RoleSlot, string | null>> = {
+      WARRIOR: null,
+      SENTINEL: null,
+      MAGE: null,
+    };
+    for (const role of ROLE_SLOTS) {
+      const survivor = duel.playerSlots[role];
+      if (duel.playerSlotsLocked[role] && survivor && !survivor.defeated && survivor.currentHp > 0) {
+        nextSlotMap[role] = survivor.id;
+        nextBackState[role] = {
+          occupied: true,
+          cardBackId: prevSlots[role]?.cardBackId ?? mintOpaqueCardBackId(battle.seed, pid, role, phaseNumber, nextMoveSeq(meta, pid)),
+          lockedSurvivor: true,
+        };
+      }
+    }
+    meta.slots_by_player[pid] = nextSlotMap;
+    meta.slotStateByPlayer[pid] = nextBackState;
+  }
+
+  setPvpMeta(battle, meta);
+  battle.status = 'PLANNING';
+  battle.updated_at = new Date(nowMs).toISOString();
+
+  return {
+    outbound: buildPhaseStartOutbound(db, battle, meta, nowMs),
+    timer: {
+      battleId: battle.battle_id,
+      stage: 'FIRST_PLAYER_TURN',
+      deadlineMs: firstDeadline,
+      phaseNumber,
+    },
+  };
+}
+
 export function createSharedPvpBattleRecord(
   db: DatabaseState,
   playerAId: string,
@@ -333,6 +675,8 @@ export function createSharedPvpBattleRecord(
   const nonce = crypto.randomBytes(8).toString('hex');
   const nowIso = new Date(nowMs).toISOString();
   const countdownEndsAt = nowMs + WS_CONSTANTS.CLASH_REVEAL_MS;
+  const firstPlayerId = pickRandomFirstPlayerId(seed, nonce, 1, playerAId, playerBId);
+  const secondPlayerId = firstPlayerId === playerAId ? playerBId : playerAId;
 
   const meta: PvpBattleMeta = {
     is_pvp: true,
@@ -354,15 +698,33 @@ export function createSharedPvpBattleRecord(
       [playerAId]: false,
       [playerBId]: false,
     },
+    entered_arena_by_player: {
+      [playerAId]: false,
+      [playerBId]: false,
+    },
     countdown_ends_at: countdownEndsAt,
-    disconnected_at: {
-      [playerAId]: null,
-      [playerBId]: null,
+    clash_reveal_ends_at: countdownEndsAt,
+    phaseNumber: 1,
+    turnStage: 'CLASH_REVEAL',
+    firstPlayerId,
+    secondPlayerId,
+    firstLockedAt: null,
+    firstDeadline: null,
+    secondDeadline: null,
+    clashStartAt: null,
+    firstFormation: null,
+    secondFormation: null,
+    pendingSkills: { [playerAId]: [], [playerBId]: [] },
+    activatedSkillsThisPhase: { [playerAId]: [], [playerBId]: [] },
+    slotStateByPlayer: {
+      [playerAId]: emptySlotBackState(),
+      [playerBId]: emptySlotBackState(),
     },
-    disconnect_grace_ends_at: {
-      [playerAId]: null,
-      [playerBId]: null,
-    },
+    moveSeqByPlayer: { [playerAId]: 0, [playerBId]: 0 },
+    autoAssignedByPlayer: { [playerAId]: false, [playerBId]: false },
+    endReason: null,
+    disconnected_at: { [playerAId]: null, [playerBId]: null },
+    disconnect_grace_ends_at: { [playerAId]: null, [playerBId]: null },
   };
 
   const battle: BattleRecord = {
@@ -403,20 +765,171 @@ function verifySlotsOwnership(
   return { ok: true };
 }
 
+function assertTurnWindowForPlayer(
+  meta: PvpBattleMeta,
+  playerId: string,
+): { ok: true; role: 'FIRST' | 'SECOND' } | { ok: false; code: string; message: string } {
+  if (meta.turnStage === 'FIRST_PLAYER_TURN') {
+    if (playerId === meta.firstPlayerId && !meta.locked_by_player[playerId]) {
+      return { ok: true, role: 'FIRST' };
+    }
+    return {
+      ok: false,
+      code: 'NOT_YOUR_TURN',
+      message: meta.locked_by_player[playerId]
+        ? 'You already locked your formation for this phase.'
+        : 'Waiting for first player to finish their turn.',
+    };
+  }
+  if (meta.turnStage === 'SECOND_PLAYER_TURN') {
+    if (playerId === meta.secondPlayerId && !meta.locked_by_player[playerId]) {
+      return { ok: true, role: 'SECOND' };
+    }
+    return {
+      ok: false,
+      code: 'NOT_YOUR_TURN',
+      message: meta.locked_by_player[playerId]
+        ? 'Formation already locked — waiting for clash.'
+        : 'Waiting for opponent to finish their turn.',
+    };
+  }
+  if (meta.turnStage === 'CLASH_REVEAL') {
+    return {
+      ok: false,
+      code: 'NOT_YOUR_TURN',
+      message: 'Clash Reveal in progress — Phase 1 will begin shortly.',
+    };
+  }
+  return {
+    ok: false,
+    code: 'BATTLE_NOT_ACCEPTING_MOVES',
+    message: 'Battle is not currently in an active turn window.',
+  };
+}
+
+function emitSlotDiffMoves(
+  battle: BattleRecord,
+  meta: PvpBattleMeta,
+  playerId: string,
+  prevSlots: Partial<Record<RoleSlot, string | null>>,
+  nextSlots: Partial<Record<RoleSlot, string | null>>,
+): WsOutboundEnvelope[] {
+  const oppId = getOpponentId(meta, playerId);
+  const backState = meta.slotStateByPlayer[playerId] ?? (meta.slotStateByPlayer[playerId] = emptySlotBackState());
+  const moves: WsOutboundEnvelope[] = [];
+
+  const prevCardToRole = new Map<string, RoleSlot>();
+  for (const role of ROLE_SLOTS) {
+    const id = prevSlots[role];
+    if (id) prevCardToRole.set(id, role);
+  }
+  const nextCardToRole = new Map<string, RoleSlot>();
+  for (const role of ROLE_SLOTS) {
+    const id = nextSlots[role];
+    if (id) nextCardToRole.set(id, role);
+  }
+
+  // Detect pure card moves first (same card changed slot)
+  const handledPrev = new Set<RoleSlot>();
+  const handledNext = new Set<RoleSlot>();
+  for (const [cardId, nextRole] of nextCardToRole.entries()) {
+    const prevRole = prevCardToRole.get(cardId);
+    if (prevRole && prevRole !== nextRole) {
+      const seq = nextMoveSeq(meta, playerId);
+      const preservedBack =
+        backState[prevRole]?.cardBackId ??
+        mintOpaqueCardBackId(battle.seed, playerId, nextRole, meta.phaseNumber, seq);
+      backState[prevRole] = { occupied: false, cardBackId: null };
+      backState[nextRole] = { occupied: true, cardBackId: preservedBack };
+      handledPrev.add(prevRole);
+      handledNext.add(nextRole);
+      moves.push({
+        targetPlayerId: oppId,
+        event: {
+          type: 'opponent_move',
+          battleId: battle.battle_id,
+          playerId,
+          action: 'move' satisfies OpponentMoveAction,
+          fromSlot: prevRole,
+          slot: nextRole,
+          cardInstanceIdHidden: true,
+          cardBackId: preservedBack,
+          seq,
+          occupiedCount: countOccupiedSlots(backState),
+        },
+      });
+    }
+  }
+
+  // Removals
+  for (const role of ROLE_SLOTS) {
+    if (handledPrev.has(role)) continue;
+    const prevId = prevSlots[role] ?? null;
+    const nextId = nextSlots[role] ?? null;
+    if (prevId && !nextId) {
+      const seq = nextMoveSeq(meta, playerId);
+      backState[role] = { occupied: false, cardBackId: null };
+      moves.push({
+        targetPlayerId: oppId,
+        event: {
+          type: 'opponent_move',
+          battleId: battle.battle_id,
+          playerId,
+          action: 'remove' satisfies OpponentMoveAction,
+          slot: role,
+          cardInstanceIdHidden: true,
+          cardBackId: null,
+          seq,
+          occupiedCount: countOccupiedSlots(backState),
+        },
+      });
+    }
+  }
+
+  // Placements / replacements
+  for (const role of ROLE_SLOTS) {
+    if (handledNext.has(role)) continue;
+    const prevId = prevSlots[role] ?? null;
+    const nextId = nextSlots[role] ?? null;
+    if (nextId && nextId !== prevId) {
+      const seq = nextMoveSeq(meta, playerId);
+      const cardBackId = mintOpaqueCardBackId(battle.seed, playerId, role, meta.phaseNumber, seq);
+      backState[role] = { occupied: true, cardBackId };
+      moves.push({
+        targetPlayerId: oppId,
+        event: {
+          type: 'opponent_move',
+          battleId: battle.battle_id,
+          playerId,
+          action: 'place' satisfies OpponentMoveAction,
+          slot: role,
+          cardInstanceIdHidden: true,
+          cardBackId,
+          seq,
+          occupiedCount: countOccupiedSlots(backState),
+        },
+      });
+    }
+  }
+
+  return moves;
+}
+
 function buildFormationFromSlots(
   duel: ColiseumDuelState,
   requestedSlots: Partial<Record<RoleSlot, string | null>>,
   seed: string,
   nonce: string,
+  allowAutoFill: boolean,
 ): { duel: ColiseumDuelState; formation: FormationSlots } {
   const applied = applyRequestedFormationSlots(duel, requestedSlots);
-  const autoFilled = autoAssignTimeoutFormation(applied.nextState, seed, nonce);
+  const ready = allowAutoFill ? autoAssignTimeoutFormation(applied.nextState, seed, nonce) : applied.nextState;
   return {
-    duel: autoFilled,
+    duel: ready,
     formation: {
-      WARRIOR: autoFilled.playerSlots.WARRIOR,
-      SENTINEL: autoFilled.playerSlots.SENTINEL,
-      MAGE: autoFilled.playerSlots.MAGE,
+      WARRIOR: ready.playerSlots.WARRIOR,
+      SENTINEL: ready.playerSlots.SENTINEL,
+      MAGE: ready.playerSlots.MAGE,
     },
   };
 }
@@ -424,13 +937,12 @@ function buildFormationFromSlots(
 function swapFormationPerspectives(
   duel: ColiseumDuelState,
   oppFormation: FormationSlots,
-  _shadowMonarchLevel: number,
-  _sovereignsEchoEquipped: boolean,
   effectRegistry?: Record<string, unknown>,
 ): { clashedDuel: ColiseumDuelState; nextDuel: ColiseumDuelState } {
   const revealState: ColiseumDuelState = {
     ...duel,
     phase: 'REVEAL',
+    unlimitedTurns: true,
     pendingPlayerFormation: {
       WARRIOR: duel.playerSlots.WARRIOR,
       SENTINEL: duel.playerSlots.SENTINEL,
@@ -441,7 +953,7 @@ function swapFormationPerspectives(
   const clashed = resolveFormationClash(revealState, {
     effectRegistry: effectRegistry as never,
   });
-  const next = advanceAfterClash(clashed);
+  const next = advanceAfterClash({ ...clashed, unlimitedTurns: true });
   return { clashedDuel: clashed, nextDuel: next };
 }
 
@@ -453,37 +965,40 @@ function persistEndOfDuelForPlayer(
   won: boolean,
   isDraw: boolean,
   nowIso: string,
-): PlayerState {
+): { updatedPlayer: PlayerState; coresDelta: number; rpDelta: number } {
   const rec = db.players[playerId]!;
   const beforeClient = toClientPlayerState(db, playerId);
   const totalCores = won ? duel.coresReward + duel.mvpBonusCores : 0;
-  const rpDelta = isDraw ? 0 : duel.rpReward;
+  const rawRpDelta = isDraw ? 0 : duel.rpReward;
 
   const nextClient = applyColiseumOutcome(beforeClient, {
     won,
     isDraw,
     coresDelta: totalCores,
-    rpDelta,
+    rpDelta: rawRpDelta,
     mode: '1v1',
     fromScenario: duel.fromScenario,
   });
 
-  if (nextClient.cores !== rec.cores) {
+  const coresDelta = nextClient.cores - rec.cores;
+  const rpDelta = nextClient.rp - rec.rp;
+
+  if (coresDelta !== 0) {
     appendLedgerEntry(db, {
       player_id: playerId,
       delta_type: 'CORES',
-      delta_amount: nextClient.cores - rec.cores,
+      delta_amount: coresDelta,
       balance_after: nextClient.cores,
       reason: won ? 'PVP_WIN' : isDraw ? 'PVP_DRAW' : 'PVP_LOSS',
       battle_id: battleId,
       nowIso,
     });
   }
-  if (nextClient.rp !== rec.rp) {
+  if (rpDelta !== 0) {
     appendLedgerEntry(db, {
       player_id: playerId,
       delta_type: 'RP',
-      delta_amount: nextClient.rp - rec.rp,
+      delta_amount: rpDelta,
       balance_after: nextClient.rp,
       reason: won ? 'PVP_WIN' : isDraw ? 'PVP_DRAW' : 'PVP_LOSS',
       battle_id: battleId,
@@ -504,7 +1019,11 @@ function persistEndOfDuelForPlayer(
 
   persistBattleCardStates(db, playerId, duel, battleId);
   upsertPlayerLeaderboardEntry(db, rec);
-  return toClientPlayerState(db, playerId);
+  return {
+    updatedPlayer: toClientPlayerState(db, playerId),
+    coresDelta,
+    rpDelta,
+  };
 }
 
 function resolveSharedPvpClash(
@@ -512,116 +1031,184 @@ function resolveSharedPvpClash(
   battle: BattleRecord,
   meta: PvpBattleMeta,
   nowMs: number,
-): WsOutboundEnvelope[] {
+): { outbound: WsOutboundEnvelope[]; nextTimer: WsTurnTimerSchedule | null; clearTimer: boolean } {
   const pAId = meta.player_a_id;
   const pBId = meta.player_b_id;
   const clientA = toClientPlayerState(db, pAId);
   const clientB = toClientPlayerState(db, pBId);
+  const currentPhase = meta.phaseNumber;
 
   const builtA = buildFormationFromSlots(
     meta.duels_by_player[pAId]!,
     meta.slots_by_player[pAId] ?? {},
     battle.seed,
-    `${battle.nonce}:A:${meta.duels_by_player[pAId]!.turn}`,
+    `${battle.nonce}:A:${currentPhase}`,
+    Boolean(meta.autoAssignedByPlayer[pAId]),
   );
   const builtB = buildFormationFromSlots(
     meta.duels_by_player[pBId]!,
     meta.slots_by_player[pBId] ?? {},
     battle.seed,
-    `${battle.nonce}:B:${meta.duels_by_player[pBId]!.turn}`,
+    `${battle.nonce}:B:${currentPhase}`,
+    Boolean(meta.autoAssignedByPlayer[pBId]),
   );
 
   // Align opponent HP & shield strictly before simultaneous resolution
   const syncA: ColiseumDuelState = {
     ...builtA.duel,
+    unlimitedTurns: true,
     opponentHp: builtB.duel.playerHp,
     opponentMaxHp: builtB.duel.playerMaxHp,
     opponentShield: builtB.duel.playerShield,
   };
   const syncB: ColiseumDuelState = {
     ...builtB.duel,
+    unlimitedTurns: true,
     opponentHp: builtA.duel.playerHp,
     opponentMaxHp: builtA.duel.playerMaxHp,
     opponentShield: builtA.duel.playerShield,
   };
 
-  const resA = swapFormationPerspectives(
-    syncA,
-    builtB.formation,
-    getPlayerSkillMonarchLevel(clientA),
-    hasSovereignsEchoEquipped(clientA),
-    clientA.dynamicEffects,
-  );
-  const resB = swapFormationPerspectives(
-    syncB,
-    builtA.formation,
-    getPlayerSkillMonarchLevel(clientB),
-    hasSovereignsEchoEquipped(clientB),
-    clientB.dynamicEffects,
-  );
+  const resA = swapFormationPerspectives(syncA, builtB.formation, clientA.dynamicEffects);
+  const resB = swapFormationPerspectives(syncB, builtA.formation, clientB.dynamicEffects);
 
-  // Enforce identical HP outcomes across both perspectives using A's deterministic clash numbers as canonical truth
+  // Canonical HP truth from A's deterministic clash resolution
   const canonicalAHp = resA.nextDuel.playerHp;
   const canonicalBHp = resA.nextDuel.opponentHp;
-  const sharedWinner =
-    canonicalAHp <= 0 && canonicalBHp <= 0
-      ? 'DRAW'
-      : canonicalBHp <= 0
-        ? pAId
-        : canonicalAHp <= 0
-          ? pBId
-          : null;
+
+  // EXPLICIT MATCH END RULE: HP_ZERO or EXHAUSTION ONLY — never turn/phase count
+  const endCheck = evaluateExplicitMatchEnd(
+    pAId,
+    pBId,
+    resA.nextDuel,
+    resB.nextDuel,
+    canonicalAHp,
+    canonicalBHp,
+  );
+
+  const endReasonTextA =
+    endCheck.reason === 'EXHAUSTION'
+      ? endCheck.isDraw
+        ? 'Mutual Vessel Exhaustion — both sides have no cards remaining.'
+        : endCheck.winnerId === pAId
+          ? 'Opponent exhausted all Vessel cards!'
+          : 'Vessel Exhausted — no cards left in hand or slots.'
+      : endCheck.reason === 'HP_ZERO'
+        ? endCheck.isDraw
+          ? 'Double KO — both Vessel HPs reached 0.'
+          : endCheck.winnerId === pAId
+            ? 'Opponent Vessel HP reached 0!'
+            : 'Vessel HP reached 0.'
+        : undefined;
+
+  const endReasonTextB =
+    endCheck.reason === 'EXHAUSTION'
+      ? endCheck.isDraw
+        ? 'Mutual Vessel Exhaustion — both sides have no cards remaining.'
+        : endCheck.winnerId === pBId
+          ? 'Opponent exhausted all Vessel cards!'
+          : 'Vessel Exhausted — no cards left in hand or slots.'
+      : endCheck.reason === 'HP_ZERO'
+        ? endCheck.isDraw
+          ? 'Double KO — both Vessel HPs reached 0.'
+          : endCheck.winnerId === pBId
+            ? 'Opponent Vessel HP reached 0!'
+            : 'Vessel HP reached 0.'
+        : undefined;
 
   resA.nextDuel = {
     ...resA.nextDuel,
+    unlimitedTurns: true,
     playerHp: canonicalAHp,
     opponentHp: canonicalBHp,
-    phase: sharedWinner ? 'DUEL_END' : resA.nextDuel.phase,
-    winner: sharedWinner === pAId ? 'PLAYER' : sharedWinner === pBId ? 'OPPONENT' : sharedWinner === 'DRAW' ? 'DRAW' : resA.nextDuel.winner,
+    phase: endCheck.ended ? 'DUEL_END' : 'PLANNING',
+    winner: endCheck.ended
+      ? endCheck.winnerId === pAId
+        ? 'PLAYER'
+        : endCheck.winnerId === pBId
+          ? 'OPPONENT'
+          : 'DRAW'
+      : null,
+    ...(endReasonTextA ? { defeatReason: endReasonTextA } : {}),
   };
   resB.nextDuel = {
     ...resB.nextDuel,
+    unlimitedTurns: true,
     playerHp: canonicalBHp,
     opponentHp: canonicalAHp,
-    phase: sharedWinner ? 'DUEL_END' : resB.nextDuel.phase,
-    winner: sharedWinner === pBId ? 'PLAYER' : sharedWinner === pAId ? 'OPPONENT' : sharedWinner === 'DRAW' ? 'DRAW' : resB.nextDuel.winner,
+    phase: endCheck.ended ? 'DUEL_END' : 'PLANNING',
+    winner: endCheck.ended
+      ? endCheck.winnerId === pBId
+        ? 'PLAYER'
+        : endCheck.winnerId === pAId
+          ? 'OPPONENT'
+          : 'DRAW'
+      : null,
+    ...(endReasonTextB ? { defeatReason: endReasonTextB } : {}),
   };
 
   const nowIso = new Date(nowMs).toISOString();
-  const nextCountdown = sharedWinner ? nowMs : nowMs + WS_CONSTANTS.TURN_PLANNING_MS;
-
+  const clashStartAt = nowMs;
+  meta.clashStartAt = clashStartAt;
   meta.duels_by_player[pAId] = resA.nextDuel;
   meta.duels_by_player[pBId] = resB.nextDuel;
   meta.last_clash_by_player = {
     [pAId]: resA.clashedDuel,
     [pBId]: resB.clashedDuel,
   };
-  meta.locked_by_player[pAId] = false;
-  meta.locked_by_player[pBId] = false;
-  meta.slots_by_player[pAId] = { WARRIOR: null, SENTINEL: null, MAGE: null };
-  meta.slots_by_player[pBId] = { WARRIOR: null, SENTINEL: null, MAGE: null };
-  meta.countdown_ends_at = nextCountdown;
-
   battle.duel_state = resA.nextDuel;
+  battle.resolved_state = resA.clashedDuel;
   battle.updated_at = nowIso;
 
+  const activatedA = meta.activatedSkillsThisPhase[pAId] ?? [];
+  const activatedB = meta.activatedSkillsThisPhase[pBId] ?? [];
   const outcomeHash = computeOutcomeHash(resA.nextDuel, battle.seed, battle.nonce);
 
-  let updatedPlayerA = clientA;
-  let updatedPlayerB = clientB;
-  if (sharedWinner) {
+  let settleA: { updatedPlayer: PlayerState; coresDelta: number; rpDelta: number } = {
+    updatedPlayer: clientA,
+    coresDelta: 0,
+    rpDelta: 0,
+  };
+  let settleB: { updatedPlayer: PlayerState; coresDelta: number; rpDelta: number } = {
+    updatedPlayer: clientB,
+    coresDelta: 0,
+    rpDelta: 0,
+  };
+
+  if (endCheck.ended) {
+    meta.turnStage = 'FINISHED';
+    meta.endReason = endCheck.reason;
+    meta.firstDeadline = null;
+    meta.secondDeadline = null;
     battle.status = 'FINISHED';
     battle.outcome_hash = outcomeHash;
     battle.used_outcome_hashes.push(outcomeHash);
-    const aWon = sharedWinner === pAId;
-    const bWon = sharedWinner === pBId;
-    const isDraw = sharedWinner === 'DRAW';
-    updatedPlayerA = persistEndOfDuelForPlayer(db, pAId, battle.battle_id, resA.nextDuel, aWon, isDraw, nowIso);
-    updatedPlayerB = persistEndOfDuelForPlayer(db, pBId, battle.battle_id, resB.nextDuel, bWon, isDraw, nowIso);
+    settleA = persistEndOfDuelForPlayer(
+      db,
+      pAId,
+      battle.battle_id,
+      resA.nextDuel,
+      endCheck.winnerId === pAId,
+      endCheck.isDraw,
+      nowIso,
+    );
+    settleB = persistEndOfDuelForPlayer(
+      db,
+      pBId,
+      battle.battle_id,
+      resB.nextDuel,
+      endCheck.winnerId === pBId,
+      endCheck.isDraw,
+      nowIso,
+    );
   }
 
   setPvpMeta(battle, meta);
   const supplyUpdates = buildSupplyUpdatesForPlayers(db, [pAId, pBId]);
+
+  const nextCountdown = endCheck.ended
+    ? nowMs
+    : clashStartAt + WS_CONSTANTS.CLASH_ANIM_MS + WS_CONSTANTS.FIRST_TURN_MS;
 
   const outbound: WsOutboundEnvelope[] = [
     {
@@ -629,14 +1216,24 @@ function resolveSharedPvpClash(
       event: {
         type: 'clash_resolved',
         battleId: battle.battle_id,
+        phaseNumber: currentPhase,
         turn: resA.clashedDuel.turn,
+        clashStartAt,
         clashedDuel: resA.clashedDuel,
         nextDuel: sanitizeDuelForClient(resA.nextDuel),
-        player: updatedPlayerA,
+        revealedPlayerFormation: resA.clashedDuel.lastClash?.playerFormation ?? null,
+        revealedOpponentFormation: resA.clashedDuel.lastClash?.opponentFormation ?? null,
+        activatedSkillsPlayer: activatedA,
+        activatedSkillsOpponent: activatedB,
+        damageMath: resA.clashedDuel.lastClash ?? null,
+        player: settleA.updatedPlayer,
         countdownEndsAt: nextCountdown,
         rewardsBlocked: false,
         supplyUpdates,
+        battleEnded: endCheck.ended,
+        endReason: endCheck.reason,
         outcomeHash,
+        serverNowMs: nowMs,
       },
     },
     {
@@ -644,29 +1241,75 @@ function resolveSharedPvpClash(
       event: {
         type: 'clash_resolved',
         battleId: battle.battle_id,
+        phaseNumber: currentPhase,
         turn: resB.clashedDuel.turn,
+        clashStartAt,
         clashedDuel: resB.clashedDuel,
         nextDuel: sanitizeDuelForClient(resB.nextDuel),
-        player: updatedPlayerB,
+        revealedPlayerFormation: resB.clashedDuel.lastClash?.playerFormation ?? null,
+        revealedOpponentFormation: resB.clashedDuel.lastClash?.opponentFormation ?? null,
+        activatedSkillsPlayer: activatedB,
+        activatedSkillsOpponent: activatedA,
+        damageMath: resB.clashedDuel.lastClash ?? null,
+        player: settleB.updatedPlayer,
         countdownEndsAt: nextCountdown,
         rewardsBlocked: false,
         supplyUpdates,
+        battleEnded: endCheck.ended,
+        endReason: endCheck.reason,
         outcomeHash,
+        serverNowMs: nowMs,
       },
     },
   ];
 
-  if (sharedWinner) {
+  if (endCheck.ended) {
+    const finalStats = {
+      phaseNumber: currentPhase,
+      playerHpById: { [pAId]: canonicalAHp, [pBId]: canonicalBHp },
+      graveyardCountById: {
+        [pAId]: resA.nextDuel.playerGraveyard.length,
+        [pBId]: resB.nextDuel.playerGraveyard.length,
+      },
+    };
     outbound.push(
+      {
+        targetPlayerId: pAId,
+        event: {
+          type: 'supply_updated',
+          battleId: battle.battle_id,
+          updates: supplyUpdates,
+        },
+      },
+      {
+        targetPlayerId: pBId,
+        event: {
+          type: 'supply_updated',
+          battleId: battle.battle_id,
+          updates: supplyUpdates,
+        },
+      },
       {
         targetPlayerId: pAId,
         event: {
           type: 'battle_end',
           battleId: battle.battle_id,
-          winner: sharedWinner === pAId ? 'PLAYER' : sharedWinner === pBId ? 'OPPONENT' : 'DRAW',
+          reason: endCheck.reason,
+          winnerId: endCheck.winnerId,
+          loserId: endCheck.loserId,
+          winner: endCheck.winnerId === pAId ? 'PLAYER' : endCheck.winnerId === pBId ? 'OPPONENT' : 'DRAW',
+          isDraw: endCheck.isDraw,
+          phaseNumber: currentPhase,
+          finalStats,
+          rpDelta: settleA.rpDelta,
+          coresDelta: settleA.coresDelta,
+          supplyUpdates,
+          graveyardPlayer: resA.nextDuel.playerGraveyard,
+          graveyardOpponent: resB.nextDuel.playerGraveyard,
           outcomeHash,
           nextDuel: resA.nextDuel,
-          player: updatedPlayerA,
+          player: settleA.updatedPlayer,
+          serverNowMs: nowMs,
         },
       },
       {
@@ -674,16 +1317,91 @@ function resolveSharedPvpClash(
         event: {
           type: 'battle_end',
           battleId: battle.battle_id,
-          winner: sharedWinner === pBId ? 'PLAYER' : sharedWinner === pAId ? 'OPPONENT' : 'DRAW',
+          reason: endCheck.reason,
+          winnerId: endCheck.winnerId,
+          loserId: endCheck.loserId,
+          winner: endCheck.winnerId === pBId ? 'PLAYER' : endCheck.winnerId === pAId ? 'OPPONENT' : 'DRAW',
+          isDraw: endCheck.isDraw,
+          phaseNumber: currentPhase,
+          finalStats,
+          rpDelta: settleB.rpDelta,
+          coresDelta: settleB.coresDelta,
+          supplyUpdates,
+          graveyardPlayer: resB.nextDuel.playerGraveyard,
+          graveyardOpponent: resA.nextDuel.playerGraveyard,
           outcomeHash,
           nextDuel: resB.nextDuel,
-          player: updatedPlayerB,
+          player: settleB.updatedPlayer,
+          serverNowMs: nowMs,
         },
       },
     );
+    return { outbound, nextTimer: null, clearTimer: true };
   }
 
-  return outbound;
+  // Advance immediately to next phase with a fresh seeded random first player
+  const nextPhase = transitionToPhaseStart(
+    db,
+    battle,
+    meta,
+    currentPhase + 1,
+    clashStartAt + WS_CONSTANTS.CLASH_ANIM_MS,
+    nowMs,
+  );
+  outbound.push(...nextPhase.outbound);
+  return { outbound, nextTimer: nextPhase.timer, clearTimer: false };
+}
+
+function lockFirstPlayerAndStartSecond(
+  db: DatabaseState,
+  battle: BattleRecord,
+  meta: PvpBattleMeta,
+  firstPlayerId: string,
+  mergedSlots: Partial<Record<RoleSlot, string | null>>,
+  nowMs: number,
+): { outbound: WsOutboundEnvelope[]; timer: WsTurnTimerSchedule } {
+  const secondPlayerId = getOpponentId(meta, firstPlayerId);
+  const firstPlayer = db.players[firstPlayerId];
+  const secondDeadline = nowMs + WS_CONSTANTS.SECOND_TURN_MS;
+
+  meta.slots_by_player[firstPlayerId] = mergedSlots;
+  meta.firstFormation = { ...mergedSlots };
+  meta.locked_by_player[firstPlayerId] = true;
+  meta.firstLockedAt = nowMs;
+  meta.turnStage = 'SECOND_PLAYER_TURN';
+  meta.secondDeadline = secondDeadline;
+  meta.countdown_ends_at = secondDeadline;
+  setPvpMeta(battle, meta);
+  battle.updated_at = new Date(nowMs).toISOString();
+
+  const summary = getAssignedRoleSummary(mergedSlots);
+  const baseEvent = {
+    type: 'first_player_locked' as const,
+    battleId: battle.battle_id,
+    phaseNumber: meta.phaseNumber,
+    firstPlayerId,
+    firstPlayerName: firstPlayer?.username ?? 'Commander',
+    firstLockedAt: nowMs,
+    secondPlayerId,
+    secondDeadline,
+    turnStage: 'SECOND_PLAYER_TURN' as const,
+    assignedCount: summary.opponentAssignedCount,
+    assignedRoles: summary.opponentAssignedRoles,
+    serverNowMs: nowMs,
+  };
+
+  return {
+    outbound: [
+      { targetPlayerId: firstPlayerId, event: { ...baseEvent, isSelfFirst: true } },
+      { targetPlayerId: secondPlayerId, event: { ...baseEvent, isSelfFirst: false } },
+    ],
+    timer: {
+      battleId: battle.battle_id,
+      stage: 'SECOND_PLAYER_TURN',
+      deadlineMs: secondDeadline,
+      phaseNumber: meta.phaseNumber,
+    },
+  };
 }
 
 export function buildWsBattleSnapshotForPlayer(
@@ -698,17 +1416,39 @@ export function buildWsBattleSnapshotForPlayer(
     const myDuel = meta.duels_by_player[playerId] ?? battle.duel_state;
     const oppSlots = meta.slots_by_player[oppId];
     const oppSummary = getAssignedRoleSummary(oppSlots);
+    const slotStateByPlayer = buildSanitizedSlotStateMap(meta);
+    const activeDeadline =
+      meta.turnStage === 'FIRST_PLAYER_TURN'
+        ? meta.firstDeadline
+        : meta.turnStage === 'SECOND_PLAYER_TURN'
+          ? meta.secondDeadline
+          : meta.turnStage === 'CLASH_REVEAL'
+            ? meta.clash_reveal_ends_at
+            : meta.countdown_ends_at;
     return {
       type: 'state_update',
       battleId: battle.battle_id,
       phase: battle.status === 'FINISHED' ? 'DUEL_END' : myDuel.phase,
+      phaseNumber: meta.phaseNumber,
       turn: myDuel.turn,
-      countdownEndsAt: meta.countdown_ends_at,
+      turnStage: battle.status === 'FINISHED' ? 'FINISHED' : meta.turnStage,
+      firstPlayerId: meta.firstPlayerId,
+      firstPlayerName: db.players[meta.firstPlayerId]?.username ?? 'Commander',
+      secondPlayerId: meta.secondPlayerId,
+      firstLockedAt: meta.firstLockedAt,
+      firstDeadline: meta.firstDeadline,
+      secondDeadline: meta.secondDeadline,
+      countdownEndsAt: activeDeadline ?? meta.countdown_ends_at,
       opponentAssignedCount: oppSummary.opponentAssignedCount,
       opponentAssignedRoles: oppSummary.opponentAssignedRoles,
       opponentLocked: Boolean(meta.locked_by_player[oppId]),
+      selfLocked: Boolean(meta.locked_by_player[playerId]),
       opponentDisconnected: Boolean(meta.disconnected_at[oppId]),
       disconnectGraceEndsAt: meta.disconnect_grace_ends_at[oppId] ?? null,
+      slotStateByPlayer,
+      opponentSlotState: slotStateByPlayer[oppId],
+      opponentMoveSeq: meta.moveSeqByPlayer[oppId] ?? 0,
+      endReason: meta.endReason,
       duel: sanitizeDuelForClient(myDuel),
       isPvp: true,
       serverNowMs: nowMs,
@@ -719,7 +1459,9 @@ export function buildWsBattleSnapshotForPlayer(
     type: 'state_update',
     battleId: battle.battle_id,
     phase: battle.status === 'FINISHED' ? 'DUEL_END' : battle.duel_state.phase,
+    phaseNumber: battle.duel_state.turn,
     turn: battle.duel_state.turn,
+    turnStage: battle.status === 'FINISHED' ? 'FINISHED' : 'FIRST_PLAYER_TURN',
     countdownEndsAt: nowMs + WS_CONSTANTS.TURN_PLANNING_MS,
     opponentAssignedCount: 0,
     opponentAssignedRoles: [],
@@ -733,6 +1475,130 @@ export function buildWsBattleSnapshotForPlayer(
   };
 }
 
+/**
+ * Server-side turn timeout handler invoked by wsServer timer or Lambda scheduler.
+ * Auto-assigns best-fit formation (native role first, Shadow any slot) when a player times out.
+ */
+export function handleWsTurnTimeout(
+  db: DatabaseState,
+  battleId: string,
+  expectedStage: 'CLASH_REVEAL' | 'FIRST_PLAYER_TURN' | 'SECOND_PLAYER_TURN',
+  expectedPhase: number,
+  nowMs = Date.now(),
+): WsActionResult {
+  hydrateDbDefaults(db);
+  const battle = db.battles[battleId];
+  if (!battle || battle.status === 'FINISHED' || battle.status === 'CANCELLED') {
+    return { ok: true, outbound: [], clearTurnTimerBattleId: battleId };
+  }
+  const meta = getPvpMeta(battle);
+  if (!meta) return { ok: true, outbound: [], clearTurnTimerBattleId: battleId };
+
+  if (expectedStage === 'CLASH_REVEAL' && meta.turnStage === 'CLASH_REVEAL') {
+    const started = transitionToPhaseStart(db, battle, meta, 1, nowMs, nowMs);
+    return {
+      ok: true,
+      battleId,
+      outbound: started.outbound,
+      scheduleTurnTimer: started.timer,
+    };
+  }
+
+  if (meta.phaseNumber !== expectedPhase || meta.turnStage !== expectedStage) {
+    return { ok: true, outbound: [] };
+  }
+
+  if (expectedStage === 'FIRST_PLAYER_TURN') {
+    const pid = meta.firstPlayerId;
+    const prevSlots = { ...(meta.slots_by_player[pid] ?? {}) };
+    const duel = meta.duels_by_player[pid]!;
+    const applied = applyRequestedFormationSlots(duel, prevSlots);
+    const autoFilled = autoAssignTimeoutFormation(
+      applied.nextState,
+      battle.seed,
+      `${battle.nonce}:auto1:${meta.phaseNumber}`,
+    );
+    const nextSlots: Partial<Record<RoleSlot, string | null>> = {
+      WARRIOR: autoFilled.playerSlots.WARRIOR?.id ?? null,
+      SENTINEL: autoFilled.playerSlots.SENTINEL?.id ?? null,
+      MAGE: autoFilled.playerSlots.MAGE?.id ?? null,
+    };
+    meta.duels_by_player[pid] = autoFilled;
+    meta.autoAssignedByPlayer[pid] = true;
+    const moveEvents = emitSlotDiffMoves(battle, meta, pid, prevSlots, nextSlots);
+    const lockRes = lockFirstPlayerAndStartSecond(db, battle, meta, pid, nextSlots, nowMs);
+    const oppId = getOpponentId(meta, pid);
+    const noticeEvent: WsOutgoingEvent = {
+      type: 'turn_timeout_autoassigned',
+      battleId,
+      phaseNumber: meta.phaseNumber,
+      playerId: pid,
+      role: 'FIRST',
+      assignedCount: getAssignedRoleSummary(nextSlots).opponentAssignedCount,
+      serverNowMs: nowMs,
+    };
+    return {
+      ok: true,
+      battleId,
+      outbound: [
+        ...moveEvents,
+        { targetPlayerId: pid, event: noticeEvent },
+        { targetPlayerId: oppId, event: noticeEvent },
+        ...lockRes.outbound,
+      ],
+      scheduleTurnTimer: lockRes.timer,
+    };
+  }
+
+  if (expectedStage === 'SECOND_PLAYER_TURN') {
+    const pid = meta.secondPlayerId;
+    const prevSlots = { ...(meta.slots_by_player[pid] ?? {}) };
+    const duel = meta.duels_by_player[pid]!;
+    const applied = applyRequestedFormationSlots(duel, prevSlots);
+    const autoFilled = autoAssignTimeoutFormation(
+      applied.nextState,
+      battle.seed,
+      `${battle.nonce}:auto2:${meta.phaseNumber}`,
+    );
+    const nextSlots: Partial<Record<RoleSlot, string | null>> = {
+      WARRIOR: autoFilled.playerSlots.WARRIOR?.id ?? null,
+      SENTINEL: autoFilled.playerSlots.SENTINEL?.id ?? null,
+      MAGE: autoFilled.playerSlots.MAGE?.id ?? null,
+    };
+    meta.duels_by_player[pid] = autoFilled;
+    meta.slots_by_player[pid] = nextSlots;
+    meta.secondFormation = { ...nextSlots };
+    meta.locked_by_player[pid] = true;
+    meta.autoAssignedByPlayer[pid] = true;
+    const moveEvents = emitSlotDiffMoves(battle, meta, pid, prevSlots, nextSlots);
+    const oppId = getOpponentId(meta, pid);
+    const noticeEvent: WsOutgoingEvent = {
+      type: 'turn_timeout_autoassigned',
+      battleId,
+      phaseNumber: meta.phaseNumber,
+      playerId: pid,
+      role: 'SECOND',
+      assignedCount: getAssignedRoleSummary(nextSlots).opponentAssignedCount,
+      serverNowMs: nowMs,
+    };
+    const resolved = resolveSharedPvpClash(db, battle, meta, nowMs);
+    return {
+      ok: true,
+      battleId,
+      outbound: [
+        ...moveEvents,
+        { targetPlayerId: pid, event: noticeEvent },
+        { targetPlayerId: oppId, event: noticeEvent },
+        ...resolved.outbound,
+      ],
+      scheduleTurnTimer: resolved.nextTimer,
+      clearTurnTimerBattleId: resolved.clearTimer ? battleId : undefined,
+    };
+  }
+
+  return { ok: true, outbound: [] };
+}
+
 export function handleWsDisconnectForPlayer(
   db: DatabaseState,
   playerId: string,
@@ -740,7 +1606,6 @@ export function handleWsDisconnectForPlayer(
 ): WsOutboundEnvelope[] {
   hydrateDbDefaults(db);
   const outbound: WsOutboundEnvelope[] = [];
-  // Remove from matchmaking queue if still waiting
   if (db.matchmaking_queue?.[playerId] && !db.matchmaking_queue[playerId]?.matched_battle_id) {
     delete db.matchmaking_queue[playerId];
   }
@@ -858,7 +1723,6 @@ export function processWsAction(
     const q = db.matchmaking_queue ?? (db.matchmaking_queue = {});
     delete q[playerId];
 
-    // Prefer waiting real player within ±1 rank bracket
     const candidates = Object.values(q)
       .filter(
         (other) =>
@@ -881,7 +1745,7 @@ export function processWsAction(
 
     if (partner) {
       const oppPlayer = db.players[partner.player_id]!;
-      const { battle, countdownEndsAt, duelA, duelB } = createSharedPvpBattleRecord(
+      const { battle, meta, countdownEndsAt, duelA, duelB } = createSharedPvpBattleRecord(
         db,
         playerId,
         partner.player_id,
@@ -891,10 +1755,25 @@ export function processWsAction(
       );
       delete q[partner.player_id];
 
+      const revealStartEvent = {
+        type: 'clash_reveal_start' as const,
+        battleId: battle.battle_id,
+        countdownEndsAt,
+        serverNowMs: nowMs,
+        firstPlayerId: meta.firstPlayerId,
+        phaseNumber: 1,
+      };
+
       return {
         ok: true,
         battleId: battle.battle_id,
         cancelBotFallbackPlayerIds: [playerId, partner.player_id],
+        scheduleTurnTimer: {
+          battleId: battle.battle_id,
+          stage: 'CLASH_REVEAL',
+          deadlineMs: countdownEndsAt,
+          phaseNumber: 1,
+        },
         outbound: [
           {
             targetPlayerId: playerId,
@@ -926,6 +1805,8 @@ export function processWsAction(
               autoMatchedBot: false,
             },
           },
+          { targetPlayerId: playerId, event: revealStartEvent },
+          { targetPlayerId: partner.player_id, event: revealStartEvent },
         ],
       };
     }
@@ -946,6 +1827,7 @@ export function processWsAction(
     };
     q[playerId] = entry;
     const suggestedBot = toSuggestedBotInfo(pickRankMatchedBot(db, player.rank));
+    const queueDepth = Object.values(q).filter((e) => !e.matched_battle_id && e.mode === '1v1').length;
 
     return {
       ok: true,
@@ -958,8 +1840,19 @@ export function processWsAction(
             rankBracket: getRankBracket(player.rank),
             waitedMs: 0,
             autoBotFallbackInMs: WS_CONSTANTS.AUTO_BOT_FALLBACK_MS,
-            queueDepth: Object.values(q).filter((e) => !e.matched_battle_id && e.mode === '1v1').length,
+            queueDepth,
             suggestedBot,
+          },
+        },
+        {
+          targetPlayerId: playerId,
+          event: {
+            type: 'queue_status',
+            status: 'QUEUED',
+            queueId: entry.queue_id,
+            rankBracket: getRankBracket(player.rank),
+            queueDepth,
+            autoBotFallbackInMs: WS_CONSTANTS.AUTO_BOT_FALLBACK_MS,
           },
         },
       ],
@@ -979,11 +1872,14 @@ export function processWsAction(
     return {
       ok: true,
       cancelBotFallbackPlayerIds: [playerId],
-      outbound: [{ targetPlayerId: playerId, event: { type: 'queue_cancelled', cancelled: existed } }],
+      outbound: [
+        { targetPlayerId: playerId, event: { type: 'queue_cancelled', cancelled: existed } },
+        { targetPlayerId: playerId, event: { type: 'queue_status', status: 'IDLE' } },
+      ],
     };
   }
 
-  /* ---- MATCHMAKING: BOT FALLBACK ---- */
+  /* ---- MATCHMAKING: BOT FALLBACK (10s) ---- */
   if (action === 'bot_fallback') {
     const q = db.matchmaking_queue ?? {};
     if (q[playerId]?.matched_battle_id) {
@@ -1081,7 +1977,7 @@ export function processWsAction(
     };
   }
 
-  /* ---- BATTLE ACTIONS (REQUIRE battleId + OWNERSHIP) ---- */
+  /* ---- BATTLE ACTIONS (REQUIRE battleId + MEMBERSHIP) ---- */
   const battleId = typeof msg.battleId === 'string' ? msg.battleId.trim() : '';
   const battle = battleId ? db.battles[battleId] : undefined;
   if (!battle || !battle.player_ids.includes(playerId)) {
@@ -1097,8 +1993,9 @@ export function processWsAction(
     };
   }
 
+  const meta = getPvpMeta(battle);
+
   if (action === 'match_found_ack' || action === 'match_found') {
-    const meta = getPvpMeta(battle);
     if (meta) {
       meta.ready_by_player[playerId] = true;
       setPvpMeta(battle, meta);
@@ -1116,14 +2013,47 @@ export function processWsAction(
   }
 
   if (action === 'join_battle' || action === 'request_snapshot') {
+    const outbound = handleWsReconnectForPlayer(db, playerId, battleId, nowMs);
+    let scheduleTurnTimer: WsTurnTimerSchedule | null = null;
+    if (meta && (msg.enterArena || msg.readyForPhase)) {
+      meta.entered_arena_by_player[playerId] = true;
+      setPvpMeta(battle, meta);
+      const bothEntered =
+        Boolean(meta.entered_arena_by_player[meta.player_a_id]) &&
+        Boolean(meta.entered_arena_by_player[meta.player_b_id]);
+      if (meta.turnStage === 'CLASH_REVEAL' && bothEntered) {
+        const started = transitionToPhaseStart(db, battle, meta, 1, nowMs, nowMs);
+        outbound.push(...started.outbound);
+        scheduleTurnTimer = started.timer;
+      }
+    }
     return {
       ok: true,
       battleId,
-      outbound: handleWsReconnectForPlayer(db, playerId, battleId, nowMs),
+      outbound,
+      scheduleTurnTimer,
     };
   }
 
-  const meta = getPvpMeta(battle);
+  if (action === 'start_phase') {
+    if (!meta || battle.status === 'FINISHED') {
+      return { ok: true, battleId, outbound: [] };
+    }
+    if (meta.turnStage === 'CLASH_REVEAL') {
+      const started = transitionToPhaseStart(db, battle, meta, meta.phaseNumber || 1, nowMs, nowMs);
+      return {
+        ok: true,
+        battleId,
+        outbound: started.outbound,
+        scheduleTurnTimer: started.timer,
+      };
+    }
+    return {
+      ok: true,
+      battleId,
+      outbound: [{ targetPlayerId: playerId, event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs) }],
+    };
+  }
 
   /* ---- CLAIM FORFEIT AFTER 20s DISCONNECT GRACE ---- */
   if (action === 'claim_forfeit' && meta && battle.status !== 'FINISHED') {
@@ -1148,15 +2078,19 @@ export function processWsAction(
       phase: 'DUEL_END',
       winner: 'PLAYER',
       opponentHp: 0,
+      defeatReason: 'Victory by opponent disconnect forfeit.',
     };
     const oppDuel: ColiseumDuelState = {
       ...meta.duels_by_player[oppId]!,
       phase: 'DUEL_END',
       winner: 'OPPONENT',
       playerHp: 0,
+      defeatReason: 'Forfeited due to disconnect timeout.',
     };
     meta.duels_by_player[playerId] = myDuel;
     meta.duels_by_player[oppId] = oppDuel;
+    meta.turnStage = 'FINISHED';
+    meta.endReason = 'FORFEIT';
     const outcomeHash = computeOutcomeHash(myDuel, battle.seed, battle.nonce);
     battle.status = 'FINISHED';
     battle.outcome_hash = outcomeHash;
@@ -1164,24 +2098,36 @@ export function processWsAction(
     battle.updated_at = nowIso;
     setPvpMeta(battle, meta);
 
-    const updatedMe = persistEndOfDuelForPlayer(db, playerId, battleId, myDuel, true, false, nowIso);
-    const updatedOpp = persistEndOfDuelForPlayer(db, oppId, battleId, oppDuel, false, false, nowIso);
+    const settleMe = persistEndOfDuelForPlayer(db, playerId, battleId, myDuel, true, false, nowIso);
+    const settleOpp = persistEndOfDuelForPlayer(db, oppId, battleId, oppDuel, false, false, nowIso);
+    const supplyUpdates = buildSupplyUpdatesForPlayers(db, [playerId, oppId]);
 
     return {
       ok: true,
       battleId,
+      clearTurnTimerBattleId: battleId,
       outbound: [
         {
           targetPlayerId: playerId,
           event: {
             type: 'battle_end',
             battleId,
+            reason: 'FORFEIT',
+            winnerId: playerId,
+            loserId: oppId,
             winner: 'PLAYER',
+            isDraw: false,
+            phaseNumber: meta.phaseNumber,
+            rpDelta: settleMe.rpDelta,
+            coresDelta: settleMe.coresDelta,
+            supplyUpdates,
+            graveyardPlayer: myDuel.playerGraveyard,
+            graveyardOpponent: oppDuel.playerGraveyard,
             outcomeHash,
             nextDuel: myDuel,
-            player: updatedMe,
+            player: settleMe.updatedPlayer,
             forfeit: true,
-            reason: 'Opponent disconnected beyond 20s grace window.',
+            serverNowMs: nowMs,
           },
         },
         {
@@ -1189,22 +2135,86 @@ export function processWsAction(
           event: {
             type: 'battle_end',
             battleId,
+            reason: 'FORFEIT',
+            winnerId: playerId,
+            loserId: oppId,
             winner: 'OPPONENT',
+            isDraw: false,
+            phaseNumber: meta.phaseNumber,
+            rpDelta: settleOpp.rpDelta,
+            coresDelta: settleOpp.coresDelta,
+            supplyUpdates,
+            graveyardPlayer: oppDuel.playerGraveyard,
+            graveyardOpponent: myDuel.playerGraveyard,
             outcomeHash,
             nextDuel: oppDuel,
-            player: updatedOpp,
+            player: settleOpp.updatedPlayer,
             forfeit: true,
-            reason: 'Forfeited due to disconnect timeout.',
+            serverNowMs: nowMs,
           },
         },
       ],
     };
   }
 
-  /* ---- ASSIGN SLOTS (LIVE SANITIZED OPPONENT PUSH) ---- */
-  if (action === 'assign_slots') {
-    const requestedSlots = sanitizeSlotsMap(msg.slots);
-    const ownership = verifySlotsOwnership(db, playerId, meta ? meta.duels_by_player[playerId]! : battle.duel_state, requestedSlots);
+  /* ---- MOVE SLOT / REMOVE SLOT / ASSIGN SLOTS (LIVE FACE-DOWN RELAY) ---- */
+  if (action === 'assign_slots' || action === 'move_slot' || action === 'remove_slot') {
+    if (meta) {
+      const turnGate = assertTurnWindowForPlayer(meta, playerId);
+      if (!turnGate.ok) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: 'error', code: turnGate.code, message: turnGate.message } }],
+          error: { code: turnGate.code, message: turnGate.message },
+        };
+      }
+    }
+
+    const activeDuel = meta ? meta.duels_by_player[playerId]! : battle.duel_state;
+    const prevSlots: Partial<Record<RoleSlot, string | null>> = meta
+      ? { ...(meta.slots_by_player[playerId] ?? {}) }
+      : {
+          WARRIOR: activeDuel.playerSlots.WARRIOR?.id ?? null,
+          SENTINEL: activeDuel.playerSlots.SENTINEL?.id ?? null,
+          MAGE: activeDuel.playerSlots.MAGE?.id ?? null,
+        };
+
+    let mergedSlots: Partial<Record<RoleSlot, string | null>> = { ...prevSlots };
+
+    if (action === 'move_slot') {
+      if (!isRoleSlot(msg.fromSlot) || !isRoleSlot(msg.toSlot) || msg.fromSlot === msg.toSlot) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: 'error', code: 'INVALID_SLOT', message: 'Valid fromSlot and toSlot are required.' } }],
+          error: { code: 'INVALID_SLOT', message: 'Invalid move slots.' },
+        };
+      }
+      const movingId = prevSlots[msg.fromSlot] ?? null;
+      if (!movingId) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: 'error', code: 'EMPTY_SLOT', message: 'No card in source slot to move.' } }],
+          error: { code: 'EMPTY_SLOT', message: 'Empty source slot.' },
+        };
+      }
+      const existingTarget = prevSlots[msg.toSlot] ?? null;
+      mergedSlots[msg.toSlot] = movingId;
+      mergedSlots[msg.fromSlot] = existingTarget;
+    } else if (action === 'remove_slot') {
+      if (!isRoleSlot(msg.slot)) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: 'error', code: 'INVALID_SLOT', message: 'Valid slot is required.' } }],
+          error: { code: 'INVALID_SLOT', message: 'Invalid slot.' },
+        };
+      }
+      mergedSlots[msg.slot] = null;
+    } else {
+      const requestedSlots = sanitizeSlotsMap(msg.slots);
+      mergedSlots = { ...prevSlots, ...requestedSlots };
+    }
+
+    const ownership = verifySlotsOwnership(db, playerId, activeDuel, mergedSlots);
     if (!ownership.ok) {
       return {
         ok: false,
@@ -1216,17 +2226,10 @@ export function processWsAction(
     }
 
     if (meta) {
-      if (meta.locked_by_player[playerId]) {
-        return { ok: true, battleId, outbound: [] };
-      }
-      const prevSlots = meta.slots_by_player[playerId] ?? {};
-      const mergedSlots: Partial<Record<RoleSlot, string | null>> = {
-        ...prevSlots,
-        ...requestedSlots,
-      };
       meta.slots_by_player[playerId] = mergedSlots;
-      const applied = applyRequestedFormationSlots(meta.duels_by_player[playerId]!, mergedSlots);
+      const applied = applyRequestedFormationSlots(activeDuel, mergedSlots);
       meta.duels_by_player[playerId] = applied.nextState;
+      const moveEvents = emitSlotDiffMoves(battle, meta, playerId, prevSlots, mergedSlots);
       setPvpMeta(battle, meta);
       battle.updated_at = new Date(nowMs).toISOString();
 
@@ -1236,16 +2239,20 @@ export function processWsAction(
         ok: true,
         battleId,
         outbound: [
+          ...moveEvents,
           {
             targetPlayerId: oppId,
             event: {
               type: 'state_update',
               battleId,
+              phaseNumber: meta.phaseNumber,
               phase: applied.nextState.phase,
               turn: applied.nextState.turn,
-              countdownEndsAt: meta.countdown_ends_at,
+              turnStage: meta.turnStage,
+              countdownEndsAt: meta.turnStage === 'FIRST_PLAYER_TURN' ? meta.firstDeadline : meta.secondDeadline,
               opponentAssignedCount: mySummary.opponentAssignedCount,
               opponentAssignedRoles: mySummary.opponentAssignedRoles,
+              opponentSlotState: meta.slotStateByPlayer[playerId],
               opponentLocked: Boolean(meta.locked_by_player[playerId]),
               serverNowMs: nowMs,
               updatedAt: battle.updated_at,
@@ -1255,7 +2262,7 @@ export function processWsAction(
       };
     }
 
-    const applied = applyRequestedFormationSlots(battle.duel_state, requestedSlots);
+    const applied = applyRequestedFormationSlots(battle.duel_state, mergedSlots);
     battle.duel_state = applied.nextState;
     battle.updated_at = new Date(nowMs).toISOString();
     return {
@@ -1270,8 +2277,68 @@ export function processWsAction(
     };
   }
 
+  /* ---- SELECT SKILL (HIGHLIGHTS LIVE WITHOUT REVEALING EFFECT) ---- */
+  if (action === 'select_skill') {
+    if (meta) {
+      const turnGate = assertTurnWindowForPlayer(meta, playerId);
+      if (!turnGate.ok) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: 'error', code: turnGate.code, message: turnGate.message } }],
+          error: { code: turnGate.code, message: turnGate.message },
+        };
+      }
+      const skillId = typeof msg.skillId === 'string' ? msg.skillId.trim() : '';
+      const clientPlayer = toClientPlayerState(db, playerId);
+      if (!skillId || !(clientPlayer.equippedSkillIds ?? []).includes(skillId)) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: 'error', code: 'SKILL_INVALID', message: 'Skill not equipped.' } }],
+          error: { code: 'SKILL_INVALID', message: 'Skill not equipped.' },
+        };
+      }
+      const seq = nextMoveSeq(meta, playerId);
+      const target = isRoleSlot(msg.target) ? msg.target : undefined;
+      const oppId = getOpponentId(meta, playerId);
+      setPvpMeta(battle, meta);
+      return {
+        ok: true,
+        battleId,
+        outbound: [
+          {
+            targetPlayerId: oppId,
+            event: {
+              type: 'opponent_move',
+              battleId,
+              playerId,
+              action: 'skill_select' satisfies OpponentMoveAction,
+              slot: target ?? null,
+              cardInstanceIdHidden: true,
+              cardBackId: null,
+              skillId: 'hidden',
+              target: target ?? null,
+              seq,
+              occupiedCount: countOccupiedSlots(meta.slotStateByPlayer[playerId]),
+            },
+          },
+        ],
+      };
+    }
+    return { ok: true, battleId, outbound: [] };
+  }
+
   /* ---- PHASE 2 FLEX ACTIONS (SWAP / TRIBUTE / HOLD) ---- */
   if (action === 'phase2_swap' || action === 'phase2_tribute' || action === 'phase2_hold') {
+    if (meta) {
+      const turnGate = assertTurnWindowForPlayer(meta, playerId);
+      if (!turnGate.ok) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: 'error', code: turnGate.code, message: turnGate.message } }],
+          error: { code: turnGate.code, message: turnGate.message },
+        };
+      }
+    }
     const activeDuel = meta ? meta.duels_by_player[playerId]! : battle.duel_state;
     let nextDuel = activeDuel;
     if (action === 'phase2_swap') {
@@ -1318,8 +2385,18 @@ export function processWsAction(
     };
   }
 
-  /* ---- ACTIVATE SKILL ---- */
-  if (action === 'activate_skill') {
+  /* ---- USE / ACTIVATE SKILL (HIDDEN EFFECT UNTIL CLASH) ---- */
+  if (action === 'use_skill' || action === 'activate_skill') {
+    if (meta) {
+      const turnGate = assertTurnWindowForPlayer(meta, playerId);
+      if (!turnGate.ok) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: 'error', code: turnGate.code, message: turnGate.message } }],
+          error: { code: turnGate.code, message: turnGate.message },
+        };
+      }
+    }
     const skillId = String(msg.skillId ?? '');
     const clientPlayer = toClientPlayerState(db, playerId);
     const skill = (clientPlayer.dynamicSkills ?? []).find((s) => s.skill_id === skillId);
@@ -1333,6 +2410,11 @@ export function processWsAction(
     const activeDuel = meta ? meta.duels_by_player[playerId]! : battle.duel_state;
     const activated = activateSkillInDuel(activeDuel, {
       skill,
+      friendlyCardIds: Array.isArray(msg.friendlyCardIds) ? msg.friendlyCardIds : undefined,
+      playerSlotRole: isRoleSlot(msg.playerSlotRole) ? msg.playerSlotRole : undefined,
+      enemySlotRole: isRoleSlot(msg.enemySlotRole) ? msg.enemySlotRole : undefined,
+      enemyCardId: typeof msg.enemyCardId === 'string' ? msg.enemyCardId : undefined,
+      nerfStat: msg.nerfStat,
       nowMs,
       cooldownReadyAtMs: clientPlayer.skillCooldowns?.[skillId] ?? 0,
     });
@@ -1347,26 +2429,63 @@ export function processWsAction(
     if (typeof activated.cooldownUntilMs === 'number') {
       player.skill_cooldowns = { ...(player.skill_cooldowns ?? {}), [skillId]: activated.cooldownUntilMs };
     }
+    const outbound: WsOutboundEnvelope[] = [];
     if (meta) {
       meta.duels_by_player[playerId] = activated.nextDuel;
+      if (activated.activation) {
+        (meta.activatedSkillsThisPhase[playerId] ??= []).push(activated.activation);
+      }
+      (meta.pendingSkills[playerId] ??= []).push({
+        skillId,
+        target: msg.playerSlotRole ?? msg.enemySlotRole ?? undefined,
+        playerSlotRole: isRoleSlot(msg.playerSlotRole) ? msg.playerSlotRole : undefined,
+        enemySlotRole: isRoleSlot(msg.enemySlotRole) ? msg.enemySlotRole : undefined,
+        friendlyCardIds: Array.isArray(msg.friendlyCardIds) ? msg.friendlyCardIds : undefined,
+        enemyCardId: typeof msg.enemyCardId === 'string' ? msg.enemyCardId : undefined,
+        nerfStat: msg.nerfStat,
+        activatedAt: nowMs,
+      });
+      const seq = nextMoveSeq(meta, playerId);
+      const oppId = getOpponentId(meta, playerId);
+      const targetSlot = isRoleSlot(msg.playerSlotRole)
+        ? msg.playerSlotRole
+        : isRoleSlot(msg.enemySlotRole)
+          ? msg.enemySlotRole
+          : null;
+      // Notify opponent with sanitized skill highlight (no effect/name/stats before clash)
+      outbound.push({
+        targetPlayerId: oppId,
+        event: {
+          type: 'opponent_move',
+          battleId,
+          playerId,
+          action: 'skill_select' satisfies OpponentMoveAction,
+          slot: targetSlot,
+          cardInstanceIdHidden: true,
+          cardBackId: null,
+          skillId: 'hidden',
+          target: targetSlot,
+          seq,
+          occupiedCount: countOccupiedSlots(meta.slotStateByPlayer[playerId]),
+        },
+      });
       setPvpMeta(battle, meta);
     } else {
       battle.duel_state = activated.nextDuel;
     }
     battle.updated_at = new Date(nowMs).toISOString();
+    outbound.push({
+      targetPlayerId: playerId,
+      event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs),
+    });
     return {
       ok: true,
       battleId,
-      outbound: [
-        {
-          targetPlayerId: playerId,
-          event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs),
-        },
-      ],
+      outbound,
     };
   }
 
-  /* ---- END PHASE / END TURN (SERVER-AUTHORITATIVE CLASH RESOLUTION) ---- */
+  /* ---- END PHASE / END TURN (SEQUENTIAL TURN LOCK → INSTANT CLASH) ---- */
   if (action === 'end_phase' || action === 'end_turn') {
     if (battle.status === 'FINISHED') {
       return {
@@ -1381,9 +2500,63 @@ export function processWsAction(
       };
     }
 
+    if (meta) {
+      const turnGate = assertTurnWindowForPlayer(meta, playerId);
+      if (!turnGate.ok) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: 'error', code: turnGate.code, message: turnGate.message } }],
+          error: { code: turnGate.code, message: turnGate.message },
+        };
+      }
+
+      const prevSlots = { ...(meta.slots_by_player[playerId] ?? {}) };
+      const requestedSlots = sanitizeSlotsMap(msg.slots);
+      const mergedSlots: Partial<Record<RoleSlot, string | null>> = {
+        ...prevSlots,
+        ...requestedSlots,
+      };
+      const activeDuel = meta.duels_by_player[playerId]!;
+      const ownership = verifySlotsOwnership(db, playerId, activeDuel, mergedSlots);
+      if (!ownership.ok) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: 'error', code: 'ILLEGAL_CARD', message: ownership.error } }],
+          error: { code: 'ILLEGAL_CARD', message: ownership.error },
+        };
+      }
+
+      // Emit face-down move diffs for any slots submitted with end_phase
+      const moveEvents = emitSlotDiffMoves(battle, meta, playerId, prevSlots, mergedSlots);
+      meta.slots_by_player[playerId] = mergedSlots;
+      meta.duels_by_player[playerId] = applyRequestedFormationSlots(activeDuel, mergedSlots).nextState;
+
+      if (turnGate.role === 'FIRST') {
+        const lockRes = lockFirstPlayerAndStartSecond(db, battle, meta, playerId, mergedSlots, nowMs);
+        return {
+          ok: true,
+          battleId,
+          outbound: [...moveEvents, ...lockRes.outbound],
+          scheduleTurnTimer: lockRes.timer,
+        };
+      }
+
+      // Second player locked -> IMMEDIATELY resolve simultaneous clash with zero delay!
+      meta.secondFormation = { ...mergedSlots };
+      meta.locked_by_player[playerId] = true;
+      const resolved = resolveSharedPvpClash(db, battle, meta, nowMs);
+      return {
+        ok: true,
+        battleId,
+        outbound: [...moveEvents, ...resolved.outbound],
+        scheduleTurnTimer: resolved.nextTimer,
+        clearTurnTimerBattleId: resolved.clearTimer ? battleId : undefined,
+      };
+    }
+
+    // Bot battle: resolve immediately against deterministic bot AI
     const requestedSlots = sanitizeSlotsMap(msg.slots);
-    const activeDuel = meta ? meta.duels_by_player[playerId]! : battle.duel_state;
-    const ownership = verifySlotsOwnership(db, playerId, activeDuel, requestedSlots);
+    const ownership = verifySlotsOwnership(db, playerId, battle.duel_state, requestedSlots);
     if (!ownership.ok) {
       return {
         ok: false,
@@ -1392,79 +2565,19 @@ export function processWsAction(
       };
     }
 
-    if (meta) {
-      const mergedSlots: Partial<Record<RoleSlot, string | null>> = {
-        ...(meta.slots_by_player[playerId] ?? {}),
-        ...requestedSlots,
-      };
-      meta.slots_by_player[playerId] = mergedSlots;
-      meta.locked_by_player[playerId] = true;
-      setPvpMeta(battle, meta);
-      battle.updated_at = new Date(nowMs).toISOString();
-
-      const oppId = getOpponentId(meta, playerId);
-      const bothLocked = Boolean(meta.locked_by_player[playerId] && meta.locked_by_player[oppId]);
-      const timedOut = Boolean(msg.timeoutAutoAssign) && nowMs >= meta.countdown_ends_at - 1500;
-
-      if (bothLocked || timedOut) {
-        return {
-          ok: true,
-          battleId,
-          outbound: resolveSharedPvpClash(db, battle, meta, nowMs),
-        };
-      }
-
-      const mySummary = getAssignedRoleSummary(mergedSlots);
-      return {
-        ok: true,
-        battleId,
-        outbound: [
-          {
-            targetPlayerId: oppId,
-            event: {
-              type: 'state_update',
-              battleId,
-              phase: activeDuel.phase,
-              turn: activeDuel.turn,
-              countdownEndsAt: meta.countdown_ends_at,
-              opponentAssignedCount: mySummary.opponentAssignedCount,
-              opponentAssignedRoles: mySummary.opponentAssignedRoles,
-              opponentLocked: true,
-              serverNowMs: nowMs,
-              updatedAt: battle.updated_at,
-            },
-          },
-          {
-            targetPlayerId: playerId,
-            event: {
-              type: 'state_update',
-              battleId,
-              phase: activeDuel.phase,
-              turn: activeDuel.turn,
-              countdownEndsAt: meta.countdown_ends_at,
-              opponentAssignedCount: getAssignedRoleSummary(meta.slots_by_player[oppId]).opponentAssignedCount,
-              opponentAssignedRoles: getAssignedRoleSummary(meta.slots_by_player[oppId]).opponentAssignedRoles,
-              opponentLocked: Boolean(meta.locked_by_player[oppId]),
-              selfLocked: true,
-              serverNowMs: nowMs,
-              updatedAt: battle.updated_at,
-            },
-          },
-        ],
-      };
-    }
-
-    // Bot battle: resolve immediately against deterministic bot AI and push clash_resolved
     const clientPlayer = toClientPlayerState(db, playerId);
-    const sim = simulateDeterministicTurn(battle.duel_state, {
-      seed: battle.seed,
-      nonce: battle.nonce,
-      slots: requestedSlots,
-      allowAutoFill: Boolean(msg.timeoutAutoAssign),
-      shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
-      sovereignsEchoEquipped: hasSovereignsEchoEquipped(clientPlayer),
-      effectRegistry: clientPlayer.dynamicEffects,
-    });
+    const sim = simulateDeterministicTurn(
+      { ...battle.duel_state, unlimitedTurns: true },
+      {
+        seed: battle.seed,
+        nonce: battle.nonce,
+        slots: requestedSlots,
+        allowAutoFill: Boolean(msg.timeoutAutoAssign),
+        shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
+        sovereignsEchoEquipped: hasSovereignsEchoEquipped(clientPlayer),
+        effectRegistry: clientPlayer.dynamicEffects,
+      },
+    );
     if (sim.error) {
       return {
         ok: false,
@@ -1478,18 +2591,29 @@ export function processWsAction(
     battle.resolved_state = sim.clashedState;
     battle.updated_at = nowIso;
     let updatedPlayer = clientPlayer;
+    let rpDelta = 0;
+    let coresDelta = 0;
     const outcomeHash = computeOutcomeHash(sim.finalState, battle.seed, battle.nonce);
+    const ended = sim.finalState.phase === 'DUEL_END';
+    const endReason: BattleEndReason | null = ended
+      ? sim.finalState.playerHp <= 0 || sim.finalState.opponentHp <= 0
+        ? 'HP_ZERO'
+        : 'EXHAUSTION'
+      : null;
 
-    if (sim.finalState.phase === 'DUEL_END') {
+    if (ended) {
       battle.status = 'FINISHED';
       battle.outcome_hash = outcomeHash;
       battle.used_outcome_hashes.push(outcomeHash);
       const won = sim.finalState.winner === 'PLAYER';
       const isDraw = sim.finalState.winner === 'DRAW';
-      updatedPlayer = persistEndOfDuelForPlayer(db, playerId, battleId, sim.finalState, won, isDraw, nowIso);
+      const settled = persistEndOfDuelForPlayer(db, playerId, battleId, sim.finalState, won, isDraw, nowIso);
+      updatedPlayer = settled.updatedPlayer;
+      rpDelta = settled.rpDelta;
+      coresDelta = settled.coresDelta;
     }
 
-    const nextCountdown = sim.finalState.phase === 'DUEL_END' ? nowMs : nowMs + WS_CONSTANTS.TURN_PLANNING_MS;
+    const nextCountdown = ended ? nowMs : nowMs + WS_CONSTANTS.CLASH_ANIM_MS + WS_CONSTANTS.TURN_PLANNING_MS;
     const supplyUpdates = buildSupplyUpdatesForPlayers(db, [playerId]);
     const outbound: WsOutboundEnvelope[] = [
       {
@@ -1497,27 +2621,41 @@ export function processWsAction(
         event: {
           type: 'clash_resolved',
           battleId,
+          phaseNumber: sim.clashedState.turn,
           turn: sim.clashedState.turn,
+          clashStartAt: nowMs,
           clashedDuel: sim.clashedState,
           nextDuel: sanitizeDuelForClient(sim.finalState),
           player: updatedPlayer,
           countdownEndsAt: nextCountdown,
           rewardsBlocked: false,
           supplyUpdates,
+          battleEnded: ended,
+          endReason,
           outcomeHash,
+          serverNowMs: nowMs,
         },
       },
     ];
-    if (sim.finalState.phase === 'DUEL_END') {
+    if (ended) {
       outbound.push({
         targetPlayerId: playerId,
         event: {
           type: 'battle_end',
           battleId,
+          reason: endReason,
           winner: sim.finalState.winner ?? 'DRAW',
+          isDraw: sim.finalState.winner === 'DRAW',
+          phaseNumber: sim.clashedState.turn,
+          rpDelta,
+          coresDelta,
+          supplyUpdates,
+          graveyardPlayer: sim.finalState.playerGraveyard,
+          graveyardOpponent: sim.finalState.opponentGraveyard,
           outcomeHash,
           nextDuel: sim.finalState,
           player: updatedPlayer,
+          serverNowMs: nowMs,
         },
       });
     }

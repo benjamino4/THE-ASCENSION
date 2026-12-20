@@ -171,8 +171,10 @@ export {
   WS_CONSTANTS,
   buildWsBattleSnapshotForPlayer,
   createSharedPvpBattleRecord,
+  evaluateExplicitMatchEnd,
   getRankBracket,
   handleWsDisconnectForPlayer,
   handleWsReconnectForPlayer,
+  handleWsTurnTimeout,
   processWsAction,
 } from './wsCore.ts';
