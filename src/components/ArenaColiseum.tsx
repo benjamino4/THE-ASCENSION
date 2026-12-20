@@ -1134,6 +1134,12 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const [wsSelfLocked, setWsSelfLocked] = useState<boolean>(false);
   const [wsOppDisconnected, setWsOppDisconnected] = useState<boolean>(false);
   const [wsGraceEndsAt, setWsGraceEndsAt] = useState<number | null>(null);
+  const [wsOppRetryInfo, setWsOppRetryInfo] = useState<{
+    attempt: number;
+    maxRetries: number;
+    paused: boolean;
+    pausedRemainingMs: number | null;
+  } | null>(null);
   const [wsTurnStage, setWsTurnStage] = useState<'CLASH_REVEAL' | 'FIRST_PLAYER_TURN' | 'SECOND_PLAYER_TURN' | 'CLASH_ANIM' | 'FINISHED'>('CLASH_REVEAL');
   const [wsPhaseNumber, setWsPhaseNumber] = useState<number>(1);
   const [wsFirstPlayerId, setWsFirstPlayerId] = useState<string | null>(null);
@@ -1499,6 +1505,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       if (typeof ev.opponentDisconnected === 'boolean') {
         setWsOppDisconnected(ev.opponentDisconnected);
         setWsGraceEndsAt(typeof ev.disconnectGraceEndsAt === 'number' ? ev.disconnectGraceEndsAt : null);
+        if (ev.opponentDisconnected) {
+          setWsOppRetryInfo({
+            attempt: typeof ev.reconnectAttempt === 'number' ? ev.reconnectAttempt : 1,
+            maxRetries: typeof ev.maxRetries === 'number' ? ev.maxRetries : 5,
+            paused: Boolean(ev.paused),
+            pausedRemainingMs: typeof ev.pausedRemainingMs === 'number' ? ev.pausedRemainingMs : null,
+          });
+        } else {
+          setWsOppRetryInfo(null);
+        }
       }
       if (ev.duel && typeof ev.duel === 'object' && duelRef.current.phase === 'PLANNING' && !wsSelfLocked) {
         setDuel(ev.duel as ColiseumDuelState);
@@ -1531,19 +1547,24 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   defeatReason:
                     reason === 'EXHAUSTION'
                       ? 'Vessel Exhaustion — no cards left in hand or slots.'
-                      : reason === 'FORFEIT'
-                        ? 'Victory by opponent disconnect forfeit.'
-                        : 'KO — Vessel HP reached 0.',
+                      : reason === 'OPPONENT_DISCONNECTED'
+                        ? (ev.winnerId === wsClient.getSelfPlayerId()
+                            ? 'Victory — opponent disconnected and failed all 5 reconnect retries.'
+                            : 'Defeat — failed to reconnect within 5 retries.')
+                        : reason === 'FORFEIT'
+                          ? 'Victory by opponent disconnect forfeit.'
+                          : 'KO — Vessel HP reached 0.',
                 }
               : {}),
           },
           serverPlayer,
           rewardsBlocked: false,
         };
-        if (ev.forfeit) {
+        if (ev.forfeit || reason === 'OPPONENT_DISCONNECTED') {
           setDuel(pendingTurnRef.current.nextDuel);
           setWsOppDisconnected(false);
           setWsGraceEndsAt(null);
+          setWsOppRetryInfo(null);
         }
       }
     });
@@ -1564,14 +1585,28 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     });
 
     const unsubOppDisc = wsClient.on('opponent_disconnected', (ev) => {
+      const attempt = typeof ev.reconnectAttempt === 'number' ? ev.reconnectAttempt : 1;
+      const maxRetries = typeof ev.maxRetries === 'number' ? ev.maxRetries : 5;
+      const paused = ev.paused !== false;
+      const pausedRemainingMs = typeof ev.pausedRemainingMs === 'number' ? ev.pausedRemainingMs : null;
       setWsOppDisconnected(true);
-      setWsGraceEndsAt(typeof ev.graceEndsAt === 'number' ? ev.graceEndsAt : Date.now() + 20_000);
-      onNotice('Opponent reconnecting...');
+      setWsGraceEndsAt(typeof ev.graceEndsAt === 'number' ? ev.graceEndsAt : Date.now() + 60_000);
+      setWsOppRetryInfo({ attempt, maxRetries, paused, pausedRemainingMs });
+      if (pausedRemainingMs !== null) {
+        setSecondsLeft(Math.max(0, Math.ceil(pausedRemainingMs / 1000)));
+      }
+      onNotice(`Opponent reconnecting… (${attempt}/${maxRetries})`);
     });
 
-    const unsubOppRec = wsClient.on('opponent_reconnected', () => {
+    const unsubOppRec = wsClient.on('opponent_reconnected', (ev) => {
       setWsOppDisconnected(false);
       setWsGraceEndsAt(null);
+      setWsOppRetryInfo(null);
+      if (typeof ev.resumedDeadline === 'number') {
+        serverTurnEndsAtRef.current = ev.resumedDeadline;
+      } else if (typeof ev.countdownEndsAt === 'number') {
+        serverTurnEndsAtRef.current = ev.countdownEndsAt;
+      }
       onNotice('Opponent reconnected!');
     });
 
@@ -1811,6 +1846,12 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     }
 
     const updateTimer = () => {
+      if (wsOppRetryInfo?.paused) {
+        if (wsOppRetryInfo.pausedRemainingMs !== null) {
+          setSecondsLeft(Math.max(0, Math.ceil(wsOppRetryInfo.pausedRemainingMs / 1000)));
+        }
+        return;
+      }
       const endsAt = serverTurnEndsAtRef.current;
       if (!endsAt) return;
       const remaining = Math.max(0, Math.ceil((endsAt - (Date.now() + serverClockOffsetRef.current)) / 1000));
@@ -1824,7 +1865,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     const interval = window.setInterval(updateTimer, 250);
 
     return () => window.clearInterval(interval);
-  }, [duel.phase, duel.turn, initializingBattle, isLivePvp, wsTurnStage]);
+  }, [duel.phase, duel.turn, initializingBattle, isLivePvp, wsTurnStage, wsOppRetryInfo?.paused, wsOppRetryInfo?.pausedRemainingMs]);
 
   // Stage A: Simultaneous 3D flip upon entering REVEAL
   useEffect(() => {
@@ -2465,7 +2506,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 data-testid="opp-disconnect-banner"
                 className="arena-turn-pill rounded-full px-3 py-1 border border-[#F5B94A]/70 flex items-center gap-2 text-[9px] font-extrabold text-[#FFE9B8]"
               >
-                <span>Opponent reconnecting...</span>
+                <span>
+                  Opponent reconnecting… ({wsOppRetryInfo?.attempt ?? 1}/{wsOppRetryInfo?.maxRetries ?? 5})
+                  {wsOppRetryInfo?.paused ? ' • Timer Paused' : ''}
+                </span>
                 {wsGraceEndsAt !== null && Date.now() >= wsGraceEndsAt && (
                   <button
                     type="button"

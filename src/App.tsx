@@ -62,6 +62,9 @@ import {
   type NoticeInput,
   type StackedToastEntry,
 } from './components/StackedToastHost';
+import { LatencyPill } from './components/LatencyPill';
+import { LiveFeedPanel, type LiveFeedItem } from './components/LiveFeedPanel';
+import { wsClient } from './wsClient';
 
 declare global {
   interface Window {
@@ -212,6 +215,7 @@ export default function App() {
   const [mailboxItems, setMailboxItems] = useState<MailboxNotification[]>([]);
   const [mailboxUnreadCount, setMailboxUnreadCount] = useState(0);
   const [mailboxLoading, setMailboxLoading] = useState(false);
+  const [liveFeedItems, setLiveFeedItems] = useState<LiveFeedItem[]>([]);
 
   const toastTimersRef = useRef<Map<string, number>>(new Map());
   const fallTimerRef = useRef<number | null>(null);
@@ -457,6 +461,9 @@ export default function App() {
     setMailboxUnreadCount((prev) =>
       idSet ? Math.max(0, prev - idSet.size) : 0,
     );
+    if (wsClient.getStatusSnapshot().authenticated) {
+      wsClient.send({ type: 'mark_mail_read', ...(ids ? { ids } : {}) });
+    }
     try {
       const res = await markMailboxRead(ids);
       if (res) {
@@ -490,10 +497,98 @@ export default function App() {
       });
     }
 
+    const pushFeedEntry = (ev: Record<string, unknown>, isBroadcast: boolean) => {
+      const message = typeof ev.message === 'string' ? ev.message.trim() : '';
+      if (!message) return;
+      const feedType = isBroadcast
+        ? 'admin_broadcast'
+        : typeof ev.feedType === 'string'
+          ? ev.feedType
+          : 'live_feed';
+      const id =
+        typeof ev.eventId === 'string' && ev.eventId
+          ? ev.eventId
+          : `feed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const timestamp =
+        typeof ev.timestamp === 'string' ? ev.timestamp : new Date().toISOString();
+      setLiveFeedItems((prev) => {
+        if (prev.some((x) => x.id === id)) return prev;
+        return [{ id, feedType, message, timestamp, isBroadcast }, ...prev].slice(0, 20);
+      });
+      if (isBroadcast) {
+        flashNotice({ title: 'Realm Alert', subtitle: message, kind: 'gem' });
+      }
+    };
+
+    const applyPlayerPush = (srv: Partial<PlayerState>) => {
+      setPlayer((prev) => ({
+        ...prev,
+        ...(srv.rank ? { rank: srv.rank } : {}),
+        ...(typeof srv.rp === 'number' ? { rp: srv.rp } : {}),
+        ...(typeof srv.cores === 'number' ? { cores: srv.cores } : {}),
+        ...(typeof srv.wins === 'number' ? { wins: srv.wins } : {}),
+        ...(typeof srv.losses === 'number' ? { losses: srv.losses } : {}),
+        ...(typeof srv.streak === 'number' ? { streak: srv.streak } : {}),
+      }));
+    };
+
+    const unsubFeed = wsClient.on('live_feed', (ev) => pushFeedEntry(ev, false));
+    const unsubBroadcast = wsClient.on('admin_broadcast', (ev) => pushFeedEntry(ev, true));
+    const unsubMailPush = wsClient.on('mailbox_push', (ev) => {
+      if (typeof ev.unreadCount === 'number') {
+        setMailboxUnreadCount(ev.unreadCount);
+      }
+      const latest = ev.latestSummary as { id?: string; title?: string; message?: string; category?: string } | null | undefined;
+      if (latest?.id && latest.title && !seenUnreadMailIdsRef.current.has(latest.id)) {
+        seenUnreadMailIdsRef.current.add(latest.id);
+        flashNotice({
+          title: latest.title,
+          subtitle: latest.message ?? 'New realm message',
+          kind: latest.category === 'STORE' ? 'gem' : 'coin',
+        });
+      }
+    });
+    const unsubPlayerUpdated = wsClient.on('player_updated', (ev) => {
+      applyPlayerPush(ev as Partial<PlayerState>);
+    });
+    const unsubSupplyUpdated = wsClient.on('supply_updated', (ev) => {
+      const updates = Array.isArray(ev.updates)
+        ? (ev.updates as Array<{ cardId: string; existingCount: number; maxSupply: number | null }>)
+        : [];
+      if (updates.length === 0) return;
+      const byId = new Map(updates.map((u) => [u.cardId, u]));
+      setPlayer((prev) => ({
+        ...prev,
+        deck: prev.deck.map((c) => {
+          const hit = byId.get(c.sourceCardId ?? c.id);
+          return hit ? { ...c, existingCount: hit.existingCount, maxSupply: hit.maxSupply } : c;
+        }),
+      }));
+    });
+    const unsubResync = wsClient.on('resync_snapshot', (ev) => {
+      if (typeof ev.unreadMailboxCount === 'number') {
+        setMailboxUnreadCount(ev.unreadMailboxCount);
+      }
+      applyPlayerPush(ev as Partial<PlayerState>);
+      if (Array.isArray(ev.pendingEvents)) {
+        for (const pe of ev.pendingEvents as Array<Record<string, unknown>>) {
+          if (pe?.type === 'live_feed') pushFeedEntry(pe, false);
+          else if (pe?.type === 'admin_broadcast') pushFeedEntry(pe, true);
+          else if (pe?.type === 'player_updated') applyPlayerPush(pe as Partial<PlayerState>);
+          else if (pe?.type === 'mailbox_push' && typeof pe.unreadCount === 'number') {
+            setMailboxUnreadCount(pe.unreadCount);
+          }
+        }
+      }
+    });
+
+    wsClient.ensureConnected();
+
     const bootSeq = localMutationSeqRef.current;
     void authenticateSession()
       .then((authRes) => {
         if (cancelled) return;
+        wsClient.refreshAuth();
         if (authRes.fromServer && localMutationSeqRef.current === bootSeq) {
           setPlayer((prev) => {
             if (
@@ -536,16 +631,20 @@ export default function App() {
         if (!cancelled) setAuthBootReady(true);
       });
 
+    // Only run occasional safety REST sync if global WS is not currently healthy/authenticated
     const syncIntervalId = window.setInterval(() => {
-      if (!cancelled) {
-        void syncLiveProfileAndMailbox({ notifyNew: true, forceDeckRefresh: false });
-      }
+      if (cancelled) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (wsClient.getStatusSnapshot().authenticated) return;
+      void syncLiveProfileAndMailbox({ notifyNew: true, forceDeckRefresh: false });
     }, 12000);
 
     const handleFocusOrVis = () => {
       if (cancelled) return;
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      void syncLiveProfileAndMailbox({ notifyNew: true, forceDeckRefresh: false });
+      if (!wsClient.getStatusSnapshot().authenticated) {
+        void syncLiveProfileAndMailbox({ notifyNew: true, forceDeckRefresh: false });
+      }
     };
 
     window.addEventListener('focus', handleFocusOrVis);
@@ -559,6 +658,12 @@ export default function App() {
     document.body.addEventListener('touchmove', preventTouchMove, { passive: false });
     return () => {
       cancelled = true;
+      unsubFeed();
+      unsubBroadcast();
+      unsubMailPush();
+      unsubPlayerUpdated();
+      unsubSupplyUpdated();
+      unsubResync();
       window.clearInterval(syncIntervalId);
       window.removeEventListener('focus', handleFocusOrVis);
       document.removeEventListener('visibilitychange', handleFocusOrVis);
@@ -777,6 +882,11 @@ export default function App() {
                     <GearIcon className="w-3.5 h-3.5" />
                   </button>
                 </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 min-w-0">
+                <LiveFeedPanel items={liveFeedItems} />
+                <LatencyPill />
               </div>
 
               {seasonOpen && (

@@ -15,6 +15,7 @@ import {
 const CONN_TTL_SEC = 2 * 60 * 60; // 2 hours
 const QUEUE_TTL_SEC = 35; // >30s TTL cleanup
 const BATTLE_TTL_SEC = 24 * 60 * 60; // 24 hours
+const EVENT_TTL_SEC = 24 * 60 * 60; // 24 hours
 
 export function createWsDocClient(region = process.env.AWS_REGION || 'us-east-1') {
   const client = new DynamoDBClient({ region });
@@ -38,6 +39,7 @@ export class WsConnectionRepository {
     connectionsTable = process.env.CONNECTIONS_TABLE_NAME?.trim() || process.env.DYNAMODB_TABLE_NAME?.trim() || null,
     queueTable = process.env.MATCHMAKING_QUEUE_TABLE_NAME?.trim() || process.env.DYNAMODB_TABLE_NAME?.trim() || null,
     battlesTable = process.env.BATTLES_TABLE_NAME?.trim() || process.env.DYNAMODB_TABLE_NAME?.trim() || null,
+    eventsTable = process.env.EVENTS_TABLE_NAME?.trim() || process.env.DYNAMODB_TABLE_NAME?.trim() || null,
     apiEndpoint = null,
     apiClient = null,
     region = process.env.AWS_REGION || 'us-east-1',
@@ -46,6 +48,7 @@ export class WsConnectionRepository {
     this.connectionsTable = connectionsTable;
     this.queueTable = queueTable;
     this.battlesTable = battlesTable;
+    this.eventsTable = eventsTable;
     this.apiEndpoint = apiEndpoint;
     this.apiClient = apiClient || (apiEndpoint ? new ApiGatewayManagementApiClient({ endpoint: apiEndpoint, region }) : null);
     this.region = region;
@@ -234,6 +237,52 @@ export class WsConnectionRepository {
       );
       return false;
     }
+  }
+
+  async putEvent({ channel = 'GLOBAL', version, eventId, targetPlayerId = null, battleId = null, event, nowMs = Date.now() }) {
+    if (!this.docClient || !this.eventsTable || !event) return;
+    const padded = String(version ?? nowMs).padStart(14, '0');
+    const pk =
+      channel === 'PERSONAL' && targetPlayerId
+        ? `EVENT#PERSONAL#${targetPlayerId}`
+        : channel === 'BATTLE' && battleId
+          ? `EVENT#BATTLE#${battleId}`
+          : 'EVENT#GLOBAL';
+    await this.docClient.send(
+      new PutCommand({
+        TableName: this.eventsTable,
+        Item: {
+          pk,
+          sk: `${padded}#${eventId || nowMs}`,
+          channel,
+          version: Number(version ?? 0),
+          eventId: eventId || `ev-${nowMs}`,
+          targetPlayerId: targetPlayerId ?? undefined,
+          battleId: battleId ?? undefined,
+          event,
+          createdAt: nowMs,
+          expiresAt: Math.floor(nowMs / 1000) + EVENT_TTL_SEC,
+        },
+      }),
+    );
+  }
+
+  async getEventsSince(pk, sinceVersion = 0, limit = 50) {
+    if (!this.docClient || !this.eventsTable) return [];
+    const padded = String(Math.max(0, sinceVersion)).padStart(14, '0');
+    const res = await this.docClient.send(
+      new QueryCommand({
+        TableName: this.eventsTable,
+        KeyConditionExpression: 'pk = :pk AND sk > :sk',
+        ExpressionAttributeValues: {
+          ':pk': pk,
+          ':sk': `${padded}~`,
+        },
+        Limit: limit,
+        ScanIndexForward: true,
+      }),
+    );
+    return Array.isArray(res.Items) ? res.Items : [];
   }
 
   async broadcastToPlayer(playerId, event, endpointOverride) {

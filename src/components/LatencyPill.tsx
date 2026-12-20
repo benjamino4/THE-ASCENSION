@@ -6,39 +6,36 @@ interface LatencyPillProps {
 }
 
 /**
- * Pure 2D latency indicator pill (zero blur, zero backdrop-filter, zero animation loops).
- * Colors: <80ms green, 80-180ms amber, >180ms red.
+ * Pure 2D global RTT latency pill (zero blur, zero backdrop-filter, zero animation loops).
+ * Thresholds: green <60ms, amber <150ms, red >=150ms.
+ * Never shows permanent "Offline" while REST polling fallback is healthy.
  */
 export const LatencyPill: React.FC<LatencyPillProps> = ({ className = '' }) => {
-  const { status, rttMs } = useWsStatus();
+  const { status, rttMs, pollingFallbackActive, fallbackHealthy } = useWsStatus();
 
   if (status === 'idle') return null;
-
-  const isReconnecting = status === 'reconnecting' || status === 'connecting';
-  const isHighLatency = status === 'high_latency' || (rttMs !== null && rttMs > 600);
-  const isOffline = status === 'disconnected';
 
   let dotColor = '#3DDC97';
   let textColor = '#CFFAE6';
   let label = rttMs !== null ? `${rttMs} ms` : 'Live';
 
-  if (isHighLatency) {
-    dotColor = '#F26B7A';
-    textColor = '#FFD7DC';
-    label = 'High latency / Reconnecting...';
-  } else if (isOffline) {
-    dotColor = '#F26B7A';
-    textColor = '#FFD7DC';
-    label = 'Offline';
-  } else if (isReconnecting) {
+  if (pollingFallbackActive && fallbackHealthy) {
     dotColor = '#F5B94A';
     textColor = '#FFE9B8';
-    label = 'Reconnecting...';
+    label = 'Polling fallback';
+  } else if (status === 'reconnecting' || status === 'connecting' || status === 'disconnected') {
+    dotColor = '#F5B94A';
+    textColor = '#FFE9B8';
+    label = 'Reconnecting…';
+  } else if (status === 'high_latency') {
+    dotColor = '#F26B7A';
+    textColor = '#FFD7DC';
+    label = rttMs !== null ? `${rttMs} ms` : 'Reconnecting…';
   } else if (rttMs !== null) {
-    if (rttMs > 180) {
+    if (rttMs >= 150) {
       dotColor = '#F26B7A';
       textColor = '#FFD7DC';
-    } else if (rttMs >= 80) {
+    } else if (rttMs >= 60) {
       dotColor = '#F5B94A';
       textColor = '#FFE9B8';
     }
@@ -48,6 +45,7 @@ export const LatencyPill: React.FC<LatencyPillProps> = ({ className = '' }) => {
     <div
       data-testid="ws-latency-pill"
       data-ws-status={status}
+      data-polling-fallback={pollingFallbackActive && fallbackHealthy ? 'true' : 'false'}
       role="status"
       aria-live="polite"
       className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 bg-[#16121C] border border-white/14 text-[9px] font-extrabold tracking-tight leading-none whitespace-nowrap shrink-0 ${className}`}

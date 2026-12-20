@@ -81,6 +81,20 @@ var GLOBAL_S_RANK_LADDER = [
   { username: "@ChaHaeIn", rank: "S", rp: 5320, wins: 129, losses: 48, streak: 4 },
   { username: "@GoGunhee", rank: "S", rp: 5090, wins: 118, losses: 51, streak: 2 }
 ];
+function computeClashAdvantage(player, opponent) {
+  const pRank = getRankOrderIndex(player.rank);
+  const oRank = getRankOrderIndex(opponent.rank);
+  if (pRank !== oRank) {
+    return pRank > oRank ? { side: "player", playerPct: 65, opponentPct: 35, reason: `${player.rank}-Rank Edge` } : { side: "opponent", playerPct: 35, opponentPct: 65, reason: `${opponent.rank}-Rank Edge` };
+  }
+  if (player.wins !== opponent.wins) {
+    return player.wins > opponent.wins ? { side: "player", playerPct: 65, opponentPct: 35, reason: `${player.wins}W vs ${opponent.wins}W` } : { side: "opponent", playerPct: 35, opponentPct: 65, reason: `${opponent.wins}W vs ${player.wins}W` };
+  }
+  if (player.rp !== opponent.rp) {
+    return player.rp > opponent.rp ? { side: "player", playerPct: 65, opponentPct: 35, reason: `${player.rp} RP Lead` } : { side: "opponent", playerPct: 35, opponentPct: 65, reason: `${opponent.rp} RP Lead` };
+  }
+  return { side: "even", playerPct: 50, opponentPct: 50, reason: "Evenly Matched" };
+}
 var DEFAULT_GAME_CONFIG = {
   baseCoreHp: 12,
   packPrice: 40,
@@ -5607,6 +5621,15 @@ function hydrateDbDefaults(db) {
   if (!db.skill_registry || typeof db.skill_registry !== "object") {
     db.skill_registry = {};
   }
+  if (typeof db.realtime_version !== "number" || !Number.isFinite(db.realtime_version)) {
+    db.realtime_version = 0;
+  }
+  if (!Array.isArray(db.realtime_events)) {
+    db.realtime_events = [];
+  }
+  if (!db.live_feed_throttle || typeof db.live_feed_throttle !== "object") {
+    db.live_feed_throttle = {};
+  }
   const activeSkillIds = new Set(Object.keys(db.skill_registry));
   for (const p of Object.values(db.players)) {
     if (Array.isArray(p.equipped_skill_ids)) {
@@ -5658,6 +5681,64 @@ function pickRankMatchedBot(db, rank, preferredBotId) {
   );
   return sorted[0] ?? null;
 }
+var realtimeLiveListeners = /* @__PURE__ */ new Set();
+function appendRealtimeEvent(db, channel, event, opts) {
+  hydrateDbDefaults(db);
+  const nowMs = opts?.nowMs ?? Date.now();
+  const version = (db.realtime_version ?? 0) + 1;
+  db.realtime_version = version;
+  const eventId = `ev-${version}-${crypto3.randomBytes(3).toString("hex")}`;
+  const enrichedEvent = {
+    ...event,
+    eventId,
+    eventVersion: version,
+    serverNowMs: nowMs
+  };
+  const rec = {
+    eventId,
+    version,
+    channel,
+    ...opts?.targetPlayerId ? { targetPlayerId: opts.targetPlayerId } : {},
+    ...opts?.battleId ? { battleId: opts.battleId } : {},
+    event: enrichedEvent,
+    createdAt: nowMs
+  };
+  const list = db.realtime_events ?? [];
+  list.push(rec);
+  if (list.length > 500) {
+    list.splice(0, list.length - 500);
+  }
+  db.realtime_events = list;
+  for (const listener of realtimeLiveListeners) {
+    try {
+      listener(rec);
+    } catch {
+    }
+  }
+  return rec;
+}
+function emitGlobalLiveFeed(db, feedType, message, meta, nowMs = Date.now()) {
+  hydrateDbDefaults(db);
+  const throttle = db.live_feed_throttle ?? (db.live_feed_throttle = {});
+  const lastAt = throttle[feedType] ?? 0;
+  if (feedType !== "admin_broadcast" && nowMs - lastAt < 1e3) {
+    return null;
+  }
+  throttle[feedType] = nowMs;
+  const evType = feedType === "admin_broadcast" ? "admin_broadcast" : "live_feed";
+  return appendRealtimeEvent(
+    db,
+    "GLOBAL",
+    {
+      type: evType,
+      feedType,
+      message,
+      ...meta ? { meta } : {},
+      timestamp: new Date(nowMs).toISOString()
+    },
+    { nowMs }
+  );
+}
 function pushPlayerMailboxNotification(db, playerId, notif) {
   hydrateDbDefaults(db);
   const entry = {
@@ -5674,6 +5755,23 @@ function pushPlayerMailboxNotification(db, playerId, notif) {
   const list = db.player_mailboxes[playerId] ?? [];
   list.unshift(entry);
   db.player_mailboxes[playerId] = list.slice(0, 50);
+  const unreadCount = db.player_mailboxes[playerId].filter((m) => !m.read).length;
+  appendRealtimeEvent(
+    db,
+    "PERSONAL",
+    {
+      type: "mailbox_push",
+      unreadCount,
+      latestSummary: {
+        id: entry.id,
+        category: entry.category,
+        title: entry.title,
+        message: entry.message,
+        created_at: entry.created_at
+      }
+    },
+    { targetPlayerId: playerId }
+  );
   return entry;
 }
 function buildAiOpponentPoolForRank(db, rank, botId) {
@@ -5769,7 +5867,10 @@ function createEmptyDb(preserveAuditLogs = [], preserveBackups = []) {
     matchmaking_queue: {},
     player_mailboxes: {},
     bots_registry: createDefaultBotsRegistry(globalCards),
-    skill_registry: createDefaultSkillRegistry()
+    skill_registry: createDefaultSkillRegistry(),
+    realtime_version: 0,
+    realtime_events: [],
+    live_feed_throttle: {}
   };
 }
 function cardRoleToInventoryClass(card) {
@@ -6951,6 +7052,12 @@ function adminCreateCard(db, actor, rawPayload) {
     });
     notifiedPlayers += 1;
   }
+  emitGlobalLiveFeed(
+    db,
+    "new_card_released",
+    `New ${res.card.rarity} card released: ${res.card.name} (${res.card.starTier}\u2605)!`,
+    { cardId: res.card.id, name: res.card.name, rarity: res.card.rarity, maxSupply: res.card.maxSupply ?? null }
+  );
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: "CREATE_CARD",
@@ -7564,6 +7671,12 @@ function adminAscendPlayer(db, actor, telegramId, divineRankInput, confirmationP
     title: "Pantheon Ascension Granted",
     message: `Promoted to ASCENDED (${divineRank}) with ${player.rp} RP.`
   });
+  emitGlobalLiveFeed(
+    db,
+    "god_promoted",
+    `${player.username} ascended to the Pantheon as ${divineRank}!`,
+    { playerId: player.player_id, divineRank, rp: player.rp }
+  );
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: "ASCEND_PLAYER",
@@ -15264,11 +15377,16 @@ import crypto7 from "node:crypto";
 var WS_CONSTANTS = {
   AUTO_BOT_FALLBACK_MS,
   CLASH_REVEAL_MS: 3e4,
+  CLASH_REVEAL_SYNC_DELAY_MS: 600,
+  BATTLE_START_SYNC_DELAY_MS: 350,
   TURN_PLANNING_MS: 3e4,
   FIRST_TURN_MS: 3e4,
   SECOND_TURN_MS: 3e4,
   CLASH_ANIM_MS: 4900,
-  DISCONNECT_GRACE_MS: 2e4,
+  RECONNECT_BACKOFF_MS: [5e3, 8e3, 12e3, 15e3, 2e4],
+  MAX_RECONNECT_RETRIES: 5,
+  DISCONNECT_GRACE_MS: 6e4,
+  // sum of 5 retries (5+8+12+15+20s)
   QUEUE_TTL_MS: 3e4,
   MAX_RANK_BRACKET_DIST: 1
 };
@@ -15651,7 +15769,9 @@ function createSharedPvpBattleRecord(db, playerAId, playerBId, fromScenarioA, fr
       [playerBId]: false
     },
     countdown_ends_at: countdownEndsAt,
+    clash_reveal_start_at: nowMs,
     clash_reveal_ends_at: countdownEndsAt,
+    battle_start_at: null,
     phaseNumber: 1,
     turnStage: "CLASH_REVEAL",
     firstPlayerId,
@@ -15672,7 +15792,11 @@ function createSharedPvpBattleRecord(db, playerAId, playerBId, fromScenarioA, fr
     autoAssignedByPlayer: { [playerAId]: false, [playerBId]: false },
     endReason: null,
     disconnected_at: { [playerAId]: null, [playerBId]: null },
-    disconnect_grace_ends_at: { [playerAId]: null, [playerBId]: null }
+    disconnect_grace_ends_at: { [playerAId]: null, [playerBId]: null },
+    reconnect_attempt: { [playerAId]: 0, [playerBId]: 0 },
+    paused_stage: null,
+    paused_remaining_ms: null,
+    paused_by_player: null
   };
   const battle = {
     battle_id: battleId,
@@ -15896,6 +16020,8 @@ function persistEndOfDuelForPlayer(db, playerId, battleId, duel, won, isDraw, no
       nowIso
     });
   }
+  const prevRank = rec.rank;
+  const prevRankIdx = getRankOrderIndex(prevRank);
   rec.cores = nextClient.cores;
   rec.rp = nextClient.rp;
   rec.rank = nextClient.rank;
@@ -15908,8 +16034,52 @@ function persistEndOfDuelForPlayer(db, playerId, battleId, duel, won, isDraw, no
   rec.updated_at = nowIso;
   persistBattleCardStates(db, playerId, duel, battleId);
   upsertPlayerLeaderboardEntry(db, rec);
+  const nextRankIdx = getRankOrderIndex(rec.rank);
+  const clientAfter = toClientPlayerState(db, playerId);
+  appendRealtimeEvent(
+    db,
+    "PERSONAL",
+    {
+      type: "player_updated",
+      playerId,
+      rank: clientAfter.rank,
+      rp: clientAfter.rp,
+      cores: clientAfter.cores,
+      wins: clientAfter.wins,
+      losses: clientAfter.losses,
+      streak: clientAfter.streak,
+      player: clientAfter
+    },
+    { targetPlayerId: playerId }
+  );
+  if (nextRankIdx > prevRankIdx) {
+    emitGlobalLiveFeed(db, "rank_up", `${rec.username} ascended from ${prevRank} to ${rec.rank}!`, {
+      playerId,
+      fromRank: prevRank,
+      toRank: rec.rank
+    });
+  } else if (nextRankIdx < prevRankIdx) {
+    emitGlobalLiveFeed(db, "rank_down", `${rec.username} dropped from ${prevRank} to ${rec.rank}`, {
+      playerId,
+      fromRank: prevRank,
+      toRank: rec.rank
+    });
+  }
+  if (won && rec.streak >= 3 && (rec.streak === 3 || rec.streak === 5 || rec.streak % 5 === 0)) {
+    emitGlobalLiveFeed(db, "streak_milestone", `${rec.username} is on a ${rec.streak}-win streak!`, {
+      playerId,
+      streak: rec.streak
+    });
+  }
+  if (won && getRankOrderIndex(duel.opponentRank) > prevRankIdx) {
+    emitGlobalLiveFeed(db, "upset_win", `${rec.username} (${prevRank}) upset a ${duel.opponentRank}-Rank opponent!`, {
+      playerId,
+      playerRank: prevRank,
+      opponentRank: duel.opponentRank
+    });
+  }
   return {
-    updatedPlayer: toClientPlayerState(db, playerId),
+    updatedPlayer: clientAfter,
     coresDelta,
     rpDelta
   };
@@ -16223,6 +16393,9 @@ function buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs = Date.now()
     const oppSummary = getAssignedRoleSummary(oppSlots);
     const slotStateByPlayer = buildSanitizedSlotStateMap(meta);
     const activeDeadline = meta.turnStage === "FIRST_PLAYER_TURN" ? meta.firstDeadline : meta.turnStage === "SECOND_PLAYER_TURN" ? meta.secondDeadline : meta.turnStage === "CLASH_REVEAL" ? meta.clash_reveal_ends_at : meta.countdown_ends_at;
+    const oppDisconnected = Boolean(meta.disconnected_at[oppId]);
+    const oppRetryAttempt = meta.reconnect_attempt?.[oppId] ?? 0;
+    const isPaused = Boolean(meta.paused_by_player);
     return {
       type: "state_update",
       battleId: battle.battle_id,
@@ -16236,12 +16409,19 @@ function buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs = Date.now()
       firstLockedAt: meta.firstLockedAt,
       firstDeadline: meta.firstDeadline,
       secondDeadline: meta.secondDeadline,
+      clashRevealStartAt: meta.clash_reveal_start_at ?? null,
+      clashRevealDeadline: meta.clash_reveal_ends_at,
+      battleStartAt: meta.battle_start_at ?? null,
       countdownEndsAt: activeDeadline ?? meta.countdown_ends_at,
       opponentAssignedCount: oppSummary.opponentAssignedCount,
       opponentAssignedRoles: oppSummary.opponentAssignedRoles,
       opponentLocked: Boolean(meta.locked_by_player[oppId]),
       selfLocked: Boolean(meta.locked_by_player[playerId]),
-      opponentDisconnected: Boolean(meta.disconnected_at[oppId]),
+      opponentDisconnected: oppDisconnected,
+      paused: isPaused,
+      pausedRemainingMs: meta.paused_remaining_ms ?? null,
+      reconnectAttempt: oppRetryAttempt,
+      maxRetries: WS_CONSTANTS.MAX_RECONNECT_RETRIES,
       disconnectGraceEndsAt: meta.disconnect_grace_ends_at[oppId] ?? null,
       slotStateByPlayer,
       opponentSlotState: slotStateByPlayer[oppId],
@@ -16380,9 +16560,107 @@ function handleWsTurnTimeout(db, battleId, expectedStage, expectedPhase, nowMs =
   }
   return { ok: true, outbound: [] };
 }
+function settleOpponentDisconnectForfeit(db, battle, meta, winnerId, loserId, nowMs) {
+  const nowIso = new Date(nowMs).toISOString();
+  const winnerDuel = {
+    ...meta.duels_by_player[winnerId],
+    phase: "DUEL_END",
+    winner: "PLAYER",
+    opponentHp: 0,
+    defeatReason: "Victory \u2014 opponent failed to reconnect after 5 attempts."
+  };
+  const loserDuel = {
+    ...meta.duels_by_player[loserId],
+    phase: "DUEL_END",
+    winner: "OPPONENT",
+    playerHp: 0,
+    defeatReason: "Defeat \u2014 disconnected and failed all 5 reconnect attempts."
+  };
+  meta.duels_by_player[winnerId] = winnerDuel;
+  meta.duels_by_player[loserId] = loserDuel;
+  meta.turnStage = "FINISHED";
+  meta.endReason = "OPPONENT_DISCONNECTED";
+  meta.paused_stage = null;
+  meta.paused_remaining_ms = null;
+  meta.paused_by_player = null;
+  meta.firstDeadline = null;
+  meta.secondDeadline = null;
+  const outcomeHash = computeOutcomeHash(winnerDuel, battle.seed, battle.nonce);
+  battle.status = "FINISHED";
+  battle.outcome_hash = outcomeHash;
+  battle.used_outcome_hashes.push(outcomeHash);
+  battle.updated_at = nowIso;
+  setPvpMeta(battle, meta);
+  const settleWinner = persistEndOfDuelForPlayer(db, winnerId, battle.battle_id, winnerDuel, true, false, nowIso);
+  const settleLoser = persistEndOfDuelForPlayer(db, loserId, battle.battle_id, loserDuel, false, false, nowIso);
+  const supplyUpdates = buildSupplyUpdatesForPlayers(db, [loserId]);
+  const finalStats = {
+    phaseNumber: meta.phaseNumber,
+    playerHpById: { [winnerId]: winnerDuel.playerHp, [loserId]: loserDuel.playerHp },
+    graveyardCountById: {
+      [winnerId]: winnerDuel.playerGraveyard.length,
+      [loserId]: loserDuel.playerGraveyard.length
+    }
+  };
+  return [
+    {
+      targetPlayerId: winnerId,
+      event: {
+        type: "battle_end",
+        battleId: battle.battle_id,
+        reason: "OPPONENT_DISCONNECTED",
+        winnerId,
+        loserId,
+        winner: "PLAYER",
+        isDraw: false,
+        phaseNumber: meta.phaseNumber,
+        finalStats,
+        rpDelta: settleWinner.rpDelta,
+        coresDelta: settleWinner.coresDelta,
+        supplyUpdates,
+        graveyardPlayer: winnerDuel.playerGraveyard,
+        graveyardOpponent: loserDuel.playerGraveyard,
+        outcomeHash,
+        nextDuel: winnerDuel,
+        player: settleWinner.updatedPlayer,
+        forfeit: true,
+        winnerNoSupplyLoss: true,
+        message: "Victory \u2014 opponent disconnected and failed all 5 reconnect retries.",
+        serverNowMs: nowMs
+      }
+    },
+    {
+      targetPlayerId: loserId,
+      event: {
+        type: "battle_end",
+        battleId: battle.battle_id,
+        reason: "OPPONENT_DISCONNECTED",
+        winnerId,
+        loserId,
+        winner: "OPPONENT",
+        isDraw: false,
+        phaseNumber: meta.phaseNumber,
+        finalStats,
+        rpDelta: settleLoser.rpDelta,
+        coresDelta: settleLoser.coresDelta,
+        supplyUpdates,
+        graveyardPlayer: loserDuel.playerGraveyard,
+        graveyardOpponent: winnerDuel.playerGraveyard,
+        outcomeHash,
+        nextDuel: loserDuel,
+        player: settleLoser.updatedPlayer,
+        forfeit: true,
+        message: "Defeat \u2014 you failed to reconnect within 5 retries.",
+        serverNowMs: nowMs
+      }
+    }
+  ];
+}
 function handleWsDisconnectForPlayer(db, playerId, nowMs = Date.now()) {
   hydrateDbDefaults(db);
   const outbound = [];
+  const clearTurnTimerBattleIds = [];
+  const scheduleReconnectRetries = [];
   if (db.matchmaking_queue?.[playerId] && !db.matchmaking_queue[playerId]?.matched_battle_id) {
     delete db.matchmaking_queue[playerId];
   }
@@ -16393,28 +16671,114 @@ function handleWsDisconnectForPlayer(db, playerId, nowMs = Date.now()) {
     const meta = getPvpMeta(battle);
     if (!meta || meta.player_a_id !== playerId && meta.player_b_id !== playerId) continue;
     const oppId = getOpponentId(meta, playerId);
-    const graceEndsAt = nowMs + WS_CONSTANTS.DISCONNECT_GRACE_MS;
+    if (!meta.paused_by_player && (meta.turnStage === "CLASH_REVEAL" || meta.turnStage === "FIRST_PLAYER_TURN" || meta.turnStage === "SECOND_PLAYER_TURN")) {
+      const currentDeadline = meta.turnStage === "CLASH_REVEAL" ? meta.clash_reveal_ends_at : meta.turnStage === "FIRST_PLAYER_TURN" ? meta.firstDeadline : meta.secondDeadline;
+      meta.paused_stage = meta.turnStage;
+      meta.paused_remaining_ms = currentDeadline ? Math.max(1e3, currentDeadline - nowMs) : WS_CONSTANTS.TURN_PLANNING_MS;
+      meta.paused_by_player = playerId;
+      clearTurnTimerBattleIds.push(battle.battle_id);
+    }
+    const totalGraceMs = WS_CONSTANTS.RECONNECT_BACKOFF_MS.reduce((acc, v) => acc + v, 0);
+    const graceEndsAt = nowMs + totalGraceMs;
+    const firstRetryDelay = WS_CONSTANTS.RECONNECT_BACKOFF_MS[0];
+    if (!meta.reconnect_attempt) meta.reconnect_attempt = { [meta.player_a_id]: 0, [meta.player_b_id]: 0 };
+    meta.reconnect_attempt[playerId] = 1;
     meta.disconnected_at[playerId] = nowMs;
     meta.disconnect_grace_ends_at[playerId] = graceEndsAt;
     setPvpMeta(battle, meta);
     battle.updated_at = new Date(nowMs).toISOString();
+    scheduleReconnectRetries.push({
+      battleId: battle.battle_id,
+      disconnectedPlayerId: playerId,
+      attempt: 1,
+      delayMs: firstRetryDelay
+    });
     outbound.push({
       targetPlayerId: oppId,
       event: {
         type: "opponent_disconnected",
         battleId: battle.battle_id,
         disconnectedPlayerId: playerId,
+        reconnectAttempt: 1,
+        maxRetries: WS_CONSTANTS.MAX_RECONNECT_RETRIES,
+        nextRetryInMs: firstRetryDelay,
+        paused: true,
+        pausedRemainingMs: meta.paused_remaining_ms ?? null,
         graceEndsAt,
-        graceMs: WS_CONSTANTS.DISCONNECT_GRACE_MS,
-        message: "Opponent reconnecting..."
+        graceMs: totalGraceMs,
+        message: "Opponent reconnecting\u2026",
+        serverNowMs: nowMs
       }
     });
   }
-  return outbound;
+  return { outbound, clearTurnTimerBattleIds, scheduleReconnectRetries };
+}
+function handleWsReconnectRetryCheck(db, battleId, disconnectedPlayerId, expectedAttempt, nowMs = Date.now()) {
+  hydrateDbDefaults(db);
+  const battle = db.battles[battleId];
+  if (!battle || battle.status === "FINISHED" || battle.status === "CANCELLED") {
+    return { ok: true, outbound: [], cancelReconnectRetryBattleId: battleId };
+  }
+  const meta = getPvpMeta(battle);
+  if (!meta) return { ok: true, outbound: [], cancelReconnectRetryBattleId: battleId };
+  if (!meta.disconnected_at[disconnectedPlayerId]) {
+    return { ok: true, outbound: [], cancelReconnectRetryBattleId: battleId };
+  }
+  const currentAttempt = meta.reconnect_attempt?.[disconnectedPlayerId] ?? 1;
+  if (currentAttempt !== expectedAttempt) {
+    return { ok: true, outbound: [] };
+  }
+  const oppId = getOpponentId(meta, disconnectedPlayerId);
+  if (expectedAttempt >= WS_CONSTANTS.MAX_RECONNECT_RETRIES) {
+    const forfeitOut = settleOpponentDisconnectForfeit(db, battle, meta, oppId, disconnectedPlayerId, nowMs);
+    return {
+      ok: true,
+      battleId,
+      outbound: forfeitOut,
+      clearTurnTimerBattleId: battleId,
+      cancelReconnectRetryBattleId: battleId
+    };
+  }
+  const nextAttempt = expectedAttempt + 1;
+  const nextDelay = WS_CONSTANTS.RECONNECT_BACKOFF_MS[nextAttempt - 1] ?? WS_CONSTANTS.RECONNECT_BACKOFF_MS[WS_CONSTANTS.RECONNECT_BACKOFF_MS.length - 1];
+  if (!meta.reconnect_attempt) meta.reconnect_attempt = { [meta.player_a_id]: 0, [meta.player_b_id]: 0 };
+  meta.reconnect_attempt[disconnectedPlayerId] = nextAttempt;
+  setPvpMeta(battle, meta);
+  battle.updated_at = new Date(nowMs).toISOString();
+  return {
+    ok: true,
+    battleId,
+    outbound: [
+      {
+        targetPlayerId: oppId,
+        event: {
+          type: "opponent_disconnected",
+          battleId,
+          disconnectedPlayerId,
+          reconnectAttempt: nextAttempt,
+          maxRetries: WS_CONSTANTS.MAX_RECONNECT_RETRIES,
+          nextRetryInMs: nextDelay,
+          paused: true,
+          pausedRemainingMs: meta.paused_remaining_ms ?? null,
+          graceEndsAt: meta.disconnect_grace_ends_at[disconnectedPlayerId] ?? nowMs + nextDelay,
+          message: `Opponent reconnecting\u2026 (${nextAttempt}/${WS_CONSTANTS.MAX_RECONNECT_RETRIES})`,
+          serverNowMs: nowMs
+        }
+      }
+    ],
+    scheduleReconnectRetry: {
+      battleId,
+      disconnectedPlayerId,
+      attempt: nextAttempt,
+      delayMs: nextDelay
+    }
+  };
 }
 function handleWsReconnectForPlayer(db, playerId, battleId, nowMs = Date.now()) {
   hydrateDbDefaults(db);
   const outbound = [];
+  let scheduleTurnTimer = null;
+  const cancelReconnectRetryBattleIds = [];
   const battles = battleId ? db.battles[battleId] ? [db.battles[battleId]] : [] : Object.values(db.battles).filter(
     (b) => b.status !== "FINISHED" && b.status !== "CANCELLED" && b.player_ids.includes(playerId)
   );
@@ -16424,19 +16788,54 @@ function handleWsReconnectForPlayer(db, playerId, battleId, nowMs = Date.now()) 
       const wasDisconnected = Boolean(meta.disconnected_at[playerId]);
       meta.disconnected_at[playerId] = null;
       meta.disconnect_grace_ends_at[playerId] = null;
-      setPvpMeta(battle, meta);
-      battle.updated_at = new Date(nowMs).toISOString();
+      if (meta.reconnect_attempt) meta.reconnect_attempt[playerId] = 0;
       if (wasDisconnected) {
+        cancelReconnectRetryBattleIds.push(battle.battle_id);
         const oppId = getOpponentId(meta, playerId);
+        let resumedDeadline = null;
+        if (meta.paused_by_player === playerId && meta.paused_stage && meta.paused_remaining_ms) {
+          resumedDeadline = nowMs + meta.paused_remaining_ms;
+          if (meta.paused_stage === "CLASH_REVEAL") {
+            meta.clash_reveal_ends_at = resumedDeadline;
+            meta.countdown_ends_at = resumedDeadline;
+          } else if (meta.paused_stage === "FIRST_PLAYER_TURN") {
+            meta.firstDeadline = resumedDeadline;
+            meta.countdown_ends_at = resumedDeadline;
+          } else if (meta.paused_stage === "SECOND_PLAYER_TURN") {
+            meta.secondDeadline = resumedDeadline;
+            meta.countdown_ends_at = resumedDeadline;
+          }
+          scheduleTurnTimer = {
+            battleId: battle.battle_id,
+            stage: meta.paused_stage,
+            deadlineMs: resumedDeadline,
+            phaseNumber: meta.phaseNumber
+          };
+          meta.paused_stage = null;
+          meta.paused_remaining_ms = null;
+          meta.paused_by_player = null;
+        }
+        setPvpMeta(battle, meta);
+        battle.updated_at = new Date(nowMs).toISOString();
         outbound.push({
           targetPlayerId: oppId,
           event: {
             type: "opponent_reconnected",
             battleId: battle.battle_id,
             reconnectedPlayerId: playerId,
-            message: "Opponent reconnected."
+            paused: false,
+            resumedDeadline,
+            countdownEndsAt: resumedDeadline ?? meta.countdown_ends_at,
+            message: "Opponent reconnected.",
+            serverNowMs: nowMs
           }
         });
+        outbound.push({
+          targetPlayerId: oppId,
+          event: buildWsBattleSnapshotForPlayer(db, battle, oppId, nowMs)
+        });
+      } else {
+        setPvpMeta(battle, meta);
       }
     }
     outbound.push({
@@ -16444,7 +16843,7 @@ function handleWsReconnectForPlayer(db, playerId, battleId, nowMs = Date.now()) 
       event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs)
     });
   }
-  return outbound;
+  return { outbound, scheduleTurnTimer, cancelReconnectRetryBattleIds };
 }
 function processWsAction(db, playerId, msg, nowMs = Date.now()) {
   hydrateDbDefaults(db);
@@ -16491,22 +16890,49 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
     );
     if (partner) {
       const oppPlayer = db.players[partner.player_id];
-      const { battle: battle2, meta: meta2, countdownEndsAt, duelA, duelB } = createSharedPvpBattleRecord(
+      const clashRevealStartAt = nowMs + WS_CONSTANTS.CLASH_REVEAL_SYNC_DELAY_MS;
+      const { battle: battle2, meta: meta2, duelA, duelB } = createSharedPvpBattleRecord(
         db,
         playerId,
         partner.player_id,
         fromScenario,
         partner.from_scenario,
-        nowMs
+        clashRevealStartAt
       );
+      const clashRevealDeadline = clashRevealStartAt + WS_CONSTANTS.CLASH_REVEAL_MS;
+      meta2.clash_reveal_start_at = clashRevealStartAt;
+      meta2.clash_reveal_ends_at = clashRevealDeadline;
+      meta2.countdown_ends_at = clashRevealDeadline;
+      setPvpMeta(battle2, meta2);
       delete q[partner.player_id];
+      const profileA = toOpponentInfo(player);
+      const profileB = toOpponentInfo(oppPlayer);
+      const advA = computeClashAdvantage(
+        { rank: player.rank, wins: player.wins, rp: player.rp },
+        { rank: oppPlayer.rank, wins: oppPlayer.wins, rp: oppPlayer.rp }
+      );
+      const advB = computeClashAdvantage(
+        { rank: oppPlayer.rank, wins: oppPlayer.wins, rp: oppPlayer.rp },
+        { rank: player.rank, wins: player.wins, rp: player.rp }
+      );
+      const stakesA = {
+        winRp: calculateRpChange({ won: true, playerRank: player.rank, opponentRank: oppPlayer.rank, winStreak: player.streak }).rpDelta,
+        lossRp: calculateRpChange({ won: false, playerRank: player.rank, opponentRank: oppPlayer.rank, winStreak: 0 }).rpDelta
+      };
+      const stakesB = {
+        winRp: calculateRpChange({ won: true, playerRank: oppPlayer.rank, opponentRank: player.rank, winStreak: oppPlayer.streak }).rpDelta,
+        lossRp: calculateRpChange({ won: false, playerRank: oppPlayer.rank, opponentRank: player.rank, winStreak: 0 }).rpDelta
+      };
       const revealStartEvent = {
         type: "clash_reveal_start",
         battleId: battle2.battle_id,
-        countdownEndsAt,
+        clashRevealStartAt,
+        clashRevealDeadline,
+        countdownEndsAt: clashRevealDeadline,
         serverNowMs: nowMs,
         firstPlayerId: meta2.firstPlayerId,
-        phaseNumber: 1
+        phaseNumber: 1,
+        mode: "1v1"
       };
       return {
         ok: true,
@@ -16515,7 +16941,7 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
         scheduleTurnTimer: {
           battleId: battle2.battle_id,
           stage: "CLASH_REVEAL",
-          deadlineMs: countdownEndsAt,
+          deadlineMs: clashRevealDeadline,
           phaseNumber: 1
         },
         outbound: [
@@ -16524,11 +16950,17 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
             event: {
               type: "match_found",
               battleId: battle2.battle_id,
+              mode: "1v1",
               seed: battle2.seed,
               nonce: battle2.nonce,
               duel: sanitizeDuelForClient(duelA),
-              opponent: toOpponentInfo(oppPlayer),
-              countdownEndsAt,
+              yourProfile: profileA,
+              opponent: profileB,
+              advantage: advA,
+              stakes: stakesA,
+              clashRevealStartAt,
+              clashRevealDeadline,
+              countdownEndsAt: clashRevealDeadline,
               serverNowMs: nowMs,
               isPvp: true,
               autoMatchedBot: false
@@ -16539,11 +16971,17 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
             event: {
               type: "match_found",
               battleId: battle2.battle_id,
+              mode: "1v1",
               seed: battle2.seed,
               nonce: battle2.nonce,
               duel: sanitizeDuelForClient(duelB),
-              opponent: toOpponentInfo(player),
-              countdownEndsAt,
+              yourProfile: profileB,
+              opponent: profileA,
+              advantage: advB,
+              stakes: stakesB,
+              clashRevealStartAt,
+              clashRevealDeadline,
+              countdownEndsAt: clashRevealDeadline,
               serverNowMs: nowMs,
               isPvp: true,
               autoMatchedBot: false
@@ -16605,7 +17043,105 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       }
     };
   }
-  if (action === "cancel_queue") {
+  if (action === "resync") {
+    const sinceVer = typeof msg.lastEventVersion === "number" && Number.isFinite(msg.lastEventVersion) ? msg.lastEventVersion : 0;
+    const requestedBattleId = typeof msg.battleId === "string" && msg.battleId.trim() ? msg.battleId.trim() : void 0;
+    const reconnectRes = handleWsReconnectForPlayer(db, playerId, requestedBattleId, nowMs);
+    const clientPlayer = toClientPlayerState(db, playerId);
+    const mailList = db.player_mailboxes?.[playerId] ?? [];
+    const unreadMailboxCount = mailList.filter((m) => !m.read).length;
+    const pendingEvents = (db.realtime_events ?? []).filter((ev) => {
+      if (ev.version <= sinceVer) return false;
+      if (ev.channel === "GLOBAL") return true;
+      if (ev.channel === "PERSONAL") return ev.targetPlayerId === playerId;
+      if (ev.channel === "BATTLE") return Boolean(requestedBattleId && ev.battleId === requestedBattleId);
+      return false;
+    }).slice(-50).map((ev) => ev.event);
+    const activeBattle = requestedBattleId && db.battles[requestedBattleId]?.player_ids.includes(playerId) ? db.battles[requestedBattleId] : Object.values(db.battles).find(
+      (b) => b.status !== "FINISHED" && b.status !== "CANCELLED" && b.player_ids.includes(playerId)
+    );
+    const battleSnapshot = activeBattle ? buildWsBattleSnapshotForPlayer(db, activeBattle, playerId, nowMs) : null;
+    return {
+      ok: true,
+      battleId: activeBattle?.battle_id,
+      outbound: [
+        {
+          targetPlayerId: playerId,
+          event: {
+            type: "resync_snapshot",
+            eventVersion: db.realtime_version ?? 0,
+            player: clientPlayer,
+            rank: clientPlayer.rank,
+            rp: clientPlayer.rp,
+            cores: clientPlayer.cores,
+            unreadMailboxCount,
+            battleSnapshot,
+            pendingEvents,
+            serverNowMs: nowMs
+          }
+        },
+        ...reconnectRes.outbound
+      ],
+      scheduleTurnTimer: reconnectRes.scheduleTurnTimer,
+      cancelReconnectRetryBattleId: reconnectRes.cancelReconnectRetryBattleIds[0]
+    };
+  }
+  if (action === "mark_mail_read") {
+    const list = db.player_mailboxes?.[playerId] ?? [];
+    const idSet = Array.isArray(msg.ids) && msg.ids.length > 0 ? new Set(msg.ids.map(String)) : null;
+    for (const item of list) {
+      if (!idSet || idSet.has(item.id)) {
+        item.read = true;
+      }
+    }
+    const unreadCount = list.filter((m) => !m.read).length;
+    appendRealtimeEvent(
+      db,
+      "PERSONAL",
+      { type: "mailbox_push", unreadCount, latestSummary: list[0] ?? null },
+      { targetPlayerId: playerId, nowMs }
+    );
+    return {
+      ok: true,
+      outbound: [
+        {
+          targetPlayerId: playerId,
+          event: {
+            type: "mailbox_push",
+            unreadCount,
+            latestSummary: list[0] ? {
+              id: list[0].id,
+              category: list[0].category,
+              title: list[0].title,
+              message: list[0].message,
+              created_at: list[0].created_at
+            } : null,
+            serverNowMs: nowMs
+          }
+        }
+      ]
+    };
+  }
+  if (action === "cancel_queue" || action === "leave") {
+    const activeMatchedBattle = Object.values(db.battles).find(
+      (b) => b.status !== "FINISHED" && b.status !== "CANCELLED" && b.player_ids.includes(playerId) && getPvpMeta(b)?.turnStage === "CLASH_REVEAL"
+    );
+    if (activeMatchedBattle) {
+      return {
+        ok: false,
+        outbound: [
+          {
+            targetPlayerId: playerId,
+            event: {
+              type: "error",
+              code: "CANNOT_CANCEL_MATCHED",
+              message: "Match already locked \u2014 you cannot leave during Clash Reveal."
+            }
+          }
+        ],
+        error: { code: "CANNOT_CANCEL_MATCHED", message: "Cannot cancel once matched." }
+      };
+    }
     const q = db.matchmaking_queue ?? {};
     const existed = Boolean(q[playerId]);
     delete q[playerId];
@@ -16736,15 +17272,96 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       ]
     };
   }
+  if (action === "ready") {
+    if (meta && meta.turnStage === "CLASH_REVEAL" && battle.status !== "FINISHED") {
+      meta.ready_by_player[playerId] = true;
+      const bothReady = Boolean(meta.ready_by_player[meta.player_a_id]) && Boolean(meta.ready_by_player[meta.player_b_id]);
+      if (bothReady) {
+        const battleStartAt2 = nowMs + WS_CONSTANTS.BATTLE_START_SYNC_DELAY_MS;
+        meta.battle_start_at = battleStartAt2;
+        const started = transitionToPhaseStart(db, battle, meta, 1, battleStartAt2, nowMs);
+        const startEvent = {
+          type: "battle_start",
+          battleId,
+          battleStartAt: battleStartAt2,
+          phaseNumber: 1,
+          firstPlayerId: meta.firstPlayerId,
+          serverNowMs: nowMs
+        };
+        return {
+          ok: true,
+          battleId,
+          outbound: [
+            { targetPlayerId: meta.player_a_id, event: startEvent },
+            { targetPlayerId: meta.player_b_id, event: startEvent },
+            ...started.outbound
+          ],
+          scheduleTurnTimer: started.timer
+        };
+      }
+      setPvpMeta(battle, meta);
+      const oppId = getOpponentId(meta, playerId);
+      return {
+        ok: true,
+        battleId,
+        outbound: [
+          {
+            targetPlayerId: playerId,
+            event: {
+              type: "state_update",
+              battleId,
+              selfReady: true,
+              opponentReady: Boolean(meta.ready_by_player[oppId]),
+              clashRevealDeadline: meta.clash_reveal_ends_at,
+              countdownEndsAt: meta.clash_reveal_ends_at,
+              serverNowMs: nowMs
+            }
+          },
+          {
+            targetPlayerId: oppId,
+            event: {
+              type: "state_update",
+              battleId,
+              selfReady: Boolean(meta.ready_by_player[oppId]),
+              opponentReady: true,
+              clashRevealDeadline: meta.clash_reveal_ends_at,
+              countdownEndsAt: meta.clash_reveal_ends_at,
+              serverNowMs: nowMs
+            }
+          }
+        ]
+      };
+    }
+    const battleStartAt = nowMs + WS_CONSTANTS.BATTLE_START_SYNC_DELAY_MS;
+    return {
+      ok: true,
+      battleId,
+      outbound: [
+        {
+          targetPlayerId: playerId,
+          event: {
+            type: "battle_start",
+            battleId,
+            battleStartAt,
+            phaseNumber: 1,
+            serverNowMs: nowMs
+          }
+        }
+      ]
+    };
+  }
   if (action === "join_battle" || action === "request_snapshot") {
-    const outbound = handleWsReconnectForPlayer(db, playerId, battleId, nowMs);
-    let scheduleTurnTimer = null;
+    const reconnectRes = handleWsReconnectForPlayer(db, playerId, battleId, nowMs);
+    const outbound = [...reconnectRes.outbound];
+    let scheduleTurnTimer = reconnectRes.scheduleTurnTimer;
     if (meta && (msg.enterArena || msg.readyForPhase)) {
       meta.entered_arena_by_player[playerId] = true;
       setPvpMeta(battle, meta);
       const bothEntered = Boolean(meta.entered_arena_by_player[meta.player_a_id]) && Boolean(meta.entered_arena_by_player[meta.player_b_id]);
       if (meta.turnStage === "CLASH_REVEAL" && bothEntered) {
-        const started = transitionToPhaseStart(db, battle, meta, 1, nowMs, nowMs);
+        const battleStartAt = nowMs;
+        meta.battle_start_at = battleStartAt;
+        const started = transitionToPhaseStart(db, battle, meta, 1, battleStartAt, nowMs);
         outbound.push(...started.outbound);
         scheduleTurnTimer = started.timer;
       }
@@ -16753,7 +17370,8 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       ok: true,
       battleId,
       outbound,
-      scheduleTurnTimer
+      scheduleTurnTimer,
+      cancelReconnectRetryBattleId: reconnectRes.cancelReconnectRetryBattleIds[0]
     };
   }
   if (action === "start_phase") {
@@ -16872,7 +17490,7 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       ]
     };
   }
-  if (action === "assign_slots" || action === "move_slot" || action === "remove_slot") {
+  if (action === "assign_slots" || action === "assign_slot" || action === "move_slot" || action === "remove_slot") {
     if (meta) {
       const turnGate = assertTurnWindowForPlayer(meta, playerId);
       if (!turnGate.ok) {
@@ -16890,7 +17508,16 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       MAGE: activeDuel.playerSlots.MAGE?.id ?? null
     };
     let mergedSlots = { ...prevSlots };
-    if (action === "move_slot") {
+    if (action === "assign_slot") {
+      if (!isRoleSlot(msg.slot)) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "INVALID_SLOT", message: "Valid slot is required." } }],
+          error: { code: "INVALID_SLOT", message: "Invalid slot." }
+        };
+      }
+      mergedSlots[msg.slot] = typeof msg.cardId === "string" && msg.cardId.length > 0 ? msg.cardId : null;
+    } else if (action === "move_slot") {
       if (!isRoleSlot(msg.fromSlot) || !isRoleSlot(msg.toSlot) || msg.fromSlot === msg.toSlot) {
         return {
           ok: false,
@@ -17414,6 +18041,7 @@ export {
   advanceAfterClash,
   appendAdminAuditLog,
   appendLedgerEntry,
+  appendRealtimeEvent,
   applyColiseumOutcome,
   applyFlexCardSwap,
   applyFlexCardTribute,
@@ -17446,6 +18074,7 @@ export {
   createSeededRng,
   createSharedPvpBattleRecord,
   doesCardMatchRole,
+  emitGlobalLiveFeed,
   ensureStoreConfig,
   equipPassiveSkill,
   evaluateExplicitMatchEnd,
@@ -17468,6 +18097,7 @@ export {
   handleTelegramWebhookUpdate,
   handleWsDisconnectForPlayer,
   handleWsReconnectForPlayer,
+  handleWsReconnectRetryCheck,
   handleWsTurnTimeout,
   hasSovereignsEchoEquipped,
   hydrateDbDefaults,

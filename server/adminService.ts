@@ -50,6 +50,7 @@ import {
   appendLedgerEntry,
   applyStoreUnlockToPlayerRecord,
   createEmptyDb,
+  emitGlobalLiveFeed,
   ensureStoreConfig,
   getEffectiveStoreCatalog,
   hydrateDbDefaults,
@@ -251,6 +252,12 @@ export function adminCreateCard(
     });
     notifiedPlayers += 1;
   }
+  emitGlobalLiveFeed(
+    db,
+    'new_card_released',
+    `New ${res.card.rarity} card released: ${res.card.name} (${res.card.starTier}★)!`,
+    { cardId: res.card.id, name: res.card.name, rarity: res.card.rarity, maxSupply: res.card.maxSupply ?? null },
+  );
 
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
@@ -996,6 +1003,12 @@ export function adminAscendPlayer(
     title: 'Pantheon Ascension Granted',
     message: `Promoted to ASCENDED (${divineRank}) with ${player.rp} RP.`,
   });
+  emitGlobalLiveFeed(
+    db,
+    'god_promoted',
+    `${player.username} ascended to the Pantheon as ${divineRank}!`,
+    { playerId: player.player_id, divineRank, rp: player.rp },
+  );
 
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,

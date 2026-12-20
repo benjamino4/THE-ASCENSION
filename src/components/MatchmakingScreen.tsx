@@ -8,13 +8,11 @@ import {
   getRankTierInfo,
   getTelegramPhotoUrl,
   sanitizeTelegramPhotoUrl,
-  toggleDeckCardSlot,
   type ActiveWindow,
   type ArenaMode,
   type MatchmakingOpponentInfo,
   type PlayerRank,
   type PlayerState,
-  type ShadowCard,
 } from '../gameState';
 import {
   acceptMatchmakingBotFallback,
@@ -31,7 +29,6 @@ import { wsClient } from '../wsClient';
 import { CardVectorIllustration } from './CardIllustrations';
 import { CircularPlayerHpRing } from './CircularPlayerHpRing';
 import { LatencyPill } from './LatencyPill';
-import { RpgCard } from './RpgCard';
 import { ShockwaveBurst } from './ShockwaveFx';
 
 interface MatchmakingScreenProps {
@@ -53,7 +50,10 @@ interface ResolvedMatchPayload {
   opponent: MatchmakingOpponentInfo;
   autoMatchedBot?: boolean;
   notice?: string;
+  clashRevealStartAt?: number;
+  clashRevealDeadline?: number;
   countdownEndsAt?: number;
+  battleStartAt?: number;
   serverNowMs?: number;
   isPvp?: boolean;
 }
@@ -617,12 +617,18 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   const [deckEditorOpen, setDeckEditorOpen] = useState<boolean>(false);
   const [deckEditedDuringCountdown, setDeckEditedDuringCountdown] = useState<boolean>(false);
   const [deckBusyId, setDeckBusyId] = useState<string | null>(null);
-  const [targetSlotIdx, setTargetSlotIdx] = useState<number>(0);
-  const [carouselIdx, setCarouselIdx] = useState<number>(0);
-  const [pendingReplaceCard, setPendingReplaceCard] = useState<ShadowCard | null>(null);
+  const [swapSourceSlotIdx, setSwapSourceSlotIdx] = useState<number | null>(null);
   const [deckNotice, setDeckNotice] = useState<string | null>(null);
   const [dotStep, setDotStep] = useState<number>(3);
   const [shockwaveKey, setShockwaveKey] = useState<number>(0);
+  const [selfReady, setSelfReady] = useState<boolean>(false);
+  const [oppReady, setOppReady] = useState<boolean>(false);
+  const [oppDisconnectedInfo, setOppDisconnectedInfo] = useState<{
+    paused: boolean;
+    attempt: number;
+    maxRetries: number;
+    pausedRemainingMs: number | null;
+  } | null>(null);
 
   const stageRef = useRef<MatchmakingStage>('searching');
   stageRef.current = stage;
@@ -630,6 +636,8 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   const autoFallbackTriggeredRef = useRef<boolean>(false);
   const transitionTimersRef = useRef<number[]>([]);
   const manualEnterTimerRef = useRef<number | null>(null);
+  const revealSyncTimerRef = useRef<number | null>(null);
+  const battleStartTimerRef = useRef<number | null>(null);
   const resolvedMatchRef = useRef<ResolvedMatchPayload | null>(null);
   resolvedMatchRef.current = resolvedMatch;
   const countdownEndsAtRef = useRef<number | null>(null);
@@ -638,7 +646,6 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   deckEditedRef.current = deckEditedDuringCountdown;
   const suggestedBotRef = useRef<SuggestedBotPreview>(suggestedBot);
   suggestedBotRef.current = suggestedBot;
-  const swipeStartXRef = useRef<number | null>(null);
 
   const playerPhotoUrl = useMemo(
     () => sanitizeTelegramPhotoUrl(player.avatarUrl) ?? getTelegramPhotoUrl(),
@@ -681,14 +688,18 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   const normalizedDeckSlots = getNormalizedDeckSlots(player);
   const equippedIdsSet = new Set(normalizedDeckSlots.filter((id): id is string => Boolean(id)));
   const cardById = useMemo(() => new Map(player.deck.map((c) => [c.id, c])), [player.deck]);
-  const safeCarouselIdx =
-    player.deck.length > 0 ? Math.max(0, Math.min(player.deck.length - 1, carouselIdx)) : 0;
-  const featuredCard = player.deck[safeCarouselIdx];
-  const featuredIsEquipped = featuredCard ? equippedIdsSet.has(featuredCard.id) : false;
 
   const clearTransitionTimers = () => {
     transitionTimersRef.current.forEach((id) => window.clearTimeout(id));
     transitionTimersRef.current = [];
+    if (revealSyncTimerRef.current !== null) {
+      window.clearTimeout(revealSyncTimerRef.current);
+      revealSyncTimerRef.current = null;
+    }
+    if (battleStartTimerRef.current !== null) {
+      window.clearTimeout(battleStartTimerRef.current);
+      battleStartTimerRef.current = null;
+    }
   };
 
   const launchColiseumWithMatch = (payload: ResolvedMatchPayload) => {
@@ -713,11 +724,40 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     });
   };
 
+  const scheduleSyncedBattleEnter = (battleStartAt?: number, serverNowMs?: number) => {
+    if (stageRef.current === 'entering') return;
+    if (typeof serverNowMs === 'number' && Number.isFinite(serverNowMs)) {
+      serverClockOffsetRef.current = serverNowMs - Date.now();
+    }
+    const targetMs =
+      typeof battleStartAt === 'number' && Number.isFinite(battleStartAt)
+        ? battleStartAt
+        : Date.now() + serverClockOffsetRef.current + 250;
+    const waitMs = Math.max(0, targetMs - (Date.now() + serverClockOffsetRef.current));
+    if (battleStartTimerRef.current !== null) {
+      window.clearTimeout(battleStartTimerRef.current);
+    }
+    setDeckEditorOpen(false);
+    battleStartTimerRef.current = window.setTimeout(() => {
+      battleStartTimerRef.current = null;
+      if (stageRef.current === 'entering') return;
+      clearTransitionTimers();
+      setStage('entering');
+      const payload = resolvedMatchRef.current ?? { opponent: activeOpp };
+      manualEnterTimerRef.current = window.setTimeout(() => {
+        launchColiseumWithMatch(payload);
+      }, 280);
+    }, waitMs);
+  };
+
   const triggerMatchFoundSequence = (payload: ResolvedMatchPayload) => {
     if (stageRef.current !== 'searching') return;
     clearTransitionTimers();
     setResolvedMatch(payload);
     resolvedMatchRef.current = payload;
+    setSelfReady(false);
+    setOppReady(false);
+    setOppDisconnectedInfo(null);
     if (payload.notice) {
       setAutoBotNotice(payload.notice);
     } else if (payload.autoMatchedBot) {
@@ -726,14 +766,17 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     if (typeof payload.serverNowMs === 'number' && Number.isFinite(payload.serverNowMs)) {
       serverClockOffsetRef.current = payload.serverNowMs - Date.now();
     }
-    const serverRemaining =
-      typeof payload.countdownEndsAt === 'number' && Number.isFinite(payload.countdownEndsAt)
-        ? Math.max(1, Math.ceil((payload.countdownEndsAt - (Date.now() + serverClockOffsetRef.current)) / 1000))
-        : countdownSeconds;
-    countdownEndsAtRef.current =
-      typeof payload.countdownEndsAt === 'number' && Number.isFinite(payload.countdownEndsAt)
-        ? payload.countdownEndsAt
-        : Date.now() + serverClockOffsetRef.current + countdownSeconds * 1000;
+    const deadlineMs =
+      typeof payload.clashRevealDeadline === 'number' && Number.isFinite(payload.clashRevealDeadline)
+        ? payload.clashRevealDeadline
+        : typeof payload.countdownEndsAt === 'number' && Number.isFinite(payload.countdownEndsAt)
+          ? payload.countdownEndsAt
+          : Date.now() + serverClockOffsetRef.current + countdownSeconds * 1000;
+    countdownEndsAtRef.current = deadlineMs;
+    const serverRemaining = Math.max(
+      1,
+      Math.ceil((deadlineMs - (Date.now() + serverClockOffsetRef.current)) / 1000),
+    );
     if (payload.battleId) {
       wsClient.setActiveBattleId(payload.battleId);
       wsClient.send({ type: 'match_found_ack', battleId: payload.battleId });
@@ -744,11 +787,18 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     setShockwaveKey((k) => k + 1);
     setStage('ripple_burst');
 
-    const revealTimer = window.setTimeout(() => {
+    // Both clients enter Clash Reveal together at the shared clashRevealStartAt server timestamp
+    const revealAt =
+      typeof payload.clashRevealStartAt === 'number' && Number.isFinite(payload.clashRevealStartAt)
+        ? payload.clashRevealStartAt
+        : Date.now() + serverClockOffsetRef.current + 600;
+    const revealWait = Math.max(120, revealAt - (Date.now() + serverClockOffsetRef.current));
+
+    revealSyncTimerRef.current = window.setTimeout(() => {
+      revealSyncTimerRef.current = null;
       setStage('vs_reveal');
       setShockwaveKey((k) => k + 1);
-    }, 640);
-    transitionTimersRef.current.push(revealTimer);
+    }, revealWait);
   };
 
   const performAutoBotFallback = async () => {
@@ -827,6 +877,8 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
         opponent: opp,
         autoMatchedBot: isBot || Boolean(ev.autoMatchedBot),
         notice: typeof ev.notice === 'string' ? ev.notice : undefined,
+        clashRevealStartAt: typeof ev.clashRevealStartAt === 'number' ? ev.clashRevealStartAt : undefined,
+        clashRevealDeadline: typeof ev.clashRevealDeadline === 'number' ? ev.clashRevealDeadline : undefined,
         countdownEndsAt: typeof ev.countdownEndsAt === 'number' ? ev.countdownEndsAt : undefined,
         serverNowMs: typeof ev.serverNowMs === 'number' ? ev.serverNowMs : undefined,
         isPvp: !isBot,
@@ -852,18 +904,82 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       if (typeof ev.serverNowMs === 'number' && Number.isFinite(ev.serverNowMs)) {
         serverClockOffsetRef.current = ev.serverNowMs - Date.now();
       }
-      if (typeof ev.countdownEndsAt === 'number' && Number.isFinite(ev.countdownEndsAt)) {
-        countdownEndsAtRef.current = ev.countdownEndsAt;
-        const remaining = Math.max(1, Math.ceil((ev.countdownEndsAt - (Date.now() + serverClockOffsetRef.current)) / 1000));
+      const dl = typeof ev.clashRevealDeadline === 'number' ? ev.clashRevealDeadline : ev.countdownEndsAt;
+      if (typeof dl === 'number' && Number.isFinite(dl)) {
+        countdownEndsAtRef.current = dl;
+        const remaining = Math.max(1, Math.ceil((dl - (Date.now() + serverClockOffsetRef.current)) / 1000));
         setClashSecondsLeft(remaining);
+      }
+    });
+    const unsubBattleStart = wsClient.on('battle_start', (ev) => {
+      if (!active) return;
+      const bid = resolvedMatchRef.current?.battleId;
+      if (bid && typeof ev.battleId === 'string' && ev.battleId !== bid) return;
+      scheduleSyncedBattleEnter(
+        typeof ev.battleStartAt === 'number' ? ev.battleStartAt : undefined,
+        typeof ev.serverNowMs === 'number' ? ev.serverNowMs : undefined,
+      );
+    });
+    const unsubStateUpdate = wsClient.on('state_update', (ev) => {
+      if (!active) return;
+      const bid = resolvedMatchRef.current?.battleId;
+      if (bid && typeof ev.battleId === 'string' && ev.battleId !== bid) return;
+      if (typeof ev.selfReady === 'boolean') setSelfReady(ev.selfReady);
+      if (typeof ev.opponentReady === 'boolean') setOppReady(ev.opponentReady);
+      if (typeof ev.clashRevealDeadline === 'number' && Number.isFinite(ev.clashRevealDeadline)) {
+        countdownEndsAtRef.current = ev.clashRevealDeadline;
+      }
+      if (typeof ev.opponentDisconnected === 'boolean') {
+        if (ev.opponentDisconnected) {
+          setOppDisconnectedInfo({
+            paused: Boolean(ev.paused),
+            attempt: typeof ev.reconnectAttempt === 'number' ? ev.reconnectAttempt : 1,
+            maxRetries: typeof ev.maxRetries === 'number' ? ev.maxRetries : 5,
+            pausedRemainingMs: typeof ev.pausedRemainingMs === 'number' ? ev.pausedRemainingMs : null,
+          });
+        } else {
+          setOppDisconnectedInfo(null);
+        }
+      }
+    });
+    const unsubOppDisc = wsClient.on('opponent_disconnected', (ev) => {
+      if (!active) return;
+      const rem = typeof ev.pausedRemainingMs === 'number' ? ev.pausedRemainingMs : null;
+      if (rem !== null) {
+        setClashSecondsLeft(Math.max(1, Math.ceil(rem / 1000)));
+      }
+      setOppDisconnectedInfo({
+        paused: Boolean(ev.paused ?? true),
+        attempt: typeof ev.reconnectAttempt === 'number' ? ev.reconnectAttempt : 1,
+        maxRetries: typeof ev.maxRetries === 'number' ? ev.maxRetries : 5,
+        pausedRemainingMs: rem,
+      });
+    });
+    const unsubOppRec = wsClient.on('opponent_reconnected', (ev) => {
+      if (!active) return;
+      setOppDisconnectedInfo(null);
+      if (typeof ev.serverNowMs === 'number' && Number.isFinite(ev.serverNowMs)) {
+        serverClockOffsetRef.current = ev.serverNowMs - Date.now();
+      }
+      const resumed = typeof ev.resumedDeadline === 'number' ? ev.resumedDeadline : ev.countdownEndsAt;
+      if (typeof resumed === 'number' && Number.isFinite(resumed)) {
+        countdownEndsAtRef.current = resumed;
+      }
+    });
+    const unsubBattleEnd = wsClient.on('battle_end', (ev) => {
+      if (!active) return;
+      const bid = resolvedMatchRef.current?.battleId;
+      if (bid && typeof ev.battleId === 'string' && ev.battleId !== bid) return;
+      if (ev.reason === 'OPPONENT_DISCONNECTED') {
+        scheduleSyncedBattleEnter(Date.now() + serverClockOffsetRef.current, typeof ev.serverNowMs === 'number' ? ev.serverNowMs : undefined);
       }
     });
     const unsubMatch = wsClient.on('match_found', (ev) => handleWsMatchEvent(ev, false));
     const unsubBot = wsClient.on('bot_fallback', (ev) => handleWsMatchEvent(ev, true));
 
-    // Open single WebSocket connection and push join_queue (zero polling intervals)
+    // Reuse persistent global WebSocket connection (zero polling intervals)
     wsClient.setActiveBattleId(null);
-    wsClient.connect();
+    wsClient.ensureConnected();
     wsClient.send({ type: 'join_queue', mode: '1v1', fromScenario });
 
     // Local safety fallback ONLY if WS server is unreachable past timeout
@@ -890,6 +1006,11 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       unsubQueue();
       unsubQueueStatus();
       unsubRevealStart();
+      unsubBattleStart();
+      unsubStateUpdate();
+      unsubOppDisc();
+      unsubOppRec();
+      unsubBattleEnd();
       unsubMatch();
       unsubBot();
       window.clearTimeout(fallbackTimer);
@@ -902,21 +1023,17 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fromScenario, botFallbackTimeoutMs]);
 
-  // Render local Clash Reveal countdown strictly from server countdownEndsAt timestamp
+  // Render local Clash Reveal countdown strictly from server countdownEndsAt timestamp (pauses when opponent disconnected)
   useEffect(() => {
     if (stage !== 'vs_reveal') return;
     const updateFromServerTimestamp = () => {
+      if (oppDisconnectedInfo?.paused) return;
       const endsAt = countdownEndsAtRef.current;
       if (!endsAt) return;
       const remaining = Math.max(0, Math.ceil((endsAt - (Date.now() + serverClockOffsetRef.current)) / 1000));
       setClashSecondsLeft(remaining);
       if (remaining <= 0 && stageRef.current === 'vs_reveal') {
-        setDeckEditorOpen(false);
-        setStage('entering');
-        const payload = resolvedMatchRef.current ?? { opponent: activeOpp };
-        manualEnterTimerRef.current = window.setTimeout(() => {
-          launchColiseumWithMatch(payload);
-        }, 300);
+        scheduleSyncedBattleEnter(endsAt);
       }
     };
     updateFromServerTimestamp();
@@ -925,16 +1042,18 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       window.clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage]);
+  }, [stage, oppDisconnectedInfo?.paused]);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (deckEditorOpen) {
           setDeckEditorOpen(false);
-          setPendingReplaceCard(null);
+          setSwapSourceSlotIdx(null);
           return;
         }
+        // Once matched, cannot cancel/leave via Escape!
+        if (stageRef.current !== 'searching') return;
         wsClient.send({ type: 'cancel_queue' });
         onClose();
       }
@@ -949,60 +1068,69 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   }, [onClose, deckEditorOpen]);
 
   const handleCancelAll = () => {
+    // Reject cancel once matched
+    if (stageRef.current !== 'searching') return;
     clearTransitionTimers();
     wsClient.send({ type: 'cancel_queue' });
     wsClient.setActiveBattleId(null);
     onClose();
   };
 
-  const handleEnterClashNow = () => {
-    if (stage === 'entering') return;
-    clearTransitionTimers();
-    setDeckEditorOpen(false);
-    setStage('entering');
-    const payload = resolvedMatchRef.current ?? { opponent: activeOpp };
-    manualEnterTimerRef.current = window.setTimeout(() => {
-      launchColiseumWithMatch(payload);
-    }, 280);
+  const handleReadyPress = () => {
+    if (stage === 'entering' || selfReady) return;
+    const bid = resolvedMatchRef.current?.battleId;
+    if (bid && wsClient.getStatusSnapshot().authenticated) {
+      setSelfReady(true);
+      wsClient.send({ type: 'ready', battleId: bid });
+      return;
+    }
+    // Offline local preview fallback
+    scheduleSyncedBattleEnter(Date.now());
   };
 
   const openQuickDeckEditor = () => {
-    const firstEmpty = normalizedDeckSlots.findIndex((id) => !id);
-    setTargetSlotIdx(firstEmpty >= 0 ? firstEmpty : 0);
-    setPendingReplaceCard(null);
-    setDeckNotice(null);
+    setSwapSourceSlotIdx(null);
+    setDeckNotice('Tap two equipped slots (S1–S5) to swap positions.');
     setDeckEditorOpen(true);
   };
 
-  const handleQuickDeckToggle = async (card: ShadowCard, preferredSlotIdx?: number) => {
+  const handleQuickEquippedSwap = async (slotIdx: number) => {
     if (!setPlayer || deckBusyId) return;
-    const currentlyEquipped = equippedIdsSet.has(card.id);
-    const equippedCount = equippedIdsSet.size;
-
-    if (!currentlyEquipped && equippedCount >= 5 && preferredSlotIdx === undefined) {
-      setPendingReplaceCard(card);
-      setDeckNotice('Deck full (5/5) — tap S1–S5 to replace slot');
+    if (swapSourceSlotIdx === null) {
+      setSwapSourceSlotIdx(slotIdx);
+      const card = normalizedDeckSlots[slotIdx] ? cardById.get(normalizedDeckSlots[slotIdx]!) : null;
+      setDeckNotice(card ? `Selected S${slotIdx + 1} (${card.name}) — tap another slot to swap.` : `Selected empty S${slotIdx + 1} — tap a slot to move into S${slotIdx + 1}.`);
       return;
     }
+    if (swapSourceSlotIdx === slotIdx) {
+      setSwapSourceSlotIdx(null);
+      setDeckNotice('Swap cancelled.');
+      return;
+    }
+    const nextSlots = [...normalizedDeckSlots];
+    const tmp = nextSlots[swapSourceSlotIdx] ?? null;
+    nextSlots[swapSourceSlotIdx] = nextSlots[slotIdx] ?? null;
+    nextSlots[slotIdx] = tmp;
 
-    setDeckBusyId(card.id);
-    setPendingReplaceCard(null);
-    setDeckNotice(null);
+    setDeckBusyId('swap');
+    setSwapSourceSlotIdx(null);
+    // Persist rearranged instance IDs strictly locally + server sync without ever unequipping
+    setPlayer((prev) => ({
+      ...prev,
+      deckSlots: nextSlots,
+    }));
+    setDeckEditedDuringCountdown(true);
     try {
-      const res = await updateServerDeckSlot({
-        action: 'toggle',
-        cardId: card.id,
-        preferredSlotIdx,
-        currentPlayer: player,
-      });
-      setPlayer(res.player);
-      setDeckEditedDuringCountdown(true);
-      setDeckNotice(res.message || (currentlyEquipped ? `Unequipped ${card.name}` : `Equipped ${card.name}`));
-    } catch {
-      const fallback = toggleDeckCardSlot(player, card.id, preferredSlotIdx);
-      setPlayer(fallback.nextState);
-      setDeckEditedDuringCountdown(true);
-      setDeckNotice(fallback.message || (currentlyEquipped ? `Unequipped ${card.name}` : `Equipped ${card.name}`));
+      const movedId = nextSlots[slotIdx];
+      if (movedId) {
+        await updateServerDeckSlot({
+          action: 'toggle',
+          cardId: movedId,
+          preferredSlotIdx: slotIdx,
+          currentPlayer: { ...player, deckSlots: nextSlots },
+        }).catch(() => null);
+      }
+      setDeckNotice('Swapped equipped slot order! Hidden from opponent until Clash begins.');
     } finally {
       setDeckBusyId(null);
     }
@@ -1060,19 +1188,37 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
 
         <div className="flex items-center gap-2 shrink-0">
           <LatencyPill />
-          <button
-            type="button"
-            onClick={handleCancelAll}
-            aria-label="Close Matchmaking"
-            className="relative w-9 h-9 rounded-full bg-[#241C2B] border border-[#F5B94A]/55 flex items-center justify-center cursor-pointer btn-close-rune shrink-0"
-            style={{
-              boxShadow: 'inset 0 1px 0 rgba(255, 212, 121, 0.35), 0 3px 0 #100C14',
-            }}
-          >
-            <CloseRuneIcon className="relative z-10 w-5 h-5" />
-          </button>
+          {stage === 'searching' && (
+            <button
+              type="button"
+              onClick={handleCancelAll}
+              aria-label="Close Matchmaking"
+              className="relative w-9 h-9 rounded-full bg-[#241C2B] border border-[#F5B94A]/55 flex items-center justify-center cursor-pointer btn-close-rune shrink-0"
+              style={{
+                boxShadow: 'inset 0 1px 0 rgba(255, 212, 121, 0.35), 0 3px 0 #100C14',
+              }}
+            >
+              <CloseRuneIcon className="relative z-10 w-5 h-5" />
+            </button>
+          )}
         </div>
       </div>
+
+      {/* OPPONENT RECONNECTING PAUSE BANNER */}
+      {oppDisconnectedInfo && (
+        <div
+          data-testid="clash-opp-reconnecting"
+          className="apple-card relative z-20 mt-1.5 rounded-full px-3 py-1.5 flex items-center justify-center gap-2 text-[10px] font-extrabold text-[#FFE9B8] shrink-0"
+          style={{
+            borderColor: 'rgba(245, 185, 74, 0.72)',
+            background: 'linear-gradient(180deg, rgba(64, 42, 18, 0.94) 0%, rgba(30, 21, 16, 0.96) 100%)',
+          }}
+        >
+          <span>
+            Opponent reconnecting… ({oppDisconnectedInfo.attempt}/{oppDisconnectedInfo.maxRetries}) • Timer Paused
+          </span>
+        </div>
+      )}
 
       {/* BOT FALLBACK NOTIFICATION BANNER */}
       {(autoBotNotice || (matchPhaseAttr === 'found' && activeOpp.type === 'BOT')) && (
@@ -1338,39 +1484,42 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             </p>
           </>
         ) : (
-          <div className="grid grid-cols-3 gap-2.5">
-            <button
-              type="button"
-              onClick={handleCancelAll}
-              className="apple-cta-coral h-12 rounded-full text-[11px] font-extrabold uppercase tracking-wider cursor-pointer active:scale-95"
-            >
-              LEAVE
-            </button>
+          <div className="flex flex-col gap-1">
             <button
               type="button"
               data-testid="enter-clash-btn"
-              onClick={handleEnterClashNow}
-              className="col-span-2 h-12 sculpted-gold-ingot rounded-full text-[12.5px] font-extrabold uppercase tracking-[0.12em] cursor-pointer active:scale-95"
+              disabled={selfReady || stage === 'entering'}
+              onClick={handleReadyPress}
+              className="w-full h-12 sculpted-gold-ingot rounded-full text-[12.5px] font-extrabold uppercase tracking-[0.12em] cursor-pointer active:scale-95 disabled:opacity-75"
             >
-              ENTER CLASH ({clashSecondsLeft}s)
+              {selfReady
+                ? oppReady
+                  ? 'STARTING CLASH…'
+                  : `WAITING FOR OPPONENT (${clashSecondsLeft}s)`
+                : oppReady
+                  ? `OPPONENT READY • START (${clashSecondsLeft}s)`
+                  : `START (${clashSecondsLeft}s)`}
             </button>
+            <p className="text-center text-[9.5px] font-semibold text-white/55">
+              Match locked — both players enter Arena together at countdown end or when both tap START.
+            </p>
           </div>
         )}
       </div>
 
-      {/* QUICK EDIT DECK OVERLAY — REUSES REAL DECK CAROUSEL + LIVE COUNTDOWN */}
+      {/* QUICK EDIT DECK OVERLAY — EQUIPPED S1–S5 ONLY (NO COLLECTION BROWSING DURING COUNTDOWN) */}
       {deckEditorOpen && stage === 'vs_reveal' && setPlayer && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Quick Edit Deck"
           data-testid="quick-deck-editor"
-          className="absolute inset-0 z-50 obsidian-multi-realm-bg flex flex-col justify-between p-2.5 gap-1.5 overflow-hidden"
+          className="absolute inset-0 z-50 obsidian-multi-realm-bg flex flex-col justify-between p-3 gap-2.5 overflow-hidden"
         >
-          <div className="sculpted-glass-panel rounded-2xl px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
+          <div className="sculpted-glass-panel rounded-2xl px-3 py-2 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <span className="rpg-engraved-title text-[13.5px] font-black uppercase tracking-[0.12em] text-[#FFF6E9] truncate">
-                Quick Edit Deck
+                Arrange Equipped Deck
               </span>
               <span
                 className="rounded-full px-2 py-0.5 border text-[9px] font-black tabular-nums shrink-0"
@@ -1380,14 +1529,14 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                   background: '#1A1420',
                 }}
               >
-                {clashSecondsLeft}s
+                {oppDisconnectedInfo?.paused ? 'PAUSED' : `${clashSecondsLeft}s`}
               </span>
             </div>
             <button
               type="button"
               onClick={() => {
                 setDeckEditorOpen(false);
-                setPendingReplaceCard(null);
+                setSwapSourceSlotIdx(null);
               }}
               className="rounded-xl px-3 h-7 bg-[#2E2438] border border-[#FFD479]/55 text-[9.5px] font-black uppercase text-[#FFF6E9] cursor-pointer btn-close-rune shrink-0"
             >
@@ -1395,287 +1544,85 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             </button>
           </div>
 
-          {deckNotice && (
-            <div className="rounded-xl px-2.5 py-1 sculpted-glass-panel border-[#F5B94A]/70 text-[9.5px] font-bold text-[#FFF6E9] text-center shrink-0">
-              {deckNotice}
-            </div>
-          )}
+          <div className="rounded-xl px-3 py-1.5 sculpted-glass-panel border-[#F5B94A]/55 text-[10px] font-bold text-[#FFF6E9] text-center shrink-0">
+            {deckNotice ?? 'Tap two equipped slots (S1–S5) to swap positions. Unequipped collection cards are locked during Clash Reveal.'}
+          </div>
 
-          {/* S1-S5 Sockets */}
-          <div className="grid grid-cols-5 gap-1.5 shrink-0">
-            {normalizedDeckSlots.map((slotCardId, idx) => {
-              const card = slotCardId ? cardById.get(slotCardId) : undefined;
-              const isTarget = targetSlotIdx === idx;
-              const isPendingReplace = Boolean(pendingReplaceCard);
-              return (
-                <button
-                  key={`qslot-${idx}`}
-                  type="button"
-                  data-testid={`quick-slot-${idx}`}
-                  onClick={() => {
-                    setTargetSlotIdx(idx);
-                    if (pendingReplaceCard) {
-                      void handleQuickDeckToggle(pendingReplaceCard, idx);
-                    } else if (card) {
-                      void handleQuickDeckToggle(card);
-                    }
-                  }}
-                  className={`rounded-xl p-1 min-h-[70px] flex flex-col items-center justify-between cursor-pointer btn-equip-confirm ${
-                    isPendingReplace
-                      ? 'sculpted-glass-panel text-[#FFD479]'
-                      : card
-                        ? 'sculpted-glass-panel text-[#FFF6E9]'
-                        : 'sculpted-socket-well text-[#B8A9C9]'
-                  }`}
-                  style={{
-                    borderColor: isPendingReplace
-                      ? '#F5B94A'
-                      : isTarget
+          <div className="flex-1 min-h-0 flex flex-col justify-center gap-2.5">
+            <div className="grid grid-cols-5 gap-2">
+              {normalizedDeckSlots.map((slotCardId, idx) => {
+                const card = slotCardId ? cardById.get(slotCardId) : undefined;
+                const isSelected = swapSourceSlotIdx === idx;
+                return (
+                  <button
+                    key={`qslot-${idx}`}
+                    type="button"
+                    data-testid={`quick-slot-${idx}`}
+                    disabled={Boolean(deckBusyId)}
+                    onClick={() => {
+                      void handleQuickEquippedSwap(idx);
+                    }}
+                    className={`rounded-2xl p-1.5 min-h-[126px] flex flex-col items-center justify-between cursor-pointer active:scale-95 ${
+                      card ? 'sculpted-glass-panel text-[#FFF6E9]' : 'sculpted-socket-well text-[#B8A9C9]'
+                    }`}
+                    style={{
+                      borderColor: isSelected
                         ? '#3DDC97'
                         : card
-                          ? 'rgba(61, 220, 151, 0.72)'
-                          : 'rgba(255, 212, 121, 0.28)',
-                  }}
-                >
-                  <span
-                    className="text-[7px] font-black uppercase tracking-wider leading-none"
-                    style={{ color: isTarget ? '#3DDC97' : '#FFD479' }}
+                          ? 'rgba(245, 185, 74, 0.65)'
+                          : 'rgba(255, 212, 121, 0.22)',
+                      transform: isSelected ? 'translateY(-4px) scale(1.03)' : undefined,
+                      transition: 'transform 160ms ease',
+                    }}
                   >
-                    S{idx + 1}
-                  </span>
-                  {card ? (
-                    <>
-                      <div className="w-8.5 h-7.5 rounded-md overflow-hidden border border-[#FFD479]/50 bg-[#141117]">
-                        <CardVectorIllustration
-                          name={card.artSourceName ?? card.name}
-                          special={card.special}
-                          rarity={card.rarity}
-                          artMotifKey={card.artMotifKey}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <span className="text-[6.8px] font-extrabold truncate w-full text-center leading-tight">
-                        {isPendingReplace ? 'REPLACE' : card.name}
-                      </span>
-                      <span className="text-[6.5px] font-bold text-[#6BCBEF] tabular-nums leading-none">
-                        {getCardCurrentHp(card)}/{getCardMaxHp(card)}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-[18px] font-black text-[#FFD479]/65 leading-none">+</span>
-                      <span className="text-[6.5px] font-bold uppercase tracking-wide text-[#B8A9C9]">
-                        Empty
-                      </span>
-                    </>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Virtualized Deck Carousel */}
-          <div
-            className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden"
-            onPointerDown={(e) => {
-              swipeStartXRef.current = e.clientX;
-            }}
-            onPointerUp={(e) => {
-              if (swipeStartXRef.current === null) return;
-              const dx = e.clientX - swipeStartXRef.current;
-              swipeStartXRef.current = null;
-              if (dx < -38 && safeCarouselIdx < player.deck.length - 1) {
-                setCarouselIdx((i) => Math.min(player.deck.length - 1, i + 1));
-              } else if (dx > 38 && safeCarouselIdx > 0) {
-                setCarouselIdx((i) => Math.max(0, i - 1));
-              }
-            }}
-          >
-            {player.deck.map((card, idx) => {
-              const offset = idx - safeCarouselIdx;
-              if (Math.abs(offset) > 2) return null;
-              const isCenter = offset === 0;
-              const isEquipped = equippedIdsSet.has(card.id);
-              const tx = offset * 124;
-              const scale = isCenter ? 1 : Math.abs(offset) === 1 ? 0.78 : 0.62;
-              const rot = offset * 7;
-              const op = isCenter ? 1 : Math.abs(offset) === 1 ? 0.78 : 0.42;
-
-              return (
-                <button
-                  key={card.id}
-                  type="button"
-                  data-testid={`quick-card-${card.id}`}
-                  disabled={deckBusyId === card.id}
-                  onClick={() => {
-                    if (isCenter) {
-                      void handleQuickDeckToggle(
-                        card,
-                        isEquipped ? undefined : equippedIdsSet.size >= 5 ? targetSlotIdx : undefined,
-                      );
-                    } else {
-                      setCarouselIdx(idx);
-                    }
-                  }}
-                  className="absolute cursor-pointer disabled:opacity-60"
-                  style={{
-                    zIndex: 20 - Math.abs(offset) * 5,
-                    opacity: op,
-                    transform: `translate3d(${tx}px, ${isCenter ? -2 : 10}px, 0) scale(${scale}) rotate(${rot}deg)`,
-                    transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease',
-                  }}
-                >
-                  <div className="relative">
-                    <RpgCard
-                      cardId={card.id}
-                      name={card.name}
-                      rarity={card.rarity}
-                      atk={card.atk}
-                      def={card.def}
-                      hp={getCardCurrentHp(card)}
-                      maxHp={getCardMaxHp(card)}
-                      special={card.special}
-                      starTier={card.starTier}
-                      upgradeLevel={card.upgradeLevel}
-                      artSourceName={card.artSourceName}
-                      artMotifKey={card.artMotifKey}
-                      size="carousel"
-                      selected={isEquipped}
-                      livingCardArt={false}
-                      animationsPaused
-                    />
-                    {isEquipped && (
-                      <span className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 rounded-full px-2 py-[2px] bg-[#1A4D39] border border-[#3DDC97] text-[7px] font-black uppercase tracking-wider text-[#FFF6E9]">
-                        EQUIPPED
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              aria-label="Previous card"
-              disabled={safeCarouselIdx <= 0}
-              onClick={() => setCarouselIdx((i) => Math.max(0, i - 1))}
-              className="absolute left-1 z-30 w-8 h-8 rounded-full sculpted-glass-panel text-[#FFF6E9] text-[14px] font-black disabled:opacity-30 cursor-pointer"
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              aria-label="Next card"
-              disabled={safeCarouselIdx >= player.deck.length - 1}
-              onClick={() => setCarouselIdx((i) => Math.min(player.deck.length - 1, i + 1))}
-              className="absolute right-1 z-30 w-8 h-8 rounded-full sculpted-glass-panel text-[#FFF6E9] text-[14px] font-black disabled:opacity-30 cursor-pointer"
-            >
-              ›
-            </button>
-          </div>
-
-          {featuredCard && (
-            <div className="flex flex-col gap-1.5 shrink-0">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={deckBusyId === featuredCard.id}
-                  onClick={() => {
-                    void handleQuickDeckToggle(
-                      featuredCard,
-                      featuredIsEquipped
-                        ? undefined
-                        : equippedIdsSet.size >= 5
-                          ? targetSlotIdx
-                          : undefined,
-                    );
-                  }}
-                  className="flex-1 h-9 rounded-xl text-[10px] font-black uppercase tracking-wider cursor-pointer btn-equip-confirm disabled:opacity-60"
-                  style={
-                    featuredIsEquipped
-                      ? {
-                          background: 'linear-gradient(180deg, #229265 0%, #16543D 100%)',
-                          border: '1.5px solid #3DDC97',
-                          color: '#FFF6E9',
-                        }
-                      : {
-                          background: 'linear-gradient(180deg, #5A3A12 0%, #3E2712 100%)',
-                          border: '1.5px solid #F5B94A',
-                          color: '#FFF6E9',
-                        }
-                  }
-                >
-                  {featuredIsEquipped
-                    ? 'EQUIPPED • TAP TO UNEQUIP'
-                    : equippedIdsSet.size >= 5
-                      ? `REPLACE SLOT S${targetSlotIdx + 1}`
-                      : `EQUIP CARD • SLOT S${targetSlotIdx + 1}`}
-                </button>
-                <div className="flex items-center gap-1">
-                  {[0, 1, 2, 3, 4].map((idx) => (
-                    <button
-                      key={`sel-s-${idx}`}
-                      type="button"
-                      onClick={() => setTargetSlotIdx(idx)}
-                      className={`w-7 h-9 rounded-lg text-[8.5px] font-black cursor-pointer ${
-                        targetSlotIdx === idx
-                          ? 'bg-[#229265] border border-[#3DDC97] text-[#FFF6E9]'
-                          : 'sculpted-socket-well text-[#B8A9C9]'
-                      }`}
+                    <span
+                      className="text-[8.5px] font-black uppercase tracking-wider leading-none"
+                      style={{ color: isSelected ? '#3DDC97' : '#FFD479' }}
                     >
                       S{idx + 1}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div
-                data-scrollable="true"
-                className="flex flex-row gap-1.5 overflow-x-auto pb-0.5"
-              >
-                {player.deck.map((card, idx) => {
-                  const isFocused = idx === safeCarouselIdx;
-                  const isEquipped = equippedIdsSet.has(card.id);
-                  return (
-                    <button
-                      key={`mini-${card.id}`}
-                      type="button"
-                      onClick={() => setCarouselIdx(idx)}
-                      className="shrink-0 w-10 h-10 rounded-lg overflow-hidden relative cursor-pointer"
-                      style={{
-                        border: isFocused
-                          ? '2px solid #F5B94A'
-                          : isEquipped
-                            ? '1.5px solid #3DDC97'
-                            : '1px solid rgba(255,246,233,0.2)',
-                      }}
-                    >
-                      <CardVectorIllustration
-                        name={card.artSourceName ?? card.name}
-                        special={card.special}
-                        rarity={card.rarity}
-                        artMotifKey={card.artMotifKey}
-                        className="w-full h-full object-cover"
-                      />
-                      {isEquipped && (
-                        <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-[#3DDC97] border border-[#141117]" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+                    </span>
+                    {card ? (
+                      <>
+                        <div className="w-12 h-12 rounded-lg overflow-hidden border border-[#FFD479]/55 bg-[#141117]">
+                          <CardVectorIllustration
+                            name={card.artSourceName ?? card.name}
+                            special={card.special}
+                            rarity={card.rarity}
+                            artMotifKey={card.artMotifKey}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <span className="text-[7.5px] font-extrabold truncate w-full text-center leading-tight">
+                          {card.name}
+                        </span>
+                        <span className="text-[7px] font-bold text-[#6BCBEF] tabular-nums leading-none">
+                          {getCardCurrentHp(card)}/{getCardMaxHp(card)} HP
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-[18px] font-black text-[#FFD479]/40 leading-none">—</span>
+                        <span className="text-[7px] font-bold uppercase text-[#B8A9C9]">Empty</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-          )}
+            <p className="text-center text-[9.5px] font-semibold text-[#B8A9C9]">
+              Rearranging slots stays hidden from your opponent until battle starts.
+            </p>
+          </div>
 
           <button
             type="button"
             onClick={() => {
               setDeckEditorOpen(false);
-              setPendingReplaceCard(null);
+              setSwapSourceSlotIdx(null);
             }}
-            className="h-10 sculpted-gold-ingot rounded-2xl text-[11px] font-black uppercase tracking-[0.15em] cursor-pointer btn-engage-sweep shrink-0"
+            className="h-11 sculpted-gold-ingot rounded-2xl text-[11px] font-black uppercase tracking-[0.15em] cursor-pointer btn-engage-sweep shrink-0"
           >
-            Save &amp; Return to Clash ({clashSecondsLeft}s)
+            Save &amp; Return ({oppDisconnectedInfo?.paused ? 'PAUSED' : `${clashSecondsLeft}s`})
           </button>
         </div>
       )}

@@ -48,6 +48,7 @@ Globals:
         CONNECTIONS_TABLE_NAME: !Ref ConnectionsTable
         MATCHMAKING_QUEUE_TABLE_NAME: !Ref MatchmakingQueueTable
         BATTLES_TABLE_NAME: !Ref BattlesTable
+        EVENTS_TABLE_NAME: !Ref EventsTable
         WS_API_ENDPOINT: !Sub 'https://${AscendedWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/prod'
         TELEGRAM_BOT_TOKEN: !Ref TelegramBotToken
         ADMIN_TELEGRAM_IDS: !Ref AdminTelegramIds
@@ -146,6 +147,25 @@ Resources:
         AttributeName: expiresAt
         Enabled: true
 
+  EventsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: TheAscendedRealtimeEvents
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
   # API Gateway WebSocket API (Real-Time Multiplayer Push)
   AscendedWebSocketApi:
     Type: AWS::ApiGatewayV2::Api
@@ -177,6 +197,8 @@ Resources:
             TableName: !Ref MatchmakingQueueTable
         - DynamoDBCrudPolicy:
             TableName: !Ref BattlesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
         - Statement:
             - Effect: Allow
               Action:
@@ -196,6 +218,8 @@ Resources:
             TableName: !Ref MatchmakingQueueTable
         - DynamoDBCrudPolicy:
             TableName: !Ref BattlesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
         - Statement:
             - Effect: Allow
               Action:
@@ -307,6 +331,8 @@ Resources:
             TableName: !Ref ConnectionsTable
         - DynamoDBCrudPolicy:
             TableName: !Ref BattlesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
         - Statement:
             - Effect: Allow
               Action:
@@ -354,6 +380,8 @@ Resources:
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref AscendedTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref EventsTable
       Events:
         TelegramWebhook:
           Type: HttpApi
@@ -431,3 +459,5 @@ Outputs:
     Value: !Ref MatchmakingQueueTable
   BattlesTableName:
     Value: !Ref BattlesTable
+  EventsTableName:
+    Value: !Ref EventsTable

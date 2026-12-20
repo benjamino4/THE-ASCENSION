@@ -34,10 +34,9 @@ export function createWsSendActionHandler({
     const rawKind = String(msg?.action ?? '').trim();
     const kind = rawKind && rawKind !== 'sendAction' ? rawKind : String(msg?.type ?? '').trim();
 
-    // Fast-path ping/pong with minimal payload
+    // Fast-path ping/pong: ZERO DB writes and ZERO logging
     if (kind === 'ping') {
       const nowMs = Date.now();
-      await wsRepo.touchConnectionPing(connectionId, nowMs).catch(() => {});
       await wsRepo.postToConnection(
         connectionId,
         { type: 'pong', t0: typeof msg.t0 === 'number' ? msg.t0 : 0, serverTs: nowMs },
@@ -113,9 +112,10 @@ export function createWsSendActionHandler({
         endpoint,
       );
 
-      const reconnectEvents = await store.runTransaction((db) =>
+      const reconnectRes = await store.runTransaction((db) =>
         handleWsReconnectForPlayer(db, playerId, typeof msg.battleId === 'string' ? msg.battleId : undefined, Date.now()),
       );
+      const reconnectEvents = Array.isArray(reconnectRes) ? reconnectRes : (reconnectRes?.outbound ?? []);
       for (const env of reconnectEvents) {
         await wsRepo.broadcastToPlayer(env.targetPlayerId, env.event, endpoint);
       }
@@ -166,6 +166,17 @@ export function createWsSendActionHandler({
     }
 
     for (const env of result.outbound) {
+      if (typeof wsRepo.putEvent === 'function' && env.event?.eventVersion) {
+        await wsRepo.putEvent({
+          channel: env.event.type === 'live_feed' || env.event.type === 'admin_broadcast' ? 'GLOBAL' : (result.battleId ? 'BATTLE' : 'PERSONAL'),
+          version: Number(env.event.eventVersion),
+          eventId: env.event.eventId,
+          targetPlayerId: env.targetPlayerId,
+          battleId: result.battleId,
+          event: env.event,
+          nowMs,
+        }).catch(() => {});
+      }
       if (env.targetPlayerId === playerId) {
         const sent = await wsRepo.broadcastToPlayer(playerId, env.event, endpoint);
         if (sent === 0) {

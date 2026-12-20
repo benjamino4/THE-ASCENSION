@@ -9,17 +9,20 @@ import {
 import {
   createInitialPlayerInDb,
   hydrateDbDefaults,
+  subscribeRealtimeEvents,
   type ServerStore,
 } from './store.ts';
 import {
   WS_CONSTANTS,
   handleWsDisconnectForPlayer,
   handleWsReconnectForPlayer,
+  handleWsReconnectRetryCheck,
   handleWsTurnTimeout,
   processWsAction,
   type WsClientMessage,
   type WsOutboundEnvelope,
   type WsOutgoingEvent,
+  type WsReconnectRetrySchedule,
   type WsTurnTimerSchedule,
 } from './wsCore.ts';
 
@@ -35,6 +38,7 @@ interface LiveConnectionMeta {
 export interface AttachedWsServer {
   wss: WebSocketServer;
   broadcastToPlayer: (playerId: string, event: WsOutgoingEvent) => number;
+  broadcastToAll: (event: WsOutgoingEvent) => number;
   close: () => void;
 }
 
@@ -64,6 +68,7 @@ export function attachWsServer(
   const playerSockets = new Map<string, Set<WebSocket>>();
   const botFallbackTimers = new Map<string, NodeJS.Timeout>();
   const turnTimers = new Map<string, NodeJS.Timeout>();
+  const reconnectRetryTimers = new Map<string, NodeJS.Timeout>();
 
   const broadcastToPlayer = (playerId: string, event: WsOutgoingEvent): number => {
     const sockets = playerSockets.get(playerId);
@@ -75,11 +80,32 @@ export function attachWsServer(
     return sent;
   };
 
+  const broadcastToAll = (event: WsOutgoingEvent): number => {
+    let sent = 0;
+    for (const [sock, meta] of conns.entries()) {
+      if (meta.playerId && safeSend(sock, event)) {
+        sent += 1;
+      }
+    }
+    return sent;
+  };
+
   const dispatchOutbound = (envelopes: WsOutboundEnvelope[]) => {
     for (const env of envelopes) {
       broadcastToPlayer(env.targetPlayerId, env.event);
     }
   };
+
+  // Relay transactional realtime events (GLOBAL live feeds, admin broadcasts, PERSONAL mailbox_push/player_updated)
+  const unsubscribeRealtime = subscribeRealtimeEvents((rec) => {
+    const evt = rec.event as unknown as WsOutgoingEvent;
+    if (!evt || typeof evt.type !== 'string') return;
+    if (rec.channel === 'GLOBAL') {
+      broadcastToAll(evt);
+    } else if (rec.channel === 'PERSONAL' && rec.targetPlayerId) {
+      broadcastToPlayer(rec.targetPlayerId, evt);
+    }
+  });
 
   const clearTurnTimer = (battleId: string) => {
     const existing = turnTimers.get(battleId);
@@ -87,6 +113,42 @@ export function attachWsServer(
       clearTimeout(existing);
       turnTimers.delete(battleId);
     }
+  };
+
+  const clearReconnectRetryTimer = (battleId: string) => {
+    const existing = reconnectRetryTimers.get(battleId);
+    if (existing) {
+      clearTimeout(existing);
+      reconnectRetryTimers.delete(battleId);
+    }
+  };
+
+  const scheduleReconnectRetry = (sched: WsReconnectRetrySchedule) => {
+    clearReconnectRetryTimer(sched.battleId);
+    const timer = setTimeout(() => {
+      reconnectRetryTimers.delete(sched.battleId);
+      void store
+        .runTransaction((db) =>
+          handleWsReconnectRetryCheck(
+            db,
+            sched.battleId,
+            sched.disconnectedPlayerId,
+            sched.attempt,
+            Date.now(),
+          ),
+        )
+        .then((res) => {
+          if (res.clearTurnTimerBattleId) clearTurnTimer(res.clearTurnTimerBattleId);
+          if (res.cancelReconnectRetryBattleId) clearReconnectRetryTimer(res.cancelReconnectRetryBattleId);
+          dispatchOutbound(res.outbound);
+          if (res.scheduleReconnectRetry) {
+            scheduleReconnectRetry(res.scheduleReconnectRetry);
+          }
+        })
+        .catch(() => {});
+    }, Math.max(250, sched.delayMs));
+    timer.unref?.();
+    reconnectRetryTimers.set(sched.battleId, timer);
   };
 
   const scheduleTurnTimer = (sched: WsTurnTimerSchedule) => {
@@ -220,12 +282,19 @@ export function attachWsServer(
       username,
       serverNowMs: Date.now(),
       disconnectGraceMs: WS_CONSTANTS.DISCONNECT_GRACE_MS,
+      maxReconnectRetries: WS_CONSTANTS.MAX_RECONNECT_RETRIES,
     });
-    // Check if player has an active battle to push reconnect snapshot immediately
+    // Check if player has an active battle to push reconnect snapshot & resume paused timers
     void store
       .runTransaction((db) => handleWsReconnectForPlayer(db, playerId, undefined, Date.now()))
-      .then((out) => {
-        if (out.length > 0) dispatchOutbound(out);
+      .then((res) => {
+        for (const bid of res.cancelReconnectRetryBattleIds) {
+          clearReconnectRetryTimer(bid);
+        }
+        if (res.outbound.length > 0) dispatchOutbound(res.outbound);
+        if (res.scheduleTurnTimer) {
+          scheduleTurnTimer(res.scheduleTurnTimer);
+        }
       })
       .catch(() => {});
   };
@@ -241,7 +310,6 @@ export function attachWsServer(
     };
     conns.set(ws, meta);
 
-    // Support initial auth via query string (?token=... or ?initData=...)
     try {
       const url = new URL(req.url ?? '/ws', 'http://localhost');
       const qToken = url.searchParams.get('token') ?? undefined;
@@ -250,7 +318,7 @@ export function attachWsServer(
         void authenticateConnection(ws, meta, { token: qToken, initData: qInitData });
       }
     } catch {
-      // Ignore malformed query string; wait for auth message
+      // Wait for auth message
     }
 
     ws.on('message', (rawBuf) => {
@@ -269,7 +337,7 @@ export function attachWsServer(
       const rawKind = String(parsed.action ?? '').trim();
       const kind = rawKind && rawKind !== 'sendAction' ? rawKind : String(parsed.type ?? '').trim();
 
-      // Fast-path ping/pong with minimal payload and zero DB contention
+      // Zero-DB-write, zero-logging fast-path ping/pong
       if (kind === 'ping') {
         meta.lastPingAt = Date.now();
         safeSend(ws, {
@@ -300,6 +368,9 @@ export function attachWsServer(
           if (res.clearTurnTimerBattleId) {
             clearTurnTimer(res.clearTurnTimerBattleId);
           }
+          if (res.cancelReconnectRetryBattleId) {
+            clearReconnectRetryTimer(res.cancelReconnectRetryBattleId);
+          }
           dispatchOutbound(res.outbound);
           if (res.scheduleBotFallback) {
             scheduleFallbackTimer(
@@ -310,6 +381,9 @@ export function attachWsServer(
           }
           if (res.scheduleTurnTimer) {
             scheduleTurnTimer(res.scheduleTurnTimer);
+          }
+          if (res.scheduleReconnectRetry) {
+            scheduleReconnectRetry(res.scheduleReconnectRetry);
           }
         })
         .catch((err) => {
@@ -332,8 +406,14 @@ export function attachWsServer(
       clearFallbackTimer(pid);
       void store
         .runTransaction((db) => handleWsDisconnectForPlayer(db, pid, Date.now()))
-        .then((out) => {
-          if (out.length > 0) dispatchOutbound(out);
+        .then((res) => {
+          for (const bid of res.clearTurnTimerBattleIds) {
+            clearTurnTimer(bid);
+          }
+          if (res.outbound.length > 0) dispatchOutbound(res.outbound);
+          for (const sched of res.scheduleReconnectRetries) {
+            scheduleReconnectRetry(sched);
+          }
         })
         .catch(() => {});
     });
@@ -344,10 +424,13 @@ export function attachWsServer(
   });
 
   const close = () => {
+    unsubscribeRealtime();
     for (const t of botFallbackTimers.values()) clearTimeout(t);
     botFallbackTimers.clear();
     for (const t of turnTimers.values()) clearTimeout(t);
     turnTimers.clear();
+    for (const t of reconnectRetryTimers.values()) clearTimeout(t);
+    reconnectRetryTimers.clear();
     for (const ws of conns.keys()) {
       try {
         ws.close();
@@ -360,5 +443,5 @@ export function attachWsServer(
     wss.close();
   };
 
-  return { wss, broadcastToPlayer, close };
+  return { wss, broadcastToPlayer, broadcastToAll, close };
 }

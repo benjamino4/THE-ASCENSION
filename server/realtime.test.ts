@@ -4,8 +4,17 @@ import test from 'node:test';
 import { WebSocket } from 'ws';
 import { adminCreateCard, adminDeleteCard, adminEditCard } from './adminService.ts';
 import { issueSessionToken } from './auth.ts';
-import { ServerStore, createInitialPlayerInDb, hydrateDbDefaults } from './store.ts';
-import { evaluateExplicitMatchEnd, handleWsTurnTimeout, processWsAction } from './wsCore.ts';
+import { createServerApp } from './app.ts';
+import { ServerStore, createInitialPlayerInDb, emitGlobalLiveFeed, hydrateDbDefaults, pushPlayerMailboxNotification } from './store.ts';
+import {
+  WS_CONSTANTS,
+  evaluateExplicitMatchEnd,
+  handleWsDisconnectForPlayer,
+  handleWsReconnectForPlayer,
+  handleWsReconnectRetryCheck,
+  handleWsTurnTimeout,
+  processWsAction,
+} from './wsCore.ts';
 import { attachWsServer } from './wsServer.ts';
 
 const ADMIN_ACTOR = { adminId: 'test-admin', ip: '127.0.0.1', source: 'api' as const };
@@ -408,12 +417,15 @@ test('Real-time WebSocket sequential turn model: clash_reveal_start -> phase_sta
     ]);
     assert.equal(p2A.firstPlayerId, p2B.firstPlayerId);
 
-    // Disconnect grace: Player A drops -> Player B notified immediately
+    // Disconnect grace: Player A drops -> Player B notified immediately with 5-retry pauseable backoff
     clientA.close();
     const disc = await clientB.waitFor((m) => m.type === 'opponent_disconnected');
     assert.equal(disc.disconnectedPlayerId, pA.player_id);
-    assert.equal(disc.graceMs, 20000);
-    assert.equal(disc.message, 'Opponent reconnecting...');
+    assert.equal(disc.graceMs, WS_CONSTANTS.DISCONNECT_GRACE_MS);
+    assert.equal(disc.reconnectAttempt, 1);
+    assert.equal(disc.maxRetries, 5);
+    assert.equal(disc.paused, true);
+    assert.equal(disc.message, 'Opponent reconnecting…');
 
     // Reconnect: Player A rejoins -> snapshot includes full slotStateByPlayer + phaseNumber + turnStage
     const clientA2 = createWsClientHelper(`${baseWs}?token=${encodeURIComponent(tokA)}`);
@@ -477,4 +489,190 @@ test('Server timeout auto-assigns best-fit formations for both first and second 
     assert.ok(secondTimeout.outbound.some((e) => e.event.type === 'turn_timeout_autoassigned' && e.event.role === 'SECOND'));
     assert.ok(secondTimeout.outbound.some((e) => e.event.type === 'clash_resolved'));
   });
+});
+
+test('Synchronized match_found, CANNOT_CANCEL_MATCHED, ready/battle_start, assign_slot alias, resync, and mark_mail_read', async () => {
+  const store = new ServerStore(null);
+  await store.runTransaction((db) => {
+    hydrateDbDefaults(db);
+    const pA = createInitialPlayerInDb(db, {
+      telegramId: '500001',
+      username: '@SyncA',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'sa',
+      accountAgeDaysEstimate: 200,
+    });
+    const pB = createInitialPlayerInDb(db, {
+      telegramId: '500002',
+      username: '@SyncB',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'sb',
+      accountAgeDaysEstimate: 200,
+    });
+
+    pushPlayerMailboxNotification(db, pA.player_id, {
+      category: 'SYSTEM',
+      title: 'Welcome',
+      message: 'Test mail notification',
+    });
+
+    processWsAction(db, pA.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
+    const matchRes = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
+    const mfA = matchRes.outbound.find((e) => e.targetPlayerId === pA.player_id && e.event.type === 'match_found')?.event;
+    const mfB = matchRes.outbound.find((e) => e.targetPlayerId === pB.player_id && e.event.type === 'match_found')?.event;
+    assert.ok(mfA && mfB);
+    assert.equal(mfA.battleId, mfB.battleId);
+    assert.equal(mfA.mode, '1v1');
+    assert.equal(mfA.clashRevealStartAt, mfB.clashRevealStartAt);
+    assert.equal(mfA.clashRevealDeadline, mfB.clashRevealDeadline);
+    assert.ok(mfA.yourProfile && mfA.opponent && mfA.stakes && mfA.advantage);
+
+    const battleId = String(mfA.battleId);
+    const cancelAttempt = processWsAction(db, pA.player_id, { action: 'sendAction', type: 'cancel_queue' }, 1200);
+    assert.equal(cancelAttempt.ok, false);
+    assert.ok(cancelAttempt.outbound.some((e) => e.event.type === 'error' && e.event.code === 'CANNOT_CANCEL_MATCHED'));
+
+    // Both players send ready -> shared battleStartAt via battle_start
+    const r1 = processWsAction(db, pA.player_id, { action: 'sendAction', type: 'ready', battleId }, 2000);
+    assert.equal(r1.ok, true);
+    const r2 = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'ready', battleId }, 2500);
+    const bsA = r2.outbound.find((e) => e.targetPlayerId === pA.player_id && e.event.type === 'battle_start')?.event;
+    const bsB = r2.outbound.find((e) => e.targetPlayerId === pB.player_id && e.event.type === 'battle_start')?.event;
+    assert.ok(bsA && bsB);
+    assert.equal(bsA.battleStartAt, bsB.battleStartAt);
+
+    // assign_slot single-slot alias works for first player
+    const ps = r2.outbound.find((e) => e.event.type === 'phase_start')?.event;
+    assert.ok(ps);
+    const firstId = String(ps.firstPlayerId);
+    const firstDuel = (firstId === pA.player_id ? mfA.duel : mfB.duel) as { playerHand: Array<{ id: string }> };
+    const firstCard = firstDuel.playerHand[0]?.id;
+    assert.ok(firstCard);
+    const singleAssign = processWsAction(
+      db,
+      firstId,
+      { action: 'sendAction', type: 'assign_slot', battleId, slot: 'WARRIOR', cardId: firstCard },
+      3000,
+    );
+    assert.equal(singleAssign.ok, true);
+    assert.ok(singleAssign.outbound.some((e) => e.event.type === 'opponent_move' && e.event.action === 'place' && e.event.slot === 'WARRIOR'));
+
+    // resync returns snapshot with unreadMailboxCount + pendingEvents
+    const resyncRes = processWsAction(db, pA.player_id, { action: 'sendAction', type: 'resync', battleId, lastEventVersion: 0 }, 3100);
+    const snap = resyncRes.outbound.find((e) => e.event.type === 'resync_snapshot')?.event;
+    assert.ok(snap);
+    assert.equal(snap.unreadMailboxCount, 1);
+    assert.ok(Array.isArray(snap.pendingEvents));
+
+    // mark_mail_read pushes unreadCount: 0
+    const mailRes = processWsAction(db, pA.player_id, { action: 'sendAction', type: 'mark_mail_read' }, 3200);
+    const mailPush = mailRes.outbound.find((e) => e.event.type === 'mailbox_push')?.event;
+    assert.ok(mailPush);
+    assert.equal(mailPush.unreadCount, 0);
+  });
+});
+
+test('Pauseable 5-retry disconnect backoff: pauses deadline, resumes on reconnect, and awards OPPONENT_DISCONNECTED win with zero winner supply loss on retry 5 failure', async () => {
+  const store = new ServerStore(null);
+  await store.runTransaction((db) => {
+    hydrateDbDefaults(db);
+    const pA = createInitialPlayerInDb(db, {
+      telegramId: '600001',
+      username: '@DiscA',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'da',
+      accountAgeDaysEstimate: 200,
+    });
+    const pB = createInitialPlayerInDb(db, {
+      telegramId: '600002',
+      username: '@DiscB',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'db',
+      accountAgeDaysEstimate: 200,
+    });
+
+    processWsAction(db, pA.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
+    const m = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
+    const battleId = m.battleId!;
+    handleWsTurnTimeout(db, battleId, 'CLASH_REVEAL', 1, 31000);
+
+    // First disconnect pauses deadline (remaining = 20_000ms) and schedules retry 1 (5s)
+    const d1 = handleWsDisconnectForPlayer(db, pA.player_id, 41000);
+    assert.equal(d1.scheduleReconnectRetries.length, 1);
+    assert.equal(d1.scheduleReconnectRetries[0]!.delayMs, 5000);
+    assert.equal(d1.outbound[0]!.event.paused, true);
+    assert.equal(d1.outbound[0]!.event.pausedRemainingMs, 20000);
+
+    // Reconnect restores paused deadline fairly
+    const r1 = handleWsReconnectForPlayer(db, pA.player_id, battleId, 48000);
+    assert.equal(r1.cancelReconnectRetryBattleIds[0], battleId);
+    assert.equal(r1.scheduleTurnTimer?.deadlineMs, 68000);
+    assert.ok(r1.outbound.some((e) => e.event.type === 'opponent_reconnected' && e.event.paused === false));
+
+    // Disconnect again and fail all 5 retries -> OPPONENT_DISCONNECTED forfeit win with zero supply loss for winner
+    const supplyBefore = new Map(Object.entries(db.global_cards).map(([k, v]) => [k, v.existingCount]));
+    handleWsDisconnectForPlayer(db, pA.player_id, 50000);
+    const c1 = handleWsReconnectRetryCheck(db, battleId, pA.player_id, 1, 55000);
+    assert.equal(c1.scheduleReconnectRetry?.attempt, 2);
+    assert.equal(c1.scheduleReconnectRetry?.delayMs, 8000);
+    const c2 = handleWsReconnectRetryCheck(db, battleId, pA.player_id, 2, 63000);
+    assert.equal(c2.scheduleReconnectRetry?.delayMs, 12000);
+    const c3 = handleWsReconnectRetryCheck(db, battleId, pA.player_id, 3, 75000);
+    assert.equal(c3.scheduleReconnectRetry?.delayMs, 15000);
+    const c4 = handleWsReconnectRetryCheck(db, battleId, pA.player_id, 4, 90000);
+    assert.equal(c4.scheduleReconnectRetry?.delayMs, 20000);
+
+    const c5 = handleWsReconnectRetryCheck(db, battleId, pA.player_id, 5, 110000);
+    const endB = c5.outbound.find((e) => e.targetPlayerId === pB.player_id && e.event.type === 'battle_end')?.event;
+    assert.ok(endB);
+    assert.equal(endB.reason, 'OPPONENT_DISCONNECTED');
+    assert.equal(endB.winnerId, pB.player_id);
+    assert.equal(endB.winnerNoSupplyLoss, true);
+
+    for (const [k, prevCount] of supplyBefore.entries()) {
+      assert.equal(db.global_cards[k]?.existingCount, prevCount, 'Winner supply must not decrement on opponent disconnect forfeit');
+    }
+  });
+});
+
+test('Live feed throttling (<=1/sec per type) and GET /realtime/events polling fallback', async () => {
+  const store = new ServerStore(null);
+  const token = await store.runTransaction((db) => {
+    hydrateDbDefaults(db);
+    const p = createInitialPlayerInDb(db, {
+      telegramId: '700001',
+      username: '@PollUser',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'pu',
+      accountAgeDaysEstimate: 200,
+    });
+    const ev1 = emitGlobalLiveFeed(db, 'rank_up', 'First rank up', {}, 10_000);
+    const ev2 = emitGlobalLiveFeed(db, 'rank_up', 'Throttled duplicate', {}, 10_500);
+    const ev3 = emitGlobalLiveFeed(db, 'rank_up', 'Allowed after 1s', {}, 11_100);
+    const evB1 = emitGlobalLiveFeed(db, 'admin_broadcast', 'Broadcast 1', {}, 11_150);
+    const evB2 = emitGlobalLiveFeed(db, 'admin_broadcast', 'Broadcast 2', {}, 11_200);
+    assert.ok(ev1);
+    assert.equal(ev2, null, 'Must throttle non-broadcast feed to <=1/sec per type');
+    assert.ok(ev3);
+    assert.ok(evB1 && evB2, 'Admin broadcasts must not be dropped');
+    return issueSessionToken({ playerId: p.player_id, telegramId: p.telegram_id });
+  });
+
+  const app = createServerApp(store);
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address() as { port: number };
+  try {
+    const res = await fetch(`http://127.0.0.1:${addr.port}/realtime/events?sinceVersion=0`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as { version: number; events: Array<{ type: string; message?: string }> };
+    assert.ok(body.version >= 4);
+    assert.ok(body.events.some((e) => e.type === 'live_feed' && e.message === 'First rank up'));
+    assert.ok(body.events.some((e) => e.type === 'admin_broadcast' && e.message === 'Broadcast 2'));
+    assert.equal(body.events.some((e) => e.message === 'Throttled duplicate'), false);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });

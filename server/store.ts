@@ -370,6 +370,19 @@ export interface DatabaseState {
   player_mailboxes: Record<string, MailboxNotification[]>;
   bots_registry: Record<string, BotProfileRecord>;
   skill_registry?: Record<string, DynamicSkillDef>;
+  realtime_version?: number;
+  realtime_events?: RealtimeEventRecord[];
+  live_feed_throttle?: Record<string, number>;
+}
+
+export interface RealtimeEventRecord {
+  eventId: string;
+  version: number;
+  channel: 'GLOBAL' | 'PERSONAL' | 'BATTLE';
+  targetPlayerId?: string;
+  battleId?: string;
+  event: Record<string, unknown>;
+  createdAt: number;
 }
 
 export function createDefaultSkillRegistry(): Record<string, DynamicSkillDef> {
@@ -494,6 +507,15 @@ export function hydrateDbDefaults(db: DatabaseState): DatabaseState {
   if (!db.skill_registry || typeof db.skill_registry !== 'object') {
     db.skill_registry = {};
   }
+  if (typeof db.realtime_version !== 'number' || !Number.isFinite(db.realtime_version)) {
+    db.realtime_version = 0;
+  }
+  if (!Array.isArray(db.realtime_events)) {
+    db.realtime_events = [];
+  }
+  if (!db.live_feed_throttle || typeof db.live_feed_throttle !== 'object') {
+    db.live_feed_throttle = {};
+  }
   // Safely strip any orphaned/removed default skill IDs from player records
   const activeSkillIds = new Set(Object.keys(db.skill_registry));
   for (const p of Object.values(db.players)) {
@@ -553,6 +575,105 @@ export function pickRankMatchedBot(
   return sorted[0] ?? null;
 }
 
+export type LiveFeedEventType =
+  | 'rank_up'
+  | 'rank_down'
+  | 'achievement_unlocked'
+  | 'rare_shadow_extraction'
+  | 'card_max_burned'
+  | 'upset_win'
+  | 'streak_milestone'
+  | 'new_card_released'
+  | 'supply_milestone'
+  | 'season_end_top50'
+  | 'ascension_trial_passed'
+  | 'god_promoted'
+  | 'admin_broadcast';
+
+type RealtimeLiveListener = (rec: RealtimeEventRecord) => void;
+const realtimeLiveListeners = new Set<RealtimeLiveListener>();
+
+export function subscribeRealtimeEvents(listener: RealtimeLiveListener): () => void {
+  realtimeLiveListeners.add(listener);
+  return () => {
+    realtimeLiveListeners.delete(listener);
+  };
+}
+
+export function appendRealtimeEvent(
+  db: DatabaseState,
+  channel: 'GLOBAL' | 'PERSONAL' | 'BATTLE',
+  event: Record<string, unknown>,
+  opts?: { targetPlayerId?: string; battleId?: string; nowMs?: number },
+): RealtimeEventRecord {
+  hydrateDbDefaults(db);
+  const nowMs = opts?.nowMs ?? Date.now();
+  const version = (db.realtime_version ?? 0) + 1;
+  db.realtime_version = version;
+  const eventId = `ev-${version}-${crypto.randomBytes(3).toString('hex')}`;
+  const enrichedEvent: Record<string, unknown> = {
+    ...event,
+    eventId,
+    eventVersion: version,
+    serverNowMs: nowMs,
+  };
+  const rec: RealtimeEventRecord = {
+    eventId,
+    version,
+    channel,
+    ...(opts?.targetPlayerId ? { targetPlayerId: opts.targetPlayerId } : {}),
+    ...(opts?.battleId ? { battleId: opts.battleId } : {}),
+    event: enrichedEvent,
+    createdAt: nowMs,
+  };
+  const list = db.realtime_events ?? [];
+  list.push(rec);
+  if (list.length > 500) {
+    list.splice(0, list.length - 500);
+  }
+  db.realtime_events = list;
+  for (const listener of realtimeLiveListeners) {
+    try {
+      listener(rec);
+    } catch {
+      // Never break transactional DB commits due to live listener errors
+    }
+  }
+  return rec;
+}
+
+/**
+ * Throttled/coalesced global live feed emitter (<= 1 event per second per feedType).
+ */
+export function emitGlobalLiveFeed(
+  db: DatabaseState,
+  feedType: LiveFeedEventType,
+  message: string,
+  meta?: Record<string, unknown>,
+  nowMs = Date.now(),
+): RealtimeEventRecord | null {
+  hydrateDbDefaults(db);
+  const throttle = db.live_feed_throttle ?? (db.live_feed_throttle = {});
+  const lastAt = throttle[feedType] ?? 0;
+  if (feedType !== 'admin_broadcast' && nowMs - lastAt < 1_000) {
+    return null;
+  }
+  throttle[feedType] = nowMs;
+  const evType = feedType === 'admin_broadcast' ? 'admin_broadcast' : 'live_feed';
+  return appendRealtimeEvent(
+    db,
+    'GLOBAL',
+    {
+      type: evType,
+      feedType,
+      message,
+      ...(meta ? { meta } : {}),
+      timestamp: new Date(nowMs).toISOString(),
+    },
+    { nowMs },
+  );
+}
+
 export function pushPlayerMailboxNotification(
   db: DatabaseState,
   playerId: string,
@@ -577,6 +698,23 @@ export function pushPlayerMailboxNotification(
   const list = db.player_mailboxes[playerId] ?? [];
   list.unshift(entry);
   db.player_mailboxes[playerId] = list.slice(0, 50);
+  const unreadCount = db.player_mailboxes[playerId]!.filter((m) => !m.read).length;
+  appendRealtimeEvent(
+    db,
+    'PERSONAL',
+    {
+      type: 'mailbox_push',
+      unreadCount,
+      latestSummary: {
+        id: entry.id,
+        category: entry.category,
+        title: entry.title,
+        message: entry.message,
+        created_at: entry.created_at,
+      },
+    },
+    { targetPlayerId: playerId },
+  );
   return entry;
 }
 
@@ -681,6 +819,9 @@ export function createEmptyDb(preserveAuditLogs: AdminAuditLogRecord[] = [], pre
     player_mailboxes: {},
     bots_registry: createDefaultBotsRegistry(globalCards),
     skill_registry: createDefaultSkillRegistry(),
+    realtime_version: 0,
+    realtime_events: [],
+    live_feed_throttle: {},
   };
 }
 

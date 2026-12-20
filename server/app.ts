@@ -131,11 +131,13 @@ import {
 import {
   appendAdminAuditLog,
   appendLedgerEntry,
+  appendRealtimeEvent,
   applyStoreUnlockToPlayerRecord,
   buildAiOpponentPoolForRank,
   buildPlayerStoreCatalog,
   buildServerSRankLeaderboard,
   createInitialPlayerInDb,
+  emitGlobalLiveFeed,
   ensureStoreConfig,
   getActiveScenarioForPlayer,
   getPlayerCombinedDeck,
@@ -158,6 +160,7 @@ import {
   handleTelegramWebhookUpdate,
   type TelegramWebhookUpdate,
 } from './telegramBot.ts';
+import { buildWsBattleSnapshotForPlayer } from './wsCore.ts';
 
 interface AuthenticatedContext {
   playerId: string;
@@ -556,6 +559,69 @@ export function createServerApp(store = new ServerStore()): express.Express {
       storage: 'transactional-server-store',
     });
   });
+
+  /* ------------------------------------------------------------------ */
+  /* 0. REALTIME POLLING FALLBACK (ACTIVE ONLY WHEN WS IS UNHEALTHY)    */
+  /* ------------------------------------------------------------------ */
+  const handleRealtimeEventsPoll = async (req: AuthedRequest, res: Response) => {
+    const playerId = req.authCtx!.playerId;
+    const rawSince = Number(req.query.sinceVersion ?? 0);
+    const sinceVersion = Number.isFinite(rawSince) && rawSince >= 0 ? Math.floor(rawSince) : 0;
+    const battleId = typeof req.query.battleId === 'string' && isValidIdString(req.query.battleId)
+      ? req.query.battleId
+      : undefined;
+
+    const payload = await store.readOnly((db) => {
+      hydrateDbDefaults(db);
+      const currentVersion = db.realtime_version ?? 0;
+      const allEvents = db.realtime_events ?? [];
+      const oldestVersion = allEvents.length > 0 ? allEvents[0]!.version : currentVersion;
+      const versionMismatch = sinceVersion > currentVersion || (sinceVersion > 0 && sinceVersion < oldestVersion - 1);
+
+      const events = allEvents
+        .filter((ev) => {
+          if (ev.version <= sinceVersion) return false;
+          if (ev.channel === 'GLOBAL') return true;
+          if (ev.channel === 'PERSONAL') return ev.targetPlayerId === playerId;
+          if (ev.channel === 'BATTLE') return Boolean(battleId && ev.battleId === battleId);
+          return false;
+        })
+        .slice(-50)
+        .map((ev) => ev.event);
+
+      const activeBattle =
+        battleId && db.battles[battleId]?.player_ids.includes(playerId)
+          ? db.battles[battleId]
+          : Object.values(db.battles).find(
+              (b) => b.status !== 'FINISHED' && b.status !== 'CANCELLED' && b.player_ids.includes(playerId),
+            );
+
+      const snapshot =
+        versionMismatch || activeBattle
+          ? activeBattle
+            ? buildWsBattleSnapshotForPlayer(db, activeBattle, playerId, Date.now())
+            : {
+                type: 'resync_snapshot',
+                eventVersion: currentVersion,
+                player: toClientPlayerState(db, playerId),
+                unreadMailboxCount: (db.player_mailboxes?.[playerId] ?? []).filter((m) => !m.read).length,
+                serverNowMs: Date.now(),
+              }
+          : undefined;
+
+      return {
+        version: currentVersion,
+        versionMismatch,
+        events,
+        ...(snapshot ? { snapshot } : {}),
+      };
+    });
+
+    res.json(payload);
+  };
+
+  app.get('/realtime/events', requireAuth, handleRealtimeEventsPoll);
+  app.get('/api/realtime/events', requireAuth, handleRealtimeEventsPoll);
 
   /* ------------------------------------------------------------------ */
   /* 1. SECURE TELEGRAM AUTH                                            */
@@ -1230,6 +1296,14 @@ export function createServerApp(store = new ServerStore()): express.Express {
           });
         } else if (battle.is_final_trial) {
           nextPlayerState = completeFinalTrial(clientPlayer, won);
+          if (won) {
+            emitGlobalLiveFeed(
+              db,
+              'ascension_trial_passed',
+              `${player.username} passed the Final Ascension Trial!`,
+              { playerId, rank: nextPlayerState.rank },
+            );
+          }
         } else {
           const scenarioBonusCores = battle.from_scenario && won && activeScenarioRecord ? activeScenarioRecord.rewards.cores : 0;
           const scenarioBonusRp = battle.from_scenario && won && activeScenarioRecord ? activeScenarioRecord.rewards.rp : 0;
@@ -1266,6 +1340,12 @@ export function createServerApp(store = new ServerStore()): express.Express {
           );
           if (!hasShadowAlready) {
             nextPlayerState = extractAndEquipShadow(nextPlayerState, sim.finalState.extractedShadow);
+            emitGlobalLiveFeed(
+              db,
+              'rare_shadow_extraction',
+              `${player.username} extracted Shadow ${sim.finalState.extractedShadow.name}!`,
+              { playerId, cardName: sim.finalState.extractedShadow.name, rarity: sim.finalState.extractedShadow.rarity },
+            );
           }
         }
 
@@ -1687,7 +1767,26 @@ export function createServerApp(store = new ServerStore()): express.Express {
           const cur = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
           gc.existingCount = Math.max(0, cur - 1);
           gc.updated_at = nowBurnIso;
+          appendRealtimeEvent(db, 'GLOBAL', {
+            type: 'supply_updated',
+            templateId: srcId,
+            existing: gc.existingCount,
+            max: gc.maxSupply ?? null,
+          });
+          if (gc.existingCount === 0) {
+            emitGlobalLiveFeed(db, 'supply_milestone', `${gc.name} supply hit 0 remaining!`, {
+              templateId: srcId,
+              existing: 0,
+              max: gc.maxSupply ?? null,
+            });
+          }
         }
+      }
+      if ((multiRes.updatedCard.upgradeLevel ?? 0) >= 5) {
+        emitGlobalLiveFeed(db, 'card_max_burned', `${player.username} max-burned ${multiRes.updatedCard.name}!`, {
+          playerId,
+          cardName: multiRes.updatedCard.name,
+        });
       }
       // Double-enforce permanent destruction of burned fuel IDs across inventory, shadows, and deck slots
       db.cards_inventory[playerId] = (db.cards_inventory[playerId] ?? []).filter(

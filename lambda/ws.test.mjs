@@ -23,12 +23,16 @@ function makeInMemoryWsRepo() {
   const sent = [];
   const queue = new Map();
   const battles = new Map();
+  let pingDbWrites = 0;
 
   return {
     connections,
     sent,
     queue,
     battles,
+    get pingDbWrites() {
+      return pingDbWrites;
+    },
     async putConnection(rec) {
       connections.set(rec.connectionId, { ...rec });
     },
@@ -36,6 +40,7 @@ function makeInMemoryWsRepo() {
       return connections.get(id) ?? null;
     },
     async touchConnectionPing(id, ts) {
+      pingDbWrites += 1;
       const c = connections.get(id);
       if (c) c.lastPingAt = ts;
     },
@@ -98,9 +103,10 @@ test('AWS WebSocket Lambdas: $connect, sendAction (ping, join_queue, match_found
   assert.equal((await connectHandler({ requestContext: rcA, queryStringParameters: { token: tokA } })).statusCode, 200);
   assert.equal((await connectHandler({ requestContext: rcB, queryStringParameters: { token: tokB } })).statusCode, 200);
 
-  // Ping/pong
+  // Ping/pong (ZERO DB writes)
   assert.equal((await sendHandler({ requestContext: rcA, body: JSON.stringify({ action: 'ping', t0: 55 }) })).statusCode, 200);
   assert.ok(wsRepo.sent.some((s) => s.connectionId === 'conn-a' && s.payload.type === 'pong' && s.payload.t0 === 55));
+  assert.equal(wsRepo.pingDbWrites, 0, 'Lambda ping/pong must perform zero DB writes');
 
   // Matchmaking across two connections
   await sendHandler({ requestContext: rcA, body: JSON.stringify({ action: 'sendAction', type: 'join_queue', mode: '1v1' }) });
@@ -152,7 +158,23 @@ test('AWS WebSocket Lambdas: $connect, sendAction (ping, join_queue, match_found
   });
   assert.ok(wsRepo.sent.some((s) => s.payload.type === 'clash_resolved'));
 
-  // Disconnect notifies opponent
+  // Resync and mark_mail_read actions work through Lambda sendAction
+  assert.equal((await sendHandler({ requestContext: rcA, body: JSON.stringify({ action: 'sendAction', type: 'resync', battleId, lastEventVersion: 0 }) })).statusCode, 200);
+  assert.ok(wsRepo.sent.some((s) => s.connectionId === 'conn-a' && s.payload.type === 'resync_snapshot'));
+  assert.equal((await sendHandler({ requestContext: rcA, body: JSON.stringify({ action: 'sendAction', type: 'mark_mail_read' }) })).statusCode, 200);
+  assert.ok(wsRepo.sent.some((s) => s.connectionId === 'conn-a' && s.payload.type === 'mailbox_push'));
+
+  // Disconnect notifies opponent with pauseable 5-retry backoff
   await disconnectHandler({ requestContext: rcA });
-  assert.ok(wsRepo.sent.some((s) => s.connectionId === 'conn-b' && s.payload.type === 'opponent_disconnected' && s.payload.graceMs === 20000));
+  assert.ok(
+    wsRepo.sent.some(
+      (s) =>
+        s.connectionId === 'conn-b' &&
+        s.payload.type === 'opponent_disconnected' &&
+        s.payload.graceMs === 60000 &&
+        s.payload.reconnectAttempt === 1 &&
+        s.payload.maxRetries === 5 &&
+        s.payload.paused === true,
+    ),
+  );
 });
