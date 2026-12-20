@@ -19,7 +19,6 @@ import {
   AuraRingEmblemIcon,
   CheckRuneIcon,
   CloseRuneIcon,
-  CrimsonGateSigil,
   HeroRankCrestSvg,
   PlayerMascotPortraitSvg,
   ShadowDeckEmblem,
@@ -38,35 +37,82 @@ interface StoreViewProps {
 
 type StoreFilter = 'all' | 'art' | 'cosmetics';
 
+const EmotePackMedallionSvg: React.FC<{ className?: string }> = ({ className = 'w-9 h-9' }) => (
+  <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
+    <defs>
+      <linearGradient id="emoteMaskGold" x1="6" y1="5" x2="30" y2="31" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFF5D6" />
+        <stop offset="0.52" stopColor="#FFD479" />
+        <stop offset="100%" stopColor="#F26B7A" />
+      </linearGradient>
+    </defs>
+    <circle cx="18" cy="18" r="13.5" fill="url(#emoteMaskGold)" stroke="#141117" strokeWidth="2.4" />
+    <ellipse cx="13.2" cy="15.2" rx="2" ry="2.5" fill="#1A1120" />
+    <ellipse cx="22.8" cy="15.2" rx="2" ry="2.5" fill="#1A1120" />
+    <circle cx="12.6" cy="14.3" r="0.8" fill="#FFFDF8" />
+    <circle cx="22.2" cy="14.3" r="0.8" fill="#FFFDF8" />
+    <path d="M12.2 21.4C13.8 24.4 22.2 24.4 23.8 21.4" stroke="#1A1120" strokeWidth="2.4" strokeLinecap="round" />
+    <path d="M27.5 6.5L28.7 9.5L31.7 10.7L28.7 11.9L27.5 14.9L26.3 11.9L23.3 10.7L26.3 9.5L27.5 6.5Z" fill="#FFFDF8" stroke="#141117" strokeWidth="1.2" strokeLinejoin="round" />
+  </svg>
+);
+
 const StoreItemArtwork: React.FC<{ itemId: StoreItemId; owned: boolean }> = ({
   itemId,
   owned,
 }) => {
   if (itemId === 'living-card-art') {
     return (
-      <PlayerMascotPortraitSvg
-        rank="S"
-        living={true}
-        className="w-12 h-12 shrink-0"
-      />
+      <div
+        className="w-13 h-13 rounded-[16px] border border-[#2BE0C8]/55 flex items-center justify-center shrink-0 overflow-hidden"
+        style={{
+          background: 'radial-gradient(circle at 50% 30%, rgba(43, 224, 200, 0.28), #1C262B 78%)',
+          boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.24), 0 3px 0 rgba(10,6,14,0.65)',
+        }}
+      >
+        <PlayerMascotPortraitSvg rank="S" living={true} className="w-11 h-11 shrink-0" />
+      </div>
     );
   }
   if (itemId === 'elite-aura') {
-    return <AuraRingEmblemIcon unlocked={true} className="w-12 h-12 shrink-0" />;
+    return (
+      <div
+        className="w-13 h-13 rounded-[16px] border border-[#F5B94A]/55 flex items-center justify-center shrink-0"
+        style={{
+          background: 'radial-gradient(circle at 50% 30%, rgba(245, 185, 74, 0.3), #2B2032 78%)',
+          boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.26), 0 3px 0 rgba(10,6,14,0.65)',
+        }}
+      >
+        <AuraRingEmblemIcon unlocked={true} className="w-10 h-10 shrink-0" />
+      </div>
+    );
   }
   if (itemId === 'extra-emotes') {
     return (
-      <div className="w-12 h-12 rounded-2xl bg-[#16121A] border border-white/12 flex items-center justify-center shrink-0">
-        <CrimsonGateSigil className="w-8 h-8" />
+      <div
+        className="w-13 h-13 rounded-[16px] border border-[#FF8FA3]/55 flex items-center justify-center shrink-0"
+        style={{
+          background: 'radial-gradient(circle at 50% 30%, rgba(255, 143, 163, 0.3), #341E2F 78%)',
+          boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.26), 0 3px 0 rgba(10,6,14,0.65)',
+        }}
+      >
+        <EmotePackMedallionSvg className="w-9 h-9" />
       </div>
     );
   }
   return (
-    <HeroRankCrestSvg
-      rank={owned ? 'ASCENDED' : 'S'}
-      eliteAura={true}
-      className="w-12 h-12 shrink-0"
-    />
+    <div
+      className="w-13 h-13 rounded-[16px] border border-[#FFD479]/55 flex items-center justify-center shrink-0"
+      style={{
+        background: 'radial-gradient(circle at 50% 30%, rgba(255, 212, 121, 0.28), #2B2036 78%)',
+        boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.26), 0 3px 0 rgba(10,6,14,0.65)',
+      }}
+    >
+      <HeroRankCrestSvg
+        rank={owned ? 'ASCENDED' : 'S'}
+        eliteAura={true}
+        className="w-10 h-10 shrink-0"
+      />
+    </div>
   );
 };
 
@@ -225,33 +271,35 @@ export const StoreView: React.FC<StoreViewProps> = ({
       aria-modal="true"
       aria-label="Store"
       data-testid="store-screen"
-      className="realm-royal-treasury rpg-contain absolute inset-0 z-40 pb-[66px] flex flex-col overflow-hidden animate-window-enter"
+      className="realm-royal-treasury rpg-contain absolute inset-0 z-40 pb-[76px] flex flex-col overflow-hidden animate-sheet-spring"
     >
       {/* Top Apple Collectible Store Header */}
       <header
         data-fall-panel="true"
-        className="shrink-0 mx-3 mt-2.5 apple-card rounded-[24px] px-3.5 py-2.5 flex items-center justify-between gap-2"
+        className="shrink-0 mx-3 mt-2.5 apple-card rounded-[24px] px-3.5 py-3 flex items-center justify-between gap-2.5"
       >
-        <div className="flex items-center gap-2 min-w-0 flex-1">
-          <TelegramStarCoinIcon className="w-6.5 h-6.5 shrink-0" />
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <span className="w-9 h-9 rounded-[12px] bg-[#3A2B18] border border-[#F5B94A]/45 flex items-center justify-center shrink-0">
+            <TelegramStarCoinIcon className="w-6 h-6 shrink-0" />
+          </span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-[20px] font-extrabold tracking-tight text-[#FFF6E9] leading-none truncate">
+            <h1 className="text-[26px] font-bold tracking-tight text-[#FFF6E9] leading-none">
               Store
             </h1>
-            <p className="text-[10.5px] font-semibold text-[#F5B94A] truncate mt-0.5">
+            <p className="text-[11px] font-medium text-[#FFD479]/85 truncate mt-1">
               Telegram Stars · Zero Pay-to-Win
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             data-testid="store-open-deck-btn"
             onClick={() => onOpenWindow({ type: 'deck' })}
-            className="rounded-full px-2.5 py-1.5 bg-[#16121A] border border-white/12 flex items-center gap-1 text-[11px] font-bold text-[#FFF6E9] cursor-pointer active:scale-95 transition-transform whitespace-nowrap"
+            className="apple-btn-press apple-pill min-h-[32px] rounded-full px-3 bg-[#16121A] border border-white/14 gap-1.5 text-[11px] font-bold text-[#FFF6E9] cursor-pointer"
           >
-            <ShadowDeckEmblem className="w-3.5 h-3.5 shrink-0" />
+            <ShadowDeckEmblem className="w-4 h-4 shrink-0" />
             <span className="tabular-nums">Deck {equippedCount}/5</span>
           </button>
 
@@ -259,16 +307,16 @@ export const StoreView: React.FC<StoreViewProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Store"
-            className="w-8.5 h-8.5 rounded-full bg-[#16121A] border border-white/12 flex items-center justify-center cursor-pointer active:scale-90 transition-transform shrink-0"
+            className="apple-btn-press w-8 h-8 rounded-full bg-[#16121A] border border-white/14 flex items-center justify-center cursor-pointer shrink-0"
           >
-            <CloseRuneIcon className="w-4 h-4" />
+            <CloseRuneIcon className="w-5 h-5" />
           </button>
         </div>
       </header>
 
-      {/* Segmented Category Filter + Living Pass Expiry Status */}
-      <div data-fall-panel="true" className="mx-3 mt-2 shrink-0 flex flex-wrap items-center justify-between gap-1.5">
-        <div className="inline-flex items-center rounded-full bg-[#16121A]/90 border border-white/10 p-1 gap-0.5 max-w-full">
+      {/* Segmented Filter Tabs + Living Pass Expiry */}
+      <div data-fall-panel="true" className="mx-3 mt-2.5 shrink-0 flex items-center justify-between gap-2">
+        <div className="grid grid-cols-3 rounded-full bg-[#16121A] border border-white/12 p-1 gap-1 flex-1 min-w-0">
           {[
             { id: 'all' as const, label: 'Featured' },
             { id: 'art' as const, label: 'Art & Aura' },
@@ -280,10 +328,10 @@ export const StoreView: React.FC<StoreViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setFilter(tab.id)}
-                className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`apple-btn-press min-h-[30px] rounded-full px-2 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap leading-none flex items-center justify-center ${
                   active
                     ? 'bg-[#F5B94A] text-[#1A1104]'
-                    : 'text-white/60 hover:text-white'
+                    : 'text-white/65 hover:text-white'
                 }`}
               >
                 {tab.label}
@@ -295,32 +343,43 @@ export const StoreView: React.FC<StoreViewProps> = ({
         {isLivingCardArtActive(player) && (
           <span
             data-testid="store-living-art-expiry"
-            className="rounded-full px-2 py-0.5 bg-[#2BE07A]/20 border border-[#2BE07A]/55 text-[9.5px] font-bold text-[#2BE07A] whitespace-nowrap"
+            className="apple-pill min-h-[28px] rounded-full px-2.5 bg-[#143728] border border-[#2BD37F]/55 text-[10px] font-bold text-[#5BF0A4] shrink-0"
           >
             {formatLivingArtExpiry(player.livingCardArtExpiresAt).label}
           </span>
         )}
       </div>
 
-      {/* Hero Living Card Art Pass Showcase Banner */}
+      {/* Hero Living Card Art Pass Showcase Banner with Warm Pedestal */}
       {player.deck[0] && (
         <div
           data-fall-panel="true"
           data-testid="store-art-preview"
-          className="mx-3 mt-2 shrink-0 apple-card rounded-[24px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 overflow-hidden"
+          className="mx-3 mt-2.5 shrink-0 apple-card rounded-[24px] p-4 flex items-center justify-between gap-3.5 overflow-hidden"
+          style={{
+            backgroundImage:
+              'radial-gradient(ellipse 64% 92% at 86% 52%, rgba(245, 185, 74, 0.2), transparent 72%), linear-gradient(166deg, rgba(44, 34, 52, 0.96) 0%, rgba(25, 20, 31, 0.98) 100%)',
+          }}
         >
-          <div className="min-w-0 flex-1">
-            <span className="inline-block rounded-full px-2 py-0.5 bg-[#F5B94A]/18 text-[9.5px] font-bold uppercase tracking-wide text-[#F5B94A]">
-              Living Card Art Preview
+          <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+            <span className="apple-pill self-start min-h-[24px] rounded-full px-2.5 bg-[#F5B94A]/18 border border-[#F5B94A]/40 text-[10px] font-bold uppercase tracking-wide text-[#FFD479]">
+              Featured Preview
             </span>
-            <p className="text-[15px] font-extrabold text-[#FFF6E9] leading-tight truncate mt-1">
+            <p className="text-[16px] font-semibold text-[#FFF6E9] leading-snug line-clamp-2">
               {player.deck[0].name}
             </p>
-            <p className="text-[11.5px] font-medium text-white/60 leading-snug mt-0.5 line-clamp-2">
-              Crisp 2D illustrated cards with breathing animation, blinking eyes &amp; aura.
+            <p className="text-[12px] font-medium text-white/60 leading-snug line-clamp-2">
+              Illustrated cards with breathing motion, blinking eyes &amp; warm aura.
             </p>
           </div>
-          <div className="shrink-0">
+          <div
+            className="shrink-0 relative rounded-[20px] px-3 pt-2.5 pb-3 flex items-center justify-center border border-[#F5B94A]/32"
+            style={{
+              background:
+                'radial-gradient(ellipse 80% 70% at 50% 62%, rgba(245, 185, 74, 0.24), rgba(20, 15, 26, 0.9) 78%)',
+              boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.18), 0 6px 0 rgba(10,6,14,0.58)',
+            }}
+          >
             <RpgCard
               cardId={player.deck[0].id}
               name={player.deck[0].name}
@@ -347,7 +406,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
       <div
         data-scrollable="true"
         data-fall-panel="true"
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3 py-2 flex flex-col gap-2.5"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3 pt-2.5 pb-6 flex flex-col gap-3"
       >
         {visibleItems.map((item) => {
           const owned = Boolean(item.owned || isStoreItemOwned(player, item.id));
@@ -356,99 +415,107 @@ export const StoreView: React.FC<StoreViewProps> = ({
           const isPriceless = !owned && (Boolean(item.isPriceless) || (stars === 0 && !item.isGiftedFree));
           const isFreeGift = !owned && Boolean(item.isGiftedFree);
           const isBusy = busyItemId === item.id;
+          const isLivingPassOwned = owned && item.id === 'living-card-art';
 
           return (
             <div
               key={item.id}
               data-testid={`store-item-${item.id}`}
-              className="apple-card rounded-[24px] p-3 flex items-center justify-between gap-2.5 overflow-hidden"
+              className="apple-card shrink-0 rounded-[24px] p-3.5 flex flex-col gap-2.5 overflow-hidden"
               style={
                 item.id === 'living-card-art'
                   ? {
                       backgroundImage:
-                        'radial-gradient(circle at 12% 14%, rgba(245, 185, 74, 0.18), transparent 56%), linear-gradient(172deg, rgba(44, 34, 48, 0.94) 0%, rgba(26, 22, 31, 0.94) 100%)',
+                        'radial-gradient(circle at 12% 14%, rgba(245, 185, 74, 0.18), transparent 56%), linear-gradient(172deg, rgba(44, 34, 48, 0.96) 0%, rgba(26, 22, 31, 0.96) 100%)',
                     }
                   : undefined
               }
             >
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <StoreItemArtwork itemId={item.id} owned={owned} />
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <StoreItemArtwork itemId={item.id} owned={owned} />
 
-                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                  <div className="flex items-center gap-1 flex-wrap min-w-0">
-                    <h2 className="text-[14px] font-extrabold text-[#FFF6E9] leading-tight truncate max-w-full">
+                  <div className="min-w-0 flex-1 flex flex-col gap-1">
+                    <h2 className="text-[15px] font-semibold text-[#FFF6E9] leading-snug line-clamp-2">
                       {item.title}
                     </h2>
-                    {isFreeGift ? (
-                      <span className="rounded-full px-1.5 py-[1px] bg-[#FF5C7A] text-[9.5px] font-extrabold text-white whitespace-nowrap shrink-0">
-                        Gifted · Free
-                      </span>
-                    ) : isPriceless ? (
-                      <span className="rounded-full px-1.5 py-[1px] bg-[#2BE07A] text-[9.5px] font-extrabold text-[#0B2014] whitespace-nowrap shrink-0">
-                        Priceless
-                      </span>
-                    ) : item.badge ? (
-                      <span className="rounded-full px-1.5 py-[1px] bg-[#16121A] border border-[#F5B94A]/45 text-[9.5px] font-bold text-[#F5B94A] whitespace-nowrap shrink-0">
-                        {item.badge}
-                      </span>
-                    ) : null}
+                    <div className="flex items-baseline flex-wrap gap-1.5">
+                      {isFreeGift ? (
+                        <span className="inline-flex items-center min-h-[22px] rounded-full px-2 bg-[#FF5C7A] text-[10px] font-bold text-white whitespace-nowrap leading-none">
+                          Gifted · Free
+                        </span>
+                      ) : isPriceless ? (
+                        <span className="inline-flex items-center min-h-[22px] rounded-full px-2 bg-[#2BD37F] text-[10px] font-bold text-[#092115] whitespace-nowrap leading-none">
+                          Priceless
+                        </span>
+                      ) : item.badge ? (
+                        <span className="inline-flex items-center min-h-[22px] rounded-full px-2 bg-[#16121A] border border-[#F5B94A]/50 text-[10px] font-bold text-[#FFD479] whitespace-nowrap leading-none">
+                          {item.badge}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-[12px] font-medium text-white/60 leading-snug line-clamp-2">
+                      {item.subtitle}
+                    </p>
                   </div>
-                  <p className="text-[11.5px] font-medium text-white/60 leading-snug line-clamp-2">
-                    {item.subtitle}
-                  </p>
                 </div>
-              </div>
 
-              <div className="shrink-0 max-w-[116px] flex flex-col items-end gap-1">
-                {owned && item.id === 'living-card-art' ? (
-                  <>
-                    <span
-                      data-testid={`store-owned-${item.id}`}
-                      className="rounded-full px-2 py-0.5 flex items-center gap-1 text-[9.5px] font-bold border bg-[#2BE07A]/18 border-[#2BE07A]/55 text-[#2BE07A] whitespace-nowrap"
-                    >
-                      <CheckRuneIcon className="w-2.5 h-2.5 text-[#2BE07A] shrink-0" />
-                      <span>{formatLivingArtExpiry(item.expiresAt ?? player.livingCardArtExpiresAt).label}</span>
-                    </span>
-                    <button
-                      type="button"
-                      data-testid={`store-renew-${item.id}`}
-                      disabled={Boolean(busyItemId)}
-                      onClick={() => handlePurchase(item, true)}
-                      className="apple-cta-green rounded-full px-2.5 py-1 flex items-center gap-1 text-[10.5px] font-extrabold cursor-pointer active:scale-95 transition-transform disabled:opacity-50 whitespace-nowrap"
-                    >
-                      <TelegramStarCoinIcon className="w-3.5 h-3.5 shrink-0" />
-                      <span className="tabular-nums">{isBusy ? '...' : `Renew ${stars} ★`}</span>
-                    </button>
-                  </>
-                ) : owned ? (
-                  <span
-                    data-testid={`store-owned-${item.id}`}
-                    className={`rounded-full px-2.5 py-1 flex items-center gap-1 text-[10.5px] font-extrabold border whitespace-nowrap ${
-                      gifted
-                        ? 'bg-[#FF5C7A]/20 border-[#FF5C7A]/60 text-[#FF8FA3]'
-                        : 'bg-[#2BE07A]/20 border-[#2BE07A]/60 text-[#2BE07A]'
-                    }`}
-                  >
-                    <CheckRuneIcon className={`w-3 h-3 shrink-0 ${gifted ? 'text-[#FF8FA3]' : 'text-[#2BE07A]'}`} />
-                    <span>{gifted ? 'Gifted' : 'Owned'}</span>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid={`store-buy-${item.id}`}
-                    disabled={Boolean(busyItemId)}
-                    onClick={() => handlePurchase(item)}
-                    className={`rounded-full px-3 py-1.5 flex items-center gap-1 text-[11px] font-extrabold cursor-pointer active:scale-95 transition-transform disabled:opacity-50 whitespace-nowrap ${
-                      isFreeGift || isPriceless ? 'apple-cta-green' : 'df-scenario-slab'
-                    }`}
-                  >
-                    <TelegramStarCoinIcon className="w-3.5 h-3.5 shrink-0" />
-                    <span className="tabular-nums">
-                      {isBusy ? '...' : isPriceless ? 'Claim' : isFreeGift ? 'Claim Free' : item.id === 'living-card-art' ? `${stars} ★ / 30d` : `${stars} ★`}
-                    </span>
-                  </button>
+                {!isLivingPassOwned && (
+                  <div className="shrink-0 self-center">
+                    {owned ? (
+                      <span
+                        data-testid={`store-owned-${item.id}`}
+                        className={`apple-pill animate-check-pop min-h-[32px] rounded-full px-3 gap-1.5 text-[11px] font-bold border ${
+                          gifted
+                            ? 'bg-[#FF5C7A]/20 border-[#FF5C7A]/60 text-[#FF8FA3]'
+                            : 'bg-[#143728] border-[#2BD37F]/60 text-[#5BF0A4]'
+                        }`}
+                      >
+                        <CheckRuneIcon className={`w-3.5 h-3.5 shrink-0 ${gifted ? 'text-[#FF8FA3]' : 'text-[#5BF0A4]'}`} />
+                        <span>{gifted ? 'Gifted' : 'Owned'}</span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        data-testid={`store-buy-${item.id}`}
+                        disabled={Boolean(busyItemId)}
+                        onClick={() => handlePurchase(item)}
+                        className={`apple-btn-press min-h-[36px] rounded-full px-3.5 inline-flex items-center justify-center gap-1.5 text-[12px] font-extrabold cursor-pointer disabled:opacity-50 whitespace-nowrap leading-none ${
+                          isFreeGift || isPriceless ? 'apple-cta-green' : 'df-scenario-slab'
+                        }`}
+                      >
+                        <TelegramStarCoinIcon className="w-4 h-4 shrink-0" />
+                        <span className="tabular-nums">
+                          {isBusy ? '...' : isPriceless ? 'Claim' : isFreeGift ? 'Claim Free' : item.id === 'living-card-art' ? `${stars} ★ / 30d` : `${stars} ★`}
+                        </span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
+
+              {/* Dedicated uncluttered footer row when Living Card Art Pass is active */}
+              {isLivingPassOwned && (
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+                  <span
+                    data-testid={`store-owned-${item.id}`}
+                    className="apple-pill animate-check-pop min-h-[30px] rounded-full px-3 gap-1.5 text-[11px] font-bold border bg-[#143728] border-[#2BD37F]/55 text-[#5BF0A4]"
+                  >
+                    <CheckRuneIcon className="w-3.5 h-3.5 text-[#5BF0A4] shrink-0" />
+                    <span>{formatLivingArtExpiry(item.expiresAt ?? player.livingCardArtExpiresAt).label}</span>
+                  </span>
+                  <button
+                    type="button"
+                    data-testid={`store-renew-${item.id}`}
+                    disabled={Boolean(busyItemId)}
+                    onClick={() => handlePurchase(item, true)}
+                    className="apple-cta-green min-h-[34px] rounded-full px-3.5 inline-flex items-center justify-center gap-1.5 text-[12px] font-extrabold cursor-pointer disabled:opacity-50 whitespace-nowrap leading-none"
+                  >
+                    <TelegramStarCoinIcon className="w-4 h-4 shrink-0" />
+                    <span className="tabular-nums">{isBusy ? '...' : `Renew ${stars} ★`}</span>
+                  </button>
+                </div>
+              )}
             </div>
           );
         })}

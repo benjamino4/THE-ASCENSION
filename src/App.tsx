@@ -62,7 +62,6 @@ import {
   type NoticeInput,
   type StackedToastEntry,
 } from './components/StackedToastHost';
-import { LatencyPill } from './components/LatencyPill';
 import { LiveFeedPanel, type LiveFeedItem } from './components/LiveFeedPanel';
 import { wsClient } from './wsClient';
 
@@ -742,97 +741,146 @@ export default function App() {
                 fallingDash ? 'animate-dash-fall-1 pointer-events-none' : ''
               }`}
             >
-              <div className="df-capsule rounded-[26px] px-3 py-2 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  data-testid="hud-profile-btn"
-                  onClick={() => navigateToWindow({ type: 'status' })}
-                  aria-label="Open Status Window"
-                  className="flex flex-1 items-center gap-2.5 min-w-0 text-left cursor-pointer group"
-                >
-                  {(() => {
-                    const hudAvatar = sanitizeTelegramPhotoUrl(player.avatarUrl) ?? getTelegramPhotoUrl();
-                    return (
-                      <div className="relative w-10 h-10 shrink-0">
-                        <div className="w-10 h-10 rounded-full p-[2px] bg-[#2BE0C8] overflow-hidden">
-                          <div className="w-full h-full rounded-full overflow-hidden bg-[#1D1624] flex items-center justify-center">
-                            {hudAvatar ? (
-                              <img
-                                src={hudAvatar}
-                                alt={player.username}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover"
-                                onError={(e) => {
-                                  e.currentTarget.style.display = 'none';
-                                  const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
-                                  if (fb) fb.style.display = 'flex';
-                                }}
-                              />
-                            ) : null}
-                            <div
-                              className="w-full h-full items-center justify-center"
-                              style={{ display: hudAvatar ? 'none' : 'flex' }}
-                            >
-                              <PlayerMascotPortraitSvg
-                                rank={player.rank}
-                                living={Boolean(player.livingCardArt)}
-                                className="w-9 h-9"
-                              />
-                            </div>
-                          </div>
-                        </div>
-                        <div className="absolute -bottom-1 -right-1">
-                          <RankCrestShield rank={player.rank} className="w-4.5 h-5" />
-                        </div>
-                      </div>
-                    );
-                  })()}
-                  <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                    <span className="text-[14px] font-bold tracking-tight text-[#FFF6E9] truncate leading-tight">
-                      {player.username}
-                    </span>
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        data-testid="hud-rank-pill"
-                        className="rounded-full px-2 py-[2px] bg-[#16121A]/90 border border-white/10 text-[10px] font-bold text-[#F5B94A] whitespace-nowrap truncate"
-                      >
-                        {rankInfo.title}
-                      </span>
-                      <span
-                        data-testid="hud-rp-pill"
-                        className="rounded-full px-2 py-[2px] bg-[#16121A]/90 border border-[#2BE0C8]/35 text-[10px] font-extrabold text-[#2BE0C8] whitespace-nowrap shrink-0 tabular-nums"
-                      >
-                        {player.rp} RP
-                      </span>
-                    </div>
-                  </div>
-                </button>
-
-                <div className="flex items-center gap-1.5 shrink-0">
+              <div className="df-capsule rounded-[26px] p-[14px] flex flex-col gap-2.5">
+                {/* Top row: Avatar + username left | Coins, Mailbox, Gear right */}
+                <div className="flex items-center justify-between gap-2 min-w-0">
                   <button
                     type="button"
-                    data-testid="currency-core-btn"
-                    aria-label={`${player.cores} Cores`}
-                    onClick={() => {
-                      setCoinTapKey((k) => k + 1);
-                      flashNotice({
-                        title: `${player.cores} Cores`,
-                        subtitle: 'Treasury Balance · Packs & Upgrades',
-                        kind: 'coin',
-                      });
-                    }}
-                    className="rounded-full h-8 px-2.5 bg-[#16121A]/90 border border-[#F5B94A]/35 flex items-center gap-1 cursor-pointer active:scale-90 transition-transform"
+                    data-testid="hud-profile-btn"
+                    onClick={() => navigateToWindow({ type: 'status' })}
+                    aria-label={`Open Profile (${player.username})`}
+                    title={player.username}
+                    className="apple-btn-press flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
                   >
-                    <span
-                      key={coinTapKey}
-                      className={coinTapKey > 0 ? 'animate-coin-tap inline-flex' : 'inline-flex'}
-                    >
-                      <CoreCoinIcon className="w-4 h-4 shrink-0" />
-                    </span>
-                    <span className="text-[11px] font-extrabold text-[#F5B94A] tabular-nums leading-none">
-                      {player.cores}
-                    </span>
+                    {(() => {
+                      const hudAvatar = sanitizeTelegramPhotoUrl(player.avatarUrl) ?? getTelegramPhotoUrl();
+                      return (
+                        <div className="relative w-11 h-11 shrink-0">
+                          <div className="w-11 h-11 rounded-full p-[2px] bg-gradient-to-br from-[#6BCBEF] via-[#2BD37F] to-[#F5B94A] overflow-hidden">
+                            <div className="w-full h-full rounded-full overflow-hidden bg-[#1D1624] flex items-center justify-center">
+                              {hudAvatar ? (
+                                <img
+                                  src={hudAvatar}
+                                  alt={player.username}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => {
+                                    e.currentTarget.style.display = 'none';
+                                    const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
+                                    if (fb) fb.style.display = 'flex';
+                                  }}
+                                />
+                              ) : null}
+                              <div
+                                className="w-full h-full items-center justify-center"
+                                style={{ display: hudAvatar ? 'none' : 'flex' }}
+                              >
+                                <PlayerMascotPortraitSvg
+                                  rank={player.rank}
+                                  living={Boolean(player.livingCardArt)}
+                                  className="w-10 h-10"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                          <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#1C1524] border border-white/25 flex items-center justify-center">
+                            <RankCrestShield rank={player.rank} className="w-3.5 h-3.5" />
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                      <span
+                        title={player.username}
+                        className="text-[16px] font-bold tracking-tight text-[#FFF6E9] truncate leading-tight"
+                      >
+                        {player.username}
+                      </span>
+                      <span className="text-[11px] font-medium text-white/55 truncate leading-none tabular-nums">
+                        {player.ladderRank} · Season {player.seasonNumber}
+                      </span>
+                    </div>
                   </button>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      data-testid="currency-core-btn"
+                      aria-label={`${player.cores} Cores`}
+                      onClick={() => {
+                        setCoinTapKey((k) => k + 1);
+                        flashNotice({
+                          title: `${player.cores} Cores`,
+                          subtitle: 'Treasury Balance · Packs & Upgrades',
+                          kind: 'coin',
+                        });
+                      }}
+                      className="apple-btn-press min-h-[30px] rounded-full px-2.5 bg-[#16121A] border border-[#F5B94A]/40 inline-flex items-center justify-center gap-1.5 cursor-pointer leading-none"
+                    >
+                      <span
+                        key={coinTapKey}
+                        className={coinTapKey > 0 ? 'animate-coin-tap inline-flex' : 'inline-flex'}
+                      >
+                        <CoreCoinIcon className="w-4 h-4 shrink-0" />
+                      </span>
+                      <span className="text-[12px] font-extrabold text-[#F5B94A] tabular-nums leading-none">
+                        {player.cores}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-testid="mailbox-btn"
+                      aria-label={
+                        mailboxUnreadCount > 0
+                          ? `Mailbox (${mailboxUnreadCount} unread)`
+                          : 'Mailbox'
+                      }
+                      onClick={() => {
+                        setMailboxOpen(true);
+                        void handleRefreshMailbox();
+                      }}
+                      className="df-mini-well apple-btn-press relative w-8 h-8 rounded-full flex items-center justify-center text-[#FFD479] cursor-pointer"
+                    >
+                      <MailboxEnvelopeIcon unread={mailboxUnreadCount > 0} className="w-4 h-4" />
+                      {mailboxUnreadCount > 0 && (
+                        <span
+                          data-testid="mailbox-unread-badge"
+                          className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#F26B7A] border border-[#FFF6E9] text-[9px] font-black text-[#141117] flex items-center justify-center tabular-nums leading-none"
+                        >
+                          {mailboxUnreadCount > 9 ? '9+' : mailboxUnreadCount}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => navigateToWindow({ type: 'settings' })}
+                      aria-label="Settings"
+                      className="df-mini-well apple-btn-press w-8 h-8 rounded-full flex items-center justify-center text-[#E3D8EE] hover:text-[#FFF6E9] cursor-pointer"
+                    >
+                      <GearIcon className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Bottom row: Unclipped rank pill + RP pill left | Season chip right */}
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      data-testid="hud-rank-pill"
+                      title={rankInfo.title}
+                      className="apple-pill rounded-full bg-[#16121A] border border-[#F5B94A]/32 text-[11px] font-bold text-[#FFD479] truncate"
+                    >
+                      {rankInfo.title}
+                    </span>
+                    <span
+                      data-testid="hud-rp-pill"
+                      className="apple-pill rounded-full bg-[#16121A] border border-[#2BE0C8]/38 text-[11px] font-extrabold text-[#2BE0C8] shrink-0 tabular-nums"
+                    >
+                      {player.rp} RP
+                    </span>
+                  </div>
 
                   <button
                     type="button"
@@ -840,53 +888,19 @@ export default function App() {
                     aria-expanded={seasonOpen}
                     aria-label={`Season ${player.seasonNumber} Day ${player.seasonDay}`}
                     onClick={() => setSeasonOpen((v) => !v)}
-                    className="df-mini-well h-7 rounded-full px-1.5 flex items-center gap-0.5 text-[9px] font-black text-[#FFD479] cursor-pointer active:scale-95 transition-transform"
+                    className="df-mini-well apple-btn-press min-h-[28px] rounded-full px-2.5 inline-flex items-center justify-center gap-1 text-[11px] font-bold text-[#FFD479] cursor-pointer leading-none shrink-0"
                   >
                     <SeasonRuneMedallionIcon className="w-3.5 h-3.5 shrink-0" />
                     <span className="tabular-nums">
                       S{player.seasonNumber}·D{player.seasonDay}
                     </span>
                   </button>
-
-                  <button
-                    type="button"
-                    data-testid="mailbox-btn"
-                    aria-label={
-                      mailboxUnreadCount > 0
-                        ? `Mailbox (${mailboxUnreadCount} unread)`
-                        : 'Mailbox'
-                    }
-                    onClick={() => {
-                      setMailboxOpen(true);
-                      void handleRefreshMailbox();
-                    }}
-                    className="df-mini-well relative w-7 h-7 rounded-full flex items-center justify-center text-[#FFD479] cursor-pointer active:scale-95 transition-transform"
-                  >
-                    <MailboxEnvelopeIcon unread={mailboxUnreadCount > 0} className="w-4 h-4" />
-                    {mailboxUnreadCount > 0 && (
-                      <span
-                        data-testid="mailbox-unread-badge"
-                        className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#F26B7A] border border-[#FFF6E9] text-[8px] font-black text-[#141117] flex items-center justify-center tabular-nums leading-none"
-                      >
-                        {mailboxUnreadCount > 9 ? '9+' : mailboxUnreadCount}
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => navigateToWindow({ type: 'settings' })}
-                    aria-label="Settings"
-                    className="df-mini-well w-7 h-7 rounded-full flex items-center justify-center text-[#D9CCE6] hover:text-[#FFF6E9] cursor-pointer active:scale-95 transition-transform"
-                  >
-                    <GearIcon className="w-3.5 h-3.5" />
-                  </button>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 min-w-0">
-                <LiveFeedPanel items={liveFeedItems} />
-                <LatencyPill />
+              {/* Single consolidated status capsule (no dual contradictory pills) */}
+              <div className="flex items-center min-w-0 px-0.5">
+                <LiveFeedPanel items={liveFeedItems} className="min-w-0" />
               </div>
 
               {seasonOpen && (
@@ -971,63 +985,63 @@ export default function App() {
               <section
                 data-fall-panel="true"
                 aria-label="Ranked Arena"
-                className={`apple-card relative flex-1 min-h-[192px] max-h-[280px] rounded-[28px] p-4 flex flex-col justify-between overflow-hidden ${
+                className={`apple-card relative flex-1 min-h-[192px] max-h-[268px] rounded-[28px] p-4 flex flex-col justify-between gap-3 overflow-hidden ${
                   fallingDash ? 'animate-dash-fall-2 pointer-events-none' : ''
                 }`}
                 style={{
                   background:
-                    'radial-gradient(ellipse 86% 62% at 50% 10%, rgba(245, 185, 74, 0.2), transparent 68%), radial-gradient(ellipse 72% 58% at 90% 92%, rgba(242, 107, 122, 0.14), transparent 72%), linear-gradient(165deg, #2B2135 0%, #201828 60%, #17121D 100%)',
+                    'radial-gradient(ellipse 84% 60% at 22% 14%, rgba(245, 185, 74, 0.2), transparent 68%), radial-gradient(ellipse 72% 58% at 92% 88%, rgba(242, 107, 122, 0.14), transparent 72%), linear-gradient(165deg, #2D2237 0%, #201828 60%, #17121D 100%)',
                   borderColor: 'rgba(255, 212, 121, 0.34)',
                 }}
               >
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-0 left-5 right-14 h-[2px] rounded-full bg-gradient-to-r from-[#FFF6E9]/70 via-[#FFD479]/40 to-transparent"
+                  className="pointer-events-none absolute top-0 left-5 right-10 h-[2px] rounded-full bg-gradient-to-r from-[#FFF6E9]/70 via-[#FFD479]/38 to-transparent"
                 />
 
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex flex-col gap-1">
-                    <div className="inline-flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-[#3DDC97]" />
-                      <span className="text-[10px] font-black uppercase tracking-[0.16em] text-[#FFD479]">
-                        1v1 Ranked Coliseum
-                      </span>
-                    </div>
-                    <h1 className="text-[24px] font-extrabold tracking-tight text-[#FFF6E9] leading-none">
+                {/* Title row with rank crest neatly aligned beside title */}
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-12 h-12 rounded-[16px] bg-gradient-to-b from-[#362844] to-[#1D1526] border border-[#F5B94A]/45 flex items-center justify-center shrink-0">
+                    <HeroRankCrestSvg rank={player.rank} className="w-9 h-9" />
+                  </div>
+                  <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#FFD479]/90 leading-none">
+                      1v1 Ranked Coliseum
+                    </span>
+                    <h1 className="text-[26px] font-extrabold tracking-tight text-[#FFF6E9] leading-tight">
                       Ranked Arena
                     </h1>
-                    <p className="text-[11.5px] font-medium text-white/65 leading-snug">
-                      Live matchmaking · Equal-rank Bot fallback
+                    <p className="text-[12px] font-medium text-white/60 leading-snug truncate">
+                      Real-time matchmaking · Equal-rank Bot fallback
                     </p>
-                  </div>
-
-                  <div className="relative w-14 h-14 rounded-[18px] bg-[#16121A]/90 border border-[#F5B94A]/45 flex items-center justify-center shrink-0">
-                    <HeroRankCrestSvg rank={player.rank} className="w-11 h-11" />
                   </div>
                 </div>
 
-                {/* Live Rank Progress Bar */}
-                <div className="rounded-[18px] bg-[#15111A]/85 border border-white/10 p-2.5 flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                {/* Live Rank Progress Bar with tick notches */}
+                <div className="rounded-[18px] bg-[#14101A]/90 border border-white/10 p-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2 text-[12px] font-bold leading-none">
                     <span className="text-[#FFF6E9] truncate">
                       {rankInfo.title} · <span className="text-[#2BE0C8] tabular-nums">{player.rp} RP</span>
                     </span>
-                    <span className="text-white/60 tabular-nums shrink-0">
+                    <span className="text-white/60 tabular-nums shrink-0 text-[11px] font-semibold">
                       {player.wins}W · {player.losses}L ({winRatePct}%)
                     </span>
                   </div>
-                  <div className="df-liquid-channel relative h-2.5 w-full rounded-full p-[1.5px] overflow-hidden">
+                  <div className="df-liquid-channel relative h-3 w-full rounded-full p-[2px] overflow-hidden">
                     <div
-                      className="rpg-bar-fill h-full w-full rounded-full bg-gradient-to-r from-[#2BE07A] via-[#FFD479] to-[#F5B94A]"
+                      className="rpg-bar-fill h-full w-full rounded-full bg-gradient-to-r from-[#2BD37F] via-[#F5B94A] to-[#FFD479]"
                       style={{ transform: `scaleX(${rpRatio})` }}
                     />
+                    <span aria-hidden="true" className="pointer-events-none absolute top-[2px] bottom-[2px] left-1/4 w-[1.5px] bg-[#14101A]/65" />
+                    <span aria-hidden="true" className="pointer-events-none absolute top-[2px] bottom-[2px] left-1/2 w-[1.5px] bg-[#14101A]/65" />
+                    <span aria-hidden="true" className="pointer-events-none absolute top-[2px] bottom-[2px] left-3/4 w-[1.5px] bg-[#14101A]/65" />
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute top-[1.5px] bottom-[1.5px] w-2 -translate-x-1/2 rounded-full bg-[#FFF6E9]"
+                      className="pointer-events-none absolute top-[1.5px] bottom-[1.5px] w-2.5 -translate-x-1/2 rounded-full bg-[#FFF6E9]"
                       style={{ left: `${rpFillTipLeftPct}%` }}
                     />
                   </div>
-                  <div className="flex items-center justify-between text-[10px] font-semibold text-white/55 tabular-nums">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-white/55 tabular-nums leading-none">
                     <span>
                       {ascensionEligible
                         ? 'Pantheon Ascension Ready'
@@ -1035,7 +1049,7 @@ export default function App() {
                           ? `Next: ${nextThreshold.nextTitle}`
                           : 'Pantheon Eternal'}
                     </span>
-                    <span className="text-[#F5B94A]">
+                    <span className="text-[#F5B94A] font-bold">
                       {nextThreshold ? `${player.rp} / ${nextThreshold.nextFloor} RP` : `Streak x${player.streak}`}
                     </span>
                   </div>
@@ -1045,14 +1059,14 @@ export default function App() {
                   type="button"
                   data-testid="home-play-arena-btn"
                   onClick={() => navigateToWindow({ type: 'arena', mode: '1v1' })}
-                  className="apple-cta-green w-full h-11 rounded-full flex items-center justify-center gap-2 text-[14px] font-extrabold tracking-wide cursor-pointer active:scale-[0.985] transition-transform"
+                  className="apple-cta-green apple-cta-sheen w-full h-12 rounded-full flex items-center justify-center gap-2.5 text-[15px] font-extrabold tracking-wide cursor-pointer"
                 >
-                  <ArenaDuelEmblem className="w-5 h-5" />
+                  <ArenaDuelEmblem className="w-6 h-6 shrink-0" />
                   <span>Play Ranked Arena</span>
                 </button>
               </section>
 
-              {/* SCENARIO + LIVING ART 2-COL FEATURE ROW */}
+              {/* SCENARIO + LIVING ART 2-COL EQUAL FEATURE ROW */}
               <div
                 data-fall-panel="true"
                 className={`grid grid-cols-2 gap-2.5 shrink-0 ${
@@ -1063,26 +1077,29 @@ export default function App() {
                   type="button"
                   data-testid="home-scenario-card"
                   onClick={() => navigateToWindow({ type: 'scenario' }, { fallOff: true })}
-                  className="apple-card rounded-[22px] p-3 text-left flex flex-col justify-between gap-2 cursor-pointer active:scale-[0.98] transition-transform min-h-[104px]"
+                  className="apple-card apple-tile-tap rounded-[22px] p-3.5 text-left flex flex-col justify-between gap-2.5 cursor-pointer h-[112px]"
                   style={{
                     background:
-                      'linear-gradient(155deg, rgba(48, 30, 39, 0.94) 0%, rgba(25, 19, 30, 0.98) 100%)',
-                    borderColor: 'rgba(242, 107, 122, 0.34)',
+                      'radial-gradient(circle at 18% 20%, rgba(242, 107, 122, 0.2), transparent 58%), linear-gradient(155deg, rgba(52, 31, 41, 0.95) 0%, rgba(26, 19, 31, 0.98) 100%)',
+                    borderColor: 'rgba(242, 107, 122, 0.36)',
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="w-8 h-8 rounded-[12px] bg-[#2D1A23] border border-[#F26B7A]/45 flex items-center justify-center shrink-0">
-                      <QuestsBurningScrollEmblem className="w-5 h-5" />
+                    <span
+                      className="w-9 h-9 rounded-[12px] bg-gradient-to-b from-[#492534] to-[#27161E] border border-[#F26B7A]/55 flex items-center justify-center shrink-0"
+                      style={{ boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.22)' }}
+                    >
+                      <QuestsBurningScrollEmblem className="w-5.5 h-5.5" />
                     </span>
-                    <span className="rounded-full px-2 py-0.5 bg-[#16121A] border border-white/10 text-[9px] font-bold text-[#FFD479] tabular-nums">
+                    <span className="apple-pill min-h-[24px] rounded-full px-2 bg-[#16121A] border border-white/12 text-[10px] font-bold text-[#FFD479] tabular-nums">
                       D{player.scenarioDay}/{player.scenarioTotalDays}
                     </span>
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[13px] font-extrabold text-[#FFF6E9] truncate leading-tight">
+                    <p className="text-[14px] font-semibold text-[#FFF6E9] truncate leading-tight">
                       Scenario &amp; Quests
                     </p>
-                    <p className="text-[10.5px] font-medium text-white/60 truncate mt-0.5">
+                    <p className="text-[11px] font-medium text-white/55 truncate mt-0.5 leading-snug">
                       {player.scenarioTitle}
                     </p>
                   </div>
@@ -1092,88 +1109,91 @@ export default function App() {
                   type="button"
                   data-testid="home-living-art-card"
                   onClick={() => navigateToWindow({ type: 'store' }, { fallOff: true })}
-                  className="apple-card rounded-[22px] p-3 text-left flex flex-col justify-between gap-2 cursor-pointer active:scale-[0.98] transition-transform min-h-[104px]"
+                  className="apple-card apple-tile-tap rounded-[22px] p-3.5 text-left flex flex-col justify-between gap-2.5 cursor-pointer h-[112px]"
                   style={{
                     background:
-                      'linear-gradient(155deg, rgba(31, 44, 48, 0.94) 0%, rgba(23, 19, 30, 0.98) 100%)',
-                    borderColor: player.livingCardArt
-                      ? 'rgba(61, 220, 151, 0.45)'
-                      : 'rgba(245, 185, 74, 0.34)',
+                      'radial-gradient(circle at 18% 20%, rgba(43, 224, 200, 0.18), transparent 58%), linear-gradient(155deg, rgba(31, 47, 50, 0.95) 0%, rgba(23, 19, 30, 0.98) 100%)',
+                    borderColor: livingExpiry.active
+                      ? 'rgba(43, 211, 127, 0.45)'
+                      : 'rgba(245, 185, 74, 0.36)',
                   }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="w-8 h-8 rounded-[12px] bg-[#192329] border border-[#2BE0C8]/45 flex items-center justify-center overflow-hidden shrink-0">
+                    <span
+                      className="w-9 h-9 rounded-[12px] bg-gradient-to-b from-[#243B40] to-[#172227] border border-[#2BE0C8]/55 flex items-center justify-center overflow-hidden shrink-0"
+                      style={{ boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.22)' }}
+                    >
                       <PlayerMascotPortraitSvg
                         rank={player.rank}
                         living={Boolean(player.livingCardArt)}
-                        className="w-7 h-7"
+                        className="w-7.5 h-7.5"
                       />
                     </span>
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold tabular-nums ${
+                      className={`apple-pill min-h-[24px] rounded-full px-2 text-[10px] font-bold tabular-nums border ${
                         livingExpiry.active
-                          ? 'bg-[#173B2C] border border-[#3DDC97]/55 text-[#3DDC97]'
-                          : 'bg-[#3C2914] border border-[#F5B94A]/55 text-[#FFD479]'
+                          ? 'bg-[#143728] border-[#2BD37F]/55 text-[#5BF0A4]'
+                          : 'bg-[#3C2914] border-[#F5B94A]/55 text-[#FFD479]'
                       }`}
                     >
                       {livingExpiry.active ? `${livingExpiry.daysLeft}d Active` : '30d Pass'}
                     </span>
                   </div>
                   <div className="min-w-0">
-                    <p className="text-[13px] font-extrabold text-[#FFF6E9] truncate leading-tight">
+                    <p className="text-[14px] font-semibold text-[#FFF6E9] truncate leading-tight">
                       Living Card Art
                     </p>
-                    <p className="text-[10.5px] font-medium text-white/60 truncate mt-0.5">
+                    <p className="text-[11px] font-medium text-white/55 truncate mt-0.5 leading-snug">
                       {livingExpiry.active ? 'Motion Active' : 'Unlock in Store'}
                     </p>
                   </div>
                 </button>
               </div>
 
-              {/* 5 SQUARE QUICK ACTION TILES */}
+              {/* 5 IDENTICAL QUICK ACTION TILES */}
               <section
                 data-fall-panel="true"
                 aria-label="Quick Actions"
-                className={`rpg-contain shrink-0 flex flex-col gap-2 ${
+                className={`rpg-contain shrink-0 flex flex-col gap-2 pb-1 ${
                   fallingDash ? 'animate-dash-fall-3 pointer-events-none' : ''
                 }`}
               >
-                <div className="grid grid-cols-5 gap-2" data-testid="dashboard-quick-actions">
+                <div className="grid grid-cols-5 gap-2.5" data-testid="dashboard-quick-actions">
                   {(
                     [
                       {
                         aria: 'Shadow Deck',
                         label: 'Deck',
                         win: { type: 'deck' } as ActiveWindow,
-                        tileBg: 'linear-gradient(160deg, #7B4AE2 0%, #522CA8 100%)',
+                        tileBg: 'linear-gradient(160deg, #8A5AF0 0%, #5830B2 100%)',
                         Icon: ShadowDeckEmblem,
                       },
                       {
                         aria: 'Quests',
                         label: 'Quests',
                         win: { type: 'quests' } as ActiveWindow,
-                        tileBg: 'linear-gradient(160deg, #27B6E8 0%, #146E9E 100%)',
+                        tileBg: 'linear-gradient(160deg, #32C0EE 0%, #1672A4 100%)',
                         Icon: QuestsBurningScrollEmblem,
                       },
                       {
                         aria: 'Skills',
                         label: 'Skills',
                         win: { type: 'skills' } as ActiveWindow,
-                        tileBg: 'linear-gradient(160deg, #2BE07A 0%, #148A4D 100%)',
+                        tileBg: 'linear-gradient(160deg, #2BD37F 0%, #168E51 100%)',
                         Icon: SkillsConstellationEmblem,
                       },
                       {
                         aria: 'Summon Packs',
                         label: 'Packs',
                         win: { type: 'packs' } as ActiveWindow,
-                        tileBg: 'linear-gradient(160deg, #F5B94A 0%, #B86F16 100%)',
+                        tileBg: 'linear-gradient(160deg, #F5B94A 0%, #BD7016 100%)',
                         Icon: SummonPackEmblem,
                       },
                       {
                         aria: 'Rivals & Leaderboard',
                         label: 'Rivals',
                         win: { type: 'ladder' } as ActiveWindow,
-                        tileBg: 'linear-gradient(160deg, #FF5C7A 0%, #A82844 100%)',
+                        tileBg: 'linear-gradient(160deg, #FF6684 0%, #AE2A46 100%)',
                         Icon: TrophySolidIcon,
                       },
                     ] as const
@@ -1185,19 +1205,19 @@ export default function App() {
                       aria-label={aria}
                       disabled={fallingDash}
                       onClick={() => navigateToWindow(win, { fallOff: true })}
-                      className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform disabled:pointer-events-none"
+                      className="apple-tile-tap flex flex-col items-center gap-1.5 group cursor-pointer disabled:pointer-events-none"
                     >
                       <span
-                        className="w-full aspect-square max-h-[54px] rounded-[18px] border border-white/18 flex items-center justify-center"
+                        className="w-full aspect-square max-h-[58px] rounded-[18px] border border-white/22 flex items-center justify-center"
                         style={{
                           background: tileBg,
                           boxShadow:
-                            'inset 0 1px 0 rgba(255,255,255,0.28), 2px 4px 0 rgba(10,8,14,0.68)',
+                            'inset 0 1.5px 0 rgba(255,255,255,0.32), 2px 4px 0 rgba(10,8,14,0.72)',
                         }}
                       >
-                        <Icon className="w-7 h-7 text-[#FFF6E9]" />
+                        <Icon className="w-8 h-8 text-[#FFF6E9]" />
                       </span>
-                      <span className="text-[11px] font-bold text-white/80 group-hover:text-white leading-none">
+                      <span className="text-[12px] font-bold text-white/85 group-hover:text-white leading-none">
                         {label}
                       </span>
                     </button>
@@ -1289,7 +1309,7 @@ export default function App() {
             aria-label="Main navigation"
             className={`${
               activeDock === 'arena' ? 'arena-nav-deep' : 'df-nav-dock'
-            } rpg-contain h-[54px] shrink-0 mx-2.5 mb-2 rounded-[24px] grid grid-cols-4 items-center px-2 z-45`}
+            } rpg-contain h-[58px] shrink-0 mx-3 mb-2.5 rounded-[24px] grid grid-cols-4 items-center px-2 z-45`}
           >
             {(
               [
@@ -1308,18 +1328,22 @@ export default function App() {
                   aria-label={label}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => navigateToWindow(win)}
-                  className={`relative h-11 rounded-[18px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                    active ? 'text-[#FFF6E9] bg-[#FFF6E9]/[0.07]' : 'text-[#B8A9C9] hover:text-[#FFF6E9]'
+                  className={`apple-btn-press relative h-12 rounded-[18px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+                    active
+                      ? 'text-[#FFD479] bg-[#F5B94A]/[0.14] border border-[#F5B94A]/28'
+                      : 'text-[#C4B7D6] hover:text-[#FFF6E9] border border-transparent'
                   }`}
                 >
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-[2px] w-10 h-[3.5px] rounded-full bg-gradient-to-r from-[#F5B94A] via-[#FFD479] to-[#F26B7A]"
+                      className="absolute top-[2px] w-9 h-[3px] rounded-full bg-gradient-to-r from-[#F5B94A] via-[#FFD479] to-[#F26B7A]"
                     />
                   )}
-                  <Icon className={active ? 'w-5 h-5' : 'w-[20px] h-[20px]'} />
-                  <span className={`text-[9.5px] font-bold leading-none ${active ? 'text-[#FFD479]' : ''}`}>
+                  <span className={active ? 'animate-dock-bounce inline-flex' : 'inline-flex'}>
+                    <Icon className="w-[22px] h-[22px]" />
+                  </span>
+                  <span className={`text-[10.5px] font-bold leading-none ${active ? 'text-[#FFD479]' : ''}`}>
                     {label}
                   </span>
                 </button>

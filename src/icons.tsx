@@ -430,66 +430,67 @@ export const ShieldBarrierFxSvg: React.FC<{ tint?: 'cyan' | 'gold'; className?: 
 export const ArenaDuelEmblem: React.FC<IconProps> = ({ className = 'w-9 h-9' }) => (
   <svg viewBox="0 0 44 44" fill="none" className={className} aria-hidden="true">
     <defs>
-      <linearGradient id="gsSteelCrimson" x1="6" y1="6" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#FFF7ED" />
-        <stop offset="0.32" stopColor="#D6CFC7" />
-        <stop offset="0.72" stopColor="#DC2626" />
-        <stop offset="100%" stopColor="#450A0A" />
+      <linearGradient id="gsBladeIvory" x1="6" y1="6" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFFDF8" />
+        <stop offset="0.52" stopColor="#F5ECD8" />
+        <stop offset="100%" stopColor="#CFC4B2" />
       </linearGradient>
-      <linearGradient id="gsSteelBronze" x1="38" y1="6" x2="8" y2="36" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#FFF7ED" />
-        <stop offset="0.35" stopColor="#FFE2A8" />
-        <stop offset="0.72" stopColor="#A855F7" />
-        <stop offset="100%" stopColor="#2E1065" />
+      <linearGradient id="gsBladeGold" x1="38" y1="6" x2="10" y2="34" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFF7DE" />
+        <stop offset="0.48" stopColor="#FFD479" />
+        <stop offset="100%" stopColor="#D6952A" />
       </linearGradient>
     </defs>
-    {/* Solid offset cast shadow */}
-    <path d="M8 7L14.5 8.8L33.5 27.8L29.5 31.8L10.5 12.8L8 7Z" fill="#030208" fillOpacity="0.6" />
-    <path d="M40 7L33.5 8.8L14.5 27.8L18.5 31.8L37.5 12.8L40 7Z" fill="#030208" fillOpacity="0.6" />
+    {/* Subtle solid cast shadow */}
+    <path d="M9 8.5L15.5 10.2L34 28.7L29.5 33.2L11 14.7L9 8.5Z" fill="#0B1C12" fillOpacity="0.48" />
+    <path d="M39 8.5L32.5 10.2L14 28.7L18.5 33.2L37 14.7L39 8.5Z" fill="#0B1C12" fillOpacity="0.48" />
 
-    <circle cx="22" cy="22" r="16.5" fill="#450A0A" fillOpacity="0.28" stroke="#E0A24A" strokeOpacity="0.48" strokeWidth="1.2" />
-    {/* Serrated Crimson Greatsword */}
+    {/* Left-to-right broadsword */}
     <path
-      d="M6 5L12.5 6.8L14 9.5L16.2 9.2L17.8 13.2L20 12.8L31.5 25.8L27.5 29.8L8.5 10.8L6 5Z"
-      fill="url(#gsSteelCrimson)"
-      stroke="#FFE2A8"
-      strokeWidth="0.95"
+      d="M7 6L13.8 7.8L31.5 25.5L26.5 30.5L8.8 12.8L7 6Z"
+      fill="url(#gsBladeIvory)"
+      stroke="#141117"
+      strokeWidth="2.4"
       strokeLinejoin="round"
     />
-    <path d="M11 10L27.5 26.5" stroke="#450A0A" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M24 32.5C27 29.5 31 25.5 34 22.5L35 24.5L26 33.5Z" fill="#E0A24A" stroke="#FFF7ED" strokeWidth="0.85" />
-    <path d="M30.5 29.5L36.5 35.5" stroke="#7A4A16" strokeWidth="3.2" strokeLinecap="round" />
-    <polygon points="37.5,34.5 40,37 37.5,39.5 35,37" fill="#FFE2A8" stroke="#7A4A16" strokeWidth="0.8" />
+    <path d="M12.2 11.2L26.8 25.8" stroke="#8C7E6A" strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M23.5 31.8L32.8 22.5L35 24.7L25.7 34Z" fill="#F5B94A" stroke="#141117" strokeWidth="2.1" strokeLinejoin="round" />
+    <path d="M30.5 29.8L36.2 35.5" stroke="#141117" strokeWidth="5.4" strokeLinecap="round" />
+    <path d="M30.5 29.8L36.2 35.5" stroke="#7A4A16" strokeWidth="2.8" strokeLinecap="round" />
+    <circle cx="37.2" cy="36.5" r="2.7" fill="#FFD479" stroke="#141117" strokeWidth="1.9" />
 
-    {/* Serrated Violet-Bronze Greatsword */}
+    {/* Right-to-left broadsword */}
     <path
-      d="M38 5L31.5 6.8L30 9.5L27.8 9.2L26.2 13.2L24 12.8L12.5 25.8L16.5 29.8L35.5 10.8L38 5Z"
-      fill="url(#gsSteelBronze)"
-      stroke="#FFF7ED"
-      strokeWidth="0.95"
+      d="M37 6L30.2 7.8L12.5 25.5L17.5 30.5L35.2 12.8L37 6Z"
+      fill="url(#gsBladeGold)"
+      stroke="#141117"
+      strokeWidth="2.4"
       strokeLinejoin="round"
     />
-    <path d="M33 10L16.5 26.5" stroke="#2E1065" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M20 32.5C17 29.5 13 25.5 10 22.5L9 24.5L18 33.5Z" fill="#E0A24A" stroke="#FFF7ED" strokeWidth="0.85" />
-    <path d="M13.5 29.5L7.5 35.5" stroke="#4C1D95" strokeWidth="3.2" strokeLinecap="round" />
-    <polygon points="6.5,34.5 9,37 6.5,39.5 4,37" fill="#F0ABFC" stroke="#4C1D95" strokeWidth="0.8" />
-    <path d="M22 12L23.7 17.3L29 19L23.7 20.7L22 26L20.3 20.7L15 19L20.3 17.3L22 12Z" fill="#FFF7ED" />
+    <path d="M31.8 11.2L17.2 25.8" stroke="#9A6216" strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M20.5 31.8L11.2 22.5L9 24.7L18.3 34Z" fill="#FFF6E9" stroke="#141117" strokeWidth="2.1" strokeLinejoin="round" />
+    <path d="M13.5 29.8L7.8 35.5" stroke="#141117" strokeWidth="5.4" strokeLinecap="round" />
+    <path d="M13.5 29.8L7.8 35.5" stroke="#5B351A" strokeWidth="2.8" strokeLinecap="round" />
+    <circle cx="6.8" cy="36.5" r="2.7" fill="#FFD479" stroke="#141117" strokeWidth="1.9" />
+
+    {/* Center glint */}
+    <path d="M22 13L23.5 17.5L28 19L23.5 20.5L22 25L20.5 20.5L16 19L20.5 17.5L22 13Z" fill="#FFFDF8" stroke="#141117" strokeWidth="1.1" strokeLinejoin="round" />
   </svg>
 );
 
 export const ArenaShieldSwordsIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
     <path
-      d="M16 5C12 6.8 8 7 5.5 6L6.5 16C7.5 21.8 11 26 16 28.8C21 26 24.5 21.8 25.5 16L26.5 6C24 7 20 6.8 16 5Z"
+      d="M16 4.5C11.8 6.4 7.8 6.6 5.2 5.6L6.2 16.2C7.2 22.2 10.8 26.4 16 29.2C21.2 26.4 24.8 22.2 25.8 16.2L26.8 5.6C24.2 6.6 20.2 6.4 16 4.5Z"
       fill="currentColor"
-      fillOpacity="0.16"
+      fillOpacity="0.22"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth="2.2"
       strokeLinejoin="round"
     />
-    <path d="M5 4L24 23M20 25L26 19M22 22L27 27" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-    <path d="M27 4L8 23M12 25L6 19M10 22L5 27" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-    <circle cx="16" cy="15.5" r="2.2" fill="currentColor" />
+    <path d="M5.5 4.5L23.5 22.5M19.5 24.5L25.5 18.5M22 22L27 27" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" />
+    <path d="M26.5 4.5L8.5 22.5M12.5 24.5L6.5 18.5M10 22L5 27" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" />
+    <circle cx="16" cy="15.5" r="2.6" fill="currentColor" />
   </svg>
 );
 
@@ -636,28 +637,22 @@ export const CrimsonGateSigil: React.FC<IconProps> = ({ className = 'w-56 h-56' 
 export const ShadowDeckEmblem: React.FC<IconProps> = ({ className = 'w-8 h-8' }) => (
   <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
     <defs>
-      <linearGradient id="orbDeckFront" x1="11" y1="7" x2="25" y2="30" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#8E5AF7" />
-        <stop offset="0.58" stopColor="#5B35B5" />
-        <stop offset="100%" stopColor="#2D1B5E" />
+      <linearGradient id="orbDeckFront" x1="11" y1="6" x2="25" y2="30" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#FFF6E9" />
+        <stop offset="0.34" stopColor="#D7C3FF" />
+        <stop offset="100%" stopColor="#8F63E8" />
       </linearGradient>
     </defs>
-    <polygon points="8,13 29,9 33,28 11,33" fill="#141117" fillOpacity="0.72" />
-    <g transform="rotate(-13 12 18)">
-      <rect x="5" y="9" width="14" height="19" rx="3" fill="#2B2136" stroke="#141117" strokeWidth="2.2" />
-      <path d="M7 11H17" stroke="#FFF6E9" strokeOpacity="0.55" strokeWidth="1.2" strokeLinecap="round" />
+    <g transform="rotate(-14 12 19)">
+      <rect x="4.5" y="8.5" width="14" height="20" rx="3.2" fill="#46287D" stroke="#141117" strokeWidth="2.5" />
     </g>
-    <g transform="rotate(11 24 18)">
-      <rect x="17" y="8" width="14" height="19" rx="3" fill="#3B2A4E" stroke="#141117" strokeWidth="2.2" />
-      <path d="M19 10H29" stroke="#FFD479" strokeOpacity="0.65" strokeWidth="1.2" strokeLinecap="round" />
+    <g transform="rotate(13 24 19)">
+      <rect x="17.5" y="8" width="14" height="20" rx="3.2" fill="#6D44C4" stroke="#141117" strokeWidth="2.5" />
     </g>
-    <rect x="10.5" y="6.5" width="15" height="23" rx="3.2" fill="url(#orbDeckFront)" stroke="#141117" strokeWidth="2.2" />
-    <path d="M12.5 8.5H23.5" stroke="#FFF6E9" strokeOpacity="0.82" strokeWidth="1.3" strokeLinecap="round" />
-    <g className="animate-icon-twinkle">
-      <polygon points="18,12 22.2,18 18,24 13.8,18" fill="#FFD479" stroke="#141117" strokeWidth="1.3" />
-      <polygon points="18,12 18,18 13.8,18" fill="#FFF6E9" />
-      <circle cx="18" cy="18" r="1.4" fill="#FFF6E9" />
-    </g>
+    <rect x="10" y="5.5" width="16" height="24.5" rx="3.6" fill="url(#orbDeckFront)" stroke="#141117" strokeWidth="2.5" />
+    <path d="M12.5 8.2H23.5" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="1.5" strokeLinecap="round" />
+    <polygon points="18,11.5 22.8,18 18,24.5 13.2,18" fill="#FFD479" stroke="#141117" strokeWidth="1.8" strokeLinejoin="round" />
+    <polygon points="18,11.5 18,18 13.2,18" fill="#FFFDF8" />
   </svg>
 );
 
@@ -665,29 +660,29 @@ export const SummonPackEmblem: React.FC<IconProps> = ({ className = 'w-8 h-8' })
   <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
     <defs>
       <linearGradient id="orbPackBody" x1="7" y1="4" x2="29" y2="32" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#F5B94A" />
-        <stop offset="0.52" stopColor="#D67A34" />
-        <stop offset="100%" stopColor="#7C341E" />
+        <stop offset="0%" stopColor="#FFF0B8" />
+        <stop offset="0.48" stopColor="#FFD479" />
+        <stop offset="100%" stopColor="#D67A28" />
       </linearGradient>
     </defs>
-    <rect x="8.5" y="6.5" width="21" height="27" rx="3.5" fill="#141117" fillOpacity="0.72" />
-    <path d="M9 4H27L29 8V28L27 32H9L7 28V8L9 4Z" fill="url(#orbPackBody)" stroke="#141117" strokeWidth="2.2" strokeLinejoin="round" />
-    <path d="M9.5 6H26.5" stroke="#FFF6E9" strokeOpacity="0.75" strokeWidth="1.3" strokeLinecap="round" />
-    <path d="M8 9H28M8 27H28" stroke="#141117" strokeOpacity="0.48" strokeWidth="1.2" />
-    <polygon points="18,11.5 24,18 18,24.5 12,18" fill="#231C2A" stroke="#141117" strokeWidth="1.5" />
-    <polygon points="18,13 21.5,18 18,23 14.5,18" fill="#FFD479" />
-    <circle cx="18" cy="18" r="1.8" fill="#FFF6E9" />
+    <rect x="8.5" y="6.5" width="21" height="27" rx="3.5" fill="#141117" fillOpacity="0.58" />
+    <path d="M9 4H27L29 8V28L27 32H9L7 28V8L9 4Z" fill="url(#orbPackBody)" stroke="#141117" strokeWidth="2.5" strokeLinejoin="round" />
+    <path d="M9.5 6.5H26.5" stroke="#FFFFFF" strokeOpacity="0.88" strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M8 9.5H28M8 26.5H28" stroke="#141117" strokeOpacity="0.5" strokeWidth="1.5" />
+    <polygon points="18,11.5 24,18 18,24.5 12,18" fill="#231C2A" stroke="#141117" strokeWidth="1.8" strokeLinejoin="round" />
+    <polygon points="18,13.2 21.5,18 18,22.8 14.5,18" fill="#FFD479" />
+    <circle cx="18" cy="18" r="1.9" fill="#FFFDF8" />
   </svg>
 );
 
 export const SkillsConstellationEmblem: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 32 32" fill="none" className={className} aria-hidden="true">
-    <circle cx="17.5" cy="17.5" r="12" fill="#141117" fillOpacity="0.72" />
-    <circle cx="16" cy="16" r="12" fill="#273244" stroke="#141117" strokeWidth="2.2" />
-    <circle cx="16" cy="16" r="9" fill="#1B2330" stroke="#6BCBEF" strokeOpacity="0.45" strokeWidth="1" />
-    <path d="M16 5.5L18.8 13.2L26.5 16L18.8 18.8L16 26.5L13.2 18.8L5.5 16L13.2 13.2L16 5.5Z" fill="#3DDC97" stroke="#141117" strokeWidth="1.6" strokeLinejoin="round" />
-    <polygon points="16,6.5 16,16 13.2,13.2" fill="#FFF6E9" fillOpacity="0.92" />
-    <circle cx="16" cy="16" r="2.2" fill="#FFD479" stroke="#141117" strokeWidth="1" />
+    <circle cx="16.8" cy="17.2" r="12.2" fill="#0B2A1A" fillOpacity="0.5" />
+    <circle cx="16" cy="16" r="12.2" fill="#143D29" stroke="#141117" strokeWidth="2.6" />
+    <circle cx="16" cy="16" r="9.2" fill="#1E5238" stroke="#8CF0BE" strokeOpacity="0.55" strokeWidth="1.4" />
+    <path d="M16 4.8L19.4 12.6L27.2 16L19.4 19.4L16 27.2L12.6 19.4L4.8 16L12.6 12.6L16 4.8Z" fill="#FFF6E9" stroke="#141117" strokeWidth="2" strokeLinejoin="round" />
+    <path d="M16 6.2L18.4 13.6L16 16V6.2Z" fill="#FFD479" />
+    <circle cx="16" cy="16" r="2.6" fill="#2BD37F" stroke="#141117" strokeWidth="1.5" />
   </svg>
 );
 
@@ -705,13 +700,13 @@ export const QuestsBurningScrollEmblem: React.FC<IconProps> = ({ className = 'w-
 
 export const BaseCitadelIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
-    <path d="M4 23.5H24" stroke="#141117" strokeWidth="3.2" strokeLinecap="round" />
-    <path d="M4 23H24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    <path d="M6.5 22V11L9 8.5V6L11.5 8V12.5H9" fill="currentColor" fillOpacity="0.24" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-    <path d="M21.5 22V11L19 8.5V6L16.5 8V12.5H19" fill="currentColor" fillOpacity="0.24" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-    <path d="M10.5 22V13.5L14 10L17.5 13.5V22" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-    <polygon points="14,3.5 16.5,6.5 14,9 11.5,6.5" fill="currentColor" />
-    <path d="M12.2 22V16.8C12.2 15.8 13 15 14 15C15 15 15.8 15.8 15.8 16.8V22" fill="currentColor" fillOpacity="0.45" />
+    <path d="M4 23.5H24" stroke="#141117" strokeWidth="3.6" strokeLinecap="round" />
+    <path d="M4 23H24" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+    <path d="M6.5 22V11L9 8.5V6L11.5 8V12.5H9" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round" />
+    <path d="M21.5 22V11L19 8.5V6L16.5 8V12.5H19" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round" />
+    <path d="M10.5 22V13.5L14 10L17.5 13.5V22" fill="currentColor" fillOpacity="0.26" stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round" />
+    <polygon points="14,3.2 16.8,6.5 14,9.2 11.2,6.5" fill="currentColor" />
+    <path d="M12.2 22V16.8C12.2 15.8 13 15 14 15C15 15 15.8 15.8 15.8 16.8V22" fill="currentColor" fillOpacity="0.52" />
   </svg>
 );
 
@@ -727,10 +722,10 @@ export const DeckTarotIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) =>
 
 export const ProfileMonarchMaskIcon: React.FC<IconProps> = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
-    <path d="M14 2.5L22.5 8.5L24 19L19.5 24.5H8.5L4 19L5.5 8.5L14 2.5Z" fill="currentColor" fillOpacity="0.18" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-    <polygon points="14,5 16.5,8.5 14,11.5 11.5,8.5" fill="currentColor" />
-    <path d="M7.5 12.5L14 14.5L20.5 12.5L18.5 21.5L14 23.5L9.5 21.5L7.5 12.5Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-    <path d="M10 15.5L12.5 16.2M18 15.5L15.5 16.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    <path d="M14 2.5L22.5 8.5L24 19L19.5 24.5H8.5L4 19L5.5 8.5L14 2.5Z" fill="currentColor" fillOpacity="0.22" stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round" />
+    <polygon points="14,5 16.8,8.5 14,11.8 11.2,8.5" fill="currentColor" />
+    <path d="M7.5 12.5L14 14.5L20.5 12.5L18.5 21.5L14 23.5L9.5 21.5L7.5 12.5Z" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+    <path d="M10 15.5L12.6 16.3M18 15.5L15.4 16.3" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
   </svg>
 );
 
@@ -1015,11 +1010,14 @@ export const CardArchetypeArt: React.FC<{
 
 export const TrophySolidIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
   <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-    <path d="M5 4H19V9C19 12.8 16 15.5 12 15.5C8 15.5 5 12.8 5 9V4Z" fill="#FBBF24" stroke="#78350F" strokeWidth="1.4" />
-    <path d="M5 6H2.5C2.5 10 4.5 11.5 6 11.5M19 6H21.5C21.5 10 19.5 11.5 18 11.5" stroke="#FDE68A" strokeWidth="1.8" strokeLinecap="round" />
-    <rect x="10" y="15.5" width="4" height="3.5" fill="#D97706" />
-    <polygon points="7,19 17,19 18.5,21.5 5.5,21.5" fill="#FEF3C7" stroke="#78350F" strokeWidth="1.1" />
-    <polygon points="7,5.5 11,5.5 9,12 7,10" fill="#FFFFFF" fillOpacity="0.45" />
+    <path d="M5.5 5H2.8C2.8 9.2 4.6 11.2 6.8 11.2" stroke="#141117" strokeWidth="3.8" strokeLinecap="round" />
+    <path d="M18.5 5H21.2C21.2 9.2 19.4 11.2 17.2 11.2" stroke="#141117" strokeWidth="3.8" strokeLinecap="round" />
+    <path d="M5.5 5H2.8C2.8 9.2 4.6 11.2 6.8 11.2M18.5 5H21.2C21.2 9.2 19.4 11.2 17.2 11.2" stroke="#FFE394" strokeWidth="2" strokeLinecap="round" />
+    <path d="M5.5 3.5H18.5V8.8C18.5 12.8 15.8 15.6 12 15.6C8.2 15.6 5.5 12.8 5.5 8.8V3.5Z" fill="#FFD479" stroke="#141117" strokeWidth="2.1" strokeLinejoin="round" />
+    <rect x="9.6" y="15.4" width="4.8" height="3.4" fill="#E39B2B" stroke="#141117" strokeWidth="1.7" />
+    <polygon points="6.5,18.6 17.5,18.6 19,21.5 5,21.5" fill="#FFF3CF" stroke="#141117" strokeWidth="1.8" strokeLinejoin="round" />
+    <polygon points="7.4,5.4 11,5.4 9.2,11.6 7.4,9.8" fill="#FFFFFF" fillOpacity="0.65" />
+    <circle cx="12" cy="9" r="1.4" fill="#FFFDF8" />
   </svg>
 );
 
@@ -2099,22 +2097,22 @@ export const AuraRingEmblemIcon: React.FC<{ unlocked?: boolean; className?: stri
     <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
       <defs>
         <linearGradient id={`auraRim-${uid}`} x1="6" y1="4" x2="34" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor={unlocked ? '#FEF08A' : '#94A3B8'} />
-          <stop offset="0.45" stopColor={unlocked ? '#C084FC' : '#4C3D70'} />
-          <stop offset="100%" stopColor={unlocked ? '#581C87' : '#110D22'} />
+          <stop offset="0%" stopColor={unlocked ? '#FFF2A8' : '#E2D8F0'} />
+          <stop offset="0.48" stopColor={unlocked ? '#C084FC' : '#9E8CC0'} />
+          <stop offset="100%" stopColor={unlocked ? '#7E22CE' : '#584B78'} />
         </linearGradient>
       </defs>
-      <circle cx="21.5" cy="21.8" r="15.5" fill="#020107" fillOpacity="0.88" />
-      <circle cx="20" cy="20" r="15.5" fill="#0C0818" stroke={`url(#auraRim-${uid})`} strokeWidth="2.4" />
-      <circle cx="20" cy="20" r="11.2" stroke={unlocked ? '#FDE68A' : '#475569'} strokeWidth="1.3" strokeDasharray="3.5 2.5" />
+      <circle cx="21" cy="21.5" r="15.5" fill="#0B0712" fillOpacity="0.72" />
+      <circle cx="20" cy="20" r="15.5" fill={unlocked ? '#251738' : '#2A2238'} stroke={`url(#auraRim-${uid})`} strokeWidth="2.6" />
+      <circle cx="20" cy="20" r="11.2" stroke={unlocked ? '#FFE291' : '#A999C4'} strokeOpacity={unlocked ? 1 : 0.72} strokeWidth="1.5" strokeDasharray="3.5 2.5" />
       <polygon
         points="20,9 23.2,16.8 31,20 23.2,23.2 20,31 16.8,23.2 9,20 16.8,16.8"
-        fill={unlocked ? '#C084FC' : '#261D3D'}
-        stroke={unlocked ? '#FEF3C7' : '#64748B'}
-        strokeWidth="1.2"
+        fill={unlocked ? '#D8A6FF' : '#6A5B88'}
+        stroke={unlocked ? '#FFF6E9' : '#D9CCE6'}
+        strokeWidth="1.4"
         strokeLinejoin="round"
       />
-      <circle cx="20" cy="20" r="2.8" fill={unlocked ? '#FFFFFF' : '#475569'} />
+      <circle cx="20" cy="20" r="2.8" fill={unlocked ? '#FFFFFF' : '#E6DCFA'} />
     </svg>
   );
 };

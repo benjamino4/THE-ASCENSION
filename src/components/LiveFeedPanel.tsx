@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { detectLitePingMode } from '../wsClient';
+import { detectLitePingMode, useWsStatus } from '../wsClient';
+import { useConnectionStatusMeta } from './LatencyPill';
 
 export interface LiveFeedItem {
   id: string;
@@ -42,49 +43,67 @@ function formatRelativeTime(iso: string): string {
 }
 
 /**
- * Non-blocking pure 2D live feed ticker + expandable panel.
- * Zero blur, zero backdrop-filter, zero animation loops.
- * Shows 1 item at a time in lite mode (2GB optimization).
+ * Single consolidated status capsule under the top HUD header.
+ * Never displays contradictory dual pills or debug "Waiting..." strings.
+ * Tapping expands the Realm Live Feed drawer when desired.
  */
 export const LiveFeedPanel: React.FC<LiveFeedPanelProps> = ({ items, className = '' }) => {
   const [expanded, setExpanded] = useState(false);
   const liteMode = detectLitePingMode();
+  const { status, pollingFallbackActive, fallbackHealthy } = useWsStatus();
+  const meta = useConnectionStatusMeta();
 
   const latest = items[0] ?? null;
-  const displayItems = useMemo(() => (liteMode ? items.slice(0, 1) : items.slice(0, 12)), [items, liteMode]);
-  const accent = latest
-    ? (FEED_ACCENTS[latest.feedType] ?? { label: 'LIVE', color: '#FFD479' })
-    : { label: 'LIVE', color: '#3DDC97' };
+  const displayItems = useMemo(
+    () => (liteMode ? items.slice(0, 1) : items.slice(0, 12)),
+    [items, liteMode]
+  );
 
   return (
-    <div className={`relative min-w-0 flex-1 ${className}`}>
+    <div className={`relative flex items-center ${className}`}>
       <button
         type="button"
-        data-testid="live-feed-ticker"
+        data-testid="ws-latency-pill"
+        data-ws-status={status}
+        data-polling-fallback={pollingFallbackActive && fallbackHealthy ? 'true' : 'false'}
         aria-expanded={expanded}
+        aria-live="polite"
         onClick={() => setExpanded((v) => !v)}
-        className="w-full h-6 rounded-full px-2.5 bg-[#16121C] border border-white/12 flex items-center gap-1.5 text-left cursor-pointer active:scale-[0.99] transition-transform min-w-0"
+        className="apple-btn-press inline-flex items-center gap-2 min-h-[28px] max-w-full rounded-full px-3 border text-left cursor-pointer leading-none"
         style={{
-          boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.08), 0 2px 0 #100C14',
+          backgroundColor: meta.bgColor,
+          borderColor: meta.borderColor,
+          color: meta.textColor,
+          boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.12), 0 2px 0 #100C14',
         }}
       >
         <span
           aria-hidden="true"
-          className="w-1.5 h-1.5 rounded-full shrink-0"
-          style={{ backgroundColor: accent.color }}
+          className="w-2 h-2 rounded-full shrink-0"
+          style={{ backgroundColor: meta.dotColor }}
         />
         <span
-          className="text-[8.5px] font-black uppercase tracking-[0.08em] shrink-0"
-          style={{ color: accent.color }}
+          data-testid="live-feed-ticker"
+          className="text-[11px] font-bold tracking-tight whitespace-nowrap shrink-0"
         >
-          {accent.label}
+          {meta.label}
         </span>
-        <span className="text-[9.5px] font-semibold text-[#EADFF5]/85 truncate min-w-0 flex-1">
-          {latest ? latest.message : 'Realm channel connected · Waiting for live events'}
-        </span>
+        {meta.secondary && (
+          <span className="text-[10px] font-semibold tabular-nums opacity-75 whitespace-nowrap shrink-0">
+            {meta.secondary}
+          </span>
+        )}
+        {latest && (
+          <>
+            <span aria-hidden="true" className="w-[1px] h-3 bg-white/15 shrink-0" />
+            <span className="text-[11px] font-medium text-[#EADFF5]/85 truncate min-w-0">
+              {latest.message}
+            </span>
+          </>
+        )}
         {items.length > 0 && (
-          <span className="text-[8px] font-extrabold text-white/45 shrink-0 tabular-nums">
-            {expanded ? 'Hide' : liteMode ? '1' : `${Math.min(items.length, 12)}`}
+          <span className="text-[10px] font-bold text-white/50 shrink-0 tabular-nums">
+            {expanded ? '−' : liteMode ? '1' : `${Math.min(items.length, 12)}`}
           </span>
         )}
       </button>
@@ -102,25 +121,25 @@ export const LiveFeedPanel: React.FC<LiveFeedPanelProps> = ({ items, className =
             aria-label="Realm Live Feed"
             data-testid="live-feed-panel"
             data-scrollable="true"
-            className="absolute left-0 right-0 top-7 z-40 max-h-[210px] overflow-y-auto rounded-[18px] bg-[#1B1422] border border-white/15 p-2 flex flex-col gap-1.5"
+            className="absolute left-0 right-0 min-w-[260px] top-[34px] z-40 max-h-[210px] overflow-y-auto rounded-[18px] bg-[#1B1422] border border-white/15 p-2.5 flex flex-col gap-1.5 animate-window-enter"
             style={{
               boxShadow: '0 10px 0 rgba(10, 7, 14, 0.92)',
             }}
           >
-            <div className="flex items-center justify-between px-1 pb-1 border-b border-white/10">
-              <span className="text-[9.5px] font-black uppercase tracking-[0.12em] text-[#FFD479]">
-                Realm Live Feed{liteMode ? ' · Lite' : ''}
+            <div className="flex items-center justify-between px-1 pb-1.5 border-b border-white/10">
+              <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#FFD479]">
+                Realm Feed{liteMode ? ' · Lite' : ''}
               </span>
               <button
                 type="button"
                 onClick={() => setExpanded(false)}
-                className="text-[9px] font-bold text-white/60 hover:text-white cursor-pointer"
+                className="text-[11px] font-semibold text-white/60 hover:text-white cursor-pointer"
               >
                 Close
               </button>
             </div>
             {displayItems.length === 0 ? (
-              <p className="px-1.5 py-2 text-[10px] font-medium text-white/55">
+              <p className="px-1.5 py-2 text-[12px] font-medium text-white/55">
                 No recent realm events yet.
               </p>
             ) : (
@@ -129,7 +148,7 @@ export const LiveFeedPanel: React.FC<LiveFeedPanelProps> = ({ items, className =
                 return (
                   <div
                     key={item.id}
-                    className={`rounded-[12px] px-2 py-1.5 border flex items-start justify-between gap-2 ${
+                    className={`rounded-[12px] px-2.5 py-2 border flex items-start justify-between gap-2 ${
                       item.isBroadcast
                         ? 'bg-[#351B24] border-[#F26B7A]/45'
                         : 'bg-[#14101A] border-white/8'
@@ -137,16 +156,16 @@ export const LiveFeedPanel: React.FC<LiveFeedPanelProps> = ({ items, className =
                   >
                     <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                       <span
-                        className="text-[8px] font-black uppercase tracking-[0.1em] leading-none"
+                        className="text-[10px] font-extrabold uppercase tracking-[0.08em] leading-none"
                         style={{ color: badge.color }}
                       >
                         {badge.label}
                       </span>
-                      <span className="text-[10.5px] font-semibold text-[#FFF6E9] leading-snug break-words">
+                      <span className="text-[12px] font-semibold text-[#FFF6E9] leading-snug break-words">
                         {item.message}
                       </span>
                     </div>
-                    <span className="text-[8.5px] font-bold text-white/40 shrink-0 tabular-nums">
+                    <span className="text-[10px] font-semibold text-white/45 shrink-0 tabular-nums">
                       {formatRelativeTime(item.timestamp)}
                     </span>
                   </div>

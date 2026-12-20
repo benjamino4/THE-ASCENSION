@@ -83,14 +83,14 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
       aria-modal="true"
       aria-label={title}
       className={`rpg-contain absolute inset-0 z-40 flex items-center justify-center bg-[#141117]/92 ${
-        compactArena ? 'p-1.5 pb-[62px]' : 'p-2.5 pb-[66px]'
+        compactArena ? 'p-1.5 pb-[68px]' : 'p-2.5 pb-[76px]'
       }`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className={`relative w-full animate-window-enter ${
+        className={`relative w-full animate-sheet-spring ${
           noScrollBody ? 'h-full flex flex-col' : 'max-h-full'
         }`}
       >
@@ -103,7 +103,7 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
         {/* Warm Cocoa/Plum Rounded Panel */}
         <div
           className={`rpg-reliquary-panel relative w-full rounded-[26px] flex flex-col overflow-hidden ${
-            noScrollBody ? 'flex-1 min-h-0' : 'max-h-[calc(100dvh-78px)]'
+            noScrollBody ? 'flex-1 min-h-0' : 'max-h-[calc(100dvh-88px)]'
           }`}
           style={{
             background: `radial-gradient(circle at 14% 8%, ${palette.accent}1C, transparent 48%), radial-gradient(circle at 92% 94%, ${palette.bounce}1A, transparent 52%), linear-gradient(172deg, #271E30 0%, #1F1826 58%, #18121E 100%)`,
@@ -138,7 +138,7 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
                 onClose();
               }}
               aria-label="Close system window"
-              className="btn-close-rune w-8 h-8 -mr-1 rounded-full flex items-center justify-center text-[#FFF6E9] hover:brightness-110 cursor-pointer active:scale-95 transition-transform"
+              className="btn-close-rune apple-btn-press w-8 h-8 -mr-1 rounded-full flex items-center justify-center text-[#FFF6E9] hover:brightness-110 cursor-pointer"
             >
               <CloseRuneIcon className="w-6 h-6" />
             </button>
@@ -160,7 +160,7 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
                 ? 'p-2 gap-1.5 overflow-hidden'
                 : lockBodyScroll
                   ? 'px-3.5 py-2.5 gap-2 overflow-hidden'
-                  : 'px-4 py-3.5 gap-3 overflow-y-auto overscroll-contain'
+                  : 'px-4 py-3.5 pb-6 gap-3 overflow-y-auto overscroll-contain'
             }`}
           >
             {children}

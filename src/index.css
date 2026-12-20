@@ -487,13 +487,59 @@
   }
 
   .apple-cta-green {
-    background: linear-gradient(180deg, #43ED8E 0%, #2BE07A 58%, #1EC266 100%);
-    color: #0B2014;
-    border-top: 1.5px solid rgba(255, 255, 255, 0.58);
-    border-bottom: 2.5px solid #127C40;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(180deg, #2BD37F 0%, #24BC70 54%, #1FA862 100%);
+    color: #092115;
+    border-top: 1.5px solid rgba(255, 255, 255, 0.56);
+    border-left: 1px solid rgba(255, 255, 255, 0.24);
+    border-right: 1px solid rgba(15, 92, 52, 0.65);
+    border-bottom: 3px solid #136B3D;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.45),
-      2px 4px 0 rgba(10, 6, 14, 0.68);
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      2px 4px 0 rgba(10, 6, 14, 0.72);
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+  }
+
+  .apple-cta-green:active {
+    transform: scale(0.96) translateY(1px);
+  }
+
+  .apple-cta-sheen::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 22%, rgba(255, 255, 255, 0.26) 46%, transparent 66%);
+    transform: translateX(-115%);
+    animation: appleCtaSheen 5.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .apple-btn-press {
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
+  }
+
+  .apple-btn-press:active {
+    transform: scale(0.96) translateY(1px);
+  }
+
+  .apple-tile-tap {
+    transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 150ms ease;
+  }
+
+  .apple-tile-tap:active {
+    transform: scale(0.93) translateY(1px);
+  }
+
+  .apple-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 28px;
+    padding-left: 10px;
+    padding-right: 10px;
+    line-height: 1;
+    white-space: nowrap;
   }
 
   .apple-cta-coral {
@@ -504,6 +550,11 @@
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.35),
       2px 4px 0 rgba(10, 6, 14, 0.68);
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .apple-cta-coral:active {
+    transform: scale(0.96) translateY(1px);
   }
 
   .rpg-liquid-glass {
@@ -2927,6 +2978,93 @@
 .animate-segment-flash {
   will-change: transform, opacity;
   animation: segmentDamageFlash 360ms ease-out 1 both;
+}
+
+@keyframes appleCtaSheen {
+  0%, 72% {
+    transform: translateX(-115%);
+    opacity: 0;
+  }
+  78% {
+    opacity: 1;
+  }
+  96% {
+    transform: translateX(115%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(115%);
+    opacity: 0;
+  }
+}
+
+@keyframes appleDockBounce {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(-2.5px) scale(1.08);
+  }
+  72% {
+    transform: translateY(0.5px) scale(0.98);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes appleCheckPop {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.6;
+  }
+  58% {
+    transform: scale(1.16);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes appleSheetSpring {
+  0% {
+    transform: translate3d(0, 26px, 0) scale(0.985);
+    opacity: 0;
+  }
+  65% {
+    transform: translate3d(0, -2px, 0) scale(1.004);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-dock-bounce {
+  will-change: transform;
+  animation: appleDockBounce 280ms cubic-bezier(0.34, 1.56, 0.64, 1) 1;
+}
+
+.animate-check-pop {
+  will-change: transform, opacity;
+  animation: appleCheckPop 260ms cubic-bezier(0.34, 1.56, 0.64, 1) 1;
+}
+
+.animate-sheet-spring {
+  will-change: transform, opacity;
+  animation: appleSheetSpring 280ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apple-cta-sheen::after,
+  .animate-dock-bounce,
+  .animate-check-pop,
+  .animate-sheet-spring {
+    animation: none !important;
+  }
 }
 
 .lca-paused,

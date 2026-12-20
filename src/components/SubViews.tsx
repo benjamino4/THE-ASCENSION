@@ -1708,551 +1708,798 @@ const ProfileStatusWindow: React.FC<{
     ? player.deck.find((c) => c.id === inspectedCardId)
     : undefined;
 
+  const rankRingColor = (rank: string): string => {
+    switch (rank) {
+      case 'ASCENDED':
+      case 'S':
+        return '#FFD479';
+      case 'A':
+        return '#F26B7A';
+      case 'B':
+        return '#B88CFF';
+      case 'C':
+        return '#6BCBEF';
+      case 'D':
+        return '#2BD37F';
+      default:
+        return '#C4B7D6';
+    }
+  };
+
+  const achievementProgress = [
+    Math.min(1, player.wins / 1),
+    Math.min(1, player.wins / 5),
+    Math.min(1, player.streak / 3),
+    Math.min(1, player.deck.length / 8),
+    Math.min(1, (rankIdx + 1) / (getRankOrderIndex('D') + 1)),
+    player.deck.some((c) => c.rarity === 'SHADOW') ? 1 : 0,
+    player.deck.some((c) => (c.upgradeLevel ?? 0) > 0) ? 1 : 0,
+    Math.min(1, (rankIdx + 1) / (getRankOrderIndex('S') + 1)),
+  ];
+
+  const statTiles = [
+    {
+      label: 'Battles',
+      val: totalGames,
+      color: '#FFF6E9',
+      tint: '#F5B94A',
+      icon: (
+        <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4" aria-hidden="true">
+          <path d="M4 4L16 16M16 4L4 16" stroke="#F5B94A" strokeWidth="2.2" strokeLinecap="round" />
+          <circle cx="10" cy="10" r="2.2" fill="#FFF6E9" />
+        </svg>
+      ),
+    },
+    {
+      label: 'Wins',
+      val: player.wins,
+      color: '#5BF0A4',
+      tint: '#2BD37F',
+      icon: <TrophySolidIcon className="w-4 h-4" />,
+    },
+    {
+      label: 'Win Rate',
+      val: `${winRatePct}%`,
+      color: '#6BCBEF',
+      tint: '#6BCBEF',
+      icon: (
+        <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4" aria-hidden="true">
+          <circle cx="10" cy="10" r="7" stroke="#6BCBEF" strokeWidth="2" />
+          <path d="M10 10L14 6.5" stroke="#FFF6E9" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="10" cy="10" r="1.6" fill="#6BCBEF" />
+        </svg>
+      ),
+    },
+    {
+      label: 'Streak',
+      val: `x${player.streak}`,
+      color: '#FFD479',
+      tint: '#FF8FA3',
+      icon: (
+        <svg viewBox="0 0 20 20" fill="none" className="w-4 h-4" aria-hidden="true">
+          <path
+            d="M10.5 2.5C12.5 5.2 15.2 7.4 15.2 11.2C15.2 14.3 12.9 17 10 17C7.1 17 4.8 14.3 4.8 11.2C4.8 9.2 5.8 7.5 7 6.3C7.2 8 8 8.8 8.8 8.8C9.2 6.8 9.5 4.4 10.5 2.5Z"
+            fill="#FF8FA3"
+            stroke="#141117"
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <circle cx="10" cy="12.5" r="2.1" fill="#FFD479" />
+        </svg>
+      ),
+    },
+  ];
+
+  const rivalPlaceholders = Math.max(0, 4 - visibleRivals.length);
+
   return (
-    <SystemWindow title={`${player.ladderRank} · ${rankInfo.title}`} theme="system" onClose={onClose}>
-      {/* HERO PROFILE CARD + LIQUID RP PROGRESS + 4 STAT TILES */}
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Profile ${player.username}`}
+      className="rpg-contain absolute inset-0 z-40 pb-[76px] pt-2 px-2 flex flex-col justify-end bg-[#141117]/92"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
-        data-fall-panel="true"
-        data-testid="profile-hero-card"
-        className="apple-card rounded-[26px] p-3.5 flex flex-col gap-3 overflow-hidden"
+        className="animate-sheet-spring relative w-full h-full max-h-[calc(100dvh-84px)] rounded-[28px] flex flex-col overflow-hidden"
+        style={{
+          background:
+            'radial-gradient(ellipse 84% 34% at 50% 0%, rgba(245, 185, 74, 0.16), transparent 64%), linear-gradient(176deg, #271E30 0%, #1C1624 58%, #15101B 100%)',
+          border: '1.5px solid rgba(255, 246, 233, 0.16)',
+          boxShadow: 'inset 0 1px 0 rgba(255, 246, 233, 0.18), 0 8px 0 rgba(10, 6, 14, 0.8)',
+        }}
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="relative shrink-0">
-            <div
-              data-testid="profile-avatar-frame"
-              className="w-16 h-16 rounded-full p-[2.5px] overflow-hidden"
-              style={{
-                background: eliteAuraActive
-                  ? 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 52%, #FF5C7A 100%)'
-                  : '#2BE0C8',
-                boxShadow: '2px 4px 0 #141117',
-              }}
-            >
-              <div className="w-full h-full rounded-full overflow-hidden bg-[#1A1420] flex items-center justify-center">
-                {avatarSrc ? (
-                  <img
-                    src={avatarSrc}
-                    alt={player.username}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none';
-                      const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
-                      if (fallback) fallback.style.display = 'flex';
-                    }}
-                  />
-                ) : null}
-                <div
-                  className="w-full h-full items-center justify-center"
-                  style={{ display: avatarSrc ? 'none' : 'flex' }}
-                >
-                  <PlayerMascotPortraitSvg
-                    rank={player.rank}
-                    living={Boolean(player.livingCardArt)}
-                    className="w-14 h-14"
-                  />
+        {/* Clean Bottom-Sheet Top Bar: Back pill | Centered Rank Chip | Close medallion */}
+        <div className="shrink-0 px-3.5 pt-3 pb-2.5 flex items-center justify-between gap-2 border-b border-white/10">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Back"
+            className="apple-btn-press apple-pill min-h-[32px] rounded-full px-3 bg-[#16121A] border border-white/14 text-[12px] font-bold text-[#FFF6E9] gap-1 cursor-pointer"
+          >
+            <span aria-hidden="true">←</span>
+            <span>Back</span>
+          </button>
+
+          <span className="apple-pill min-h-[30px] rounded-full px-3 bg-[#16121A] border border-[#F5B94A]/40 text-[11px] font-bold text-[#FFD479] truncate max-w-[54%] tabular-nums">
+            {player.ladderRank} • {rankInfo.title}
+          </span>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close system window"
+            className="apple-btn-press w-8 h-8 rounded-full bg-[#16121A] border border-white/14 flex items-center justify-center cursor-pointer shrink-0"
+          >
+            <CloseRuneIcon className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Scrollable Sheet Body — EVERY direct child uses shrink-0 so flexbox NEVER collapses sections */}
+        <div
+          data-scrollable="true"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3.5 pt-3 pb-8 flex flex-col gap-3"
+        >
+          {/* CENTERED 76PX HERO PROFILE CARD */}
+          <div
+            data-fall-panel="true"
+            data-testid="profile-hero-card"
+            className="apple-card shrink-0 rounded-[26px] p-[18px] min-h-[140px] flex flex-col items-center text-center gap-2.5"
+            style={{
+              backgroundImage:
+                'radial-gradient(ellipse 80% 60% at 50% 0%, rgba(245, 185, 74, 0.2), transparent 68%), linear-gradient(170deg, rgba(44, 34, 52, 0.96) 0%, rgba(24, 19, 30, 0.96) 100%)',
+            }}
+          >
+            <div className="relative shrink-0">
+              <div
+                data-testid="profile-avatar-frame"
+                className="w-[76px] h-[76px] rounded-full p-[3px] overflow-hidden"
+                style={{
+                  background: eliteAuraActive
+                    ? 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 52%, #FF5C7A 100%)'
+                    : 'linear-gradient(145deg, #6BCBEF 0%, #2BD37F 100%)',
+                  boxShadow: '0 5px 0 #100C14',
+                }}
+              >
+                <div className="w-full h-full rounded-full overflow-hidden bg-[#1A1420] flex items-center justify-center">
+                  {avatarSrc ? (
+                    <img
+                      src={avatarSrc}
+                      alt={player.username}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                        const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
+                        if (fallback) fallback.style.display = 'flex';
+                      }}
+                    />
+                  ) : null}
+                  <div
+                    className="w-full h-full items-center justify-center"
+                    style={{ display: avatarSrc ? 'none' : 'flex' }}
+                  >
+                    <PlayerMascotPortraitSvg
+                      rank={player.rank}
+                      living={Boolean(player.livingCardArt)}
+                      className="w-16 h-16"
+                    />
+                  </div>
                 </div>
               </div>
+              <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#1C1524] border-2 border-[#FFF6E9]/35 flex items-center justify-center shadow-[0_2px_0_#100C14]">
+                <RankCrestShield rank={player.rank} className="w-4.5 h-4.5" />
+              </span>
             </div>
-            <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#1C1524] border border-white/25 flex items-center justify-center shadow-[1px_2px_0_#141117]">
-              <RankCrestShield rank={player.rank} className="w-4 h-4" />
-            </span>
-          </div>
 
-          <div className="flex-1 min-w-0 flex flex-col gap-0.5">
-            <div className="flex items-center justify-between gap-2 min-w-0">
-              <h2 className="text-[19px] leading-tight font-extrabold tracking-tight text-[#FFF6E9] truncate min-w-0">
+            <div className="min-w-0 w-full flex flex-col items-center gap-1.5">
+              <h2
+                title={player.username}
+                className="text-[22px] font-bold tracking-tight text-[#FFF6E9] leading-tight break-words max-w-full"
+              >
                 {player.username}
               </h2>
-              <span className="rounded-full px-2 py-0.5 bg-[#16121A]/90 border border-white/10 text-[10.5px] font-bold text-[#2BE07A] shrink-0 tabular-nums whitespace-nowrap">
-                {player.wins}W · {player.losses}L
-              </span>
-            </div>
-            <div
-              data-testid="profile-rank-progress-copy"
-              className="flex flex-col gap-0.5 min-w-0"
-            >
-              <p className="text-[12px] font-bold text-[#F5B94A] leading-tight truncate tabular-nums">
-                {rankInfo.title} • {player.rp.toLocaleString()} RP
-              </p>
-              <p className="text-[11px] font-semibold text-white/75 leading-tight truncate tabular-nums">
-                {nextThreshold
-                  ? `${player.rp}/${nextThreshold.nextFloor} RP to ${nextThreshold.nextTitle}`
-                  : 'Pantheon Eternal'}
-              </p>
-            </div>
-            <p className="text-[10.5px] font-medium text-white/55 tabular-nums truncate">
-              Peak {peakLabel} · Ladder {player.ladderRank}
-            </p>
-          </div>
-        </div>
 
-        {/* Integrated Liquid RP Progress Bar */}
-        <div
-          className="rounded-2xl bg-[#16121A]/85 border border-white/10 px-3 py-2 flex flex-col gap-1.5 min-w-0"
-          aria-label={`Rank Points ${player.rp} toward ${nextThreshold ? nextThreshold.nextTitle : 'Pantheon'}`}
-        >
-          <div className="flex items-center justify-between gap-2 text-[11px] font-bold min-w-0">
-            <span className="text-white/60 truncate min-w-0">
-              {nextThreshold ? `Progress to ${nextThreshold.nextTitle}` : 'Pantheon Crown'}
-            </span>
-            <span className="text-[#2BE0C8] tabular-nums shrink-0 whitespace-nowrap">
-              {nextThreshold ? `${player.rp} / ${nextThreshold.nextFloor} RP` : `${player.rp} RP`}
-            </span>
-          </div>
-          <div className="relative h-3 w-full rounded-full bg-[#0E0B12] p-[2px] overflow-hidden">
-            <div
-              className="rpg-bar-fill h-full w-full rounded-full"
-              style={{
-                transform: `scaleX(${rpScale})`,
-                background: 'linear-gradient(90deg, #2BE07A 0%, #F5B94A 60%, #FF5C7A 100%)',
-              }}
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute top-[2px] bottom-[2px] w-[5px] -translate-x-1/2 rounded-full bg-[#FFF6E9]"
-              style={{ left: `${rpTipLeft}%` }}
-            />
-          </div>
-        </div>
-
-        {/* 4 Stat Tiles */}
-        <div className="grid grid-cols-4 gap-1.5">
-          {[
-            { label: 'Battles', val: totalGames, color: '#FFF6E9' },
-            { label: 'Wins', val: player.wins, color: '#2BE07A' },
-            { label: 'Win Rate', val: `${winRatePct}%`, color: '#2BE0C8' },
-            { label: 'Streak', val: `x${player.streak}`, color: '#F5B94A' },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="min-w-0 overflow-hidden rounded-2xl bg-[#16121A]/85 border border-white/10 py-2.5 px-1 flex flex-col items-center text-center"
-            >
-              <span
-                className="text-[17px] leading-none font-extrabold tabular-nums truncate max-w-full"
-                style={{ color: stat.color }}
-              >
-                {stat.val}
-              </span>
-              <span className="mt-1.5 text-[10px] font-semibold text-white/55 leading-none truncate max-w-full">
-                {stat.label}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* TILTED BEST CARD SHOWCASE WITH LAUREL WREATH & SUPPLY */}
-      {bestCard && (
-        <button
-          type="button"
-          data-testid="profile-best-card-btn"
-          data-fall-panel="true"
-          onClick={() => setInspectedCardId(bestCard.id)}
-          className="apple-card rounded-[24px] p-3.5 flex items-center justify-between gap-2.5 text-left cursor-pointer active:scale-[0.99] transition-transform relative overflow-hidden"
-        >
-          <div className="min-w-0 flex-1 flex flex-col gap-1 z-10">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="rounded-full px-2 py-0.5 bg-[#F5B94A]/20 border border-[#F5B94A]/50 text-[9.5px] font-bold text-[#F5B94A]">
-                Best Card
-              </span>
-              {typeof bestCard.maxSupply === 'number' && (
-                <span className="text-[10.5px] font-bold text-white/60 tabular-nums">
-                  {bestCard.existingCount ?? 1}/{bestCard.maxSupply}
-                </span>
-              )}
-            </div>
-            <h3 className="text-[16px] font-bold text-[#FFF6E9] truncate leading-tight">
-              {bestCard.name}
-            </h3>
-            <p className="text-[11.5px] font-semibold text-white/70 tabular-nums truncate">
-              ATK {bestCard.atk} · DEF {bestCard.def} · HP {getCardDisplayHp(bestCard)}
-            </p>
-            <span className="text-[10.5px] font-bold text-[#2BE0C8]">
-              Tap to inspect &amp; equip →
-            </span>
-          </div>
-
-          <div className="relative w-[84px] shrink-0 flex items-center justify-center py-1">
-            <svg
-              viewBox="0 0 120 120"
-              fill="none"
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-1 w-[92px] h-[112px]"
-            >
-              <circle cx="60" cy="60" r="46" fill="#F5B94A" fillOpacity="0.14" />
-              <path
-                d="M20 76 C14 58 20 38 36 26 M100 76 C106 58 100 38 84 26"
-                stroke="#F5B94A"
-                strokeOpacity="0.7"
-                strokeWidth="3.5"
-                strokeLinecap="round"
-              />
-            </svg>
-            <div className="relative -rotate-[5deg]">
-              <RpgCard
-                cardId={bestCard.id}
-                name={bestCard.name}
-                rarity={bestCard.rarity}
-                atk={bestCard.atk}
-                def={bestCard.def}
-                hp={getCardCurrentHp(bestCard)}
-                maxHp={getCardMaxHp(bestCard)}
-                special={bestCard.special}
-                penaltyTag={bestCard.penaltyTag}
-                mythicPenalty={bestCard.mythicPenalty}
-                upgradeLevel={bestCard.upgradeLevel}
-                starTier={bestCard.starTier}
-                artSourceName={bestCard.artSourceName}
-                artMotifKey={bestCard.artMotifKey}
-                serialNumber={bestCard.serialNumber}
-                existingCount={bestCard.existingCount}
-                maxSupply={bestCard.maxSupply}
-                livingCardArt={Boolean(player.livingCardArt)}
-                size="slot"
-              />
-            </div>
-          </div>
-        </button>
-      )}
-
-      {/* RECENT RIVALS */}
-      <div
-        data-testid="profile-recent-rivals"
-        data-fall-panel="true"
-        className="apple-card rounded-[26px] p-4 flex flex-col gap-3"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[15px] font-bold text-[#FFF6E9]">
-            Recent Rivals ({recentRivals.length})
-          </span>
-          {recentRivals.length > 4 && (
-            <button
-              type="button"
-              onClick={() => setShowAllRivals((v) => !v)}
-              className="text-[12px] font-bold text-[#F5B94A] cursor-pointer"
-            >
-              {showAllRivals ? 'Show Less' : 'See All'}
-            </button>
-          )}
-        </div>
-
-        {recentRivals.length === 0 ? (
-          <p className="text-[12px] font-medium text-white/55">
-            No arena duels recorded yet — enter the Arena to face rivals!
-          </p>
-        ) : (
-          <div className="grid grid-cols-4 gap-1.5">
-            {visibleRivals.map((rival) => (
               <div
-                key={rival.id}
-                className="min-w-0 overflow-hidden rounded-2xl bg-[#16121A]/85 border border-white/10 py-2 px-1 flex flex-col items-center gap-1.5 text-center"
+                data-testid="profile-rank-progress-copy"
+                className="flex items-center justify-center flex-wrap gap-1.5"
               >
-                <div className="relative">
-                  <div className="w-10 h-10 rounded-full bg-[#2B2134] border border-white/20 flex items-center justify-center text-[11px] font-extrabold text-[#FFF6E9]">
-                    {rival.name.replace('@', '').slice(0, 2).toUpperCase()}
-                  </div>
-                  <span className="absolute -bottom-1 -right-1">
-                    <RankCrestShield rank={rival.rank} className="w-4 h-4" />
-                  </span>
-                </div>
-                <span className="text-[10px] font-bold text-[#FFF6E9] truncate max-w-full leading-none">
-                  {rival.name}
+                <span className="apple-pill min-h-[28px] rounded-full px-3 bg-[#16121A] border border-[#F5B94A]/40 text-[11px] font-bold text-[#FFD479] tabular-nums">
+                  {rankInfo.title} • {player.rp.toLocaleString()} RP
+                </span>
+                <span className="apple-pill min-h-[28px] rounded-full px-3 bg-[#16121A] border border-white/12 text-[11px] font-bold text-white/80 tabular-nums">
+                  {player.wins}W • {player.losses}L • {winRatePct}% WR
+                </span>
+              </div>
+
+              <p className="text-[11px] font-medium text-white/55 tabular-nums">
+                Peak {peakLabel} · Ladder {player.ladderRank}
+                {nextThreshold
+                  ? ` · ${player.rp}/${nextThreshold.nextFloor} RP to ${nextThreshold.nextTitle}`
+                  : ' · Pantheon Eternal'}
+              </p>
+            </div>
+          </div>
+
+          {/* 4 EQUAL STAT TILES WITH COLORED ICONS */}
+          <div className="shrink-0 grid grid-cols-4 gap-2">
+            {statTiles.map((stat) => (
+              <div
+                key={stat.label}
+                className="apple-card min-w-0 rounded-[20px] py-3 px-1.5 flex flex-col items-center text-center gap-1"
+              >
+                <span
+                  className="w-7 h-7 rounded-full bg-[#16121A] border border-white/10 flex items-center justify-center"
+                >
+                  {stat.icon}
                 </span>
                 <span
-                  className={`rounded-full px-2 py-[2px] text-[9px] font-extrabold ${
-                    rival.won
-                      ? 'bg-[#2BE07A]/20 text-[#2BE07A]'
-                      : 'bg-[#FF5C7A]/20 text-[#FF5C7A]'
-                  }`}
+                  className="text-[17px] leading-none font-extrabold tabular-nums truncate max-w-full mt-0.5"
+                  style={{ color: stat.color }}
                 >
-                  {rival.won ? 'WIN' : 'LOSS'}
+                  {stat.val}
+                </span>
+                <span className="text-[10.5px] font-medium text-white/55 leading-none truncate max-w-full">
+                  {stat.label}
                 </span>
               </div>
             ))}
           </div>
-        )}
-      </div>
 
-      {/* ACHIEVEMENTS ENAMEL PINS */}
-      <div
-        data-testid="profile-achievements"
-        data-fall-panel="true"
-        className="apple-card rounded-[26px] p-3.5 flex flex-col gap-3"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[15px] font-bold text-[#FFF6E9]">
-            Achievements ({unlockedAchCount}/{achievements.length})
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowAllAchievements((v) => !v)}
-            className="text-[12px] font-bold text-[#F5B94A] cursor-pointer"
+          {/* RP PROGRESS BAR WITH NOTCHES */}
+          <div
+            className="apple-card shrink-0 rounded-[22px] p-3.5 flex flex-col gap-2"
+            aria-label={`Rank Points ${player.rp} toward ${nextThreshold ? nextThreshold.nextTitle : 'Pantheon'}`}
           >
-            {showAllAchievements ? 'Show Less' : 'See All'}
-          </button>
-        </div>
-
-        <div className="grid grid-cols-4 gap-1.5">
-          {visibleAchievements.map((ach) => (
-            <div
-              key={ach.id}
-              title={ach.desc}
-              className={`min-w-0 overflow-hidden rounded-2xl bg-[#16121A]/85 border border-white/10 py-2 px-1 flex flex-col items-center gap-1.5 text-center ${
-                ach.unlocked ? 'opacity-100' : 'opacity-45'
-              }`}
-            >
-              <span
-                className="w-9 h-9 rounded-full border-2 border-[#141117] flex items-center justify-center shadow-[1px_2px_0_#141117]"
+            <div className="flex items-center justify-between gap-2 text-[12px] font-bold leading-none">
+              <span className="text-white/75 truncate">
+                {nextThreshold ? `Next Rank: ${nextThreshold.nextTitle}` : 'Pantheon Crown'}
+              </span>
+              <span className="text-[#2BE0C8] tabular-nums shrink-0">
+                {nextThreshold ? `${player.rp} / ${nextThreshold.nextFloor} RP` : `${player.rp} RP`}
+              </span>
+            </div>
+            <div className="df-liquid-channel relative h-3 w-full rounded-full p-[2px] overflow-hidden">
+              <div
+                className="rpg-bar-fill h-full w-full rounded-full"
                 style={{
-                  background: ach.unlocked
-                    ? `linear-gradient(150deg, ${ach.accent} 0%, #231C2A 120%)`
-                    : '#1A1420',
+                  transform: `scaleX(${rpScale})`,
+                  background: 'linear-gradient(90deg, #2BD37F 0%, #F5B94A 60%, #FF5C7A 100%)',
                 }}
-              >
-                {ach.unlocked ? (
-                  <TrophySolidIcon className="w-4.5 h-4.5 text-[#141117]" />
-                ) : (
-                  <LockedRunePadlockIcon className="w-3.5 h-3.5 text-[#B8A9C9]" />
-                )}
-              </span>
-              <span className="text-[9.5px] font-bold text-[#FFF6E9] leading-tight truncate max-w-full">
-                {ach.label}
-              </span>
-              <span className="text-[8.5px] font-medium text-white/55 leading-none">
-                {ach.unlocked ? 'Earned' : 'Locked'}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ACTIVE SHADOW VESSEL */}
-      <div
-        data-fall-panel="true"
-        className="apple-card rounded-[26px] p-3.5 flex items-center justify-between gap-3"
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-[58px] h-[50px] rounded-2xl shrink-0 overflow-hidden bg-[#141117] border border-white/10">
-            {activeShadow ? (
-              <CardVectorIllustration
-                name={activeShadow.artSourceName ?? activeShadow.name}
-                special={activeShadow.special}
-                rarity="SHADOW"
-                livingCardArt={Boolean(player.livingCardArt)}
-                className="w-full h-full"
               />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center">
-                <SpecialIcon special="Double Attack" className="w-6 h-6 opacity-40" />
-              </div>
-            )}
-          </div>
-
-          <div className="min-w-0 flex flex-col gap-0.5">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[11px] font-semibold text-white/55">
-                Active Shadow Vessel
-              </span>
-              <span className="rounded-md px-1.5 py-[1px] bg-[#2B2134] border border-white/15 text-[9px] font-bold text-[#FFF6E9] whitespace-nowrap">
-                {shadowRoleName}
-              </span>
+              <span aria-hidden="true" className="pointer-events-none absolute top-[2px] bottom-[2px] left-1/4 w-[1.5px] bg-[#14101A]/65" />
+              <span aria-hidden="true" className="pointer-events-none absolute top-[2px] bottom-[2px] left-1/2 w-[1.5px] bg-[#14101A]/65" />
+              <span aria-hidden="true" className="pointer-events-none absolute top-[2px] bottom-[2px] left-3/4 w-[1.5px] bg-[#14101A]/65" />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-[1.5px] bottom-[1.5px] w-2.5 -translate-x-1/2 rounded-full bg-[#FFF6E9]"
+                style={{ left: `${rpTipLeft}%` }}
+              />
             </div>
-            <p className="text-[15px] font-bold text-[#FFF6E9] truncate leading-tight">
-              {activeShadow ? activeShadow.name : 'Unassigned'}
-            </p>
-            {activeShadow && (
-              <p className="text-[11px] font-medium text-white/60 tabular-nums leading-tight">
-                ATK {activeShadow.atk} • DEF {activeShadow.def} • Card HP {getCardDisplayHp(activeShadow)}
-              </p>
-            )}
           </div>
-        </div>
 
-        {activeShadow?.penaltyTag && (
-          <span className="rounded-full shrink-0 px-2.5 py-1 bg-[#FF5C7A]/20 border border-[#FF5C7A]/45 text-[10px] font-bold text-[#FF5C7A] whitespace-nowrap">
-            {activeShadow.penaltyTag}
-          </span>
-        )}
-      </div>
-
-      {/* 2 EQUIPPED PASSIVE SKILL ROWS + ELITE AURA */}
-      <div data-fall-panel="true" data-testid="profile-skill-rows" className="flex flex-col gap-2.5">
-        {[0, 1].map((slotIdx) => {
-          const eqId = equippedSkillIds[slotIdx];
-          const dynSkill = eqId ? dynamicSkills.find((s) => s.skill_id === eqId) : undefined;
-          const level = dynSkill ? (skillLevels[dynSkill.skill_id] ?? 1) : 1;
-          const slotSealed = slotIdx === 1 && rankIdx < getRankOrderIndex('D');
-
-          return (
+          {/* BEST CARD SHOWCASE (MIN 180PX, LAUREL WATERMARK, TILTED -7deg UNCLIPPED CARD) */}
+          {bestCard && (
             <button
-              key={slotIdx}
               type="button"
-              onClick={() => onOpenWindow({ type: 'skills' })}
-              className="apple-card w-full rounded-[24px] px-3.5 py-3 flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform"
+              data-testid="profile-best-card-btn"
+              data-fall-panel="true"
+              onClick={() => setInspectedCardId(bestCard.id)}
+              className="apple-card apple-tile-tap shrink-0 min-h-[180px] rounded-[26px] p-4 flex items-center justify-between gap-3 text-left cursor-pointer relative overflow-hidden"
+              style={{
+                backgroundImage:
+                  'radial-gradient(ellipse 68% 88% at 78% 52%, rgba(245, 185, 74, 0.2), transparent 72%), linear-gradient(166deg, rgba(44, 34, 52, 0.96) 0%, rgba(23, 18, 29, 0.98) 100%)',
+              }}
             >
-              <div className="flex items-center gap-3 min-w-0">
-                {dynSkill ? (
-                  <SkillEffectIconSvg
-                    effectType={dynSkill.effect_type}
-                    iconKey={dynSkill.icon_key}
-                    originType={dynSkill.type}
-                    level={level}
-                    className="w-10 h-10 shrink-0"
-                  />
-                ) : (
-                  <LockedRuneChainMedallion unlocked={!slotSealed} className="w-10 h-10 shrink-0" />
+              <div className="min-w-0 flex-1 flex flex-col gap-1.5 z-10">
+                <span className="apple-pill self-start min-h-[24px] rounded-full px-2.5 bg-[#F5B94A]/18 border border-[#F5B94A]/45 text-[10px] font-bold uppercase tracking-[0.08em] text-[#FFD479]">
+                  Best Card
+                </span>
+                <h3 className="text-[19px] font-bold text-[#FFF6E9] leading-snug line-clamp-2">
+                  {bestCard.name}
+                </h3>
+                <p className="text-[12px] font-semibold text-white/70 tabular-nums">
+                  ATK {bestCard.atk} · DEF {bestCard.def} · HP {getCardDisplayHp(bestCard)}
+                </p>
+                {typeof bestCard.maxSupply === 'number' && (
+                  <p className="text-[11px] font-medium text-white/55 tabular-nums">
+                    Supply {bestCard.existingCount ?? 1}/{bestCard.maxSupply}
+                  </p>
                 )}
-                <div className="min-w-0">
-                  <p className="text-[14px] font-bold text-[#FFF6E9] truncate leading-tight">
-                    {dynSkill
-                      ? dynSkill.name
-                      : slotSealed
-                        ? 'Skill Slot 2 (D-Rank · 500 RP)'
-                        : `Passive Skill Slot ${slotIdx + 1}`}
-                  </p>
-                  <p className="text-[11px] font-medium text-white/60 truncate mt-0.5">
-                    {dynSkill
-                      ? `Tier ${level} · ${getSkillEffectSummary(dynSkill)}`
-                      : slotSealed
-                        ? 'Unlocks at D-Rank Awakened'
-                        : 'Empty · Tap to equip a passive skill'}
-                  </p>
+                <span className="text-[12px] font-bold text-[#2BE0C8] mt-1">
+                  Tap to inspect &amp; equip →
+                </span>
+              </div>
+
+              <div className="relative w-[112px] h-[142px] shrink-0 flex items-center justify-center">
+                {/* Subtle Laurel Watermark */}
+                <svg
+                  viewBox="0 0 120 120"
+                  fill="none"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 w-full h-full"
+                >
+                  <circle cx="60" cy="60" r="46" fill="#F5B94A" fillOpacity="0.14" />
+                  <path
+                    d="M22 80 C12 58 20 34 38 22 M98 80 C108 58 100 34 82 22"
+                    stroke="#FFD479"
+                    strokeOpacity="0.62"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M26 70 L18 65 M22 56 L15 52 M26 42 L20 36 M94 70 L102 65 M98 56 L105 52 M94 42 L100 36"
+                    stroke="#FFD479"
+                    strokeOpacity="0.45"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <div className="relative -rotate-[7deg]">
+                  <RpgCard
+                    cardId={bestCard.id}
+                    name={bestCard.name}
+                    rarity={bestCard.rarity}
+                    atk={bestCard.atk}
+                    def={bestCard.def}
+                    hp={getCardCurrentHp(bestCard)}
+                    maxHp={getCardMaxHp(bestCard)}
+                    special={bestCard.special}
+                    penaltyTag={bestCard.penaltyTag}
+                    mythicPenalty={bestCard.mythicPenalty}
+                    upgradeLevel={bestCard.upgradeLevel}
+                    starTier={bestCard.starTier}
+                    artSourceName={bestCard.artSourceName}
+                    artMotifKey={bestCard.artMotifKey}
+                    serialNumber={bestCard.serialNumber}
+                    existingCount={bestCard.existingCount}
+                    maxSupply={bestCard.maxSupply}
+                    livingCardArt={Boolean(player.livingCardArt)}
+                    size="slot"
+                  />
                 </div>
               </div>
-              <span className="rounded-full px-2.5 py-1 bg-[#16121A]/90 border border-white/10 text-[10px] font-bold text-[#F5B94A] shrink-0">
-                {dynSkill ? `Lv.${level}` : slotSealed ? 'Sealed' : 'Equip'}
+            </button>
+          )}
+
+          {/* RECENT RIVALS — HORIZONTAL AVATAR ROW WITH RANK-COLORED RINGS + PLACEHOLDERS */}
+          <div
+            data-testid="profile-recent-rivals"
+            data-fall-panel="true"
+            className="apple-card shrink-0 rounded-[24px] p-4 flex flex-col gap-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[18px] font-bold text-[#FFF6E9] leading-none">
+                Recent Rivals
               </span>
-            </button>
-          );
-        })}
-
-        {/* Elite Aura Status Strip */}
-        <div className="apple-card rounded-[24px] px-3.5 py-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <AuraRingEmblemIcon unlocked={eliteAuraActive} className="w-9 h-9 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[13px] font-bold text-[#FFF6E9] truncate">
-                Monarch&apos;s Elite Aura
-              </p>
-              <p className="text-[11px] font-medium text-white/55 truncate">
-                {eliteAuraActive ? 'B-Rank Aura Unlocked' : 'Unlocks at B-Rank (2,200 RP)'}
-              </p>
-            </div>
-          </div>
-          {eliteAuraActive ? (
-            <CheckRuneIcon className="w-4.5 h-4.5 shrink-0 text-[#F5B94A]" />
-          ) : (
-            <span className="text-[10px] font-bold text-white/45 shrink-0">Sealed</span>
-          )}
-        </div>
-
-        {/* LIVING CARD ART PASS */}
-        <div
-          data-testid="profile-living-art-status"
-          className="apple-card rounded-[24px] px-3.5 py-3 flex items-center justify-between gap-3"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            <AuraRingEmblemIcon unlocked={isLivingCardArtActive(player)} className="w-9 h-9 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[13px] font-bold text-[#FFF6E9] truncate">
-                Living Card Art Pass (30-Day)
-              </p>
-              <p
-                className={`text-[11px] font-semibold truncate ${
-                  isLivingCardArtActive(player) ? 'text-[#2BE07A]' : 'text-white/55'
-                }`}
+              <button
+                type="button"
+                onClick={() =>
+                  recentRivals.length > 4
+                    ? setShowAllRivals((v) => !v)
+                    : onOpenWindow({ type: 'ladder' })
+                }
+                className="text-[12px] font-bold text-[#FFD479] cursor-pointer"
               >
-                {isLivingCardArtActive(player)
-                  ? formatLivingArtExpiry(player.livingCardArtExpiresAt).label
-                  : 'Inactive · Renew in Store'}
-              </p>
+                {recentRivals.length > 4 && showAllRivals ? 'Show Less' : 'See All'}
+              </button>
             </div>
-          </div>
-          {isLivingCardArtActive(player) ? (
-            <CheckRuneIcon className="w-4.5 h-4.5 shrink-0 text-[#2BE07A]" />
-          ) : (
-            <button
-              type="button"
-              onClick={() => onOpenWindow({ type: 'store' })}
-              className="rounded-full px-3 py-1 bg-[#F5B94A]/20 border border-[#F5B94A]/55 text-[11px] font-bold text-[#F5B94A] cursor-pointer active:scale-95 shrink-0"
-            >
-              Store
-            </button>
-          )}
-        </div>
-      </div>
 
-      {/* TREASURY & DECK PILLS */}
-      <div
-        data-fall-panel="true"
-        className="flex items-center justify-between gap-3"
-      >
-        <div className="apple-card rounded-full px-4 py-2 flex items-center gap-2">
-          <CoreCoinIcon className="w-4.5 h-4.5 shrink-0" />
-          <span className="text-[14px] font-extrabold text-[#FFF6E9] tabular-nums">{player.cores}</span>
-          <span className="text-[11px] font-semibold text-white/55">Treasury</span>
-        </div>
-
-        <button
-          type="button"
-          data-testid="profile-open-deck-btn"
-          onClick={() => onOpenWindow({ type: 'deck' })}
-          className="apple-card rounded-full px-4 py-2 flex items-center gap-2 text-[13px] font-bold text-[#F5B94A] cursor-pointer active:scale-95"
-        >
-          <ShadowDeckEmblem className="w-4 h-4 shrink-0" />
-          <span>Deck {equippedCount}/5</span>
-        </button>
-      </div>
-
-      {/* EXPANDABLE SEASON / PANTHEON PANEL */}
-      <div data-fall-panel="true" className="flex flex-col gap-2">
-        <button
-          type="button"
-          data-testid="open-ladder-btn"
-          aria-expanded={ladderPreviewOpen}
-          onClick={() => setLadderPreviewOpen((v) => !v)}
-          className="apple-card w-full rounded-[22px] px-4 py-3 flex items-center justify-between gap-2 text-[12px] font-bold text-[#F5B94A] cursor-pointer active:scale-[0.985]"
-        >
-          <span className="truncate tabular-nums">
-            Season {player.seasonNumber} • Day {player.seasonDay}/{player.seasonTotalDays} · Ladder {player.ladderRank}
-          </span>
-          <span className="text-[12px] text-[#F5B94A] shrink-0">
-            {ladderPreviewOpen ? '▲' : '▼'}
-          </span>
-        </button>
-
-        {ladderPreviewOpen && (
-          <div className="apple-card rounded-[24px] p-3.5 flex flex-col gap-2.5 animate-window-enter">
-            <div className="flex items-center justify-between text-[11px] font-bold text-white/60">
-              <span>Top S-Rank Monarchs</span>
-              <span className="text-[#2BE0C8] tabular-nums">Your Est. {player.ladderRank}</span>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              {topContenders.map((row, idx) => (
+            <div className="flex items-start gap-3 overflow-x-auto scrollbar-none pb-1">
+              {visibleRivals.map((rival) => (
                 <div
-                  key={row.username}
-                  className="rounded-xl bg-[#16121A]/85 border border-white/10 px-3 py-1.5 flex items-center justify-between text-[12px] font-bold"
+                  key={rival.id}
+                  className="shrink-0 w-[72px] flex flex-col items-center gap-1.5 text-center"
                 >
-                  <span className="text-[#FFF6E9] truncate">
-                    #{idx + 1} {row.username}
+                  <div className="relative">
+                    <div
+                      className="w-12 h-12 rounded-full p-[2.5px]"
+                      style={{ backgroundColor: rankRingColor(rival.rank) }}
+                    >
+                      <div className="w-full h-full rounded-full bg-[#241B2E] flex items-center justify-center text-[13px] font-extrabold text-[#FFF6E9]">
+                        {rival.name.replace('@', '').slice(0, 2).toUpperCase()}
+                      </div>
+                    </div>
+                    <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#1C1524] border border-white/25 flex items-center justify-center">
+                      <RankCrestShield rank={rival.rank} className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-semibold text-[#FFF6E9] truncate w-full leading-tight">
+                    {rival.name}
                   </span>
-                  <span className="text-[#F5B94A] tabular-nums shrink-0">
-                    {row.rp.toLocaleString()} RP
+                  <span
+                    className={`rounded-full px-2 py-[2px] text-[10px] font-bold leading-none ${
+                      rival.won
+                        ? 'bg-[#143728] text-[#5BF0A4]'
+                        : 'bg-[#3C1B24] text-[#FF8FA3]'
+                    }`}
+                  >
+                    {rival.won ? 'WIN' : 'LOSS'}
+                  </span>
+                </div>
+              ))}
+
+              {Array.from({ length: rivalPlaceholders }).map((_, i) => (
+                <div
+                  key={`placeholder-${i}`}
+                  className="shrink-0 w-[72px] flex flex-col items-center gap-1.5 text-center opacity-55"
+                >
+                  <div className="w-12 h-12 rounded-full border-2 border-dashed border-white/25 bg-[#16121A] flex items-center justify-center text-[16px] font-bold text-white/35">
+                    ?
+                  </div>
+                  <span className="text-[11px] font-medium text-white/50 truncate w-full leading-tight">
+                    Open
+                  </span>
+                  <span className="rounded-full px-2 py-[2px] bg-[#16121A] text-[10px] font-semibold text-white/40 leading-none">
+                    Duel
                   </span>
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* ACHIEVEMENTS — HORIZONTAL ENAMEL-PIN ROW WITH LOCKED PROGRESS RINGS */}
+          <div
+            data-testid="profile-achievements"
+            data-fall-panel="true"
+            className="apple-card shrink-0 rounded-[24px] p-4 flex flex-col gap-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[18px] font-bold text-[#FFF6E9] leading-none">
+                Achievements{' '}
+                <span className="text-[13px] font-semibold text-white/55 tabular-nums">
+                  {unlockedAchCount}/{achievements.length}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAllAchievements((v) => !v)}
+                className="text-[12px] font-bold text-[#FFD479] cursor-pointer"
+              >
+                {showAllAchievements ? 'Show Less' : 'See All'}
+              </button>
+            </div>
+
+            <div className="flex items-start gap-3 overflow-x-auto scrollbar-none pb-1">
+              {visibleAchievements.map((ach, idx) => {
+                const pct = achievementProgress[idx] ?? 0;
+                const circ = 2 * Math.PI * 21;
+                const dashOffset = circ * (1 - pct);
+                return (
+                  <div
+                    key={ach.id}
+                    title={ach.desc}
+                    className={`shrink-0 w-[76px] flex flex-col items-center gap-1.5 text-center ${
+                      ach.unlocked ? 'opacity-100' : 'opacity-65'
+                    }`}
+                  >
+                    <div className="relative w-12 h-12 flex items-center justify-center">
+                      <svg
+                        viewBox="0 0 48 48"
+                        className="absolute inset-0 w-12 h-12 -rotate-90"
+                        aria-hidden="true"
+                      >
+                        <circle
+                          cx="24"
+                          cy="24"
+                          r="21"
+                          fill="none"
+                          stroke="rgba(255,255,255,0.12)"
+                          strokeWidth="3"
+                        />
+                        <circle
+                          cx="24"
+                          cy="24"
+                          r="21"
+                          fill="none"
+                          stroke={ach.unlocked ? ach.accent : '#F5B94A'}
+                          strokeWidth="3"
+                          strokeDasharray={circ}
+                          strokeDashoffset={ach.unlocked ? 0 : dashOffset}
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      <span
+                        className="w-9 h-9 rounded-full border border-[#141117] flex items-center justify-center"
+                        style={{
+                          background: ach.unlocked
+                            ? `linear-gradient(150deg, ${ach.accent} 0%, #231C2A 130%)`
+                            : '#241D2D',
+                        }}
+                      >
+                        {ach.unlocked ? (
+                          <TrophySolidIcon className="w-5 h-5" />
+                        ) : (
+                          <LockedRunePadlockIcon className="w-4 h-4 text-[#C4B7D6]" />
+                        )}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#FFF6E9] leading-tight line-clamp-2 w-full">
+                      {ach.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* ACTIVE SHADOW VESSEL */}
+          <div
+            data-fall-panel="true"
+            className="apple-card shrink-0 rounded-[24px] p-3.5 flex items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-14 h-16 rounded-[14px] shrink-0 overflow-hidden bg-[#141117] border border-white/15">
+                {activeShadow ? (
+                  <CardVectorIllustration
+                    name={activeShadow.artSourceName ?? activeShadow.name}
+                    special={activeShadow.special}
+                    rarity="SHADOW"
+                    livingCardArt={Boolean(player.livingCardArt)}
+                    className="w-full h-full"
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center">
+                    <SpecialIcon special="Double Attack" className="w-7 h-7 opacity-60" />
+                  </div>
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1 flex flex-col gap-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[11px] font-medium text-white/55">
+                    Shadow Vessel
+                  </span>
+                  <span className="apple-pill min-h-[22px] rounded-full px-2 bg-[#2B2134] border border-white/18 text-[10px] font-bold text-[#FFF6E9]">
+                    {shadowRoleName}
+                  </span>
+                </div>
+                <p className="text-[15px] font-semibold text-[#FFF6E9] leading-snug line-clamp-2">
+                  {activeShadow ? activeShadow.name : 'Unassigned'}
+                </p>
+                {activeShadow ? (
+                  <p className="text-[11px] font-medium text-white/60 tabular-nums leading-tight">
+                    ATK {activeShadow.atk} • DEF {activeShadow.def} • HP {getCardDisplayHp(activeShadow)}
+                  </p>
+                ) : (
+                  <p className="text-[11px] font-medium text-white/50 leading-tight">
+                    Equip a Shadow card in your Deck
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {activeShadow?.penaltyTag && (
+              <span className="apple-pill shrink-0 min-h-[28px] rounded-full px-2.5 bg-[#3C1B24] border border-[#FF5C7A]/50 text-[10px] font-bold text-[#FF8FA3]">
+                {activeShadow.penaltyTag}
+              </span>
+            )}
+          </div>
+
+          {/* 2 GENEROUS PASSIVE SKILL ROWS + ELITE AURA + LIVING CARD ART PASS */}
+          <div data-fall-panel="true" data-testid="profile-skill-rows" className="shrink-0 flex flex-col gap-2.5">
+            {[0, 1].map((slotIdx) => {
+              const eqId = equippedSkillIds[slotIdx];
+              const dynSkill = eqId ? dynamicSkills.find((s) => s.skill_id === eqId) : undefined;
+              const level = dynSkill ? (skillLevels[dynSkill.skill_id] ?? 1) : 1;
+              const slotSealed = slotIdx === 1 && rankIdx < getRankOrderIndex('D');
+
+              return (
+                <button
+                  key={slotIdx}
+                  type="button"
+                  onClick={() => onOpenWindow({ type: 'skills' })}
+                  className="apple-card apple-btn-press w-full rounded-[22px] p-3.5 flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <span
+                      className="w-11 h-11 rounded-full border border-white/18 flex items-center justify-center shrink-0"
+                      style={{
+                        background: dynSkill
+                          ? 'radial-gradient(circle at 35% 30%, rgba(245, 185, 74, 0.25), #221B2B)'
+                          : '#261F31',
+                      }}
+                    >
+                      {dynSkill ? (
+                        <SkillEffectIconSvg
+                          effectType={dynSkill.effect_type}
+                          iconKey={dynSkill.icon_key}
+                          originType={dynSkill.type}
+                          level={level}
+                          className="w-8 h-8 shrink-0"
+                        />
+                      ) : (
+                        <LockedRuneChainMedallion unlocked={!slotSealed} className="w-8 h-8 shrink-0" />
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                      <p className="text-[15px] font-semibold text-[#FFF6E9] leading-snug">
+                        {dynSkill
+                          ? dynSkill.name
+                          : slotSealed
+                            ? 'Skill Slot 2'
+                            : `Passive Skill Slot ${slotIdx + 1}`}
+                      </p>
+                      <p className="text-[12px] font-medium text-white/60 leading-snug line-clamp-2">
+                        {dynSkill
+                          ? `Tier ${level} · ${getSkillEffectSummary(dynSkill)}`
+                          : slotSealed
+                            ? 'Unlocks at D-Rank Awakened (500 RP)'
+                            : 'Empty · Tap to equip a passive skill'}
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className={`apple-pill min-h-[30px] rounded-full px-3 text-[11px] font-bold shrink-0 border ${
+                      dynSkill
+                        ? 'bg-[#143728] border-[#2BD37F]/45 text-[#5BF0A4]'
+                        : slotSealed
+                          ? 'bg-[#261F31] border-white/14 text-white/65'
+                          : 'bg-[#3A2B18] border-[#F5B94A]/45 text-[#FFD479]'
+                    }`}
+                  >
+                    {dynSkill ? `Lv.${level}` : slotSealed ? 'Sealed' : 'Equip'}
+                  </span>
+                </button>
+              );
+            })}
+
+            {/* Monarch's Elite Aura Row — Bright Locked Medallion */}
+            <div className="apple-card rounded-[22px] p-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <span
+                  className="w-11 h-11 rounded-full border border-[#C4B7D6]/40 flex items-center justify-center shrink-0"
+                  style={{
+                    background: eliteAuraActive
+                      ? 'radial-gradient(circle at 35% 30%, rgba(245, 185, 74, 0.32), #2A1E38)'
+                      : 'radial-gradient(circle at 35% 30%, rgba(196, 183, 214, 0.24), #2A2236)',
+                  }}
+                >
+                  <AuraRingEmblemIcon unlocked={eliteAuraActive} className="w-8 h-8 shrink-0" />
+                </span>
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                  <p className="text-[15px] font-semibold text-[#FFF6E9] leading-snug">
+                    Monarch&apos;s Elite Aura
+                  </p>
+                  <p className="text-[12px] font-medium text-white/60 leading-snug line-clamp-2">
+                    {eliteAuraActive ? 'B-Rank Aura Unlocked' : 'Unlocks at B-Rank (2,200 RP)'}
+                  </p>
+                </div>
+              </div>
+              {eliteAuraActive ? (
+                <span className="apple-pill animate-check-pop min-h-[28px] rounded-full px-2.5 bg-[#3A2B18] border border-[#F5B94A]/50 text-[#FFD479] text-[11px] font-bold gap-1 shrink-0">
+                  <CheckRuneIcon className="w-3.5 h-3.5" />
+                  <span>Active</span>
+                </span>
+              ) : (
+                <span className="apple-pill min-h-[28px] rounded-full px-2.5 bg-[#261F31] border border-white/14 text-[11px] font-semibold text-white/65 shrink-0">
+                  Sealed
+                </span>
+              )}
+            </div>
+
+            {/* Living Card Art Pass Row */}
+            <div
+              data-testid="profile-living-art-status"
+              className="apple-card rounded-[22px] p-3.5 flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <span
+                  className="w-11 h-11 rounded-full border border-[#2BD37F]/45 flex items-center justify-center shrink-0"
+                  style={{
+                    background: isLivingCardArtActive(player)
+                      ? 'radial-gradient(circle at 35% 30%, rgba(43, 211, 127, 0.3), #1B2D26)'
+                      : 'radial-gradient(circle at 35% 30%, rgba(245, 185, 74, 0.24), #2A2232)',
+                  }}
+                >
+                  <AuraRingEmblemIcon unlocked={isLivingCardArtActive(player)} className="w-8 h-8 shrink-0" />
+                </span>
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                  <p className="text-[15px] font-semibold text-[#FFF6E9] leading-snug">
+                    Living Card Art Pass
+                  </p>
+                  <p
+                    className={`text-[12px] font-semibold leading-snug ${
+                      isLivingCardArtActive(player) ? 'text-[#5BF0A4]' : 'text-white/60'
+                    }`}
+                  >
+                    {isLivingCardArtActive(player)
+                      ? formatLivingArtExpiry(player.livingCardArtExpiresAt).label
+                      : 'Inactive · Renew in Store'}
+                  </p>
+                </div>
+              </div>
+              {isLivingCardArtActive(player) ? (
+                <span className="apple-pill animate-check-pop min-h-[30px] rounded-full px-3 bg-[#143728] border border-[#2BD37F]/55 text-[#5BF0A4] text-[11px] font-bold gap-1 shrink-0">
+                  <CheckRuneIcon className="w-3.5 h-3.5" />
+                  <span>On</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenWindow({ type: 'store' })}
+                  className="apple-btn-press apple-pill min-h-[32px] rounded-full px-3.5 bg-[#3A2B18] border border-[#F5B94A]/55 text-[11px] font-bold text-[#FFD479] cursor-pointer shrink-0"
+                >
+                  Store
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* TREASURY & DECK — 2 EQUAL ROUNDED PILLS */}
+          <div
+            data-fall-panel="true"
+            className="shrink-0 grid grid-cols-2 gap-2.5"
+          >
+            <div className="apple-card min-h-[46px] rounded-full px-4 flex items-center justify-center gap-2">
+              <CoreCoinIcon className="w-5 h-5 shrink-0" />
+              <span className="text-[15px] font-extrabold text-[#FFF6E9] tabular-nums">{player.cores}</span>
+              <span className="text-[12px] font-medium text-white/55">Cores</span>
+            </div>
+
             <button
               type="button"
-              data-testid="open-full-ladder-btn"
-              onClick={() => onOpenWindow({ type: 'ladder' })}
-              className="apple-cta-green w-full h-10 rounded-full text-[12px] font-extrabold cursor-pointer active:scale-95"
+              data-testid="profile-open-deck-btn"
+              onClick={() => onOpenWindow({ type: 'deck' })}
+              className="apple-card apple-btn-press min-h-[46px] rounded-full px-4 flex items-center justify-center gap-2 text-[14px] font-bold text-[#FFD479] cursor-pointer"
             >
-              Open Full S-Rank &amp; Pantheon
+              <ShadowDeckEmblem className="w-5 h-5 shrink-0" />
+              <span className="tabular-nums">Deck {equippedCount}/5</span>
             </button>
           </div>
-        )}
+
+          {/* EXPANDABLE SEASON / PANTHEON BAR */}
+          <div data-fall-panel="true" className="shrink-0 flex flex-col gap-2">
+            <button
+              type="button"
+              data-testid="open-ladder-btn"
+              aria-expanded={ladderPreviewOpen}
+              onClick={() => setLadderPreviewOpen((v) => !v)}
+              className="apple-card apple-btn-press w-full min-h-[46px] rounded-[22px] px-4 py-3 flex items-center justify-between gap-2 text-[13px] font-bold text-[#FFD479] cursor-pointer"
+            >
+              <span className="truncate tabular-nums">
+                Season {player.seasonNumber} • Day {player.seasonDay}/{player.seasonTotalDays} · {player.ladderRank}
+              </span>
+              <span className="text-[12px] text-[#FFD479] shrink-0">
+                {ladderPreviewOpen ? '▲' : '▼'}
+              </span>
+            </button>
+
+            {ladderPreviewOpen && (
+              <div className="apple-card rounded-[24px] p-3.5 flex flex-col gap-2.5 animate-window-enter">
+                <div className="flex items-center justify-between text-[12px] font-bold text-white/65">
+                  <span>Top S-Rank Monarchs</span>
+                  <span className="text-[#2BE0C8] tabular-nums">Your Est. {player.ladderRank}</span>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  {topContenders.map((row, idx) => (
+                    <div
+                      key={row.username}
+                      className="rounded-xl bg-[#16121A]/90 border border-white/10 px-3 py-2 flex items-center justify-between text-[13px] font-semibold"
+                    >
+                      <span className="text-[#FFF6E9] truncate">
+                        #{idx + 1} {row.username}
+                      </span>
+                      <span className="text-[#FFD479] tabular-nums shrink-0 font-bold">
+                        {row.rp.toLocaleString()} RP
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  data-testid="open-full-ladder-btn"
+                  onClick={() => onOpenWindow({ type: 'ladder' })}
+                  className="apple-cta-green w-full h-11 rounded-full text-[13px] font-extrabold cursor-pointer"
+                >
+                  Open Full S-Rank &amp; Pantheon
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {inspectedCard && (
@@ -2279,7 +2526,7 @@ const ProfileStatusWindow: React.FC<{
           }}
         />
       )}
-    </SystemWindow>
+    </div>
   );
 };
 
