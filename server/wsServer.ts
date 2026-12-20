@@ -276,6 +276,7 @@ export function attachWsServer(
     set.add(ws);
     safeSend(ws, {
       type: 'authenticated',
+      ok: true,
       connectionId: meta.connectionId,
       playerId,
       telegramId,
@@ -283,6 +284,14 @@ export function attachWsServer(
       serverNowMs: Date.now(),
       disconnectGraceMs: WS_CONSTANTS.DISCONNECT_GRACE_MS,
       maxReconnectRetries: WS_CONSTANTS.MAX_RECONNECT_RETRIES,
+    });
+    safeSend(ws, {
+      type: 'auth_ok',
+      connectionId: meta.connectionId,
+      playerId,
+      telegramId,
+      username,
+      serverNowMs: Date.now(),
     });
     // Check if player has an active battle to push reconnect snapshot & resume paused timers
     void store

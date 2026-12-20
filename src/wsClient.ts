@@ -33,12 +33,13 @@ type EventListener = (event: WsServerMessage) => void;
 type StatusListener = (snapshot: WsStatusSnapshot) => void;
 
 export const WS_CLIENT_TIMINGS = {
-  PING_INTERVAL_NORMAL_MS: 200,
-  PING_INTERVAL_LITE_MS: 1_000,
-  PONG_TIMEOUT_NORMAL_MS: 600,
-  PONG_TIMEOUT_LITE_MS: 3_000,
-  POLL_FALLBACK_INTERVAL_MS: 1_500,
-  BACKOFF_DELAYS_MS: [500, 1_000, 2_000, 4_000, 8_000] as const,
+  PING_INTERVAL_NORMAL_MS: 100,
+  PING_INTERVAL_LITE_MS: 500,
+  PONG_TIMEOUT_NORMAL_MS: 500,
+  PONG_TIMEOUT_LITE_MS: 1_500,
+  POLL_FALLBACK_INTERVAL_MS: 1_000,
+  POLL_UNHEALTHY_DELAY_MS: 2_000,
+  BACKOFF_DELAYS_MS: [300, 600, 1_200, 2_400, 4_800] as const,
   UI_THROTTLE_MS: 250,
 } as const;
 
@@ -60,15 +61,29 @@ export function resolveWsUrl(): string | null {
   return `${proto}//${window.location.host}/ws`;
 }
 
-function resolveRealtimeEventsUrl(sinceVersion: number, battleId: string | null): string | null {
+function resolveRealtimeEventsUrl(
+  sinceVersion: number,
+  battleId: string | null,
+  initDataFallback?: string,
+): string | null {
   if (typeof window === 'undefined') return null;
   const base = getApiBaseUrl();
   const params = new URLSearchParams({ sinceVersion: String(Math.max(0, sinceVersion)) });
   if (battleId) params.set('battleId', battleId);
+  if (initDataFallback) params.set('initData', initDataFallback);
   if (base) {
     return `${base.replace(/\/+$/, '')}/realtime/events?${params.toString()}`;
   }
   return `/realtime/events?${params.toString()}`;
+}
+
+function resolveRealtimeActionUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const base = getApiBaseUrl();
+  if (base) {
+    return `${base.replace(/\/+$/, '')}/realtime/action`;
+  }
+  return '/realtime/action';
 }
 
 class AscendedWsClient {
@@ -85,9 +100,11 @@ class AscendedWsClient {
   private pongTimeoutTimer: number | null = null;
   private reconnectTimer: number | null = null;
   private pollTimer: number | null = null;
+  private pollDelayTimer: number | null = null;
   private pollingFallbackActive = false;
   private fallbackHealthy = false;
   private pollInFlight = false;
+  private lastPongAt = 0;
   private missedPings = 0;
   private lastEventVersion = 0;
   private lastEventId: string | null = null;
@@ -232,6 +249,7 @@ class AscendedWsClient {
       if (!this.hiddenPaused) {
         this.startPingLoop();
       }
+      this.emitEvent({ type: 'resync_needed' });
     };
 
     ws.onmessage = (ev) => {
@@ -366,8 +384,51 @@ class AscendedWsClient {
     if (payload.type !== 'ping' && this.pendingQueue.length < 24) {
       this.pendingQueue.push(envelope);
       this.ensureConnected();
+      // Also push immediately via REST action fallback when WS is unhealthy/closed
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+        this.sendViaHttpFallback(envelope);
+      }
     }
     return false;
+  }
+
+  private sendViaHttpFallback(envelope: Record<string, unknown>): void {
+    const url = resolveRealtimeActionUrl();
+    if (!url) return;
+    const token = getActiveSessionToken();
+    const initData = getRawTelegramInitData();
+    if (!token && !initData) return;
+
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    else if (initData) headers['X-Telegram-Init-Data'] = initData;
+
+    const body = token || !initData ? envelope : { ...envelope, initData };
+    void fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          version?: number;
+          events?: WsServerMessage[];
+        };
+        if (Array.isArray(data.events)) {
+          for (const ev of data.events) {
+            if (ev && typeof ev.type === 'string') {
+              this.handleIncomingMessage(ev);
+            }
+          }
+        }
+        if (typeof data.version === 'number' && data.version > this.lastEventVersion) {
+          this.lastEventVersion = data.version;
+        }
+      })
+      .catch(() => {
+        // Reconnect + polling fallback will reconcile state
+      });
   }
 
   private handleIncomingMessage(parsed: WsServerMessage): void {
@@ -382,17 +443,20 @@ class AscendedWsClient {
 
     if (parsed.type === 'pong') {
       this.clearPongTimeout();
+      this.lastPongAt = performance.now();
       this.missedPings = 0;
       const t0 = typeof parsed.t0 === 'number' ? parsed.t0 : 0;
-      const rtt = Math.max(0, Math.round(performance.now() - t0));
+      const rtt = Math.max(0, Math.round(this.lastPongAt - t0));
       this.rttMs = rtt;
       this.stopPollingFallback();
       this.updateStatus('connected', false);
       this.emitEvent(parsed);
+      this.emitEvent({ type: 'latency', ms: rtt });
       return;
     }
 
-    if (parsed.type === 'authenticated') {
+    if (parsed.type === 'authenticated' || parsed.type === 'auth_ok') {
+      const wasAuthed = this.authenticated;
       this.authenticated = true;
       if (typeof parsed.playerId === 'string') {
         this.selfPlayerId = parsed.playerId;
@@ -400,17 +464,19 @@ class AscendedWsClient {
       this.stopPollingFallback();
       this.updateStatus('connected', true);
 
-      // Always send resync on reconnect/auth so personal/global/battle state is fully synced
-      this.rawSend({
-        action: 'sendAction',
-        type: 'resync',
-        ...(this.activeBattleId ? { battleId: this.activeBattleId } : {}),
-        lastEventVersion: this.lastEventVersion,
-        ...(this.lastEventId ? { lastEventId: this.lastEventId } : {}),
-      });
+      if (!wasAuthed) {
+        // Always send resync on reconnect/auth so personal/global/battle state is fully synced
+        this.rawSend({
+          action: 'sendAction',
+          type: 'resync',
+          ...(this.activeBattleId ? { battleId: this.activeBattleId } : {}),
+          lastEventVersion: this.lastEventVersion,
+          ...(this.lastEventId ? { lastEventId: this.lastEventId } : {}),
+        });
 
-      const queued = this.pendingQueue.splice(0, this.pendingQueue.length);
-      for (const q of queued) this.rawSend(q);
+        const queued = this.pendingQueue.splice(0, this.pendingQueue.length);
+        for (const q of queued) this.rawSend(q);
+      }
     }
 
     this.emitEvent(parsed);
@@ -461,15 +527,16 @@ class AscendedWsClient {
       ? WS_CLIENT_TIMINGS.PONG_TIMEOUT_LITE_MS
       : WS_CLIENT_TIMINGS.PONG_TIMEOUT_NORMAL_MS;
 
+    this.lastPongAt = performance.now();
+
     const firePing = () => {
       if (this.hiddenPaused || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-      const t0 = performance.now();
-      this.rawSend({ action: 'ping', type: 'ping', t0 });
-      this.clearPongTimeout();
-      this.pongTimeoutTimer = window.setTimeout(() => {
+      const nowPerf = performance.now();
+      this.rawSend({ action: 'ping', type: 'ping', t0: nowPerf });
+      if (nowPerf - this.lastPongAt > timeoutMs) {
         this.missedPings += 1;
         this.triggerReconnect('reconnecting');
-      }, timeoutMs);
+      }
     };
 
     firePing();
@@ -493,6 +560,22 @@ class AscendedWsClient {
 
   private startPollingFallback(): void {
     if (typeof window === 'undefined' || this.manualClose) return;
+    if (this.pollingFallbackActive || this.pollDelayTimer !== null) return;
+    this.updateStatus('reconnecting', true);
+
+    // Wait >2s unhealthy before engaging REST polling fallback
+    this.pollDelayTimer = window.setTimeout(() => {
+      this.pollDelayTimer = null;
+      if (this.manualClose || this.hiddenPaused) return;
+      if (this.ws && this.ws.readyState === WebSocket.OPEN && this.authenticated && this.missedPings === 0) {
+        return;
+      }
+      this.beginPollingLoop();
+    }, WS_CLIENT_TIMINGS.POLL_UNHEALTHY_DELAY_MS);
+  }
+
+  private beginPollingLoop(): void {
+    if (typeof window === 'undefined' || this.manualClose) return;
     this.pollingFallbackActive = true;
     this.updateStatus(this.fallbackHealthy ? 'polling_fallback' : 'reconnecting', true);
     if (this.hiddenPaused || this.pollTimer !== null) return;
@@ -503,11 +586,16 @@ class AscendedWsClient {
         this.stopPollingFallback();
         return;
       }
-      const url = resolveRealtimeEventsUrl(this.lastEventVersion, this.activeBattleId);
-      if (!url) return;
       const token = getActiveSessionToken();
       const initData = getRawTelegramInitData();
       if (!token && !initData) return;
+
+      const url = resolveRealtimeEventsUrl(
+        this.lastEventVersion,
+        this.activeBattleId,
+        !token && initData ? initData : undefined,
+      );
+      if (!url) return;
 
       this.pollInFlight = true;
       try {
@@ -558,6 +646,10 @@ class AscendedWsClient {
   }
 
   private stopPollingTimerOnly(): void {
+    if (this.pollDelayTimer !== null) {
+      window.clearTimeout(this.pollDelayTimer);
+      this.pollDelayTimer = null;
+    }
     if (this.pollTimer !== null) {
       window.clearInterval(this.pollTimer);
       this.pollTimer = null;

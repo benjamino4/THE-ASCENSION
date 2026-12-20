@@ -145,6 +145,7 @@ export interface WsClientMessage {
 export interface WsOutgoingEvent {
   type:
     | 'authenticated'
+    | 'auth_ok'
     | 'resync_snapshot'
     | 'queue_joined'
     | 'queue_status'

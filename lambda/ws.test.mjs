@@ -177,4 +177,12 @@ test('AWS WebSocket Lambdas: $connect, sendAction (ping, join_queue, match_found
         s.payload.paused === true,
     ),
   );
+
+  // Deferred first-message auth: $connect without query creds stores placeholder & succeeds
+  const rcDeferred = { connectionId: 'conn-def', domainName: 'test.execute-api.us-east-1.amazonaws.com', stage: 'prod' };
+  assert.equal((await connectHandler({ requestContext: rcDeferred })).statusCode, 200);
+  assert.equal(wsRepo.connections.get('conn-def')?.telegramId, null);
+  assert.equal((await sendHandler({ requestContext: rcDeferred, body: JSON.stringify({ type: 'auth', token: tokA }) })).statusCode, 200);
+  assert.ok(wsRepo.sent.some((s) => s.connectionId === 'conn-def' && s.payload.type === 'auth_ok'));
+  assert.ok(wsRepo.sent.some((s) => s.connectionId === 'conn-def' && s.payload.type === 'authenticated'));
 });

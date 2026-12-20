@@ -672,6 +672,46 @@ test('Live feed throttling (<=1/sec per type) and GET /realtime/events polling f
     assert.ok(body.events.some((e) => e.type === 'live_feed' && e.message === 'First rank up'));
     assert.ok(body.events.some((e) => e.type === 'admin_broadcast' && e.message === 'Broadcast 2'));
     assert.equal(body.events.some((e) => e.message === 'Throttled duplicate'), false);
+
+    // POST /realtime/action fallback: ping/pong fast path + authenticated join_queue action
+    const pingRes = await fetch(`http://127.0.0.1:${addr.port}/realtime/action`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ type: 'ping', t0: 42 }),
+    });
+    assert.equal(pingRes.status, 200);
+    const pingBody = (await pingRes.json()) as { type: string; t0: number };
+    assert.equal(pingBody.type, 'pong');
+    assert.equal(pingBody.t0, 42);
+
+    const actionRes = await fetch(`http://127.0.0.1:${addr.port}/realtime/action`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ type: 'join_queue', mode: '1v1' }),
+    });
+    assert.equal(actionRes.status, 200);
+    const actionBody = (await actionRes.json()) as {
+      ok: boolean;
+      version: number;
+      events: Array<{ type: string }>;
+    };
+    assert.equal(actionBody.ok, true);
+    assert.ok(actionBody.version > body.version);
+    assert.ok(actionBody.events.some((e) => e.type === 'queue_joined'));
+
+    // Unauthenticated POST /realtime/action must fail closed (401)
+    const unauthRes = await fetch(`http://127.0.0.1:${addr.port}/realtime/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'join_queue', mode: '1v1' }),
+    });
+    assert.equal(unauthRes.status, 401);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

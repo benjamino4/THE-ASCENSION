@@ -24,7 +24,14 @@ export function createWsConnectHandler({
     const battleId = typeof qs.battleId === 'string' ? qs.battleId.trim() || null : null;
 
     if (!token && !initData) {
-      // Allow socket to connect and send { action: 'auth', token/initData } as its first message.
+      // Allow socket to connect and send { type: 'auth', initData/token } as its first message.
+      await wsRepo.putConnection({
+        connectionId,
+        telegramId: null,
+        playerId: null,
+        battleId,
+        role: 'PENDING',
+      }).catch(() => {});
       return { statusCode: 200, body: 'OK' };
     }
 

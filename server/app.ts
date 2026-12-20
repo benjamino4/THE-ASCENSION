@@ -160,7 +160,7 @@ import {
   handleTelegramWebhookUpdate,
   type TelegramWebhookUpdate,
 } from './telegramBot.ts';
-import { buildWsBattleSnapshotForPlayer } from './wsCore.ts';
+import { buildWsBattleSnapshotForPlayer, processWsAction, type WsClientMessage } from './wsCore.ts';
 
 interface AuthenticatedContext {
   playerId: string;
@@ -291,6 +291,13 @@ function getRawInitDataFromRequest(req: Request): string | null {
   }
   if (req.body && typeof req.body === 'object' && typeof req.body.initData === 'string') {
     const val = req.body.initData.trim();
+    if (val) return val;
+  }
+  if (
+    (req.path === '/realtime/events' || req.path === '/api/realtime/events') &&
+    typeof req.query.initData === 'string'
+  ) {
+    const val = req.query.initData.trim();
     if (val) return val;
   }
   return null;
@@ -622,6 +629,79 @@ export function createServerApp(store = new ServerStore()): express.Express {
 
   app.get('/realtime/events', requireAuth, handleRealtimeEventsPoll);
   app.get('/api/realtime/events', requireAuth, handleRealtimeEventsPoll);
+
+  const handleRealtimeActionPost = async (req: AuthedRequest, res: Response) => {
+    const playerId = req.authCtx!.playerId;
+    const rawBody = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : null;
+    if (!rawBody) {
+      res.status(400).json({ error: 'Invalid JSON body.' });
+      return;
+    }
+
+    const rawKind = String(rawBody.action ?? '').trim();
+    const kind = rawKind && rawKind !== 'sendAction' ? rawKind : String(rawBody.type ?? '').trim();
+    if (!kind) {
+      res.status(400).json({ error: 'Missing action or type.' });
+      return;
+    }
+    if (kind === 'ping') {
+      res.json({ type: 'pong', t0: typeof rawBody.t0 === 'number' ? rawBody.t0 : 0, serverTs: Date.now() });
+      return;
+    }
+    if (kind === 'auth') {
+      res.json({
+        type: 'auth_ok',
+        playerId,
+        telegramId: req.authCtx!.telegramId,
+        serverNowMs: Date.now(),
+      });
+      return;
+    }
+
+    const nowMs = Date.now();
+    const result = await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
+      const actionRes = processWsAction(db, playerId, rawBody as unknown as WsClientMessage, nowMs);
+      const selfEvents: Record<string, unknown>[] = [];
+      for (const env of actionRes.outbound) {
+        const alreadyVersioned = typeof env.event.eventVersion === 'number' && env.event.eventVersion > 0;
+        let finalEvent: Record<string, unknown> = env.event as Record<string, unknown>;
+        if (!alreadyVersioned) {
+          const channel =
+            env.event.type === 'live_feed' || env.event.type === 'admin_broadcast'
+              ? 'GLOBAL'
+              : actionRes.battleId
+                ? 'BATTLE'
+                : 'PERSONAL';
+          const logged = appendRealtimeEvent(
+            db,
+            channel,
+            env.event as Record<string, unknown>,
+            {
+              ...(channel === 'PERSONAL' ? { targetPlayerId: env.targetPlayerId } : {}),
+              ...(actionRes.battleId ? { battleId: actionRes.battleId } : {}),
+              nowMs,
+            },
+          );
+          finalEvent = logged.event;
+        }
+        if (env.targetPlayerId === playerId) {
+          selfEvents.push(finalEvent);
+        }
+      }
+      return {
+        ok: actionRes.ok,
+        version: db.realtime_version ?? 0,
+        battleId: actionRes.battleId ?? null,
+        events: selfEvents,
+      };
+    });
+
+    res.status(result.ok ? 200 : 400).json(result);
+  };
+
+  app.post('/realtime/action', requireAuth, enforceRateLimit('battle'), handleRealtimeActionPost);
+  app.post('/api/realtime/action', requireAuth, enforceRateLimit('battle'), handleRealtimeActionPost);
 
   /* ------------------------------------------------------------------ */
   /* 1. SECURE TELEGRAM AUTH                                            */

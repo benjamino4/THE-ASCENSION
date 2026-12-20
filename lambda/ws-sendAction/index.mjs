@@ -65,7 +65,8 @@ export function createWsSendActionHandler({
           }
           username = rec.username;
         }
-      } else if (initData) {
+      }
+      if (!playerId && initData) {
         const botToken = getTelegramBotToken();
         if (botToken) {
           const verified = validateTelegramInitData(initData, botToken);
@@ -102,12 +103,25 @@ export function createWsSendActionHandler({
         connectionId,
         {
           type: 'authenticated',
+          ok: true,
           connectionId,
           playerId,
           telegramId,
           username,
           serverNowMs: Date.now(),
           disconnectGraceMs: WS_CONSTANTS.DISCONNECT_GRACE_MS,
+        },
+        endpoint,
+      );
+      await wsRepo.postToConnection(
+        connectionId,
+        {
+          type: 'auth_ok',
+          connectionId,
+          playerId,
+          telegramId,
+          username,
+          serverNowMs: Date.now(),
         },
         endpoint,
       );
