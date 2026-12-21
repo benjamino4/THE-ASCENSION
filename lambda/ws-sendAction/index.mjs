@@ -49,47 +49,48 @@ export function createWsSendActionHandler({
     if (kind === 'auth') {
       const token = typeof msg.token === 'string' ? msg.token.trim() : '';
       const initData = typeof msg.initData === 'string' ? msg.initData.trim() : '';
+      const battleId = typeof msg.battleId === 'string' && msg.battleId.trim() ? msg.battleId.trim() : null;
+      const botToken = getTelegramBotToken();
       let playerId = null;
       let telegramId = null;
       let username = null;
 
-      if (token) {
-        const verified = verifySessionToken(token);
+      if (initData && botToken) {
+        const verified = validateTelegramInitData(initData, botToken);
         if (verified.ok) {
-          playerId = verified.payload.sub;
-          telegramId = verified.payload.tgId;
-          const rec = await store.readOnly((db) => db.players?.[playerId] ?? null);
+          const rec = await store.runTransaction((db) => {
+            hydrateDbDefaults(db);
+            return createInitialPlayerInDb(db, {
+              telegramId: verified.data.telegramId,
+              username: verified.data.username,
+              avatarUrl: verified.data.photoUrl ?? null,
+              ip: event?.requestContext?.identity?.sourceIp || 'ws',
+              deviceFingerprint: 'ws-auth',
+              accountAgeDaysEstimate: verified.data.accountAgeDaysEstimate,
+            });
+          });
+          if (rec.banned) {
+            await wsRepo.postToConnection(connectionId, { type: 'error', code: 'BANNED', message: 'Account is banned.' }, endpoint);
+            return { statusCode: 403, body: 'Banned' };
+          }
+          playerId = rec.player_id;
+          telegramId = rec.telegram_id;
+          username = rec.username;
+        }
+      }
+
+      if (!playerId && token) {
+        const verified = verifySessionToken(token);
+        if (verified.ok && (!botToken || !verified.payload.isPreview)) {
+          const candidateId = verified.payload.sub;
+          const rec = await store.readOnly((db) => db.players?.[candidateId] ?? null);
           if (!rec || rec.banned) {
             await wsRepo.postToConnection(connectionId, { type: 'error', code: 'UNAUTHORIZED', message: 'Invalid or banned session.' }, endpoint);
             return { statusCode: 401, body: 'Unauthorized' };
           }
+          playerId = candidateId;
+          telegramId = verified.payload.tgId;
           username = rec.username;
-        }
-      }
-      if (!playerId && initData) {
-        const botToken = getTelegramBotToken();
-        if (botToken) {
-          const verified = validateTelegramInitData(initData, botToken);
-          if (verified.ok) {
-            const rec = await store.runTransaction((db) => {
-              hydrateDbDefaults(db);
-              return createInitialPlayerInDb(db, {
-                telegramId: verified.data.telegramId,
-                username: verified.data.username,
-                avatarUrl: verified.data.photoUrl ?? null,
-                ip: event?.requestContext?.identity?.sourceIp || 'ws',
-                deviceFingerprint: 'ws-auth',
-                accountAgeDaysEstimate: verified.data.accountAgeDaysEstimate,
-              });
-            });
-            if (rec.banned) {
-              await wsRepo.postToConnection(connectionId, { type: 'error', code: 'BANNED', message: 'Account is banned.' }, endpoint);
-              return { statusCode: 403, body: 'Banned' };
-            }
-            playerId = rec.player_id;
-            telegramId = rec.telegram_id;
-            username = rec.username;
-          }
         }
       }
 
@@ -98,7 +99,7 @@ export function createWsSendActionHandler({
         return { statusCode: 401, body: 'Unauthorized' };
       }
 
-      await wsRepo.putConnection({ connectionId, telegramId, playerId, role: 'PLAYER' });
+      await wsRepo.putConnection({ connectionId, telegramId, playerId, battleId, role: 'PLAYER' });
       await wsRepo.postToConnection(
         connectionId,
         {

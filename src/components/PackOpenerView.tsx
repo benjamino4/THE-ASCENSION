@@ -991,7 +991,7 @@ export const PackOpenerView: React.FC<{
               className="apple-card apple-btn-press relative overflow-hidden rounded-full min-h-[42px] h-10.5 px-4 flex items-center justify-between text-[12px] font-bold text-[#FFF6E9] cursor-pointer"
             >
               <LiquidGlassOverlay tone="warm" compact showCaustic={false} roundedClass="rounded-full" />
-              <span className="relative z-10">View Deck</span>
+              <span className="relative z-10">Go to Deck</span>
               <span className="relative z-10 text-white/60 tabular-nums">{player.deck.length} Cards</span>
             </button>
           </>
@@ -1066,7 +1066,7 @@ export const PackOpenerView: React.FC<{
               className="apple-card apple-btn-press relative overflow-hidden min-h-[40px] h-10 rounded-full px-4 flex items-center justify-between text-[11.5px] font-bold text-[#FFF6E9] cursor-pointer"
             >
               <LiquidGlassOverlay tone="warm" compact showCaustic={false} roundedClass="rounded-full" />
-              <span className="relative z-10">View Deck</span>
+              <span className="relative z-10">Go to Deck</span>
               <span className="relative z-10 text-[#2BE0C8] tabular-nums">{player.deck.length} Cards →</span>
             </button>
           </div>

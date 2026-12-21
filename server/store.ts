@@ -12,6 +12,7 @@ import {
   applyStoreUnlockToState,
   getCardCurrentHp,
   getCardDisplayHp,
+  getCardElement,
   getCardMaxHp,
   getCardRepairCost,
   getCardRole,
@@ -120,6 +121,7 @@ export interface BattleRecord {
   player_ids: string[];
   from_scenario: boolean;
   is_final_trial: boolean;
+  is_practice?: boolean;
   deploy_state: Record<string, unknown> | null;
   resolved_state: ColiseumDuelState | null;
   duel_state: ColiseumDuelState;
@@ -772,6 +774,7 @@ export function buildAiOpponentPoolForRank(
       effectId: c.effectId,
       ...(c.effectParams ? { effectParams: c.effectParams } : {}),
       starTier: c.starTier,
+      element: getCardElement(c),
       artMotifKey: c.artMotifKey,
       visualColor: c.visualColor,
       shadowExtractable: c.shadowExtractable,
@@ -863,6 +866,7 @@ export function shadowCardToInventoryRecord(playerId: string, card: ShadowCard):
     ...(card.effectParams ? { effect_params: card.effectParams } : {}),
     source_card_id: card.sourceCardId,
     star_tier: card.starTier,
+    element: getCardElement(card),
     art_motif_key: card.artMotifKey,
     visual_color: card.visualColor,
     max_upgrade_cap: card.maxUpgradeCap,
@@ -910,6 +914,7 @@ export function inventoryRecordToShadowCard(rec: CardInventoryRecord): ShadowCar
     artSourceName: rec.art_source_name,
     classType: rec.class,
     starTier: rec.star_tier,
+    element: rec.element ?? getCardElement({ id: rec.source_card_id ?? rec.card_id, name: rec.name, classType: rec.class, special: rec.special }),
     effectId: rec.effect_id,
     ...(rec.effect_params ? { effectParams: rec.effect_params } : {}),
     artMotifKey: rec.art_motif_key,
@@ -1334,6 +1339,7 @@ export function createInitialPlayerInDb(
       artSourceName: gc.artSourceName ?? gc.name,
       classType: gc.classType,
       starTier: gc.starTier,
+      element: getCardElement(gc),
       ...(gc.effectId ? { effectId: gc.effectId } : {}),
       ...(gc.effectParams ? { effectParams: { ...gc.effectParams } } : {}),
       artMotifKey: gc.artMotifKey,
@@ -1415,6 +1421,7 @@ export function getPlayerCombinedDeck(db: DatabaseState, playerId: string): Shad
     );
     return {
       ...c,
+      element: c.element ?? gc?.element ?? getCardElement(c),
       effectId: effectiveEffectId,
       ...(effectiveParams ? { effectParams: effectiveParams } : {}),
       ...(info.hasEffect ? { effectName: info.effectName, effectSummary: info.effectSummary } : {}),
@@ -2052,6 +2059,7 @@ export function verifyBattleCardOwnership(
   playerId: string,
   _duel: ColiseumDuelState,
   cardId: string,
+  opts?: { allowUnequipped?: boolean },
 ): { ok: true } | { ok: false; cardId: string; reason: 'NOT_OWNED' | 'NOT_EQUIPPED'; error: string } {
   const player = db.players[playerId];
   if (!player) {
@@ -2071,16 +2079,18 @@ export function verifyBattleCardOwnership(
     };
   }
 
-  const equippedSet = new Set(
-    (player.deck_slots ?? []).filter((id): id is string => typeof id === 'string' && id.length > 0),
-  );
-  if (!equippedSet.has(cardId)) {
-    return {
-      ok: false,
-      cardId,
-      reason: 'NOT_EQUIPPED',
-      error: `Card '${cardId}' is not equipped in your active deck.`,
-    };
+  if (!opts?.allowUnequipped) {
+    const equippedSet = new Set(
+      (player.deck_slots ?? []).filter((id): id is string => typeof id === 'string' && id.length > 0),
+    );
+    if (!equippedSet.has(cardId)) {
+      return {
+        ok: false,
+        cardId,
+        reason: 'NOT_EQUIPPED',
+        error: `Card '${cardId}' is not equipped in your active deck.`,
+      };
+    }
   }
 
   return { ok: true };
@@ -2091,6 +2101,7 @@ export function verifySubmittedSlotOwnership(
   playerId: string,
   duel: ColiseumDuelState,
   slots?: Partial<Record<RoleSlot, string | null>> | null,
+  opts?: { allowUnequipped?: boolean },
 ): { ok: true } | { ok: false; cardId: string; reason: 'NOT_OWNED' | 'NOT_EQUIPPED'; error: string } {
   if (!slots || typeof slots !== 'object') {
     return { ok: true };
@@ -2098,7 +2109,7 @@ export function verifySubmittedSlotOwnership(
   for (const role of ['WARRIOR', 'SENTINEL', 'MAGE'] as const) {
     const cid = slots[role];
     if (!cid || typeof cid !== 'string') continue;
-    const check = verifyBattleCardOwnership(db, playerId, duel, cid);
+    const check = verifyBattleCardOwnership(db, playerId, duel, cid, opts);
     if (!check.ok) {
       return check;
     }

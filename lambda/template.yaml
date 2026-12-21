@@ -203,7 +203,7 @@ Resources:
             - Effect: Allow
               Action:
                 - execute-api:ManageConnections
-              Resource: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/prod/POST/@connections/*'
+              Resource: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/*/@connections/*'
 
   WsSendActionFunction:
     Type: AWS::Serverless::Function
@@ -224,7 +224,7 @@ Resources:
             - Effect: Allow
               Action:
                 - execute-api:ManageConnections
-              Resource: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/prod/POST/@connections/*'
+              Resource: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/*/@connections/*'
 
   WsConnectIntegration:
     Type: AWS::ApiGatewayV2::Integration
@@ -303,8 +303,8 @@ Resources:
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/*'
 
-  WsDeployment:
-    Type: AWS::ApiGatewayV2::Deployment
+  WsStageProd:
+    Type: AWS::ApiGatewayV2::Stage
     DependsOn:
       - WsConnectRoute
       - WsDisconnectRoute
@@ -312,13 +312,8 @@ Resources:
       - WsDefaultRoute
     Properties:
       ApiId: !Ref AscendedWebSocketApi
-
-  WsStageProd:
-    Type: AWS::ApiGatewayV2::Stage
-    Properties:
-      ApiId: !Ref AscendedWebSocketApi
       StageName: prod
-      DeploymentId: !Ref WsDeployment
+      AutoDeploy: true
 
   BattleEngineFunction:
     Type: AWS::Serverless::Function
@@ -337,12 +332,22 @@ Resources:
             - Effect: Allow
               Action:
                 - execute-api:ManageConnections
-              Resource: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/prod/POST/@connections/*'
+              Resource: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/*/@connections/*'
       Events:
         BattleApi:
           Type: HttpApi
           Properties:
             Path: /battle-engine
+            Method: POST
+        RealtimeEventsGet:
+          Type: HttpApi
+          Properties:
+            Path: /realtime/events
+            Method: GET
+        RealtimeActionPost:
+          Type: HttpApi
+          Properties:
+            Path: /realtime/action
             Method: POST
 
   AiMoveFunction:
@@ -381,7 +386,14 @@ Resources:
         - DynamoDBCrudPolicy:
             TableName: !Ref AscendedTable
         - DynamoDBCrudPolicy:
+            TableName: !Ref ConnectionsTable
+        - DynamoDBCrudPolicy:
             TableName: !Ref EventsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - execute-api:ManageConnections
+              Resource: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${AscendedWebSocketApi}/*/@connections/*'
       Events:
         TelegramWebhook:
           Type: HttpApi
@@ -448,8 +460,11 @@ Outputs:
   HttpApiUrl:
     Description: API Gateway HTTP endpoint URL
     Value: !Sub 'https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
-  WebSocketApiUrl:
+  WebSocketUrl:
     Description: API Gateway WebSocket prod endpoint URL
+    Value: !Sub 'wss://${AscendedWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/prod'
+  WebSocketApiUrl:
+    Description: API Gateway WebSocket prod endpoint URL (legacy alias)
     Value: !Sub 'wss://${AscendedWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/prod'
   DynamoTableName:
     Value: !Ref AscendedTable

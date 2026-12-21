@@ -70,7 +70,7 @@ export const WS_CONSTANTS = {
   TURN_PLANNING_MS: 30_000,
   FIRST_TURN_MS: 30_000,
   SECOND_TURN_MS: 30_000,
-  CLASH_ANIM_MS: 4_900,
+  CLASH_ANIM_MS: 1_080,
   RECONNECT_BACKOFF_MS: [5_000, 8_000, 12_000, 15_000, 20_000] as readonly number[],
   MAX_RECONNECT_RETRIES: 5,
   DISCONNECT_GRACE_MS: 60_000, // sum of 5 retries (5+8+12+15+20s)
@@ -413,6 +413,7 @@ function buildPvpPoolFromPlayer(db: DatabaseState, targetPlayerId: string) {
     effectId: c.effectId,
     ...(c.effectParams ? { effectParams: c.effectParams } : {}),
     starTier: c.starTier,
+    ...(c.element ? { element: c.element } : {}),
     artMotifKey: c.artMotifKey,
     visualColor: c.visualColor,
     shadowExtractable: c.shadowExtractable,
@@ -551,6 +552,9 @@ function buildPhaseStartOutbound(
     secondPlayerId: meta.secondPlayerId,
     firstDeadline: meta.firstDeadline,
     secondDeadline: null,
+    activationDeadline: meta.firstDeadline,
+    battleDeclareDeadline: null,
+    clashStartAt: meta.clashStartAt ?? null,
     turnStage: 'FIRST_PLAYER_TURN' as const,
     serverNowMs: nowMs,
     hpSnapshot,
@@ -1474,6 +1478,9 @@ function lockFirstPlayerAndStartSecond(
     firstLockedAt: nowMs,
     secondPlayerId,
     secondDeadline,
+    activationDeadline: secondDeadline,
+    battleDeclareDeadline: secondDeadline,
+    clashStartAt: meta.clashStartAt ?? null,
     turnStage: 'SECOND_PLAYER_TURN' as const,
     assignedCount: summary.opponentAssignedCount,
     assignedRoles: summary.opponentAssignedRoles,
@@ -1531,6 +1538,9 @@ export function buildWsBattleSnapshotForPlayer(
       firstLockedAt: meta.firstLockedAt,
       firstDeadline: meta.firstDeadline,
       secondDeadline: meta.secondDeadline,
+      activationDeadline: meta.firstDeadline ?? activeDeadline ?? null,
+      battleDeclareDeadline: meta.secondDeadline ?? activeDeadline ?? null,
+      clashStartAt: meta.clashStartAt ?? null,
       clashRevealStartAt: meta.clash_reveal_start_at ?? null,
       clashRevealDeadline: meta.clash_reveal_ends_at,
       battleStartAt: meta.battle_start_at ?? null,
@@ -2680,7 +2690,21 @@ export function processWsAction(
     };
   }
 
-  /* ---- CLAIM FORFEIT AFTER 20s DISCONNECT GRACE ---- */
+  /* ---- CHECK ELAPSED RECONNECT RETRY (5 RETRIES PAUSE/RESUME/FORFEIT IN SERVERLESS WS) ---- */
+  if (action === 'reconnect_check' && meta && battle.status !== 'FINISHED') {
+    const oppId = getOpponentId(meta, playerId);
+    const attempt = meta.reconnect_attempt?.[oppId] ?? 0;
+    if (meta.disconnected_at[oppId] && attempt > 0) {
+      return handleWsReconnectRetryCheck(db, battleId, oppId, attempt, nowMs);
+    }
+    return {
+      ok: true,
+      battleId,
+      outbound: [{ targetPlayerId: playerId, event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs) }],
+    };
+  }
+
+  /* ---- CLAIM FORFEIT AFTER DISCONNECT GRACE ---- */
   if (action === 'claim_forfeit' && meta && battle.status !== 'FINISHED') {
     const oppId = getOpponentId(meta, playerId);
     const graceEndsAt = meta.disconnect_grace_ends_at[oppId];
@@ -2782,8 +2806,15 @@ export function processWsAction(
     };
   }
 
-  /* ---- MOVE SLOT / REMOVE SLOT / ASSIGN SLOT(S) (LIVE FACE-DOWN RELAY) ---- */
-  if (action === 'assign_slots' || action === 'assign_slot' || action === 'move_slot' || action === 'remove_slot') {
+  /* ---- MOVE / SWAP / REMOVE / ASSIGN / DECLARE PAIRING (LIVE FACE-DOWN RELAY) ---- */
+  if (
+    action === 'assign_slots' ||
+    action === 'assign_slot' ||
+    action === 'move_slot' ||
+    action === 'swap_slot' ||
+    action === 'remove_slot' ||
+    action === 'declare_pairing'
+  ) {
     if (meta) {
       const turnGate = assertTurnWindowForPlayer(meta, playerId);
       if (!turnGate.ok) {
@@ -2815,7 +2846,7 @@ export function processWsAction(
         };
       }
       mergedSlots[msg.slot] = typeof msg.cardId === 'string' && msg.cardId.length > 0 ? msg.cardId : null;
-    } else if (action === 'move_slot') {
+    } else if (action === 'move_slot' || action === 'swap_slot') {
       if (!isRoleSlot(msg.fromSlot) || !isRoleSlot(msg.toSlot) || msg.fromSlot === msg.toSlot) {
         return {
           ok: false,
@@ -2824,7 +2855,7 @@ export function processWsAction(
         };
       }
       const movingId = prevSlots[msg.fromSlot] ?? null;
-      if (!movingId) {
+      if (!movingId && action === 'move_slot') {
         return {
           ok: false,
           outbound: [{ targetPlayerId: playerId, event: { type: 'error', code: 'EMPTY_SLOT', message: 'No card in source slot to move.' } }],
@@ -2843,6 +2874,8 @@ export function processWsAction(
         };
       }
       mergedSlots[msg.slot] = null;
+    } else if (action === 'declare_pairing' && isRoleSlot(msg.slot)) {
+      mergedSlots[msg.slot] = typeof msg.cardId === 'string' && msg.cardId.length > 0 ? msg.cardId : null;
     } else {
       const requestedSlots = sanitizeSlotsMap(msg.slots);
       mergedSlots = { ...prevSlots, ...requestedSlots };
@@ -2883,6 +2916,9 @@ export function processWsAction(
               phase: applied.nextState.phase,
               turn: applied.nextState.turn,
               turnStage: meta.turnStage,
+              activationDeadline: meta.firstDeadline,
+              battleDeclareDeadline: meta.secondDeadline,
+              clashStartAt: meta.clashStartAt ?? null,
               countdownEndsAt: meta.turnStage === 'FIRST_PLAYER_TURN' ? meta.firstDeadline : meta.secondDeadline,
               opponentAssignedCount: mySummary.opponentAssignedCount,
               opponentAssignedRoles: mySummary.opponentAssignedRoles,
@@ -3120,7 +3156,12 @@ export function processWsAction(
   }
 
   /* ---- END PHASE / END TURN (SEQUENTIAL TURN LOCK → INSTANT CLASH) ---- */
-  if (action === 'end_phase' || action === 'end_turn') {
+  if (
+    action === 'end_phase' ||
+    action === 'end_turn' ||
+    action === 'end_phase_activation' ||
+    action === 'end_phase_battle'
+  ) {
     if (battle.status === 'FINISHED') {
       return {
         ok: true,

@@ -19,10 +19,10 @@ export function useConnectionStatusMeta(): StatusCapsuleMeta {
 
   if (pollingFallbackActive && fallbackHealthy) {
     return {
-      dotColor: '#6BCBEF',
-      textColor: '#DDF4FF',
-      borderColor: 'rgba(107, 203, 239, 0.34)',
-      bgColor: 'rgba(20, 32, 42, 0.94)',
+      dotColor: '#F5B94A',
+      textColor: '#FFE8B6',
+      borderColor: 'rgba(245, 185, 74, 0.35)',
+      bgColor: 'rgba(34, 26, 20, 0.94)',
       label: 'Fallback',
       secondary: rttMs !== null ? `${rttMs}ms` : undefined,
     };

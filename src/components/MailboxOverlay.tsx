@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { MailboxCardPreview, MailboxNotification } from '../gameState';
+import { getCardElement, type MailboxCardPreview, type MailboxNotification } from '../gameState';
 import { CloseRuneIcon, MailboxEnvelopeIcon } from '../icons';
 import { CardVectorIllustration } from './CardIllustrations';
 import { LiquidGlassOverlay, useEdgeSwipeBack } from './LiquidGlassSurface';
@@ -556,6 +556,7 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 hp={previewCard.hp}
                 maxHp={previewCard.hp}
                 special={previewCard.special}
+                element={getCardElement(previewCard)}
                 mythicPenalty={previewCard.mythicPenalty}
                 starTier={previewCard.starTier}
                 artMotifKey={previewCard.artMotifKey}

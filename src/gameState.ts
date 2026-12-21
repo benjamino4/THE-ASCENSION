@@ -11,6 +11,101 @@ export type CardSpecial =
   | 'Pierce'
   | 'Drain';
 export type CardFoilId = 'none' | 'foil' | 'etched' | 'galaxy' | 'oil-slick';
+export type CardElement = 'EMBER' | 'FROST' | 'VOID' | 'ARCANE' | 'NATURE' | 'STEEL';
+
+export const CARD_ELEMENTS: readonly CardElement[] = [
+  'EMBER',
+  'FROST',
+  'VOID',
+  'ARCANE',
+  'STEEL',
+  'NATURE',
+] as const;
+
+export const ELEMENT_ADVANTAGE_MAP: Record<CardElement, CardElement> = {
+  EMBER: 'FROST',
+  FROST: 'VOID',
+  VOID: 'ARCANE',
+  ARCANE: 'STEEL',
+  STEEL: 'NATURE',
+  NATURE: 'EMBER',
+};
+
+export const ELEMENT_META: Record<
+  CardElement,
+  { label: string; color: string; bg: string; border: string; beats: CardElement }
+> = {
+  EMBER: {
+    label: 'Ember',
+    color: '#FB7185',
+    bg: 'rgba(225,29,72,0.18)',
+    border: 'rgba(251,113,133,0.48)',
+    beats: 'FROST',
+  },
+  FROST: {
+    label: 'Frost',
+    color: '#38BDF8',
+    bg: 'rgba(14,165,233,0.18)',
+    border: 'rgba(56,189,248,0.48)',
+    beats: 'VOID',
+  },
+  VOID: {
+    label: 'Void',
+    color: '#A78BFA',
+    bg: 'rgba(139,92,246,0.2)',
+    border: 'rgba(167,139,250,0.48)',
+    beats: 'ARCANE',
+  },
+  ARCANE: {
+    label: 'Arcane',
+    color: '#E879F9',
+    bg: 'rgba(192,38,211,0.18)',
+    border: 'rgba(232,121,249,0.48)',
+    beats: 'STEEL',
+  },
+  STEEL: {
+    label: 'Steel',
+    color: '#CBD5E1',
+    bg: 'rgba(148,163,184,0.2)',
+    border: 'rgba(203,213,225,0.48)',
+    beats: 'NATURE',
+  },
+  NATURE: {
+    label: 'Nature',
+    color: '#34D399',
+    bg: 'rgba(16,185,129,0.18)',
+    border: 'rgba(52,211,153,0.48)',
+    beats: 'EMBER',
+  },
+};
+
+export function getCardElement(card: {
+  element?: CardElement | null;
+  artMotifKey?: string;
+  id?: string;
+  name?: string;
+  classType?: string;
+  special?: string;
+}): CardElement {
+  if (card.element && (CARD_ELEMENTS as readonly string[]).includes(card.element)) {
+    return card.element;
+  }
+  const key = (card.artMotifKey || card.id || card.name || 'vessel').toLowerCase();
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i += 1) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return CARD_ELEMENTS[h % CARD_ELEMENTS.length]!;
+}
+
+export function getElementAdvantageEdge(
+  attackerEl?: CardElement | null,
+  defenderEl?: CardElement | null,
+): number {
+  if (!attackerEl || !defenderEl) return 0;
+  return ELEMENT_ADVANTAGE_MAP[attackerEl] === defenderEl ? 1 : 0;
+}
 
 export const MAX_DECK_SLOTS = 5;
 
@@ -173,6 +268,7 @@ export interface MailboxCardPreview {
   def: number;
   hp: number;
   special: CardSpecial;
+  element?: CardElement;
   effectName?: string;
   effectSummary?: string;
   artMotifKey?: string;
@@ -245,6 +341,8 @@ export type ActiveWindow =
   | {
       type: 'coliseum';
       fromScenario?: boolean;
+      isPractice?: boolean;
+      practiceDifficulty?: 'PASSIVE' | 'EASY' | 'MEDIUM';
       mode?: ArenaMode;
       botId?: string;
       opponent?: MatchmakingOpponentInfo;
@@ -304,6 +402,8 @@ export interface GlobalGameConfig {
   statCapMultiplier: number;
   ascensionTopCap: number;
   seasonNewGodsCap: number;
+  elementsEnabled?: boolean;
+  practiceBotDifficulty?: 'PASSIVE' | 'EASY' | 'MEDIUM';
 }
 
 export const DEFAULT_GAME_CONFIG: GlobalGameConfig = {
@@ -319,6 +419,8 @@ export const DEFAULT_GAME_CONFIG: GlobalGameConfig = {
   statCapMultiplier: 1,
   ascensionTopCap: 50,
   seasonNewGodsCap: SEASON_NEW_GODS_CAP,
+  elementsEnabled: true,
+  practiceBotDifficulty: 'PASSIVE',
 };
 
 export const ALL_CARD_ART_MOTIF_KEYS = [
@@ -562,6 +664,7 @@ export interface ShadowCard {
   maxHp?: number;
   destroyed?: boolean;
   special: CardSpecial;
+  element?: CardElement;
   penaltyTag?: string;
   mythicPenalty?: string;
   upgradeLevel?: number;
@@ -3643,4 +3746,83 @@ export function repairDeckCard(
     },
   };
 }
+
+const SUGGEST_RARITY_WEIGHT: Record<CardRarity, number> = {
+  LEGENDARY: 12,
+  SHADOW: 10,
+  MYTHIC: 8,
+  EPIC: 8,
+  RARE: 5,
+  COMMON: 2,
+};
+
+export function suggestOptimalDeckSlots(deck: ShadowCard[]): {
+  slots: (string | null)[];
+  hasFullCore: boolean;
+  summary: string;
+} {
+  const alive = deck.filter((c) => !c.destroyed && getCardCurrentHp(c) > 0);
+  const candidates = alive.length > 0 ? alive : deck;
+  const usedIds = new Set<string>();
+  let shadowUsed = false;
+
+  const scoreForRole = (c: ShadowCard, targetRole: CardRole | 'FLEX'): number => {
+    const maxHp = Math.max(1, getCardMaxHp(c));
+    const curHp = getCardCurrentHp(c);
+    const hpRatio = curHp / maxHp;
+    const rarityScore = SUGGEST_RARITY_WEIGHT[c.rarity] ?? 1;
+    const starBonus = (c.starTier ?? 0) * 1.5;
+    const role = getCardRole(c.special);
+    const statPower =
+      targetRole === 'STRIKE'
+        ? c.atk * 2.2 + curHp * 0.4 + c.def * 0.5
+        : targetRole === 'GUARD'
+          ? c.def * 2.2 + curHp * 0.6 + c.atk * 0.4
+          : targetRole === 'CHANNEL'
+            ? (c.atk + c.def) * 1.1 + curHp * 0.6
+            : c.atk + c.def + curHp * 0.7;
+    const fitBonus = targetRole !== 'FLEX' && role === targetRole ? 18 : targetRole === 'FLEX' ? 0 : -4;
+    return statPower + rarityScore + starBonus + hpRatio * 8 + fitBonus;
+  };
+
+  const pickBest = (targetRole: CardRole | 'FLEX'): ShadowCard | null => {
+    const pool = candidates.filter((c) => {
+      if (usedIds.has(c.id)) return false;
+      if (c.rarity === 'SHADOW' && shadowUsed) return false;
+      return true;
+    });
+    if (pool.length === 0) return null;
+    pool.sort((a, b) => scoreForRole(b, targetRole) - scoreForRole(a, targetRole));
+    const picked = pool[0]!;
+    usedIds.add(picked.id);
+    if (picked.rarity === 'SHADOW') shadowUsed = true;
+    return picked;
+  };
+
+  // Core S1-S3: Warrior (STRIKE), Sentinel (GUARD), Mage (CHANNEL)
+  const s1 = pickBest('STRIKE');
+  const s2 = pickBest('GUARD');
+  const s3 = pickBest('CHANNEL');
+  const s4 = pickBest('FLEX');
+  const s5 = pickBest('FLEX');
+
+  const slots: (string | null)[] = [
+    s1?.id ?? null,
+    s2?.id ?? null,
+    s3?.id ?? null,
+    s4?.id ?? null,
+    s5?.id ?? null,
+  ];
+  const hasFullCore = Boolean(
+    s1 && (getCardRole(s1.special) === 'STRIKE' || s1.rarity === 'SHADOW') &&
+    s2 && (getCardRole(s2.special) === 'GUARD' || s2.rarity === 'SHADOW') &&
+    s3 && (getCardRole(s3.special) === 'CHANNEL' || s3.rarity === 'SHADOW'),
+  );
+  const count = slots.filter(Boolean).length;
+  const summary = hasFullCore
+    ? `Balanced 3-Core (${s1?.name ?? '—'}, ${s2?.name ?? '—'}, ${s3?.name ?? '—'}) + ${[s4, s5].filter(Boolean).length} Flex`
+    : `Equipped top ${count} vessel(s) across Core & Flex`;
+  return { slots, hasFullCore, summary };
+}
+
 

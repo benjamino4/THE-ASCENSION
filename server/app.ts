@@ -36,6 +36,7 @@ import {
   revealHiddenRule,
   sacrificeDeckCard,
   startNewSeason,
+  suggestOptimalDeckSlots,
   toggleDeckCardSlot,
   unequipPassiveSkill,
   unsealObsidianPack,
@@ -223,6 +224,7 @@ function buildDynamicOpponentPool(db: DatabaseState): (Omit<ArenaCard, 'maxHp' |
         artSourceName: c.artSourceName,
         effectId: c.effectId,
         starTier: c.starTier,
+        element: c.element,
         artMotifKey: c.artMotifKey,
         visualColor: c.visualColor,
         shadowExtractable: c.shadowExtractable,
@@ -253,6 +255,7 @@ function buildDynamicOpponentPool(db: DatabaseState): (Omit<ArenaCard, 'maxHp' |
         artSourceName: c.artSourceName,
         effectId: c.effectId,
         starTier: c.starTier,
+        element: c.element,
         artMotifKey: c.artMotifKey,
         visualColor: c.visualColor,
         shadowExtractable: c.shadowExtractable,
@@ -953,6 +956,14 @@ export function createServerApp(store = new ServerStore()): express.Express {
     const mode = '1v1' as const;
     const fromScenario = Boolean(req.body?.fromScenario);
     const requestedFinalTrial = Boolean(req.body?.isFinalTrial);
+    const isPractice = Boolean(req.body?.isPractice) && !requestedFinalTrial;
+    const requestedPracticeDiff =
+      typeof req.body?.practiceDifficulty === 'string'
+        ? req.body.practiceDifficulty.toUpperCase()
+        : undefined;
+    const requestedCustomSlots = Array.isArray(req.body?.customSlots)
+      ? (req.body.customSlots as unknown[]).slice(0, 5).map((v) => (isValidIdString(v) ? v : null))
+      : null;
     const requestedBotId = typeof req.body?.botId === 'string' ? req.body.botId : undefined;
     const requestedOpponent =
       req.body?.opponent && typeof req.body.opponent === 'object'
@@ -973,37 +984,56 @@ export function createServerApp(store = new ServerStore()): express.Express {
       }
 
       const clientPlayer = toClientPlayerState(db, playerId);
-      const activeScenarioRecord = fromScenario ? getActiveScenarioForPlayer(db, player) : null;
+      const combinedDeck = getPlayerCombinedDeck(db, playerId);
+      const ownedIds = new Set(combinedDeck.map((c) => c.id));
+      const validCustomSlots = requestedCustomSlots
+        ? requestedCustomSlots.map((id) => (id && ownedIds.has(id) ? id : null))
+        : null;
+      const practiceBotDifficulty: 'PASSIVE' | 'EASY' | 'MEDIUM' =
+        requestedPracticeDiff === 'PASSIVE' || requestedPracticeDiff === 'EASY' || requestedPracticeDiff === 'MEDIUM'
+          ? requestedPracticeDiff
+          : (db.game_config?.practiceBotDifficulty ?? 'PASSIVE');
+
+      const activeScenarioRecord = !isPractice && fromScenario ? getActiveScenarioForPlayer(db, player) : null;
       const activeScenarioModifier = computeScenarioRuleModifier(activeScenarioRecord);
       const matchedBot =
-        !requestedFinalTrial && (requestedBotId || requestedOpponent?.botId)
+        !isPractice && !requestedFinalTrial && (requestedBotId || requestedOpponent?.botId)
           ? pickRankMatchedBot(db, clientPlayer.rank, requestedBotId ?? requestedOpponent?.botId)
           : null;
-      const customOpponentPool = matchedBot
-        ? buildAiOpponentPoolForRank(db, matchedBot.rank, matchedBot.bot_id)
-        : buildDynamicOpponentPool(db);
+      const customOpponentPool = isPractice
+        ? buildAiOpponentPoolForRank(db, 'E')
+        : matchedBot
+          ? buildAiOpponentPoolForRank(db, matchedBot.rank, matchedBot.bot_id)
+          : buildDynamicOpponentPool(db);
 
       const duel = createBattleStateFromPlayer({
-        deck: getPlayerCombinedDeck(db, playerId),
-        deckSlots: clientPlayer.deckSlots,
+        deck: combinedDeck,
+        deckSlots: validCustomSlots && validCustomSlots.some(Boolean) ? validCustomSlots : clientPlayer.deckSlots,
         shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
         mode,
         playerName: clientPlayer.username,
         playerRank: clientPlayer.rank,
         playerWinStreak: clientPlayer.streak,
         isFinalTrial: requestedFinalTrial,
-        fromScenario,
+        fromScenario: isPractice ? false : fromScenario,
+        isPractice,
+        practiceBotDifficulty,
+        elementsEnabled: db.game_config?.elementsEnabled ?? true,
         customOpponentPool,
-        opponentName: matchedBot?.name ?? requestedOpponent?.name,
-        opponentRank: matchedBot?.rank ?? requestedOpponent?.rank,
-        opponentRankLabel: matchedBot ? `${matchedBot.rank}-RANK BOT · ${matchedBot.difficulty}` : undefined,
+        opponentName: isPractice ? '@TrainingDummy' : (matchedBot?.name ?? requestedOpponent?.name),
+        opponentRank: isPractice ? 'E' : (matchedBot?.rank ?? requestedOpponent?.rank),
+        opponentRankLabel: isPractice
+          ? `PRACTICE · ${practiceBotDifficulty} DUMMY`
+          : matchedBot
+            ? `${matchedBot.rank}-RANK BOT · ${matchedBot.difficulty}`
+            : undefined,
         activeScenario: activeScenarioModifier,
         balanceConfig: db.game_config,
         playerLivingArt: Boolean(clientPlayer.livingCardArt),
         opponentLivingArt: false,
       });
 
-      const battleId = `btl-${crypto.randomBytes(8).toString('hex')}`;
+      const battleId = `btl-${isPractice ? 'prac-' : ''}${crypto.randomBytes(8).toString('hex')}`;
       const seed = crypto.randomBytes(16).toString('hex');
       const nonce = crypto.randomBytes(8).toString('hex');
       const nowIso = new Date().toISOString();
@@ -1014,8 +1044,9 @@ export function createServerApp(store = new ServerStore()): express.Express {
         seed,
         nonce,
         player_ids: [playerId],
-        from_scenario: fromScenario,
+        from_scenario: isPractice ? false : fromScenario,
         is_final_trial: requestedFinalTrial,
+        is_practice: isPractice,
         deploy_state: null,
         resolved_state: null,
         duel_state: duel,
@@ -1076,7 +1107,10 @@ export function createServerApp(store = new ServerStore()): express.Express {
         return { status: 409 as const, error: 'Battle is not accepting card assignments.' };
       }
 
-      const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, cleanSlots);
+      const isPracticeBattle = Boolean(battle.is_practice || battle.duel_state.isPractice);
+      const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, cleanSlots, {
+        allowUnequipped: isPracticeBattle,
+      });
       if (!ownCheck.ok) {
         db.anticheat_logs.push(
           createAntiCheatLog({
@@ -1140,7 +1174,10 @@ export function createServerApp(store = new ServerStore()): express.Express {
         return { status: 409 as const, error: 'Battle is not in PLANNING phase.' };
       }
 
-      const reserveOwn = verifyBattleCardOwnership(db, playerId, battle.duel_state, reserveCardId);
+      const isPracticeBattle = Boolean(battle.is_practice || battle.duel_state.isPractice);
+      const reserveOwn = verifyBattleCardOwnership(db, playerId, battle.duel_state, reserveCardId, {
+        allowUnequipped: isPracticeBattle,
+      });
       if (!reserveOwn.ok) {
         db.anticheat_logs.push(
           createAntiCheatLog({
@@ -1157,7 +1194,9 @@ export function createServerApp(store = new ServerStore()): express.Express {
       }
 
       if (typeof handCardId === 'string') {
-        const handOwn = verifyBattleCardOwnership(db, playerId, battle.duel_state, handCardId);
+        const handOwn = verifyBattleCardOwnership(db, playerId, battle.duel_state, handCardId, {
+          allowUnequipped: isPracticeBattle,
+        });
         if (!handOwn.ok) {
           return { status: 400 as const, error: handOwn.error };
         }
@@ -1221,7 +1260,10 @@ export function createServerApp(store = new ServerStore()): express.Express {
         return { status: 409 as const, error: 'Battle phase is already locked or finished.' };
       }
 
-      const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, cleanSlots);
+      const isPracticeBattle = Boolean(battle.is_practice || battle.duel_state.isPractice);
+      const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, cleanSlots, {
+        allowUnequipped: isPracticeBattle,
+      });
       if (!ownCheck.ok) {
         db.anticheat_logs.push(
           createAntiCheatLog({
@@ -1348,108 +1390,110 @@ export function createServerApp(store = new ServerStore()): express.Express {
       if (sim.finalState.phase === 'DUEL_END') {
         battle.status = 'FINISHED';
 
-        const won = sim.finalState.winner === 'PLAYER';
-        const isDraw = sim.finalState.winner === 'DRAW';
-        let nextPlayerState = clientPlayer;
+        if (!isPracticeBattle) {
+          const won = sim.finalState.winner === 'PLAYER';
+          const isDraw = sim.finalState.winner === 'DRAW';
+          let nextPlayerState = clientPlayer;
 
-        if (player.flagged_review) {
-          rewardsBlocked = true;
-          db.anticheat_logs.push(
-            createAntiCheatLog({
+          if (player.flagged_review) {
+            rewardsBlocked = true;
+            db.anticheat_logs.push(
+              createAntiCheatLog({
+                player_id: playerId,
+                telegram_id: telegramId,
+                ip,
+                device_fingerprint: deviceFingerprint,
+                event_type: 'FLAGGED_REWARD_RESTRICTED',
+                severity: 'MEDIUM',
+                details: `Restricted positive rewards on battle ${battleId} while account is flagged (${player.flag_reason ?? 'REVIEW'})`,
+              }),
+            );
+            nextPlayerState = applyColiseumOutcome(clientPlayer, {
+              won,
+              isDraw,
+              coresDelta: 0,
+              rpDelta: Math.min(0, sim.finalState.rpReward),
+              opponentRank: sim.finalState.opponentRank,
+              mode: sim.finalState.mode,
+              fromScenario: battle.from_scenario,
+            });
+          } else if (battle.is_final_trial) {
+            nextPlayerState = completeFinalTrial(clientPlayer, won);
+            if (won) {
+              emitGlobalLiveFeed(
+                db,
+                'ascension_trial_passed',
+                `${player.username} passed the Final Ascension Trial!`,
+                { playerId, rank: nextPlayerState.rank },
+              );
+            }
+          } else {
+            const scenarioBonusCores = battle.from_scenario && won && activeScenarioRecord ? activeScenarioRecord.rewards.cores : 0;
+            const scenarioBonusRp = battle.from_scenario && won && activeScenarioRecord ? activeScenarioRecord.rewards.rp : 0;
+            nextPlayerState = applyColiseumOutcome(clientPlayer, {
+              won,
+              isDraw,
+              coresDelta: sim.finalState.coresReward + sim.finalState.mvpBonusCores + scenarioBonusCores,
+              rpDelta: sim.finalState.rpReward + scenarioBonusRp,
+              opponentRank: sim.finalState.opponentRank,
+              mode: sim.finalState.mode,
+              fromScenario: battle.from_scenario,
+            });
+          }
+
+          if (battle.from_scenario && activeScenarioRecord) {
+            db.scenario_participation.push({
+              id: `scp-${crypto.randomBytes(6).toString('hex')}`,
+              scenario_id: activeScenarioRecord.scenario_id,
+              day: player.scenario_day,
               player_id: playerId,
               telegram_id: telegramId,
-              ip,
-              device_fingerprint: deviceFingerprint,
-              event_type: 'FLAGGED_REWARD_RESTRICTED',
-              severity: 'MEDIUM',
-              details: `Restricted positive rewards on battle ${battleId} while account is flagged (${player.flag_reason ?? 'REVIEW'})`,
-            }),
-          );
-          nextPlayerState = applyColiseumOutcome(clientPlayer, {
-            won,
-            isDraw,
-            coresDelta: 0,
-            rpDelta: Math.min(0, sim.finalState.rpReward),
-            opponentRank: sim.finalState.opponentRank,
-            mode: sim.finalState.mode,
-            fromScenario: battle.from_scenario,
-          });
-        } else if (battle.is_final_trial) {
-          nextPlayerState = completeFinalTrial(clientPlayer, won);
-          if (won) {
-            emitGlobalLiveFeed(
-              db,
-              'ascension_trial_passed',
-              `${player.username} passed the Final Ascension Trial!`,
-              { playerId, rank: nextPlayerState.rank },
-            );
+              cleared: won,
+              battle_id: battleId,
+              timestamp: new Date().toISOString(),
+            });
           }
-        } else {
-          const scenarioBonusCores = battle.from_scenario && won && activeScenarioRecord ? activeScenarioRecord.rewards.cores : 0;
-          const scenarioBonusRp = battle.from_scenario && won && activeScenarioRecord ? activeScenarioRecord.rewards.rp : 0;
-          nextPlayerState = applyColiseumOutcome(clientPlayer, {
-            won,
-            isDraw,
-            coresDelta: sim.finalState.coresReward + sim.finalState.mvpBonusCores + scenarioBonusCores,
-            rpDelta: sim.finalState.rpReward + scenarioBonusRp,
-            opponentRank: sim.finalState.opponentRank,
-            mode: sim.finalState.mode,
-            fromScenario: battle.from_scenario,
-          });
-        }
 
-        if (battle.from_scenario && activeScenarioRecord) {
-          db.scenario_participation.push({
-            id: `scp-${crypto.randomBytes(6).toString('hex')}`,
-            scenario_id: activeScenarioRecord.scenario_id,
-            day: player.scenario_day,
-            player_id: playerId,
-            telegram_id: telegramId,
-            cleared: won,
-            battle_id: battleId,
-            timestamp: new Date().toISOString(),
-          });
-        }
-
-        // Apply unique Shadow Extraction if Sovereign's Echo extracted a card and rewards aren't restricted
-        if (won && !rewardsBlocked && sim.finalState.extractedShadow) {
-          const sourceId =
-            sim.finalState.extractedShadow.sourceCardId ?? sim.finalState.extractedShadow.id;
-          const hasShadowAlready = (db.shadow_cards[playerId] ?? []).some(
-            (s) => s.original_card_id === sourceId,
-          );
-          if (!hasShadowAlready) {
-            nextPlayerState = extractAndEquipShadow(nextPlayerState, sim.finalState.extractedShadow);
-            emitGlobalLiveFeed(
-              db,
-              'rare_shadow_extraction',
-              `${player.username} extracted Shadow ${sim.finalState.extractedShadow.name}!`,
-              { playerId, cardName: sim.finalState.extractedShadow.name, rarity: sim.finalState.extractedShadow.rarity },
+          // Apply unique Shadow Extraction if Sovereign's Echo extracted a card and rewards aren't restricted
+          if (won && !rewardsBlocked && sim.finalState.extractedShadow) {
+            const sourceId =
+              sim.finalState.extractedShadow.sourceCardId ?? sim.finalState.extractedShadow.id;
+            const hasShadowAlready = (db.shadow_cards[playerId] ?? []).some(
+              (s) => s.original_card_id === sourceId,
             );
+            if (!hasShadowAlready) {
+              nextPlayerState = extractAndEquipShadow(nextPlayerState, sim.finalState.extractedShadow);
+              emitGlobalLiveFeed(
+                db,
+                'rare_shadow_extraction',
+                `${player.username} extracted Shadow ${sim.finalState.extractedShadow.name}!`,
+                { playerId, cardName: sim.finalState.extractedShadow.name, rarity: sim.finalState.extractedShadow.rarity },
+              );
+            }
           }
-        }
 
-        const rpDeltaApplied = nextPlayerState.rp - player.rp;
-        applyLedgerSyncedState(
-          db,
-          player,
-          nextPlayerState,
-          battle.is_final_trial ? 'FINAL_ASCENSION_TRIAL' : `BATTLE_${battle.mode}_END`,
-          battleId,
-        );
+          const rpDeltaApplied = nextPlayerState.rp - player.rp;
+          applyLedgerSyncedState(
+            db,
+            player,
+            nextPlayerState,
+            battle.is_final_trial ? 'FINAL_ASCENSION_TRIAL' : `BATTLE_${battle.mode}_END`,
+            battleId,
+          );
 
-        // Persist surviving card HP and permanently destroy 0 HP cards to Graveyard + clear deck slots
-        persistBattleCardStates(db, playerId, sim.finalState, battleId);
+          // Persist surviving card HP and permanently destroy 0 HP cards to Graveyard + clear deck slots
+          persistBattleCardStates(db, playerId, sim.finalState, battleId);
 
-        const anomalies = runAnomalyScan({
-          player,
-          cards: db.cards_inventory[playerId] ?? [],
-          ledger: db.ledger,
-          recentRpDelta: rpDeltaApplied,
-          ip,
-        });
-        if (anomalies.length > 0) {
-          db.anticheat_logs.push(...anomalies);
+          const anomalies = runAnomalyScan({
+            player,
+            cards: db.cards_inventory[playerId] ?? [],
+            ledger: db.ledger,
+            recentRpDelta: rpDeltaApplied,
+            ip,
+          });
+          if (anomalies.length > 0) {
+            db.anticheat_logs.push(...anomalies);
+          }
         }
       }
 
@@ -1469,6 +1513,93 @@ export function createServerApp(store = new ServerStore()): express.Express {
       return;
     }
     res.json(outcome);
+  });
+
+  app.post('/api/battle/practice-reset', requireAuth, enforceRateLimit('battle-assign'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const { battleId, op } = req.body ?? {};
+    if (!isValidIdString(battleId)) {
+      res.status(400).json({ error: 'Invalid battleId.' });
+      return;
+    }
+    const resetOp: 'turn' | 'phase' = op === 'phase' ? 'phase' : 'turn';
+
+    const out = await store.runTransaction((db) => {
+      hydrateDbDefaults(db);
+      const battle = db.battles[battleId];
+      if (!battle || !battle.player_ids.includes(playerId)) {
+        return { status: 404 as const, error: 'Battle not found.' };
+      }
+      if (!battle.is_practice && !battle.duel_state.isPractice) {
+        return { status: 400 as const, error: 'Reset is only allowed in Practice Room battles.' };
+      }
+
+      if (resetOp === 'turn') {
+        const current = battle.duel_state;
+        const reclaimed: ArenaCard[] = [];
+        const nextSlots = { ...current.playerSlots };
+        for (const role of ROLE_SLOTS) {
+          const card = nextSlots[role];
+          if (card && !current.playerSlotsLocked[role]) {
+            reclaimed.push(card);
+            nextSlots[role] = null;
+          }
+        }
+        const existingHandIds = new Set(current.playerHand.map((c) => c.id));
+        const nextHand = [...current.playerHand, ...reclaimed.filter((c) => !existingHandIds.has(c.id))];
+        const nextDuel: ColiseumDuelState = {
+          ...current,
+          phase: 'PLANNING',
+          playerSlots: nextSlots,
+          playerHand: nextHand,
+          pendingPlayerFormation: null,
+          pendingOpponentFormation: null,
+          combatLog: ['Practice turn reset — arrange any slots or test math again.', current.combatLog[1]],
+        };
+        battle.duel_state = nextDuel;
+        battle.status = 'PLANNING';
+        battle.deploy_state = null;
+        battle.updated_at = new Date().toISOString();
+        return { status: 200 as const, battleId, duel: sanitizeDuelForClient(nextDuel) };
+      }
+
+      // Full Practice battle restart (Phase 1)
+      const clientPlayer = toClientPlayerState(db, playerId);
+      const practiceBotDifficulty = battle.duel_state.practiceBotDifficulty ?? db.game_config?.practiceBotDifficulty ?? 'PASSIVE';
+      const duel = createBattleStateFromPlayer({
+        deck: getPlayerCombinedDeck(db, playerId),
+        deckSlots: clientPlayer.deckSlots,
+        shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
+        mode: '1v1',
+        playerName: clientPlayer.username,
+        playerRank: clientPlayer.rank,
+        playerWinStreak: clientPlayer.streak,
+        isPractice: true,
+        practiceBotDifficulty,
+        elementsEnabled: battle.duel_state.elementsEnabled ?? db.game_config?.elementsEnabled ?? true,
+        customOpponentPool: buildAiOpponentPoolForRank(db, 'E'),
+        opponentName: '@TrainingDummy',
+        opponentRank: 'E',
+        opponentRankLabel: `PRACTICE · ${practiceBotDifficulty} DUMMY`,
+        balanceConfig: db.game_config,
+        playerLivingArt: Boolean(clientPlayer.livingCardArt),
+        opponentLivingArt: false,
+      });
+      battle.duel_state = duel;
+      battle.resolved_state = null;
+      battle.deploy_state = null;
+      battle.outcome_hash = null;
+      battle.used_outcome_hashes = [];
+      battle.status = 'PLANNING';
+      battle.updated_at = new Date().toISOString();
+      return { status: 200 as const, battleId, duel: sanitizeDuelForClient(duel) };
+    });
+
+    if (out.status !== 200) {
+      res.status(out.status).json({ error: out.error });
+      return;
+    }
+    res.json(out);
   });
 
   app.get('/api/skills/catalog', requireAuth, enforceRateLimit('default'), async (_req: AuthedRequest, res: Response) => {
@@ -2026,7 +2157,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
   app.post('/api/player/deck-slot', requireAuth, enforceRateLimit('default'), async (req: AuthedRequest, res: Response) => {
     const { playerId } = req.authCtx!;
     const { action, cardId, preferredSlotIdx } = req.body ?? {};
-    if (!isValidIdString(cardId)) {
+    if (action !== 'suggest' && !isValidIdString(cardId)) {
       res.status(400).json({ error: 'Invalid cardId.' });
       return;
     }
@@ -2035,6 +2166,24 @@ export function createServerApp(store = new ServerStore()): express.Express {
       const player = db.players[playerId];
       if (!player) return { status: 404 as const, error: 'Player not found.' };
       const clientPlayer = toClientPlayerState(db, playerId);
+
+      if (action === 'suggest') {
+        const suggestion = suggestOptimalDeckSlots(clientPlayer.deck);
+        const equippedSet = new Set(suggestion.slots.filter((id): id is string => id !== null));
+        const nextState = {
+          ...clientPlayer,
+          deckSlots: suggestion.slots,
+          deck: clientPlayer.deck.map((c) => ({ ...c, equipped: equippedSet.has(c.id) })),
+        };
+        applyLedgerSyncedState(db, player, nextState, 'DECK_SUGGEST_AUTOFILL');
+        return {
+          status: 200 as const,
+          action: 'suggest',
+          hasFullCore: suggestion.hasFullCore,
+          message: suggestion.summary,
+          player: toClientPlayerState(db, playerId),
+        };
+      }
 
       if (action === 'sacrifice') {
         const sac = sacrificeDeckCard(clientPlayer, cardId);

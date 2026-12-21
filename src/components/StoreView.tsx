@@ -395,6 +395,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                 def={player.deck[0].def}
                 hp={player.deck[0].hp}
                 special={player.deck[0].special}
+                element={player.deck[0].element}
                 upgradeLevel={player.deck[0].upgradeLevel}
                 starTier={player.deck[0].starTier}
                 artSourceName={player.deck[0].artSourceName}

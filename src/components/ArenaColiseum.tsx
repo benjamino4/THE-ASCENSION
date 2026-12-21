@@ -46,11 +46,13 @@ import {
   flexBattleCard,
   hasTelegramInitData,
   isAwsBackendConfigured,
+  resetPracticeBattle,
   startServerBattle,
   updateServerDeckSlot,
 } from '../apiClient';
 import {
   ArenaHiddenCardBackSvg,
+  CardTearApartDestroyFx,
   ChannelEyeIcon,
   CloseRuneIcon,
   GraveyardSkullIcon,
@@ -60,10 +62,10 @@ import {
 } from '../icons';
 import {
   ArenaBoard25D,
-  CrackedEmptySocket,
+  CenterClashMedallion,
   ImpactIndicatorOverlay,
   MageBuffChannelOverlay,
-  ShatterShardsBurstSvg,
+  TornEmptySocket,
   type ClashSubPhase,
 } from './ArenaBoardSvg';
 import { CircularPlayerHpRing } from './CircularPlayerHpRing';
@@ -75,7 +77,6 @@ import { ArenaSkillBubbles, SkillActivationFxOverlay } from './ArenaSkillBubbles
 import { DuelResultScreen } from './DuelResultScreen';
 import { LatencyPill } from './LatencyPill';
 import { LiquidGlassOverlay } from './LiquidGlassSurface';
-import { ShockwaveBurst } from './ShockwaveFx';
 
 type SpiritAnimState = 'idle' | 'lunge' | 'guard' | 'cast' | 'hit' | 'shatter';
 
@@ -85,6 +86,10 @@ interface ArenaColiseumProps {
   mode?: ArenaMode;
   fromScenario?: boolean;
   isFinalTrial?: boolean;
+  isPractice?: boolean;
+  practiceDifficulty?: 'PASSIVE' | 'EASY' | 'MEDIUM';
+  customSlots?: (string | null)[];
+  elementsEnabled?: boolean;
   botId?: string;
   opponent?: MatchmakingOpponentInfo;
   matchedBattle?: {
@@ -100,8 +105,8 @@ interface ArenaColiseumProps {
 }
 
 const TURN_TIMER_SECONDS = 30;
-const REVEAL_DURATION_MS = 650;
-const CLASH_DURATION_MS = 4900;
+const REVEAL_DURATION_MS = 160;
+const CLASH_DURATION_MS = 1080;
 
 interface LiveOppSlotVisual {
   occupied: boolean;
@@ -191,79 +196,74 @@ const CarvedEmptySocketWell: React.FC<{
 
   return (
     <div
-      className="relative w-[78px] h-[100px] rounded-[16px] p-[3px] flex flex-col items-center justify-center transition-transform"
+      className="relative w-[72px] h-[92px] rounded-[16px] p-[2.5px] flex flex-col items-center justify-center transition-transform"
       style={{
         background: rimGrad,
         boxShadow: highlighted
-          ? `inset 0 1px 0 rgba(255,246,233,0.48), 0 0 0 2px ${isPerfect ? '#FFD479' : meta.rimAccent}, 0 4px 0 #100C14`
-          : 'inset 0 1px 0 rgba(255,246,233,0.28), 0 4px 0 #100C14',
+          ? `inset 0 1px 0 rgba(255,246,233,0.48), 0 0 0 2px ${isPerfect ? '#FFD479' : '#3DDC97'}, 0 4px 0 #100C14`
+          : 'inset 0 1px 0 rgba(255,246,233,0.24), 0 4px 0 #100C14',
       }}
     >
-      {/* Warm cocoa collectible socket tray */}
+      {/* Liquid Glass Recessed Slot Well with Inner AO */}
       <div
-        className="relative w-full h-full rounded-[13px] flex flex-col items-center justify-between py-2 px-1.5 overflow-hidden"
+        className="relative w-full h-full rounded-[13px] flex flex-col items-center justify-between py-1.5 px-1 overflow-hidden"
         style={{
           background: highlighted
             ? meta.wellGlow
             : 'linear-gradient(168deg, #231C2A 0%, #1A1420 58%, #141117 100%)',
-          boxShadow: 'inset 0 3px 6px rgba(16,12,20,0.86), inset 0 -1px 0 rgba(255,246,233,0.08)',
+          boxShadow: 'inset 0 3px 6px rgba(16,12,20,0.88), inset 0 -1px 0 rgba(255,246,233,0.08)',
         }}
       >
         <LiquidGlassOverlay
-          tone={role === 'WARRIOR' ? 'crimson' : role === 'SENTINEL' ? 'cyan' : 'emerald'}
+          tone={role === 'WARRIOR' ? 'crimson' : role === 'SENTINEL' ? 'cyan' : 'violet'}
           compact
           showCaustic={false}
           roundedClass="rounded-[13px]"
         />
-        {/* Warm embossed card silhouette & corner pins */}
         <svg viewBox="0 0 74 96" fill="none" className="pointer-events-none absolute inset-0 w-full h-full" aria-hidden="true">
-          <circle cx="7" cy="7" r="1.6" fill="#FFF6E9" fillOpacity="0.55" />
-          <circle cx="67" cy="7" r="1.6" fill="#B8A9C9" fillOpacity="0.48" />
-          <circle cx="7" cy="89" r="1.6" fill="#B8A9C9" fillOpacity="0.48" />
-          <circle cx="67" cy="89" r="1.6" fill="#6E5D7E" fillOpacity="0.55" />
           <rect
             x="10"
-            y="11"
+            y="10"
             width="54"
             height="68"
             rx="9"
             fill="#141117"
             fillOpacity="0.72"
-            stroke={highlighted ? (isPerfect ? '#FFD479' : meta.rimAccent) : '#FFF6E9'}
-            strokeOpacity={highlighted ? '0.62' : '0.14'}
+            stroke={highlighted ? (isPerfect ? '#FFD479' : '#3DDC97') : meta.rimAccent}
+            strokeOpacity={highlighted ? '0.78' : '0.28'}
             strokeWidth="1.2"
           />
-          <path d="M16 11L10 17M58 11L64 17M10 73L16 79M64 73L58 79" stroke={meta.rimAccent} strokeOpacity="0.52" strokeWidth="1.2" strokeLinecap="round" />
         </svg>
 
-        <div className="relative z-10 flex flex-col items-center gap-1 pt-1">
+        <div className="relative z-10 flex flex-col items-center gap-0.5 pt-0.5">
           <div
-            className="w-7 h-7 rounded-full flex items-center justify-center bg-[#1A1420]"
+            className="w-6 h-6 rounded-full flex items-center justify-center bg-[#1A1420]"
             style={{
-              boxShadow: `inset 0 2px 3px rgba(16,12,20,0.88), 0 0 0 1.5px ${meta.rimAccent}66`,
+              boxShadow: `inset 0 2px 3px rgba(16,12,20,0.88), 0 0 0 1.5px ${meta.rimAccent}70`,
             }}
           >
-            <Icon className="w-4 h-4 opacity-95" />
+            <Icon className="w-3.5 h-3.5 opacity-95" />
           </div>
           {highlighted && (
             <span
-              className={`rounded-md px-1 py-[1px] text-[6px] font-black tracking-wider uppercase leading-none whitespace-nowrap ${
-                isPerfect ? 'bg-[#5A3A12] text-[#FFD479]' : 'bg-[#231C2A] text-[#FFF6E9]'
+              className={`rounded-md px-1 py-[1px] text-[5.8px] font-black tracking-wider uppercase leading-none whitespace-nowrap ${
+                isPerfect ? 'bg-[#5A3A12] text-[#FFD479]' : 'bg-[#144734] text-[#A7F3D0]'
               }`}
             >
-              {isPerfect ? 'PERFECT +1' : 'PLACE'}
+              {isPerfect ? 'PERFECT FIT' : 'PLACE'}
             </span>
           )}
         </div>
 
+        {/* Embossed Role Plate Label */}
         <div
-          className="relative z-10 rounded-lg px-2 py-[2.5px] text-center"
+          className="relative z-10 rounded-md px-1.5 py-[2px] text-center"
           style={{
             background: meta.plaqueBg,
             boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.35), 0 2px 0 #100C14',
           }}
         >
-          <span className="block text-[6.5px] font-black tracking-[0.08em] text-[#FFF6E9] uppercase leading-none whitespace-nowrap">
+          <span className="block text-[6px] font-black tracking-[0.08em] text-[#FFF6E9] uppercase leading-none whitespace-nowrap">
             {meta.title}
           </span>
         </div>
@@ -294,7 +294,8 @@ const LivingBoardCardDisplay: React.FC<{
   clashFx?: SocketClashVisualProps;
   subLabel?: string;
   livingArt?: boolean;
-}> = ({ side, role, card, clashFx, subLabel, livingArt = false }) => {
+  elementsEnabled?: boolean;
+}> = ({ side, role, card, clashFx, subLabel, livingArt = false, elementsEnabled = true }) => {
   const animState: SpiritAnimState =
     clashFx?.spiritAnim ??
     (clashFx?.shatteringNow
@@ -317,27 +318,24 @@ const LivingBoardCardDisplay: React.FC<{
       className={`relative flex flex-col items-center ${clashFx?.outerClass ?? ''}`}
       style={clashFx?.outerStyle}
     >
-      {/* Floating Buff Plaque Above Card */}
       {clashFx?.buffLabel && (
         <span className="pointer-events-none absolute -top-4 z-35 rounded-full px-1.5 py-[1px] bg-[#231C2A] border border-[#FFD479] text-[5.8px] font-black tracking-wider text-[#FFF6E9] uppercase whitespace-nowrap">
           {clashFx.buffLabel}
         </span>
       )}
 
-      {/* Floating -X HP Damage Pop on Hit */}
       {Boolean(clashFx?.hitFlashCrimson) && (clashFx?.damageDelta ?? 0) > 0 && (
         <span className="pointer-events-none absolute -top-4 right-0 z-40 rounded-full px-1.5 py-[1px] bg-[#6E2233] border border-[#FF8FA3] text-[7.5px] font-black text-[#FFF6E9] tabular-nums animate-float-dmg">
           -{clashFx?.damageDelta} HP
         </span>
       )}
 
-      {/* Static Low-Opacity Afterimage Trail Behind Lunging Card */}
       {clashFx?.lungeAfterimage && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-25"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-20"
           style={{
-            transform: clashFx.lungeAfterimageOffset ?? 'translate3d(-14px, 16px, 0) scale(0.94)',
+            transform: clashFx.lungeAfterimageOffset ?? 'translate3d(-12px, 14px, 0) scale(0.95)',
           }}
         >
           <RpgCard
@@ -349,6 +347,7 @@ const LivingBoardCardDisplay: React.FC<{
             hp={card.currentHp}
             maxHp={card.maxHp}
             special={card.special}
+            element={elementsEnabled ? card.element : undefined}
             penaltyTag={card.penaltyTag}
             mythicPenalty={card.mythicPenalty}
             upgradeLevel={card.upgradeLevel}
@@ -361,13 +360,11 @@ const LivingBoardCardDisplay: React.FC<{
         </div>
       )}
 
-      {/* Ground Contact Oval Shadow */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-[66px] h-[9px] rounded-full bg-[#100C14]/85"
+        className="pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 w-[62px] h-[8px] rounded-full bg-[#100C14]/85"
       />
 
-      {/* Living Card Frame With Zoomed Breathing / Attacking / Hit Artwork */}
       <div className={`relative z-10 ${clashFx?.innerClass ?? ''}`}>
         <RpgCard
           cardId={card.id}
@@ -378,6 +375,7 @@ const LivingBoardCardDisplay: React.FC<{
           hp={card.currentHp}
           maxHp={card.maxHp}
           special={card.special}
+          element={elementsEnabled ? card.element : undefined}
           penaltyTag={card.penaltyTag}
           mythicPenalty={card.mythicPenalty}
           upgradeLevel={card.upgradeLevel}
@@ -395,8 +393,8 @@ const LivingBoardCardDisplay: React.FC<{
         />
 
         {clashFx?.shatteringNow && (
-          <div className="pointer-events-none absolute -inset-3 z-30 flex flex-col items-center justify-center">
-            <ShatterShardsBurstSvg className="w-[84px] h-[94px]" />
+          <div className="pointer-events-none absolute -inset-2 z-30 flex flex-col items-center justify-center">
+            <CardTearApartDestroyFx className="w-[74px] h-[94px]" />
             <span className="rounded-full px-1.5 py-[1px] bg-[#141117] border border-[#F26B7A] text-[5.8px] font-black tracking-wider text-[#FFF6E9] uppercase">
               GRAVEYARD
             </span>
@@ -404,13 +402,12 @@ const LivingBoardCardDisplay: React.FC<{
         )}
       </div>
 
-      {/* Role / Off-Role / Replace Tag Cleanly Beneath Card (Zero Card Overlap) */}
       {subLabel ? (
-        <span className="relative z-20 mt-1 rounded-full px-1.5 py-[1px] bg-[#16362C] border border-[#3DDC97]/80 text-[5.2px] font-black tracking-wider text-[#FFF6E9] uppercase leading-none whitespace-nowrap">
+        <span className="relative z-20 mt-0.5 rounded-full px-1.5 py-[1px] bg-[#16362C] border border-[#3DDC97]/80 text-[5.2px] font-black tracking-wider text-[#FFF6E9] uppercase leading-none whitespace-nowrap">
           {subLabel}
         </span>
       ) : getNativeRoleSlot(card) !== role && card.rarity !== 'SHADOW' ? (
-        <span className="relative z-20 mt-1 rounded-full px-1.5 py-[1px] bg-[#231C2A] border border-[#FFF6E9]/22 text-[5px] font-bold tracking-wider text-[#FFF6E9]/85 uppercase leading-none whitespace-nowrap">
+        <span className="relative z-20 mt-0.5 rounded-full px-1.5 py-[1px] bg-[#231C2A] border border-[#FFF6E9]/22 text-[5px] font-bold tracking-wider text-[#FFF6E9]/85 uppercase leading-none whitespace-nowrap">
           Off-Role
         </span>
       ) : (
@@ -432,6 +429,7 @@ const PlayerRoleSocket: React.FC<{
   resolvedCard?: ArenaCard | null;
   clashFx?: SocketClashVisualProps;
   livingArt?: boolean;
+  elementsEnabled?: boolean;
   onTap: () => void;
 }> = ({
   role,
@@ -445,10 +443,9 @@ const PlayerRoleSocket: React.FC<{
   resolvedCard,
   clashFx,
   livingArt = false,
+  elementsEnabled = true,
   onTap,
 }) => {
-  const meta = ROLE_META[role];
-
   if (phase === 'REVEAL' || phase === 'CLASH_RESOLVE') {
     if (clashFx?.showCrackedEmpty) {
       return (
@@ -456,7 +453,7 @@ const PlayerRoleSocket: React.FC<{
           data-testid={`player-slot-${role}`}
           className="relative flex flex-col items-center"
         >
-          <CrackedEmptySocket roleLabel={role} />
+          <TornEmptySocket roleLabel={role} />
         </div>
       );
     }
@@ -486,10 +483,11 @@ const PlayerRoleSocket: React.FC<{
             card={resolvedCard}
             clashFx={clashFx}
             livingArt={livingArt}
+            elementsEnabled={elementsEnabled}
           />
         ) : (
           <div className="flex flex-col items-center">
-            <ArenaHiddenCardBackSvg side="player" className="w-[78px] h-[102px]" />
+            <ArenaHiddenCardBackSvg side="player" className="w-[72px] h-[94px]" />
           </div>
         )}
       </div>
@@ -504,7 +502,7 @@ const PlayerRoleSocket: React.FC<{
         onClick={onTap}
         aria-label={`${role} survivor ${card.name} with ${card.currentHp} HP${canReplaceSurvivor ? '. Tap to replace or remove.' : ' on board.'}`}
         className={`relative flex flex-col items-center cursor-pointer transition-transform ${
-          highlighted ? 'scale-[1.06]' : ''
+          highlighted ? 'scale-[1.05]' : ''
         }`}
       >
         <LivingBoardCardDisplay
@@ -512,6 +510,7 @@ const PlayerRoleSocket: React.FC<{
           role={role}
           card={card}
           livingArt={livingArt}
+          elementsEnabled={elementsEnabled}
           subLabel={highlighted && canReplaceSurvivor ? (highlightLabel === 'PERFECT FIT' ? 'PERFECT REPLACE' : 'TAP REPLACE') : undefined}
         />
       </button>
@@ -530,7 +529,7 @@ const PlayerRoleSocket: React.FC<{
           : `${role} socket empty. Tap to assign selected card.`
       }
       className={`relative flex flex-col items-center cursor-pointer transition-transform active:scale-95 ${
-        highlighted ? 'scale-[1.05]' : ''
+        highlighted ? 'scale-[1.04]' : ''
       }`}
     >
       {card ? (
@@ -539,18 +538,14 @@ const PlayerRoleSocket: React.FC<{
           return (
             <div key={card.id} className="relative flex flex-col items-center animate-card-place-drop">
               <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -inset-3 -z-10 flex items-center justify-center"
-              >
-                <ShockwaveBurst variant={isPerfect ? 'victory' : 'mage'} className="w-[116px] h-[88px]" triggerKey={card.id} />
-              </div>
-              <div
-                className="rounded-[12px] p-[2px]"
+                className="rounded-[14px] p-[2px]"
                 style={{
                   background: isPerfect
                     ? 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 55%, #8B511D 100%)'
                     : 'linear-gradient(145deg, #FFF6E9 0%, #6BCBEF 50%, #3E2D4C 100%)',
-                  boxShadow: '0 4px 0 #100C14',
+                  boxShadow: isPerfect
+                    ? '0 0 0 1px rgba(255,212,121,0.55), 0 4px 0 #100C14'
+                    : '0 4px 0 #100C14',
                 }}
               >
                 <LivingBoardCardDisplay
@@ -558,7 +553,8 @@ const PlayerRoleSocket: React.FC<{
                   role={role}
                   card={card}
                   livingArt={livingArt}
-                  subLabel={isPerfect ? 'PERFECT FIT +1' : 'OFF-ROLE'}
+                  elementsEnabled={elementsEnabled}
+                  subLabel={isPerfect ? 'PERFECT FIT' : 'OFF-ROLE'}
                 />
               </div>
             </div>
@@ -580,6 +576,7 @@ const OpponentRoleSocket: React.FC<{
   revealedCard?: ArenaCard | null;
   clashFx?: SocketClashVisualProps;
   livingArt?: boolean;
+  elementsEnabled?: boolean;
   isLivePvp?: boolean;
   liveSlot?: LiveOppSlotVisual;
 }> = ({
@@ -591,6 +588,7 @@ const OpponentRoleSocket: React.FC<{
   revealedCard,
   clashFx,
   livingArt = false,
+  elementsEnabled = true,
   isLivePvp = false,
   liveSlot,
 }) => {
@@ -601,7 +599,7 @@ const OpponentRoleSocket: React.FC<{
     if (clashFx?.showCrackedEmpty) {
       return (
         <div data-testid={`opp-slot-${role}`} className="relative flex flex-col items-center">
-          <CrackedEmptySocket roleLabel={role} />
+          <TornEmptySocket roleLabel={role} />
         </div>
       );
     }
@@ -626,11 +624,12 @@ const OpponentRoleSocket: React.FC<{
               card={revealedCard}
               clashFx={clashFx}
               livingArt={livingArt}
+              elementsEnabled={elementsEnabled}
             />
           </div>
         ) : (
           <div className="flex flex-col items-center">
-            <ArenaHiddenCardBackSvg side="opponent" className="w-[78px] h-[100px]" />
+            <ArenaHiddenCardBackSvg side="opponent" className="w-[72px] h-[94px]" />
           </div>
         )}
       </div>
@@ -647,12 +646,18 @@ const OpponentRoleSocket: React.FC<{
             className="animate-opp-skill-target pointer-events-none absolute -inset-1.5 rounded-[16px] border-2 border-[#FFD479]"
           />
         )}
-        <LivingBoardCardDisplay side="OPPONENT" role={role} card={lockedSurvivorCard} livingArt={livingArt} />
+        <LivingBoardCardDisplay
+          side="OPPONENT"
+          role={role}
+          card={lockedSurvivorCard}
+          livingArt={livingArt}
+          elementsEnabled={elementsEnabled}
+        />
       </div>
     );
   }
 
-  // In live PvP, render an empty carved socket until the opponent actually places a face-down card back live
+  // Empty at start until opponent places a card live via opponent_move
   if (isLivePvp && !liveSlot?.occupied) {
     return (
       <div data-testid={`opp-slot-${role}`} data-opp-occupied="false" className="relative flex flex-col items-center">
@@ -671,92 +676,39 @@ const OpponentRoleSocket: React.FC<{
   return (
     <div
       data-testid={`opp-slot-${role}`}
-      data-opp-occupied="true"
+      data-opp-occupied={isLivePvp ? 'true' : 'false'}
       data-card-back-id={liveSlot?.cardBackId ?? undefined}
       className="relative flex flex-col items-center"
     >
-      <div
-        key={isLivePvp ? `${liveSlot?.cardBackId ?? 'back'}-${liveSlot?.animKey ?? 0}` : undefined}
-        className={`relative flex flex-col items-center ${isLivePvp && liveSlot?.animKey ? 'animate-opp-card-slide-in' : ''}`}
-      >
-        {isLivePvp && (liveSlot?.animKey ?? 0) > 0 && (
-          <span
-            aria-hidden="true"
-            className="animate-opp-place-flash pointer-events-none absolute -inset-1 rounded-[16px] border-2 border-[#FFD479]"
-          />
-        )}
-        {(liveSlot?.skillFlashKey ?? 0) > 0 && (
-          <span
-            key={`sk-${liveSlot?.skillFlashKey}`}
-            aria-hidden="true"
-            className="animate-opp-skill-target pointer-events-none absolute -inset-2 rounded-[18px] border-2 border-[#F5B94A]"
-          />
-        )}
-        <ArenaHiddenCardBackSvg side="opponent" className="w-[78px] h-[102px]" />
-        <span
-          className="mt-1 rounded-full px-1.5 py-[1px] border text-[5.2px] font-black tracking-wider text-[#FFF6E9] uppercase leading-none"
-          style={{ background: meta.plaqueBg, borderColor: meta.plaqueBorder }}
+      {isLivePvp ? (
+        <div
+          key={`${liveSlot?.cardBackId ?? 'back'}-${liveSlot?.animKey ?? 0}`}
+          className={`relative flex flex-col items-center ${liveSlot?.animKey ? 'animate-opp-card-slide-in' : ''}`}
         >
-          {role}
-        </span>
-      </div>
-    </div>
-  );
-};
-
-const TimerRingBadge: React.FC<{
-  secondsLeft: number;
-  maxSeconds: number;
-  active: boolean;
-  tone: 'amber' | 'cyan';
-  children: React.ReactNode;
-}> = ({ secondsLeft, maxSeconds, active, tone, children }) => {
-  const pct = active ? Math.max(0, Math.min(1, secondsLeft / maxSeconds)) : 0;
-  const rightDeg = pct > 0.5 ? (pct - 0.5) * 360 : 0;
-  const leftDeg = pct >= 0.5 ? 180 : pct * 360;
-  const ringColor = secondsLeft <= 8 ? '#F26B7A' : tone === 'amber' ? '#FFD479' : '#3DDC97';
-
-  return (
-    <div className="relative w-8 h-8 flex items-center justify-center shrink-0 rounded-full bg-[#231C2A]" style={{ boxShadow: '0 2px 0 #100C14' }}>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-full border border-[#FFF6E9]/20"
-      />
-      {active && (
-        <>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{ clipPath: 'inset(0 0 0 50%)' }}
+          {(liveSlot?.animKey ?? 0) > 0 && (
+            <span
+              aria-hidden="true"
+              className="animate-opp-place-flash pointer-events-none absolute -inset-1 rounded-[16px] border-2 border-[#FFD479]"
+            />
+          )}
+          {(liveSlot?.skillFlashKey ?? 0) > 0 && (
+            <span
+              key={`sk-${liveSlot?.skillFlashKey}`}
+              aria-hidden="true"
+              className="animate-opp-skill-target pointer-events-none absolute -inset-2 rounded-[18px] border-2 border-[#F5B94A]"
+            />
+          )}
+          <ArenaHiddenCardBackSvg side="opponent" className="w-[72px] h-[94px]" />
+          <span
+            className="mt-0.5 rounded-full px-1.5 py-[1px] border text-[5.2px] font-black tracking-wider text-[#FFF6E9] uppercase leading-none"
+            style={{ background: meta.plaqueBg, borderColor: meta.plaqueBorder }}
           >
-            <div
-              className="w-full h-full transition-transform duration-500 linear"
-              style={{ transform: `rotate(${rightDeg}deg)` }}
-            >
-              <div
-                className="w-1/2 h-full rounded-l-full border-2 border-r-0"
-                style={{ borderColor: ringColor }}
-              />
-            </div>
-          </div>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{ clipPath: 'inset(0 50% 0 0)' }}
-          >
-            <div
-              className="w-full h-full transition-transform duration-500 linear"
-              style={{ transform: `rotate(${leftDeg}deg)` }}
-            >
-              <div
-                className="ml-[50%] w-1/2 h-full rounded-r-full border-2 border-l-0"
-                style={{ borderColor: ringColor }}
-              />
-            </div>
-          </div>
-        </>
+            {role}
+          </span>
+        </div>
+      ) : (
+        <CarvedEmptySocketWell role={role} highlighted={false} />
       )}
-      {children}
     </div>
   );
 };
@@ -1063,6 +1015,10 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   mode = '1v1',
   fromScenario = false,
   isFinalTrial = false,
+  isPractice = false,
+  practiceDifficulty = 'PASSIVE',
+  customSlots,
+  elementsEnabled = true,
   botId,
   opponent,
   matchedBattle,
@@ -1077,13 +1033,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       return matchedBattle.duel as ColiseumDuelState;
     }
     return createInitialColiseumState(player.deck, {
-      deckSlots: player.deckSlots,
+      deckSlots: customSlots ?? player.deckSlots,
       shadowMonarchLevel,
       mode,
       playerName: player.username,
       playerRank: player.rank,
       playerWinStreak: player.streak,
       isFinalTrial,
+      isPractice,
+      practiceBotDifficulty: practiceDifficulty,
+      elementsEnabled,
       opponentName: opponent?.name,
       opponentRank: opponent?.rank,
       opponentRankLabel: opponent
@@ -1102,6 +1061,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const [graveyardModalSide, setGraveyardModalSide] = useState<'PLAYER' | 'OPPONENT' | null>(null);
   const [selectedFlexCardId, setSelectedFlexCardId] = useState<string | null>(null);
   const [flexDrawerOpen, setFlexDrawerOpen] = useState<boolean>(false);
+  const [practiceMathOpen, setPracticeMathOpen] = useState<boolean>(false);
   const [planningSubPhase, setPlanningSubPhase] = useState<'CLASH' | 'FLEX'>('CLASH');
   const [coreHealFlash, setCoreHealFlash] = useState<boolean>(false);
   const [playerGraveBounce, setPlayerGraveBounce] = useState<boolean>(false);
@@ -1127,13 +1087,18 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const [wsPhaseBanner, setWsPhaseBanner] = useState<string | null>(null);
   const [wsOppSkillPulse, setWsOppSkillPulse] = useState<number>(0);
   const [wsOppSlotState, setWsOppSlotState] = useState<Record<RoleSlot, LiveOppSlotVisual>>(DEFAULT_OPP_SLOT_VISUALS);
-  const isLivePvp = opponent?.type === 'PLAYER' && Boolean(matchedBattle?.battleId);
+  const isLivePvp = !isPractice && opponent?.type === 'PLAYER' && Boolean(matchedBattle?.battleId);
   const serverTurnEndsAtRef = useRef<number | null>(null);
   const serverClockOffsetRef = useRef<number>(0);
   const lastOppSeqRef = useRef<number>(0);
   const clashStartTimerRef = useRef<number | null>(null);
   const skillFxTimerRef = useRef<number | null>(null);
   const prevGraveCountRef = useRef({ player: 0, opponent: 0 });
+  const prevSyncedSlotsRef = useRef<Record<RoleSlot, string | null>>({
+    WARRIOR: null,
+    SENTINEL: null,
+    MAGE: null,
+  });
   const outcomeAppliedRef = useRef(false);
   const duelRef = useRef(duel);
   duelRef.current = duel;
@@ -1161,6 +1126,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     pendingTurnRef.current = null;
     submittingPhaseRef.current = false;
     assignQueueRef.current = Promise.resolve();
+    prevSyncedSlotsRef.current = { WARRIOR: null, SENTINEL: null, MAGE: null };
 
     const readyPromise = (async () => {
       try {
@@ -1186,7 +1152,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           return;
         }
 
-        const res = await startServerBattle({ mode, fromScenario, isFinalTrial, botId, opponent });
+        const res = await startServerBattle({
+          mode,
+          fromScenario,
+          isFinalTrial,
+          isPractice,
+          practiceDifficulty,
+          customSlots,
+          botId,
+          opponent,
+        });
 
         if (battleEpochRef.current !== epoch) return;
         serverSessionRef.current = {
@@ -1200,7 +1175,9 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         if (battleEpochRef.current === epoch) {
           onNotice(
             !hasTelegramInitData()
-              ? 'Preview Arena — running local duel simulation.'
+              ? isPractice
+                ? 'Practice Room ready — local simulation active.'
+                : 'Preview Arena — running local duel simulation.'
               : err instanceof Error
                 ? err.message
                 : 'Unable to start server battle.',
@@ -1223,7 +1200,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     return () => {
       battleEpochRef.current += 1;
     };
-  }, [mode, fromScenario, isFinalTrial, botId, matchedBattle?.battleId]);
+  }, [mode, fromScenario, isFinalTrial, isPractice, practiceDifficulty, botId, matchedBattle?.battleId]);
 
   // Real-time WebSocket push subscription for exact sequential turn model, live opponent moves & ping/latency
   useEffect(() => {
@@ -1622,9 +1599,41 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   }, [onBase, onClose, graveyardModalSide]);
 
   const enqueueSlotsSync = (slots: Partial<Record<RoleSlot, string | null>>) => {
+    const prev = prevSyncedSlotsRef.current;
+    const nextSnapshot: Record<RoleSlot, string | null> = {
+      WARRIOR: slots.WARRIOR ?? null,
+      SENTINEL: slots.SENTINEL ?? null,
+      MAGE: slots.MAGE ?? null,
+    };
+    const changed = ROLE_SLOTS.filter((r) => prev[r] !== nextSnapshot[r]);
+    prevSyncedSlotsRef.current = nextSnapshot;
+
     const liveBattleId = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
     if (isLivePvp && liveBattleId) {
-      wsClient.send({ type: 'assign_slots', battleId: liveBattleId, slots });
+      if (changed.length === 2) {
+        const emptied = changed.find((r) => nextSnapshot[r] === null && prev[r] !== null);
+        const filled = changed.find((r) => nextSnapshot[r] !== null && prev[r] === null);
+        if (emptied && filled && prev[emptied] === nextSnapshot[filled]) {
+          wsClient.send({
+            type: 'move_slot',
+            battleId: liveBattleId,
+            fromSlot: emptied,
+            toSlot: filled,
+          });
+          return;
+        }
+      }
+      if (changed.length === 1) {
+        const r = changed[0]!;
+        const cardId = nextSnapshot[r];
+        if (!cardId) {
+          wsClient.send({ type: 'remove_slot', battleId: liveBattleId, slot: r });
+          return;
+        }
+        wsClient.send({ type: 'assign_slot', battleId: liveBattleId, slot: r, cardId });
+        return;
+      }
+      wsClient.send({ type: 'assign_slots', battleId: liveBattleId, slots: nextSnapshot });
       return;
     }
     assignQueueRef.current = assignQueueRef.current
@@ -1634,10 +1643,22 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         if (!session || duelRef.current.phase !== 'PLANNING') return;
         await assignServerBattleSlots({
           battleId: session.battleId,
-          slots,
+          slots: nextSnapshot,
         });
       })
       .catch(() => {});
+  };
+
+  const handleSelectSkillHighlight = (skill: DynamicSkillDef, targetSlot?: RoleSlot) => {
+    const liveBattleId = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+    if (isLivePvp && liveBattleId) {
+      wsClient.send({
+        type: 'select_skill',
+        battleId: liveBattleId,
+        skillId: skill.skill_id,
+        target: targetSlot,
+      });
+    }
   };
 
   const enqueueFlexSync = (payload: {
@@ -1741,7 +1762,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         clashedDuel = sim.clashedState;
         nextDuel = sim.finalState;
 
-        if (nextDuel.phase === 'DUEL_END') {
+        if (nextDuel.phase === 'DUEL_END' && !cur.isPractice && !isPractice) {
           const won = nextDuel.winner === 'PLAYER';
           const isDraw = nextDuel.winner === 'DRAW';
           if (isFinalTrial) {
@@ -1867,7 +1888,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     };
   }, [duel.phase]);
 
-  // 5-Stage Pure-2D Visual Clash Choreography
+  // Tight 1080ms Pure-2D 6-Beat Visual Clash Choreography (unmounts immediately after settle)
   useEffect(() => {
     if (duel.phase !== 'CLASH_RESOLVE') {
       setClashSubPhase('MAGE_CHANNEL');
@@ -1881,21 +1902,26 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     setFadeMathPlaque(false);
 
     const timers = [
-      window.setTimeout(() => setClashSubPhase('LUNGE'), 850),
-      window.setTimeout(() => setLungePulse(true), 1150),
+      window.setTimeout(() => setClashSubPhase('LUNGE'), 120),
+      window.setTimeout(() => setLungePulse(true), 200),
       window.setTimeout(() => {
         setLungePulse(false);
         setClashSubPhase('IMPACT');
-      }, 1320),
-      window.setTimeout(() => setClashSubPhase('DRAIN_SENTINEL'), 1850),
-      window.setTimeout(() => setClashSubPhase('DRAIN_WARRIOR'), 2420),
-      window.setTimeout(() => setFadeMathPlaque(true), 2550),
-      window.setTimeout(() => setClashSubPhase('DRAIN_MAGE'), 2980),
-      window.setTimeout(() => setClashSubPhase('DRAIN_CORE'), 3460),
-      window.setTimeout(() => setClashSubPhase('RECOIL'), 3920),
+      }, 280),
+      window.setTimeout(() => setClashSubPhase('DRAIN_SENTINEL'), 420),
+      window.setTimeout(() => setClashSubPhase('DRAIN_WARRIOR'), 580),
+      window.setTimeout(() => setFadeMathPlaque(true), 680),
+      window.setTimeout(() => setClashSubPhase('DRAIN_MAGE'), 740),
+      window.setTimeout(() => setClashSubPhase('DRAIN_CORE'), 860),
+      window.setTimeout(() => setClashSubPhase('RECOIL'), 960),
       window.setTimeout(() => {
         const pending = pendingTurnRef.current;
         if (pending) {
+          prevSyncedSlotsRef.current = {
+            WARRIOR: pending.nextDuel.playerSlots.WARRIOR?.id ?? null,
+            SENTINEL: pending.nextDuel.playerSlots.SENTINEL?.id ?? null,
+            MAGE: pending.nextDuel.playerSlots.MAGE?.id ?? null,
+          };
           setDuel(pending.nextDuel);
         }
       }, CLASH_DURATION_MS),
@@ -1906,9 +1932,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     };
   }, [duel.phase]);
 
-  // Authoritative server progression hydration on DUEL_END
+  // Authoritative server progression hydration on DUEL_END (never mutate rewards in Practice)
   useEffect(() => {
     if (duel.phase !== 'DUEL_END' || outcomeAppliedRef.current) return;
+    if (duel.isPractice || isPractice) {
+      outcomeAppliedRef.current = true;
+      return;
+    }
     const pending = pendingTurnRef.current;
     if (!pending) return;
     outcomeAppliedRef.current = true;
@@ -1916,7 +1946,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     if (pending.rewardsBlocked) {
       onNotice('Account flagged for review: positive rewards restricted.');
     }
-  }, [duel.phase, setPlayer, onNotice]);
+  }, [duel.phase, duel.isPractice, isPractice, setPlayer, onNotice]);
 
   useEffect(() => {
     if (duel.phase !== 'ARISE_SHATTER') return;
@@ -2249,15 +2279,19 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
   const handleRestart = () => {
     outcomeAppliedRef.current = false;
+    prevSyncedSlotsRef.current = { WARRIOR: null, SENTINEL: null, MAGE: null };
     setDuel(
       createInitialColiseumState(player.deck, {
-        deckSlots: player.deckSlots,
+        deckSlots: customSlots ?? player.deckSlots,
         shadowMonarchLevel,
         mode,
         playerName: player.username,
         playerRank: player.rank,
         playerWinStreak: player.streak,
         isFinalTrial,
+        isPractice,
+        practiceBotDifficulty: practiceDifficulty,
+        elementsEnabled,
         opponentName: opponent?.name,
         opponentRank: opponent?.rank,
         opponentRankLabel: opponent
@@ -2270,6 +2304,47 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     const epoch = battleEpochRef.current + 1;
     battleEpochRef.current = epoch;
     startServerSession(epoch);
+  };
+
+  const handleResetPractice = async (scope: 'TURN' | 'PHASE') => {
+    if (!isPractice && !duel.isPractice) return;
+    outcomeAppliedRef.current = false;
+    pendingTurnRef.current = null;
+    submittingPhaseRef.current = false;
+    prevSyncedSlotsRef.current = { WARRIOR: null, SENTINEL: null, MAGE: null };
+    const session = serverSessionRef.current;
+    if (session?.battleId) {
+      try {
+        const res = await resetPracticeBattle({
+          battleId: session.battleId,
+          op: scope === 'PHASE' ? 'phase' : 'turn',
+        });
+        if (res?.duel) {
+          setDuel(res.duel);
+        }
+        serverTurnEndsAtRef.current = Date.now() + serverClockOffsetRef.current + TURN_TIMER_SECONDS * 1000;
+        onNotice(scope === 'PHASE' ? 'Practice phase reset to Turn 1.' : 'Practice turn cleared.');
+        return;
+      } catch {
+        // Fallback to clean local practice reset
+      }
+    }
+    if (scope === 'PHASE') {
+      handleRestart();
+      onNotice('Practice phase reset to Turn 1.');
+      return;
+    }
+    setDuel((cur) => {
+      let updated = cur;
+      for (const r of ROLE_SLOTS) {
+        if (!updated.playerSlotsLocked[r] && updated.playerSlots[r]) {
+          updated = unassignRoleSlot(updated, r);
+        }
+      }
+      return { ...updated, phase: 'PLANNING', selectedHandCardId: null };
+    });
+    serverTurnEndsAtRef.current = Date.now() + serverClockOffsetRef.current + TURN_TIMER_SECONDS * 1000;
+    onNotice('Practice turn reset.');
   };
 
   const escalationActive = duel.turn >= 3;
@@ -2383,7 +2458,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         />
       )}
 
-      {/* FULL-SCREEN 100dvh UNOBSTRUCTED ARENA PLAYFIELD */}
+      {/* FULL-SCREEN 100dvh CONCEPT 3+4 LIQUID GLASS DUEL STAGE (ZERO SCROLL, ZERO OVERLAP) */}
       <div className="relative w-full h-full">
         <ArenaBoard25D
           turn={duel.turn}
@@ -2396,245 +2471,681 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           shattering={duel.phase === 'ARISE_SHATTER'}
           revealing={isRevealing}
           resolving={isResolving}
-          contentClassName="pt-[74px] pb-[234px] px-2"
+          contentClassName="px-2 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] flex flex-col justify-between gap-1"
         >
-          {/* OPPONENT FORMATION (MAGE back-center, WARRIOR front-left, SENTINEL front-right) */}
-          <div
-            data-clash-subphase={isResolving ? clashSubPhase : undefined}
-            className="relative w-full max-w-[368px] mx-auto shrink-0 h-[154px]"
-          >
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 z-10">
-              <OpponentRoleSocket
-                role="MAGE"
-                phase={duel.phase}
-                lockedSurvivorCard={duel.opponentSlots.MAGE}
-                lockedSurvivor={duel.opponentSlotsLocked.MAGE}
-                flipReady={flipReady}
-                revealedCard={getDisplayedRoleCard('OPPONENT', 'MAGE')}
-                livingArt={Boolean(duel.opponentLivingArt)}
-                isLivePvp={isLivePvp}
-                liveSlot={wsOppSlotState.MAGE}
-                clashFx={
-                  activeClash
-                    ? buildSocketClashVisuals('OPPONENT', 'MAGE', activeClash, clashSubPhase, lungePulse)
-                    : undefined
-                }
+          {/* 1. TOP OPPONENT HUD STRIP (~54px SLIM) */}
+          <div className="relative z-30 w-full max-w-[376px] mx-auto shrink-0 flex items-center justify-between gap-1.5">
+            <div
+              data-testid="opp-floating-profile"
+              className="flex items-center gap-2 min-w-0"
+            >
+              <CircularPlayerHpRing
+                hp={displayedOpponentHp}
+                maxHp={duel.opponentMaxHp}
+                side="opponent"
+                shield={duel.opponentShield}
+                awakened={opponentAwakened}
+                hitFlash={oppHit}
+                coreDelta={activeClash?.totalCoreDamageToOpponent ?? 0}
+                isBot={Boolean(botId) || opponent?.type === 'BOT' || Boolean(duel.opponentRankLabel?.includes('BOT')) || Boolean(duel.isPractice || isPractice)}
+                rank={duel.opponentRank}
+                showRankSticker
+                sizePx={44}
               />
+
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <div className="arena-capsule-opp relative overflow-hidden rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[9.5px] leading-none whitespace-nowrap">
+                  <LiquidGlassOverlay tone="crimson" compact showCaustic={false} roundedClass="rounded-[14px]" />
+                  <span className="relative z-10 font-extrabold text-[#FFF6E9] max-w-[82px] truncate">{duel.opponentName}</span>
+                  <span className="relative z-10 text-[#FFF6E9]/35" aria-hidden="true">·</span>
+                  <span className="relative z-10 font-bold text-[#FFD479]">{oppRankTitle}</span>
+                  {(Boolean(botId) || opponent?.type === 'BOT' || duel.isPractice || isPractice) && (
+                    <span className="relative z-10 rounded-full px-1.5 py-[1px] bg-[#6E2233] border border-[#FF8FA3]/65 text-[6.5px] font-black text-[#FFF6E9] uppercase">
+                      {duel.isPractice || isPractice ? 'PRACTICE' : 'BOT'}
+                    </span>
+                  )}
+                </div>
+                {(duel.isPractice || isPractice) && (
+                  <span className="text-[7.5px] font-bold text-[#A7F3D0] pl-1 whitespace-nowrap">
+                    Practice • No Rewards · No Rank Change
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="absolute bottom-0 left-2 z-10">
-              <OpponentRoleSocket
-                role="WARRIOR"
-                phase={duel.phase}
-                lockedSurvivorCard={duel.opponentSlots.WARRIOR}
-                lockedSurvivor={duel.opponentSlotsLocked.WARRIOR}
-                flipReady={flipReady}
-                revealedCard={getDisplayedRoleCard('OPPONENT', 'WARRIOR')}
-                livingArt={Boolean(duel.opponentLivingArt)}
-                isLivePvp={isLivePvp}
-                liveSlot={wsOppSlotState.WARRIOR}
-                clashFx={
-                  activeClash
-                    ? buildSocketClashVisuals('OPPONENT', 'WARRIOR', activeClash, clashSubPhase, lungePulse)
-                    : undefined
-                }
-              />
-            </div>
-            <div className="absolute bottom-0 right-2 z-10">
-              <OpponentRoleSocket
-                role="SENTINEL"
-                phase={duel.phase}
-                lockedSurvivorCard={duel.opponentSlots.SENTINEL}
-                lockedSurvivor={duel.opponentSlotsLocked.SENTINEL}
-                flipReady={flipReady}
-                revealedCard={getDisplayedRoleCard('OPPONENT', 'SENTINEL')}
-                livingArt={Boolean(duel.opponentLivingArt)}
-                isLivePvp={isLivePvp}
-                liveSlot={wsOppSlotState.SENTINEL}
-                clashFx={
-                  activeClash
-                    ? buildSocketClashVisuals('OPPONENT', 'SENTINEL', activeClash, clashSubPhase, lungePulse)
-                    : undefined
-                }
-              />
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {wsOppDisconnected && (
+                <div
+                  data-testid="opp-disconnect-banner"
+                  className="rounded-full px-2 py-1 bg-[#2D2016]/95 border border-[#F5B94A]/75 flex items-center gap-1 text-[8px] font-extrabold text-[#FFE9B8]"
+                >
+                  <span>Reconn {wsOppRetryInfo?.attempt ?? 1}/{wsOppRetryInfo?.maxRetries ?? 5}</span>
+                  {wsGraceEndsAt !== null && Date.now() >= wsGraceEndsAt && (
+                    <button
+                      type="button"
+                      data-testid="claim-forfeit-btn"
+                      onClick={() => {
+                        const bid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+                        if (bid) wsClient.send({ type: 'claim_forfeit', battleId: bid });
+                      }}
+                      className="rounded-full px-1.5 py-0.5 bg-[#3DDC97] text-[#11151B] font-black text-[7.5px] cursor-pointer"
+                    >
+                      CLAIM
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                data-testid="opp-graveyard-btn"
+                onClick={() => {
+                  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                    navigator.vibrate(12);
+                  }
+                  setGraveyardModalSide('OPPONENT');
+                }}
+                aria-label={`Opponent Graveyard ${duel.opponentGraveyard.length} lost cards`}
+                className={`apple-btn-press lg-surface relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer ${
+                  oppGraveBounce ? 'animate-grave-bounce' : ''
+                }`}
+              >
+                {oppGraveBounce && (
+                  <span
+                    aria-hidden="true"
+                    className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#FF5C7A]"
+                  />
+                )}
+                <GraveyardSkullIcon className="w-5.5 h-5.5" activeGlow={oppGraveBounce} />
+                <span
+                  className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#5A1E2B] border border-[#FF5C7A] flex items-center justify-center text-[8px] font-black text-[#FFF6E9] tabular-nums leading-none"
+                  style={{ boxShadow: '0 2px 0 #100C14' }}
+                >
+                  {duel.opponentGraveyard.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                    navigator.vibrate(10);
+                  }
+                  (onBase ?? onClose)();
+                }}
+                aria-label="Exit arena"
+                className="apple-btn-press df-mini-well btn-close-rune w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <CloseRuneIcon className="w-5 h-5" />
+              </button>
             </div>
           </div>
 
-          {/* CENTER CLASH RUNE SEAM BREATHING ZONE */}
-          <div className="relative z-30 w-full flex-1 min-h-[40px] flex flex-col items-center justify-center gap-1">
-            {isRevealing ? (
-              <div className="arena-turn-pill rounded-full px-3.5 py-0.5 border border-[#FFD479]/80 text-[9px] font-black tracking-[0.16em] text-[#FFF6E9] uppercase">
-                REVEALING CARDS...
+          {/* 2. OPPONENT FORMATION TRAY (Liquid Glass coral/warm rim tint + peeking non-interactive hand fan) */}
+          <div
+            data-clash-subphase={isResolving ? clashSubPhase : undefined}
+            className="relative w-full max-w-[376px] mx-auto shrink-0 rounded-[20px] px-2 pt-3 pb-1.5"
+            style={{
+              background: 'linear-gradient(170deg, rgba(46, 26, 36, 0.84) 0%, rgba(28, 18, 28, 0.92) 100%)',
+              border: isWaitFirstPlayer || isWaitSecondPlayer
+                ? '1.5px solid rgba(245, 185, 74, 0.82)'
+                : '1px solid rgba(242, 107, 122, 0.28)',
+              boxShadow: isWaitFirstPlayer || isWaitSecondPlayer
+                ? 'inset 0 1px 0 rgba(255, 212, 121, 0.28), 0 0 0 1px rgba(245, 185, 74, 0.3), 0 6px 0 #100C14'
+                : 'inset 0 1px 0 rgba(255, 246, 233, 0.14), 0 4px 0 #100C14',
+              opacity: isLivePvp && isMyPvpTurn && wsSelfLocked === false ? 0.88 : 1,
+            }}
+          >
+            {/* Non-interactive peeking opponent hand fan at top edge */}
+            <div
+              aria-label="Opponent hidden hand"
+              className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 flex items-center -space-x-1.5"
+            >
+              {[0, 1, 2].map((bIdx) => (
+                <div
+                  key={bIdx}
+                  className="w-[15px] h-[20px]"
+                  style={{ transform: `rotate(${(bIdx - 1) * 8}deg)` }}
+                >
+                  <TcgCardBackSvg side="opponent" compact className="w-full h-full" />
+                </div>
+              ))}
+            </div>
+
+            <div className="relative w-full h-[118px]">
+              <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 z-10">
+                <OpponentRoleSocket
+                  role="MAGE"
+                  phase={duel.phase}
+                  lockedSurvivorCard={duel.opponentSlots.MAGE}
+                  lockedSurvivor={duel.opponentSlotsLocked.MAGE}
+                  flipReady={flipReady}
+                  revealedCard={getDisplayedRoleCard('OPPONENT', 'MAGE')}
+                  livingArt={Boolean(duel.opponentLivingArt)}
+                  elementsEnabled={elementsEnabled}
+                  isLivePvp={isLivePvp}
+                  liveSlot={wsOppSlotState.MAGE}
+                  clashFx={
+                    activeClash
+                      ? buildSocketClashVisuals('OPPONENT', 'MAGE', activeClash, clashSubPhase, lungePulse)
+                      : undefined
+                  }
+                />
               </div>
-            ) : isResolving && activeClash ? (
-              <div
-                aria-live="polite"
-                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#FFF6E9]/20 max-w-[310px] text-center"
-              >
-                <p className="text-[8.5px] font-bold text-[#FFF6E9] truncate">
-                  {activeClash.clashWinner === 'PLAYER'
+              <div className="absolute bottom-0 left-1 z-10">
+                <OpponentRoleSocket
+                  role="WARRIOR"
+                  phase={duel.phase}
+                  lockedSurvivorCard={duel.opponentSlots.WARRIOR}
+                  lockedSurvivor={duel.opponentSlotsLocked.WARRIOR}
+                  flipReady={flipReady}
+                  revealedCard={getDisplayedRoleCard('OPPONENT', 'WARRIOR')}
+                  livingArt={Boolean(duel.opponentLivingArt)}
+                  elementsEnabled={elementsEnabled}
+                  isLivePvp={isLivePvp}
+                  liveSlot={wsOppSlotState.WARRIOR}
+                  clashFx={
+                    activeClash
+                      ? buildSocketClashVisuals('OPPONENT', 'WARRIOR', activeClash, clashSubPhase, lungePulse)
+                      : undefined
+                  }
+                />
+              </div>
+              <div className="absolute bottom-0 right-1 z-10">
+                <OpponentRoleSocket
+                  role="SENTINEL"
+                  phase={duel.phase}
+                  lockedSurvivorCard={duel.opponentSlots.SENTINEL}
+                  lockedSurvivor={duel.opponentSlotsLocked.SENTINEL}
+                  flipReady={flipReady}
+                  revealedCard={getDisplayedRoleCard('OPPONENT', 'SENTINEL')}
+                  livingArt={Boolean(duel.opponentLivingArt)}
+                  elementsEnabled={elementsEnabled}
+                  isLivePvp={isLivePvp}
+                  liveSlot={wsOppSlotState.SENTINEL}
+                  clashFx={
+                    activeClash
+                      ? buildSocketClashVisuals('OPPONENT', 'SENTINEL', activeClash, clashSubPhase, lungePulse)
+                      : undefined
+                  }
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 3. CENTER CLASH STAGE: LIQUID GLASS MEDALLION + INTEGRATED COUNTDOWN RING + PHASE PILL */}
+          <div className="relative z-30 w-full max-w-[376px] mx-auto flex-1 min-h-[68px] flex flex-col items-center justify-center gap-1">
+            {(() => {
+              let phasePillText = `Phase ${duel.turn} · Assign Formation (${secondsLeft}s)`;
+              let phasePillTone: 'emerald' | 'amber' | 'cyan' | 'gold' | 'crimson' = 'gold';
+              let secondaryPillText: string | null = null;
+              let turnDirection: 'OPPONENT' | 'PLAYER' | 'CLASH' | 'IDLE' = 'IDLE';
+
+              if (isRevealing) {
+                phasePillText = 'REVEALING CARDS...';
+                phasePillTone = 'gold';
+                turnDirection = 'CLASH';
+              } else if (isResolving && activeClash) {
+                phasePillText =
+                  activeClash.clashWinner === 'PLAYER'
                     ? `CLASH WON · ${activeClash.mageBreakdown.summaryLine}`
                     : activeClash.clashWinner === 'OPPONENT'
                       ? `CLASH LOST · ${activeClash.mageBreakdown.summaryLine}`
-                      : `CLASH DRAW · ${activeClash.mageBreakdown.summaryLine}`}
-                  {(activeClash.triggeredEffects?.length ?? 0) > 0
-                    ? ` · ${activeClash.triggeredEffects![0]}`
-                    : ''}
-                </p>
-              </div>
-            ) : wsOppDisconnected ? (
-              <div
-                data-testid="opp-disconnect-banner"
-                className="arena-turn-pill rounded-full px-3 py-1 border border-[#F5B94A]/70 flex items-center gap-2 text-[9px] font-extrabold text-[#FFE9B8]"
-              >
-                <span>
-                  Opponent reconnecting… ({wsOppRetryInfo?.attempt ?? 1}/{wsOppRetryInfo?.maxRetries ?? 5})
-                  {wsOppRetryInfo?.paused ? ' • Timer Paused' : ''}
-                </span>
-                {wsGraceEndsAt !== null && Date.now() >= wsGraceEndsAt && (
-                  <button
-                    type="button"
-                    data-testid="claim-forfeit-btn"
-                    onClick={() => {
-                      const bid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
-                      if (bid) wsClient.send({ type: 'claim_forfeit', battleId: bid });
-                    }}
-                    className="rounded-full px-2 py-0.5 bg-[#3DDC97] text-[#11151B] font-black text-[8px] cursor-pointer"
-                  >
-                    CLAIM WIN
-                  </button>
-                )}
-              </div>
-            ) : wsSelfLocked || isWaitSecondPlayer ? (
-              <div
-                data-testid="wait-opponent-banner"
-                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#6BCBEF]/65 text-[8.5px] font-extrabold tracking-wide text-[#CFF2FF]"
-              >
-                Waiting for {duel.opponentName}... {secondsLeft}s
-              </div>
-            ) : isWaitFirstPlayer ? (
-              <div
-                data-testid="wait-first-player-banner"
-                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#F5B94A]/60 text-[8.5px] font-extrabold tracking-wide text-[#FFE9B8]"
-              >
-                {wsFirstPlayerName || duel.opponentName} is choosing... {secondsLeft}s
-                {wsOppAssignedCount > 0 ? ` · ${wsOppAssignedCount}/3` : ''}
-                {wsOppSkillPulse > 0 ? ' · Skill' : ''}
-              </div>
-            ) : wsPhaseBanner && isLivePvp ? (
-              <div
-                data-testid="phase-start-banner"
-                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#FFD479]/70 text-[8.5px] font-extrabold text-[#FFF6E9]"
-              >
-                {wsPhaseBanner}
-              </div>
-            ) : isLivePvp && isMyPvpTurn ? (
-              <div
-                data-testid="my-turn-banner"
-                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#3DDC97]/65 text-[8.5px] font-extrabold tracking-wide text-[#C9FFE6]"
-              >
-                Phase {wsPhaseNumber} · YOUR TURN · {secondsLeft}s
-                {wsOppAssignedCount > 0 ? ` · Opp ${wsOppAssignedCount}/3` : ''}
-              </div>
-            ) : isLivePvp && (wsOppAssignedCount > 0 || wsOppLocked) ? (
-              <div
-                data-testid="opp-live-status"
-                className="arena-turn-pill rounded-full px-3 py-0.5 border border-[#F5B94A]/50 text-[8.5px] font-extrabold text-[#FFD479]"
-              >
-                {wsOppLocked
-                  ? 'Opponent locked formation'
-                  : `Opponent slotted ${wsOppAssignedCount}/3`}
-              </div>
-            ) : escalationActive ? (
-              <span className="rounded-full px-2 py-[1px] bg-[#6E2233] border border-[#FFD479]/65 text-[7px] font-black text-[#FFF6E9] uppercase whitespace-nowrap">
-                ESCALATION · T3 +2 WAR · +1 MAG · +2 SEN
-              </span>
-            ) : null}
-          </div>
-
-          {/* PLAYER FORMATION (WARRIOR front-left, SENTINEL front-right, MAGE back-center) */}
-          <div className="relative w-full max-w-[368px] mx-auto shrink-0 h-[154px]">
-            {(() => {
-              const getHighlightLabel = (role: RoleSlot): string | undefined => {
-                if (!selectedHandCard) return undefined;
-                if (selectedHandCard.rarity === 'SHADOW') {
-                  return duel.playerShadowPerfectFitUsed ? 'PLACE' : 'PERFECT FIT';
-                }
-                return getNativeRoleSlot(selectedHandCard) === role ? 'PERFECT FIT' : 'PLACE';
-              };
+                      : `CLASH DRAW · ${activeClash.mageBreakdown.summaryLine}`;
+                phasePillTone =
+                  activeClash.clashWinner === 'PLAYER'
+                    ? 'emerald'
+                    : activeClash.clashWinner === 'OPPONENT'
+                      ? 'crimson'
+                      : 'gold';
+                secondaryPillText = activeClash.triggeredEffects?.[0]?.badge ?? null;
+                turnDirection = 'CLASH';
+              } else if (wsSelfLocked || isWaitSecondPlayer) {
+                phasePillText = `Waiting for ${duel.opponentName}… ${secondsLeft}s`;
+                phasePillTone = 'cyan';
+                turnDirection = 'OPPONENT';
+              } else if (isWaitFirstPlayer) {
+                phasePillText = `${wsFirstPlayerName || duel.opponentName} is choosing… ${secondsLeft}s`;
+                phasePillTone = 'amber';
+                secondaryPillText =
+                  wsOppAssignedCount > 0 || wsOppSkillPulse > 0
+                    ? `${wsOppAssignedCount > 0 ? `Placed ${wsOppAssignedCount}/3` : ''}${wsOppSkillPulse > 0 ? ' · Skill primed' : ''}`.trim()
+                    : null;
+                turnDirection = 'OPPONENT';
+              } else if (isLivePvp && isMyPvpTurn) {
+                phasePillText = `Phase ${wsPhaseNumber} • ${player.username} acts (${secondsLeft}s)`;
+                phasePillTone = 'emerald';
+                secondaryPillText = wsPhaseBanner ?? (wsOppAssignedCount > 0 ? `Opp slotted ${wsOppAssignedCount}/3` : null);
+                turnDirection = 'PLAYER';
+              } else if (escalationActive) {
+                phasePillText = `Turn ${duel.turn} · Escalation Active`;
+                phasePillTone = 'amber';
+                secondaryPillText = 'T3+ +2 WAR · +1 MAG · +2 SEN';
+                turnDirection = 'PLAYER';
+              } else if (duel.isPractice || isPractice) {
+                phasePillText = `Practice T${duel.turn} · ${duel.practiceBotDifficulty ?? practiceDifficulty} Bot`;
+                phasePillTone = 'emerald';
+                turnDirection = 'PLAYER';
+              } else {
+                turnDirection = 'PLAYER';
+              }
 
               return (
                 <>
-                  <div className="absolute top-0 left-2 z-10">
-                    <PlayerRoleSocket
-                      role="WARRIOR"
-                      card={duel.playerSlots.WARRIOR}
-                      lockedSurvivor={duel.playerSlotsLocked.WARRIOR}
-                      canReplaceSurvivor={isPlanning}
-                      phase={duel.phase}
-                      highlighted={isPlanning && selectedHandCard !== null}
-                      highlightLabel={getHighlightLabel('WARRIOR')}
-                      flipReady={flipReady}
-                      resolvedCard={getDisplayedRoleCard('PLAYER', 'WARRIOR')}
-                      livingArt={Boolean(duel.playerLivingArt ?? player.livingCardArt)}
-                      clashFx={
-                        activeClash
-                          ? buildSocketClashVisuals('PLAYER', 'WARRIOR', activeClash, clashSubPhase, lungePulse)
-                          : undefined
-                      }
-                      onTap={() => handleSocketTap('WARRIOR')}
-                    />
-                  </div>
-                  <div className="absolute top-0 right-2 z-10">
-                    <PlayerRoleSocket
-                      role="SENTINEL"
-                      card={duel.playerSlots.SENTINEL}
-                      lockedSurvivor={duel.playerSlotsLocked.SENTINEL}
-                      canReplaceSurvivor={isPlanning}
-                      phase={duel.phase}
-                      highlighted={isPlanning && selectedHandCard !== null}
-                      highlightLabel={getHighlightLabel('SENTINEL')}
-                      flipReady={flipReady}
-                      resolvedCard={getDisplayedRoleCard('PLAYER', 'SENTINEL')}
-                      livingArt={Boolean(duel.playerLivingArt ?? player.livingCardArt)}
-                      clashFx={
-                        activeClash
-                          ? buildSocketClashVisuals('PLAYER', 'SENTINEL', activeClash, clashSubPhase, lungePulse)
-                          : undefined
-                      }
-                      onTap={() => handleSocketTap('SENTINEL')}
-                    />
-                  </div>
-                  <div className="absolute bottom-0 left-1/2 -translate-x-1/2 z-10">
-                    <PlayerRoleSocket
-                      role="MAGE"
-                      card={duel.playerSlots.MAGE}
-                      lockedSurvivor={duel.playerSlotsLocked.MAGE}
-                      canReplaceSurvivor={isPlanning}
-                      phase={duel.phase}
-                      highlighted={isPlanning && selectedHandCard !== null}
-                      highlightLabel={getHighlightLabel('MAGE')}
-                      flipReady={flipReady}
-                      resolvedCard={getDisplayedRoleCard('PLAYER', 'MAGE')}
-                      livingArt={Boolean(duel.playerLivingArt ?? player.livingCardArt)}
-                      clashFx={
-                        activeClash
-                          ? buildSocketClashVisuals('PLAYER', 'MAGE', activeClash, clashSubPhase, lungePulse)
-                          : undefined
-                      }
-                      onTap={() => handleSocketTap('MAGE')}
-                    />
-                  </div>
+                  <CenterClashMedallion
+                    secondsLeft={secondsLeft}
+                    maxSeconds={TURN_TIMER_SECONDS}
+                    countdownActive={isPlanning && !(duel.isPractice || isPractice)}
+                    turnDirection={turnDirection}
+                    revealing={isRevealing}
+                    resolving={isResolving}
+                    impactNow={isResolving && clashSubPhase === 'IMPACT'}
+                    phasePillText={phasePillText}
+                    phasePillTone={phasePillTone}
+                    secondaryPillText={secondaryPillText}
+                  />
+
+                  {(duel.isPractice || isPractice) && (
+                    <div className="flex items-center justify-center gap-1.5 mt-0.5">
+                      <button
+                        type="button"
+                        data-testid="practice-math-toggle"
+                        onClick={() => setPracticeMathOpen((cur) => !cur)}
+                        className={`apple-btn-press rounded-full px-2.5 py-0.5 border text-[8.5px] font-black uppercase cursor-pointer ${
+                          practiceMathOpen
+                            ? 'bg-[#23495E] border-[#6BCBEF] text-[#FFF6E9]'
+                            : 'bg-[#1C1624] border-[#6BCBEF]/45 text-[#B7E9FC]'
+                        }`}
+                      >
+                        Math
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="practice-reset-turn"
+                        onClick={() => void handleResetPractice('TURN')}
+                        className="apple-btn-press rounded-full px-2.5 py-0.5 bg-[#1C1624] border border-[#FFD479]/50 text-[8.5px] font-black text-[#FFE9B8] uppercase cursor-pointer"
+                      >
+                        Reset Turn
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="practice-reset-phase"
+                        onClick={() => void handleResetPractice('PHASE')}
+                        className="apple-btn-press rounded-full px-2.5 py-0.5 bg-[#2A1C28] border border-[#F26B7A]/55 text-[8.5px] font-black text-[#FFD5DE] uppercase cursor-pointer"
+                      >
+                        Reset Phase
+                      </button>
+                    </div>
+                  )}
                 </>
               );
             })()}
           </div>
 
-          {/* STAGE 1: DRAMATIC MAGE DARKENING CAST + RIBBONS + TARGET AURA RINGS */}
+          {/* 4. PLAYER FORMATION TRAY (Liquid Glass emerald/mint tint + Mirrored 3 Sockets + Corner Skill Pins + END TURN) */}
+          <div
+            className="relative w-full max-w-[376px] mx-auto shrink-0 rounded-[20px] px-2 pt-1.5 pb-1.5 flex flex-col gap-1.5"
+            style={{
+              background: 'linear-gradient(170deg, rgba(20, 42, 36, 0.88) 0%, rgba(18, 22, 32, 0.94) 100%)',
+              border: readyToEndPhase
+                ? '1.5px solid rgba(61, 220, 151, 0.65)'
+                : '1px solid rgba(255, 246, 233, 0.16)',
+              boxShadow: readyToEndPhase
+                ? 'inset 0 1px 0 rgba(167, 243, 208, 0.24), 0 5px 0 #100C14'
+                : 'inset 0 1px 0 rgba(255, 246, 233, 0.12), 0 4px 0 #100C14',
+            }}
+          >
+            {/* Mirrored 3 Player Role Sockets */}
+            <div className="relative w-full h-[118px]">
+              {(() => {
+                const getHighlightLabel = (role: RoleSlot): string | undefined => {
+                  if (!selectedHandCard) return undefined;
+                  if (selectedHandCard.rarity === 'SHADOW') {
+                    return duel.playerShadowPerfectFitUsed ? 'PLACE' : 'PERFECT FIT';
+                  }
+                  return getNativeRoleSlot(selectedHandCard) === role ? 'PERFECT FIT' : 'PLACE';
+                };
+
+                return (
+                  <>
+                    <div className="absolute top-0 left-1 z-10">
+                      <PlayerRoleSocket
+                        role="WARRIOR"
+                        card={duel.playerSlots.WARRIOR}
+                        lockedSurvivor={duel.playerSlotsLocked.WARRIOR}
+                        canReplaceSurvivor={isPlanning}
+                        phase={duel.phase}
+                        highlighted={isPlanning && selectedHandCard !== null && !duel.playerSlots.WARRIOR}
+                        highlightLabel={getHighlightLabel('WARRIOR')}
+                        flipReady={flipReady}
+                        resolvedCard={getDisplayedRoleCard('PLAYER', 'WARRIOR')}
+                        livingArt={Boolean(duel.playerLivingArt ?? player.livingCardArt)}
+                        elementsEnabled={elementsEnabled}
+                        clashFx={
+                          activeClash
+                            ? buildSocketClashVisuals('PLAYER', 'WARRIOR', activeClash, clashSubPhase, lungePulse)
+                            : undefined
+                        }
+                        onTap={() => handleSocketTap('WARRIOR')}
+                      />
+                    </div>
+                    <div className="absolute top-0 right-1 z-10">
+                      <PlayerRoleSocket
+                        role="SENTINEL"
+                        card={duel.playerSlots.SENTINEL}
+                        lockedSurvivor={duel.playerSlotsLocked.SENTINEL}
+                        canReplaceSurvivor={isPlanning}
+                        phase={duel.phase}
+                        highlighted={isPlanning && selectedHandCard !== null && !duel.playerSlots.SENTINEL}
+                        highlightLabel={getHighlightLabel('SENTINEL')}
+                        flipReady={flipReady}
+                        resolvedCard={getDisplayedRoleCard('PLAYER', 'SENTINEL')}
+                        livingArt={Boolean(duel.playerLivingArt ?? player.livingCardArt)}
+                        elementsEnabled={elementsEnabled}
+                        clashFx={
+                          activeClash
+                            ? buildSocketClashVisuals('PLAYER', 'SENTINEL', activeClash, clashSubPhase, lungePulse)
+                            : undefined
+                        }
+                        onTap={() => handleSocketTap('SENTINEL')}
+                      />
+                    </div>
+                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 z-10">
+                      <PlayerRoleSocket
+                        role="MAGE"
+                        card={duel.playerSlots.MAGE}
+                        lockedSurvivor={duel.playerSlotsLocked.MAGE}
+                        canReplaceSurvivor={isPlanning}
+                        phase={duel.phase}
+                        highlighted={isPlanning && selectedHandCard !== null && !duel.playerSlots.MAGE}
+                        highlightLabel={getHighlightLabel('MAGE')}
+                        flipReady={flipReady}
+                        resolvedCard={getDisplayedRoleCard('PLAYER', 'MAGE')}
+                        livingArt={Boolean(duel.playerLivingArt ?? player.livingCardArt)}
+                        elementsEnabled={elementsEnabled}
+                        clashFx={
+                          activeClash
+                            ? buildSocketClashVisuals('PLAYER', 'MAGE', activeClash, clashSubPhase, lungePulse)
+                            : undefined
+                        }
+                        onTap={() => handleSocketTap('MAGE')}
+                      />
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            {/* Bottom Control Bar Inside Player Tray: Skill Pins · Compact HUD & Graveyard · END TURN CTA */}
+            <div className="relative z-30 flex items-center justify-between gap-1.5 pt-0.5">
+              {/* Left: Skill Pins + Player Avatar Ring + Graveyard */}
+              <div className="flex items-center gap-1.5 min-w-0">
+                <ArenaSkillBubbles
+                  skills={equippedDynamicSkills}
+                  skillLevels={player.skillLevels ?? {}}
+                  skillCooldowns={player.skillCooldowns ?? {}}
+                  duel={duel}
+                  canActivate={isPlanning && !initializingBattle && (!isLivePvp || isMyPvpTurn)}
+                  nowMs={skillNowMs}
+                  activatingSkillId={activatingSkillId}
+                  onActivateSkill={handleActivateSkill}
+                  onSelectSkillHighlight={handleSelectSkillHighlight}
+                  onNotice={onNotice}
+                  containerClassName="pointer-events-none flex items-end gap-1 shrink-0"
+                />
+
+                <div
+                  data-testid="player-floating-profile"
+                  className="flex items-center gap-1.5 min-w-0"
+                >
+                  <CircularPlayerHpRing
+                    hp={displayedPlayerHp}
+                    maxHp={duel.playerMaxHp}
+                    side="player"
+                    shield={duel.playerShield}
+                    awakened={playerAwakened}
+                    hitFlash={playerHit}
+                    coreDelta={activeClash?.totalCoreDamageToPlayer ?? 0}
+                    healFlash={coreHealFlash}
+                    photoUrl={sanitizeTelegramPhotoUrl(player.avatarUrl) ?? getTelegramPhotoUrl()}
+                    rank={player.rank}
+                    showRankSticker
+                    sizePx={38}
+                  />
+
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <div className="flex items-center gap-1">
+                      <div className="arena-capsule-player relative overflow-hidden rounded-[12px] px-2 py-0.5 flex items-center gap-1 text-[8.5px] leading-none whitespace-nowrap">
+                        <LiquidGlassOverlay tone="emerald" compact showCaustic={false} roundedClass="rounded-[12px]" />
+                        <span className="relative z-10 font-extrabold text-[#FFF6E9] max-w-[56px] truncate">
+                          {player.username}
+                        </span>
+                        <span className="relative z-10 font-black text-[#2BE07A] tabular-nums">
+                          {assignedCount}/3
+                        </span>
+                      </div>
+                      <LatencyPill />
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        data-testid="player-graveyard-btn"
+                        onClick={() => {
+                          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                            navigator.vibrate(12);
+                          }
+                          setGraveyardModalSide('PLAYER');
+                        }}
+                        aria-label={`Player Graveyard ${duel.playerGraveyard.length} lost cards`}
+                        className={`apple-btn-press lg-surface relative w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${
+                          playerGraveBounce ? 'animate-grave-bounce' : ''
+                        }`}
+                      >
+                        <GraveyardSkullIcon className="w-4.5 h-4.5" activeGlow={playerGraveBounce} />
+                        <span
+                          className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[13px] h-[13px] px-0.5 rounded-full bg-[#134E34] border border-[#2BE07A] flex items-center justify-center text-[7px] font-black text-[#FFF6E9] tabular-nums leading-none"
+                        >
+                          {duel.playerGraveyard.length}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="flex-drawer-btn"
+                        onClick={() => setFlexDrawerOpen((cur) => !cur)}
+                        aria-label={`Tactical Flex Reserve ${activeReserveCount} cards`}
+                        className="apple-btn-press lg-surface relative overflow-hidden h-7 px-2 rounded-full border border-[#F5B94A]/55 flex items-center cursor-pointer"
+                      >
+                        <LiquidGlassOverlay tone="gold" compact showCaustic={false} showGlints={false} roundedClass="rounded-full" />
+                        <span className="relative z-10 text-[7.5px] font-extrabold text-[#FFD479] uppercase tabular-nums">
+                          FLEX·{activeReserveCount}
+                        </span>
+                      </button>
+
+                      <span
+                        data-testid="phase-status-pill"
+                        className="hidden sm:inline-flex items-center rounded-full px-1.5 py-0.5 bg-[#16202C] border border-[#6BCBEF]/35 text-[7px] font-bold text-[#CFF2FF] whitespace-nowrap"
+                      >
+                        T{duel.turn} · {playerRankTitle.slice(0, 5)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right: Warm Emerald/Gold END TURN CTA */}
+              <div data-testid="player-floating-actions" className="flex items-center shrink-0">
+                {isResolving ? (
+                  <button
+                    type="button"
+                    data-testid="clash-continue-btn"
+                    onClick={handleContinueAfterClash}
+                    className="apple-cta-green apple-cta-sheen apple-btn-press relative overflow-hidden h-9 px-3.5 rounded-full text-[9.5px] font-extrabold tracking-[0.06em] uppercase cursor-pointer"
+                  >
+                    <LiquidGlassOverlay tone="emerald" compact showCaustic={false} showGlints={false} roundedClass="rounded-full" />
+                    <span className="relative z-10">Continue</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="end-phase-btn"
+                    disabled={!readyToEndPhase}
+                    onClick={handleEndPhase}
+                    className={`relative overflow-hidden h-9 px-3.5 rounded-full font-extrabold text-[9.5px] tracking-[0.06em] uppercase whitespace-nowrap ${
+                      readyToEndPhase
+                        ? 'cursor-pointer apple-cta-green apple-cta-sheen apple-btn-press border border-[#FFD479]/65'
+                        : 'cursor-not-allowed arena-lock-cta-disabled opacity-60'
+                    }`}
+                  >
+                    {readyToEndPhase && (
+                      <LiquidGlassOverlay tone="emerald" compact showCaustic={false} showGlints={false} roundedClass="rounded-full" />
+                    )}
+                    <span className="relative z-10">
+                      {readyToEndPhase ? 'END TURN' : isLivePvp && !isMyPvpTurn ? 'WAIT' : 'LOCKED'}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* 5. BOTTOM SAFE ZONE: PHASE 2 FLEX TRAY + 3 FANNED ACTIVE HAND CARDS */}
+          <div
+            aria-label="Player card hand"
+            data-testid="player-hand"
+            className="relative z-35 w-full max-w-[376px] mx-auto shrink-0 flex flex-col items-center justify-end gap-1 pb-0.5 overflow-visible"
+          >
+            {/* Compact Flex Phase 2 Tray (Slides up above hand ONLY during Phase 2+ planning) */}
+            {duel.turn >= 2 && isPlanning && (
+              <div
+                data-testid="phase2-flex-strip"
+                className="animate-flex-tray-rise w-full rounded-[14px] px-2.5 py-1 bg-[#22192A]/95 border border-[#FFD479]/45 flex items-center justify-between gap-1.5"
+                style={{ boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.14), 0 3px 0 #100C14' }}
+              >
+                <div className="flex items-center gap-1 min-w-0 overflow-x-auto scrollbar-none">
+                  <span className="text-[7.5px] font-black text-[#FFD479] uppercase shrink-0">
+                    FLEX ({flexCards.length})
+                  </span>
+                  {flexCards.map((fc) => {
+                    const isFlexSelected = (selectedFlexCardId ?? flexCards[0]?.id) === fc.id;
+                    return (
+                      <button
+                        key={fc.id}
+                        type="button"
+                        onClick={() => setSelectedFlexCardId((cur) => (cur === fc.id ? null : fc.id))}
+                        className={`shrink-0 rounded-full px-2 py-0.5 border text-[7.5px] font-bold cursor-pointer ${
+                          isFlexSelected
+                            ? 'bg-[#3A2B48] border-[#FFD479] text-[#FFF6E9]'
+                            : 'bg-[#17121E] border-[#FFF6E9]/16 text-[#B8A9C9]'
+                        }`}
+                      >
+                        {fc.name.split(',')[0].slice(0, 9)}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    disabled={flexCards.length === 0 || (isLivePvp && !isMyPvpTurn)}
+                    onClick={handleFlexSwap}
+                    className="apple-btn-press rounded-full px-2 py-0.5 bg-[#23495E] border border-[#6BCBEF]/75 text-[7.5px] font-black text-[#FFF6E9] uppercase cursor-pointer disabled:opacity-45"
+                  >
+                    SWAP
+                  </button>
+                  <button
+                    type="button"
+                    disabled={flexCards.length === 0 || (isLivePvp && !isMyPvpTurn)}
+                    onClick={handleFlexTribute}
+                    className="apple-btn-press rounded-full px-2 py-0.5 bg-[#1A4D39] border border-[#3DDC97]/75 text-[7.5px] font-black text-[#FFF6E9] uppercase cursor-pointer disabled:opacity-45"
+                  >
+                    TRIBUTE
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isLivePvp && !isMyPvpTurn}
+                    onClick={handleFlexHold}
+                    className="apple-btn-press rounded-full px-2 py-0.5 bg-[#362943] border border-[#FFD479]/65 text-[7.5px] font-black text-[#FFF6E9] uppercase cursor-pointer disabled:opacity-45"
+                  >
+                    HOLD
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-end justify-center -space-x-3 px-2 overflow-visible pt-1">
+              {visibleHandCards.map((card, idx, arr) => {
+                const assignedRole = isCardAssignedToSlot(duel.playerSlots, card.id);
+                const isSelected = isPlanning && duel.selectedHandCardId === card.id && !assignedRole;
+                const isOpponentWaitingTurn = isLivePvp && !isMyPvpTurn;
+                const center = (arr.length - 1) / 2;
+                const delta = idx - center;
+                const rotDeg = isSelected ? 0 : Math.round(delta * 4);
+                const dropPx = isSelected ? 0 : Math.round(Math.abs(delta) * 4);
+                const nativeRole = getNativeRoleSlot(card);
+
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    data-testid={`hand-card-${idx}`}
+                    disabled={!isPlanning}
+                    aria-label={`${card.name} ${nativeRole} ATK ${card.atk} DEF ${card.def} HP ${card.currentHp}`}
+                    aria-pressed={isSelected}
+                    onClick={() => handleCardTap(card.id)}
+                    className={`pointer-events-auto relative cursor-pointer text-left transition-transform duration-150 ${
+                      isSelected ? 'z-30' : ''
+                    } ${assignedRole ? 'opacity-45 translate-y-[6px]' : isOpponentWaitingTurn ? 'opacity-60' : ''}`}
+                    style={{
+                      zIndex: isSelected ? 35 : 10 + idx,
+                      transform: assignedRole
+                        ? 'translateY(6px) scale(0.88)'
+                        : isSelected
+                          ? undefined
+                          : `rotate(${rotDeg}deg) translateY(${dropPx}px)`,
+                    }}
+                  >
+                    <RpgCard
+                      cardId={card.id}
+                      name={card.name}
+                      rarity={card.rarity}
+                      atk={card.atk}
+                      def={card.def}
+                      hp={card.currentHp}
+                      maxHp={card.maxHp}
+                      special={card.special}
+                      element={elementsEnabled ? card.element : undefined}
+                      penaltyTag={card.penaltyTag}
+                      mythicPenalty={card.mythicPenalty}
+                      upgradeLevel={card.upgradeLevel}
+                      starTier={card.starTier}
+                      artSourceName={card.artSourceName}
+                      artMotifKey={card.artMotifKey}
+                      serialNumber={card.serialNumber}
+                      existingCount={card.existingCount}
+                      maxSupply={card.maxSupply}
+                      livingCardArt={isSelected && Boolean(duel.playerLivingArt ?? player.livingCardArt)}
+                      size="hand"
+                      selected={isSelected}
+                    />
+                    {assignedRole && (
+                      <span className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2 z-30 rounded-full bg-[#231C2A] border border-[#3DDC97]/85 py-[2px] text-center text-[6px] font-black tracking-wider text-[#FFF6E9] uppercase">
+                        {assignedRole}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* STAGE 1: MAGE CHANNEL OVERLAY */}
           {activeClash && clashSubPhase === 'MAGE_CHANNEL' && (
             <MageBuffChannelOverlay clash={activeClash} />
           )}
 
-          {/* STAGE 3 & 4: CLASS-SPECIFIC CLASH FX + FLOATING DAMAGE NUMBERS */}
+          {/* STAGE 3 & 4: CLASH MATH PLAQUE + FLOATING DAMAGE (ZERO STARBURSTS, UNMOUNTS AFTER SETTLE) */}
           {activeClash &&
             (clashSubPhase === 'IMPACT' ||
               clashSubPhase === 'DRAIN_SENTINEL' ||
@@ -2648,346 +3159,70 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               />
             )}
         </ArenaBoard25D>
-
-        {/* 1) FLOATING TOP-LEFT: OPPONENT CIRCULAR PLAYER HP RING + NAMEPLATE + BEIGE CARD-BACK FAN */}
-        <div
-          data-testid="opp-floating-profile"
-          className="absolute z-30 flex items-center gap-2"
-          style={{ top: 10, left: 10 }}
-        >
-          <CircularPlayerHpRing
-            hp={displayedOpponentHp}
-            maxHp={duel.opponentMaxHp}
-            side="opponent"
-            shield={duel.opponentShield}
-            awakened={opponentAwakened}
-            hitFlash={oppHit}
-            coreDelta={activeClash?.totalCoreDamageToOpponent ?? 0}
-            isBot={Boolean(botId) || opponent?.type === 'BOT' || Boolean(duel.opponentRankLabel?.includes('BOT'))}
-            rank={duel.opponentRank}
-            sizePx={50}
-          />
-
-          <div className="flex flex-col gap-1">
-            <div className="arena-capsule-opp relative overflow-hidden rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[10px] leading-none whitespace-nowrap">
-              <LiquidGlassOverlay tone="crimson" compact showCaustic={false} roundedClass="rounded-[14px]" />
-              <span className="relative z-10 font-extrabold text-[#FFF6E9] max-w-[78px] truncate">{duel.opponentName}</span>
-              <span className="relative z-10 text-[#FFF6E9]/35" aria-hidden="true">·</span>
-              <span className="relative z-10 font-bold text-[#FFD479]">{oppRankTitle}</span>
-            </div>
-            <div className="flex items-center -space-x-2 pl-0.5" aria-label="Opponent hidden hand">
-              {[0, 1, 2].map((bIdx) => (
-                <div
-                  key={bIdx}
-                  className="w-[18px] h-[25px]"
-                  style={{ transform: `rotate(${(bIdx - 1) * 7}deg)` }}
-                >
-                  <TcgCardBackSvg side="opponent" compact className="w-full h-full" />
-                </div>
-              ))}
-              <span className="pl-3 text-[8px] font-bold text-[#EAD6B7]">Hidden</span>
-            </div>
-          </div>
-        </div>
-
-        {/* FLOATING TOP-RIGHT: OPPONENT GRAVEYARD & EXIT */}
-        <div
-          className="absolute z-30 flex flex-col items-end gap-1.5"
-          style={{ top: 10, right: 10 }}
-        >
-          <div className="flex items-center gap-1.5">
-            {/* Chunky Circle Graveyard Medallion */}
-            <button
-              type="button"
-              data-testid="opp-graveyard-btn"
-              onClick={() => {
-                if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                  navigator.vibrate(12);
-                }
-                setGraveyardModalSide('OPPONENT');
-              }}
-              aria-label={`Opponent Graveyard ${duel.opponentGraveyard.length} lost cards`}
-              className={`apple-btn-press lg-surface relative w-10 h-10 rounded-full flex items-center justify-center cursor-pointer ${
-                oppGraveBounce ? 'animate-grave-bounce' : ''
-              }`}
-            >
-              {oppGraveBounce && (
-                <span
-                  aria-hidden="true"
-                  className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#FF5C7A]"
-                />
-              )}
-              <GraveyardSkullIcon className="w-6 h-6" activeGlow={oppGraveBounce} />
-              <span
-                className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#5A1E2B] border border-[#FF5C7A] flex items-center justify-center text-[8.5px] font-black text-[#FFF6E9] tabular-nums leading-none"
-                style={{ boxShadow: '0 2px 0 #100C14' }}
-              >
-                {duel.opponentGraveyard.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                  navigator.vibrate(10);
-                }
-                (onBase ?? onClose)();
-              }}
-              aria-label="Exit arena"
-              className="apple-btn-press df-mini-well btn-close-rune w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center cursor-pointer"
-            >
-              <CloseRuneIcon className="w-5.5 h-5.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* 2A) PLAYER HUD & CHUNKY CIRCLE CONTROLS (Strict non-overlapping band above bottom hand) */}
-        <div
-          data-testid="player-floating-profile"
-          className="absolute z-30 flex flex-col items-start gap-1.5"
-          style={{ bottom: 164, left: 10 }}
-        >
-          <div className="flex items-center gap-2">
-            <CircularPlayerHpRing
-              hp={displayedPlayerHp}
-              maxHp={duel.playerMaxHp}
-              side="player"
-              shield={duel.playerShield}
-              awakened={playerAwakened}
-              hitFlash={playerHit}
-              coreDelta={activeClash?.totalCoreDamageToPlayer ?? 0}
-              healFlash={coreHealFlash}
-              photoUrl={sanitizeTelegramPhotoUrl(player.avatarUrl) ?? getTelegramPhotoUrl()}
-              rank={player.rank}
-              sizePx={50}
-            />
-
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-1.5">
-                <div className="arena-capsule-player relative overflow-hidden rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[9px] leading-none whitespace-nowrap">
-                  <LiquidGlassOverlay tone="emerald" compact showCaustic={false} roundedClass="rounded-[14px]" />
-                  <span className="relative z-10 font-extrabold text-[#FFF6E9] max-w-[74px] truncate">
-                    {player.username}
-                  </span>
-                  <span className="relative z-10 text-[#FFF6E9]/35" aria-hidden="true">·</span>
-                  <span className="relative z-10 font-extrabold text-[#2BE07A] tabular-nums">
-                    {assignedCount}/3
-                  </span>
-                </div>
-                <LatencyPill />
-              </div>
-
-              {/* Left Chunky Circle Action Buttons */}
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  data-testid="player-graveyard-btn"
-                  onClick={() => {
-                    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                      navigator.vibrate(12);
-                    }
-                    setGraveyardModalSide('PLAYER');
-                  }}
-                  aria-label={`Player Graveyard ${duel.playerGraveyard.length} lost cards`}
-                  className={`apple-btn-press lg-surface relative w-8 h-8 rounded-full flex items-center justify-center cursor-pointer ${
-                    playerGraveBounce ? 'animate-grave-bounce' : ''
-                  }`}
-                >
-                  {playerGraveBounce && (
-                    <span
-                      aria-hidden="true"
-                      className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#2BE07A]"
-                    />
-                  )}
-                  <GraveyardSkullIcon className="w-5.5 h-5.5" activeGlow={playerGraveBounce} />
-                  <span
-                    className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#134E34] border border-[#2BE07A] flex items-center justify-center text-[7.5px] font-black text-[#FFF6E9] tabular-nums leading-none"
-                    style={{ boxShadow: '0 1.5px 0 #100C14' }}
-                  >
-                    {duel.playerGraveyard.length}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  data-testid="flex-drawer-btn"
-                  onClick={() => setFlexDrawerOpen((cur) => !cur)}
-                  aria-label={`Tactical Flex Reserve ${activeReserveCount} cards`}
-                  className="apple-btn-press lg-surface relative overflow-hidden h-8 px-2.5 rounded-full border border-[#F5B94A]/55 flex items-center gap-1 cursor-pointer"
-                >
-                  <LiquidGlassOverlay tone="gold" compact showCaustic={false} showGlints={false} roundedClass="rounded-full" />
-                  <span className="relative z-10 text-[8.5px] font-extrabold text-[#FFD479] uppercase tabular-nums">
-                    FLEX · {activeReserveCount}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 2A) SINGLE EQUIPPED SKILL BUBBLES (Docked far bottom-left & far bottom-right) */}
-        <ArenaSkillBubbles
-          skills={equippedDynamicSkills}
-          skillLevels={player.skillLevels ?? {}}
-          skillCooldowns={player.skillCooldowns ?? {}}
-          duel={duel}
-          canActivate={isPlanning && !initializingBattle && (!isLivePvp || isMyPvpTurn)}
-          nowMs={skillNowMs}
-          activatingSkillId={activatingSkillId}
-          onActivateSkill={handleActivateSkill}
-          onNotice={onNotice}
-        />
-
-        {/* 2B) RIGHT VERTICAL PHASE / TURN METER PILL & PRIMARY CTA */}
-        <div
-          data-testid="player-floating-actions"
-          className="absolute z-30 flex flex-col items-end gap-1.5"
-          style={{ bottom: 164, right: 10 }}
-        >
-          <div className="flex items-center gap-1.5">
-            <TimerRingBadge
-              secondsLeft={secondsLeft}
-              maxSeconds={TURN_TIMER_SECONDS}
-              active={isPlanning}
-              tone="cyan"
-            >
-              <span
-                className={`text-[9.5px] font-black tabular-nums ${
-                  secondsLeft <= 8 && isPlanning ? 'text-[#FF5C7A]' : 'text-[#FFF6E9]'
-                }`}
-              >
-                {isPlanning ? `${secondsLeft}` : '—'}
-              </span>
-            </TimerRingBadge>
-
-            {/* Vertical Phase / Turn Meter Pill */}
-            <div
-              data-testid="phase-status-pill"
-              className="arena-turn-pill relative overflow-hidden rounded-[14px] px-2.5 py-1.5 flex flex-col items-end leading-tight"
-            >
-              <LiquidGlassOverlay tone="cyan" compact showCaustic={false} roundedClass="rounded-[14px]" />
-              <div className="relative z-10 flex items-center gap-1">
-                <span
-                  aria-hidden="true"
-                  className={`w-[5px] h-[5px] rounded-full ${isPlanning ? 'animate-search-pulse' : ''}`}
-                  style={{ backgroundColor: isPhase2FlexDisplay ? '#6BCBEF' : '#2BE07A' }}
-                />
-                <span className="text-[8.5px] font-extrabold text-[#FFF6E9] tabular-nums">
-                  Turn {duel.turn}
-                </span>
-              </div>
-              <span className="relative z-10 text-[7.5px] font-bold text-white/65 whitespace-nowrap">
-                {isPhase2FlexDisplay ? 'Phase 2: Flex' : 'Phase 1: Clash'}
-              </span>
-            </div>
-          </div>
-
-          {isResolving ? (
-            <button
-              type="button"
-              data-testid="clash-continue-btn"
-              onClick={handleContinueAfterClash}
-              className="apple-cta-green apple-cta-sheen apple-btn-press relative overflow-hidden h-9 px-4 rounded-full text-[10px] font-extrabold tracking-[0.06em] uppercase cursor-pointer"
-            >
-              <LiquidGlassOverlay tone="emerald" compact showCaustic={false} showGlints={false} roundedClass="rounded-full" />
-              <span className="relative z-10">Continue</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              data-testid="end-phase-btn"
-              disabled={!readyToEndPhase}
-              onClick={handleEndPhase}
-              className={`relative overflow-hidden h-9 px-4 rounded-full font-extrabold text-[10px] tracking-[0.06em] uppercase whitespace-nowrap ${
-                readyToEndPhase
-                  ? 'cursor-pointer apple-cta-green apple-cta-sheen apple-btn-press'
-                  : 'cursor-not-allowed arena-lock-cta-disabled opacity-75'
-              }`}
-            >
-              {readyToEndPhase && (
-                <LiquidGlassOverlay tone="emerald" compact showCaustic={false} showGlints={false} roundedClass="rounded-full" />
-              )}
-              <span className="relative z-10">
-                {readyToEndPhase ? 'END TURN' : isLivePvp && !isMyPvpTurn ? 'WAIT' : 'LOCKED'}
-              </span>
-            </button>
-          )}
-        </div>
-
-        {/* 3) COMPLETELY UNOBSTRUCTED BOTTOM-CENTER HAND (bottom: 10px, ZERO HUD OVERLAYS) */}
-        <div
-          aria-label="Player card hand"
-          data-testid="player-hand"
-          className="pointer-events-none absolute inset-x-0 z-35 flex flex-col items-center justify-end overflow-visible"
-          style={{ bottom: 10 }}
-        >
-
-          <div className="flex items-end justify-center -space-x-4 px-2 overflow-visible">
-            {visibleHandCards.map((card, idx, arr) => {
-              const assignedRole = isCardAssignedToSlot(duel.playerSlots, card.id);
-              const isSelected = isPlanning && duel.selectedHandCardId === card.id && !assignedRole;
-              const center = (arr.length - 1) / 2;
-              const delta = idx - center;
-              const rotDeg = isSelected ? 0 : Math.round(delta * 4);
-              const dropPx = isSelected ? 0 : Math.round(Math.abs(delta) * 4);
-              const nativeRole = getNativeRoleSlot(card);
-
-              return (
-                <button
-                  key={card.id}
-                  type="button"
-                  data-testid={`hand-card-${idx}`}
-                  disabled={!isPlanning}
-                  aria-label={`${card.name} ${nativeRole} ATK ${card.atk} DEF ${card.def} HP ${card.currentHp}`}
-                  aria-pressed={isSelected}
-                  onClick={() => handleCardTap(card.id)}
-                  className={`pointer-events-auto relative cursor-pointer text-left transition-transform duration-150 ${
-                    isSelected ? 'z-30' : ''
-                  } ${assignedRole ? 'opacity-45 translate-y-[6px]' : ''}`}
-                  style={{
-                    zIndex: isSelected ? 35 : 10 + idx,
-                    transform: assignedRole
-                      ? 'translateY(6px) scale(0.88)'
-                      : isSelected
-                        ? undefined
-                        : `rotate(${rotDeg}deg) translateY(${dropPx}px)`,
-                  }}
-                >
-                  <RpgCard
-                    cardId={card.id}
-                    name={card.name}
-                    rarity={card.rarity}
-                    atk={card.atk}
-                    def={card.def}
-                    hp={card.currentHp}
-                    maxHp={card.maxHp}
-                    special={card.special}
-                    penaltyTag={card.penaltyTag}
-                    mythicPenalty={card.mythicPenalty}
-                    upgradeLevel={card.upgradeLevel}
-                    starTier={card.starTier}
-                    artSourceName={card.artSourceName}
-                    artMotifKey={card.artMotifKey}
-                    serialNumber={card.serialNumber}
-                    existingCount={card.existingCount}
-                    maxSupply={card.maxSupply}
-                    livingCardArt={isSelected && Boolean(duel.playerLivingArt ?? player.livingCardArt)}
-                    size="hand"
-                    selected={isSelected}
-                  />
-                  {assignedRole && (
-                    <span className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2 z-30 rounded-full bg-[#231C2A] border border-[#3DDC97]/85 py-[2px] text-center text-[6px] font-black tracking-wider text-[#FFF6E9] uppercase">
-                      {assignedRole}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
       </div>
+
+      {/* PRACTICE DAMAGE MATH OVERLAY */}
+      {(duel.isPractice || isPractice) && practiceMathOpen && (
+        <div
+          data-testid="practice-math-overlay"
+          className="absolute inset-0 z-[58] bg-[#141117]/82 flex items-center justify-center p-4"
+          onClick={() => setPracticeMathOpen(false)}
+        >
+          <div
+            className="apple-card relative overflow-hidden w-full max-w-[336px] rounded-[20px] border border-[#6BCBEF]/55 p-3.5 flex flex-col gap-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <LiquidGlassOverlay tone="cyan" roundedClass="rounded-[20px]" />
+            <div className="relative z-10 flex items-center justify-between border-b border-[#FFF6E9]/12 pb-2">
+              <span className="text-xs font-black text-[#FFF6E9] uppercase tracking-wider">
+                Damage Math Breakdown
+              </span>
+              <button
+                type="button"
+                onClick={() => setPracticeMathOpen(false)}
+                className="rounded-full w-8 h-8 bg-[#231C2A] border border-[#FFF6E9]/25 text-xs font-black text-[#FFF6E9] cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            {duel.lastClash ? (
+              <div className="relative z-10 flex flex-col gap-1.5 text-[10px] text-[#EAD6B7]">
+                <div className="rounded-xl bg-[#1A1420] border border-[#FFF6E9]/12 p-2">
+                  <p className="font-black text-[#FFD479]">Your Strike vs Opp Sentinel</p>
+                  <p className="tabular-nums">
+                    ATK {duel.lastClash.playerWarriorVsOppSentinel.finalAtk}
+                    {(duel.lastClash.playerWarriorVsOppSentinel.elementAtkEdge ?? 0) > 0 ? ' (incl. ▲ Element +1)' : ''}
+                    {' vs DEF '}
+                    {duel.lastClash.playerWarriorVsOppSentinel.effectiveDef} →{' '}
+                    <span className="font-black text-[#FF8FA3]">
+                      -{duel.lastClash.playerWarriorVsOppSentinel.damageToSentinel} DMG
+                    </span>{' '}
+                    (Overflow {duel.lastClash.playerWarriorVsOppSentinel.breakthroughToCore})
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#1A1420] border border-[#FFF6E9]/12 p-2">
+                  <p className="font-black text-[#6BCBEF]">Opp Strike vs Your Sentinel</p>
+                  <p className="tabular-nums">
+                    ATK {duel.lastClash.oppWarriorVsPlayerSentinel.finalAtk} vs DEF {duel.lastClash.oppWarriorVsPlayerSentinel.effectiveDef} →{' '}
+                    <span className="font-black text-[#FF8FA3]">
+                      -{duel.lastClash.oppWarriorVsPlayerSentinel.damageToSentinel} DMG
+                    </span>{' '}
+                    (Overflow {duel.lastClash.oppWarriorVsPlayerSentinel.breakthroughToCore})
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#1A1420] border border-[#FFF6E9]/12 p-2">
+                  <p className="font-black text-[#A7F3D0]">Mage Channel &amp; Core</p>
+                  <p>{duel.lastClash.mageBreakdown.summaryLine}</p>
+                </div>
+              </div>
+            ) : (
+              <p className="relative z-10 text-[10.5px] text-[#B8A9C9]">
+                Place cards in WARRIOR · SENTINEL · MAGE and tap END TURN to inspect full attack, defense, Mage channel, and +1 Element Edge math.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* FLOATING TACTICAL FLEX RESERVE DRAWER (OPENED ONLY WHEN PLAYER TAPS FLEX ICON) */}
       {flexDrawerOpen && (

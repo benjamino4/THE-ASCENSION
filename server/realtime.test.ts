@@ -716,3 +716,8 @@ test('Live feed throttling (<=1/sec per type) and GET /realtime/events polling f
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test('WS_CONSTANTS uses 1080ms mature clash duration', () => {
+  assert.equal(WS_CONSTANTS.CLASH_ANIM_MS, 1080);
+});
+

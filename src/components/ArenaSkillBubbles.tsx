@@ -30,7 +30,9 @@ interface ArenaSkillBubblesProps {
     enemyCardId?: string;
     nerfStat?: SkillBoostStat;
   }) => void;
+  onSelectSkillHighlight?: (skill: DynamicSkillDef, targetSlot?: RoleSlot) => void;
   onNotice: (msg: string) => void;
+  containerClassName?: string;
 }
 
 const EFFECT_RIM: Record<DynamicSkillDef['effect_type'], string> = {
@@ -49,7 +51,9 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
   nowMs,
   activatingSkillId,
   onActivateSkill,
+  onSelectSkillHighlight,
   onNotice,
+  containerClassName,
 }) => {
   const [pickerSkill, setPickerSkill] = useState<DynamicSkillDef | null>(null);
   const [selectedFriendlyIds, setSelectedFriendlyIds] = useState<string[]>([]);
@@ -121,6 +125,10 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
     setNerfEnemyId(enemyBoardCards[0]?.card.id ?? null);
     setNerfStat(skill.stat_type ?? 'DEF');
     setPickerSkill(skill);
+    onSelectSkillHighlight?.(
+      skill,
+      skill.effect_type === 'STANCE_SWAP' ? firstPlayerSlot : undefined,
+    );
   };
 
   const confirmPicker = () => {
@@ -148,11 +156,13 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
 
   return (
     <>
-      {/* Two equipped skill bubbles docked cleanly at far bottom-left & far bottom-right edges */}
+      {/* Two equipped skill bubbles docked cleanly at far left & right corners of Player Tray */}
       <div
         data-testid="duel-skill-bubbles"
-        className="pointer-events-none absolute inset-x-0 z-30 flex items-end justify-between px-1.5"
-        style={{ bottom: 18 }}
+        className={
+          containerClassName ??
+          'pointer-events-none relative w-full flex items-end justify-between px-0.5'
+        }
       >
         {visibleSkills.map((skill, idx) => {
           const cd = formatSkillCooldownRemaining(skillCooldowns[skill.skill_id], nowMs);
@@ -273,9 +283,9 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
           aria-modal="true"
           aria-label={`Activate ${pickerSkill.name}`}
           data-testid="skill-target-picker"
-          className="apple-card absolute inset-x-3 z-[65] rounded-[22px] p-3 flex flex-col gap-2 animate-window-enter overflow-hidden"
+          className="apple-card fixed inset-x-3 z-[65] rounded-[22px] p-3 flex flex-col gap-2 animate-window-enter overflow-hidden"
           style={{
-            bottom: 244,
+            bottom: 188,
             border: `2px solid ${EFFECT_RIM[pickerSkill.effect_type]}`,
           }}
         >

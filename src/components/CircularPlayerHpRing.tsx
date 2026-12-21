@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { PlayerMascotPortraitSvg, VexBossCrestSvg } from '../icons';
+import { PlayerMascotPortraitSvg, RankCrestShield, VexBossCrestSvg } from '../icons';
 import type { PlayerRank } from '../gameState';
 
 export interface CircularPlayerHpRingProps {
@@ -16,6 +16,7 @@ export interface CircularPlayerHpRingProps {
   rank?: PlayerRank | string;
   sizePx?: number;
   showLabelPill?: boolean;
+  showRankSticker?: boolean;
   className?: string;
 }
 
@@ -46,6 +47,7 @@ export const CircularPlayerHpRing: React.FC<CircularPlayerHpRingProps> = ({
   rank = 'E',
   sizePx = 56,
   showLabelPill = true,
+  showRankSticker = false,
   className = '',
 }) => {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -275,6 +277,17 @@ export const CircularPlayerHpRing: React.FC<CircularPlayerHpRingProps> = ({
             <PlayerMascotPortraitSvg rank={String(rank)} className="w-full h-full" />
           )}
         </div>
+
+        {/* Small Rank Crest Sticker */}
+        {showRankSticker && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-0.5 -right-0.5 z-30 w-4 h-4 rounded-full bg-[#18121E] border border-[#FFD479]/65 flex items-center justify-center"
+            style={{ boxShadow: '0 1.5px 0 #100C14' }}
+          >
+            <RankCrestShield rank={rank} className="w-3 h-3" />
+          </span>
+        )}
       </div>
 
       {/* Crisp "12/12 HP" Player Vessel HP Pill + Ward */}

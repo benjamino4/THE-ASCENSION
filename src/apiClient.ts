@@ -16,6 +16,7 @@ import {
   revealHiddenRule,
   sacrificeDeckCard,
   startNewSeason,
+  suggestOptimalDeckSlots,
   toggleDeckCardSlot,
   unequipPassiveSkill,
   upgradePassiveSkill,
@@ -329,6 +330,9 @@ export async function startServerBattle(params: {
   mode: ArenaMode;
   fromScenario?: boolean;
   isFinalTrial?: boolean;
+  isPractice?: boolean;
+  practiceDifficulty?: 'PASSIVE' | 'EASY' | 'MEDIUM';
+  customSlots?: (string | null)[];
   botId?: string;
   opponent?: MatchmakingOpponentInfo;
 }): Promise<BattleSessionResponse> {
@@ -337,6 +341,9 @@ export async function startServerBattle(params: {
     mode: params.mode,
     fromScenario: Boolean(params.fromScenario),
     isFinalTrial: Boolean(params.isFinalTrial),
+    ...(params.isPractice ? { isPractice: true } : {}),
+    ...(params.practiceDifficulty ? { practiceDifficulty: params.practiceDifficulty } : {}),
+    ...(params.customSlots ? { customSlots: params.customSlots } : {}),
   };
   if (params.botId) {
     body.botId = params.botId;
@@ -356,6 +363,25 @@ export async function startServerBattle(params: {
     method: 'POST',
     body,
   });
+}
+
+export async function resetPracticeBattle(params: {
+  battleId?: string | null;
+  op: 'turn' | 'phase';
+}): Promise<{ battleId?: string; duel: ColiseumDuelState } | null> {
+  if (!params.battleId) return null;
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetchLocalWithAuth('/api/battle/practice-reset', {
+      method: 'POST',
+      body: { battleId: params.battleId, op: params.op },
+    });
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => ({}))) as { battleId?: string; duel?: ColiseumDuelState };
+    if (json.duel) {
+      return { battleId: json.battleId ?? params.battleId, duel: json.duel };
+    }
+  }
+  return null;
 }
 
 export async function assignServerBattleSlots(params: {
@@ -1222,8 +1248,8 @@ export async function fetchServerSRankLeaderboard(
 }
 
 export async function updateServerDeckSlot(params: {
-  action: 'toggle' | 'sacrifice';
-  cardId: string;
+  action: 'toggle' | 'sacrifice' | 'suggest';
+  cardId?: string;
   preferredSlotIdx?: number;
   currentPlayer?: PlayerState;
 }): Promise<{
@@ -1231,6 +1257,7 @@ export async function updateServerDeckSlot(params: {
   slotIndex?: number;
   coresGained?: number;
   sacrificedName?: string;
+  hasFullCore?: boolean;
   message?: string;
   player: PlayerState;
 }> {
@@ -1240,6 +1267,7 @@ export async function updateServerDeckSlot(params: {
       slotIndex?: number;
       coresGained?: number;
       sacrificedName?: string;
+      hasFullCore?: boolean;
       message?: string;
       player: PlayerState;
     }>('/battle-engine', {
@@ -1247,7 +1275,7 @@ export async function updateServerDeckSlot(params: {
       body: {
         action: 'deck-slot',
         op: params.action,
-        cardId: params.cardId,
+        cardId: params.cardId ?? '',
         preferredSlotIdx: params.preferredSlotIdx,
       },
     });
@@ -1261,7 +1289,7 @@ export async function updateServerDeckSlot(params: {
       method: 'POST',
       body: {
         action: params.action,
-        cardId: params.cardId,
+        cardId: params.cardId ?? '',
         preferredSlotIdx: params.preferredSlotIdx,
       },
     });
@@ -1271,6 +1299,7 @@ export async function updateServerDeckSlot(params: {
       slotIndex?: number;
       coresGained?: number;
       sacrificedName?: string;
+      hasFullCore?: boolean;
       message?: string;
       player?: PlayerState;
     };
@@ -1285,13 +1314,28 @@ export async function updateServerDeckSlot(params: {
       slotIndex: json.slotIndex,
       coresGained: json.coresGained,
       sacrificedName: json.sacrificedName,
+      hasFullCore: json.hasFullCore,
       message: json.message,
       player: json.player,
     };
   }
   const basePlayer = params.currentPlayer ?? INITIAL_PLAYER_STATE;
+  if (params.action === 'suggest') {
+    const suggestion = suggestOptimalDeckSlots(basePlayer.deck);
+    const equippedSet = new Set(suggestion.slots.filter((id): id is string => id !== null));
+    return {
+      action: 'suggest',
+      hasFullCore: suggestion.hasFullCore,
+      message: suggestion.summary,
+      player: {
+        ...basePlayer,
+        deckSlots: suggestion.slots,
+        deck: basePlayer.deck.map((c) => ({ ...c, equipped: equippedSet.has(c.id) })),
+      },
+    };
+  }
   if (params.action === 'sacrifice') {
-    const r = sacrificeDeckCard(basePlayer, params.cardId);
+    const r = sacrificeDeckCard(basePlayer, params.cardId ?? '');
     if (!r.sacrificed) throw new Error('Cannot sacrifice last card.');
     return {
       action: 'sacrificed',
@@ -1300,7 +1344,7 @@ export async function updateServerDeckSlot(params: {
       player: r.nextState,
     };
   }
-  const r = toggleDeckCardSlot(basePlayer, params.cardId, params.preferredSlotIdx);
+  const r = toggleDeckCardSlot(basePlayer, params.cardId ?? '', params.preferredSlotIdx);
   return { action: r.action, slotIndex: r.slotIndex, message: r.message, player: r.nextState };
 }
 

@@ -8,10 +8,13 @@ import type {
 } from '../src/arenaEngine.ts';
 import {
   ALL_CARD_ART_MOTIF_KEYS,
+  CARD_ELEMENTS,
   DEFAULT_GAME_CONFIG,
   DEFAULT_PACK_CONFIG,
   PACK_CARD_POOL,
+  getCardElement,
   getDefaultStarTierForRarity,
+  type CardElement,
   type CardRarity,
   type CardSpecial,
   type CardStarTier,
@@ -24,6 +27,7 @@ import {
 export interface GlobalCardRecord extends Omit<ShadowCard, 'equipped'> {
   classType: DynamicCardClass;
   starTier: CardStarTier;
+  element?: CardElement;
   artMotifKey: string;
   visualColor: string;
   packWeight: number;
@@ -296,6 +300,7 @@ export function createDefaultGlobalCards(): Record<string, GlobalCardRecord> {
       ...card,
       classType,
       starTier,
+      element: getCardElement({ ...card, classType }),
       artMotifKey: card.artMotifKey ?? card.id,
       visualColor: card.visualColor ?? (classType === 'WARRIOR' ? '#DC2626' : classType === 'SENTINEL' ? '#0284C7' : classType === 'SHADOW' ? '#71717A' : '#7C3AED'),
       packWeight: card.packWeight ?? 10,
@@ -724,6 +729,11 @@ export function validateAndBuildCard(
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 24);
+  const rawElement = typeof raw.element === 'string' ? raw.element.trim().toUpperCase() : '';
+  const element: CardElement = (CARD_ELEMENTS as readonly string[]).includes(rawElement)
+    ? (rawElement as CardElement)
+    : getCardElement({ id: name, name, classType, special });
+
   const id =
     typeof raw.id === 'string' && /^[a-zA-Z0-9_-]{3,48}$/.test(raw.id)
       ? raw.id
@@ -752,6 +762,7 @@ export function validateAndBuildCard(
       upgradeLevel: 0,
       classType,
       starTier,
+      element,
       effectId,
       ...(effectParams ? { effectParams } : {}),
       artMotifKey,
@@ -829,6 +840,15 @@ export function validateGameConfig(
   if (!Number.isInteger(seasonNewGodsCap) || seasonNewGodsCap < 1 || seasonNewGodsCap > 50) {
     return { ok: false, error: 'seasonNewGodsCap must be an integer between 1 and 50.' };
   }
+  const elementsEnabled =
+    raw.elementsEnabled !== undefined ? Boolean(raw.elementsEnabled) : (current.elementsEnabled ?? true);
+  const rawPracticeDiff =
+    raw.practiceBotDifficulty !== undefined
+      ? String(raw.practiceBotDifficulty).toUpperCase()
+      : (current.practiceBotDifficulty ?? 'PASSIVE');
+  if (rawPracticeDiff !== 'PASSIVE' && rawPracticeDiff !== 'EASY' && rawPracticeDiff !== 'MEDIUM') {
+    return { ok: false, error: 'practiceBotDifficulty must be PASSIVE, EASY, or MEDIUM.' };
+  }
   return {
     ok: true,
     config: {
@@ -844,6 +864,8 @@ export function validateGameConfig(
       statCapMultiplier: Number(statCapMultiplier.toFixed(2)),
       ascensionTopCap,
       seasonNewGodsCap,
+      elementsEnabled,
+      practiceBotDifficulty: rawPracticeDiff,
     },
   };
 }

@@ -1,14 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   MAX_MAIN_SKILL_SLOTS,
   formatSkillCooldownDuration,
   formatSkillCooldownRemaining,
   getAllDynamicSkillsForPlayer,
+  getRankOrderIndex,
   getRankSkillChoicesForTier,
   getSkillEffectSummary,
   getSkillUpgradeCost,
   type DynamicSkillDef,
   type PassiveSkillDef,
+  type PlayerRank,
   type PlayerState,
   type SkillCategory,
 } from '../gameState';
@@ -56,6 +58,18 @@ const CATEGORY_STYLE: Record<
   },
 };
 
+const RANK_PROGRESSION: PlayerRank[] = ['E', 'D', 'C', 'B', 'A', 'S'];
+
+function getSkillTargetScope(sk: DynamicSkillDef): { label: string; bg: string; text: string; border: string } {
+  if (sk.effect_type === 'STANCE_NERF') {
+    return { label: 'Enemy', bg: '#3A1822', text: '#FFD3DA', border: 'rgba(242, 107, 122, 0.55)' };
+  }
+  if (sk.effect_type === 'STANCE_SWAP') {
+    return { label: 'Stance', bg: '#2C1D3B', text: '#E9D5FF', border: 'rgba(192, 132, 252, 0.55)' };
+  }
+  return { label: 'Friendly', bg: '#153328', text: '#B7F7DC', border: 'rgba(61, 220, 151, 0.55)' };
+}
+
 export const PassiveSkillsView: React.FC<{
   player: PlayerState;
   setPlayer: React.Dispatch<React.SetStateAction<PlayerState>>;
@@ -67,9 +81,18 @@ export const PassiveSkillsView: React.FC<{
   const [pulsedSlot, setPulsedSlot] = useState<{ idx: number; tick: number } | null>(null);
   const [tappedIconId, setTappedIconId] = useState<{ id: string; tick: number } | null>(null);
   const [pendingAction, setPendingAction] = useState(false);
+  const [pendingRankConfirm, setPendingRankConfirm] = useState<{
+    rank: PlayerRank;
+    skill: DynamicSkillDef;
+  } | null>(null);
+  const [ignitedRank, setIgnitedRank] = useState<{ rank: PlayerRank; tick: number } | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const modalSwipeStartXRef = useRef<number | null>(null);
 
   const swipeHandlers = useEdgeSwipeBack(() => {
-    if (selectedSkillId) {
+    if (pendingRankConfirm) {
+      setPendingRankConfirm(null);
+    } else if (selectedSkillId) {
       setSelectedSkillId(null);
       setSwapPickerForId(null);
     } else {
@@ -80,7 +103,9 @@ export const PassiveSkillsView: React.FC<{
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (selectedSkillId) {
+        if (pendingRankConfirm) {
+          setPendingRankConfirm(null);
+        } else if (selectedSkillId) {
           setSelectedSkillId(null);
           setSwapPickerForId(null);
         } else {
@@ -90,9 +115,19 @@ export const PassiveSkillsView: React.FC<{
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose, selectedSkillId]);
+  }, [onClose, selectedSkillId, pendingRankConfirm]);
 
   const dynamicSkills = getAllDynamicSkillsForPlayer(player);
+  const hasAnyActiveCooldown = Object.values(player.skillCooldowns ?? {}).some(
+    (until) => typeof until === 'number' && until > nowMs,
+  );
+
+  useEffect(() => {
+    if (!hasAnyActiveCooldown) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasAnyActiveCooldown]);
+
   const validSkillIds = new Set(dynamicSkills.map((s) => s.skill_id));
   // Safely ignore any orphaned/removed default skill IDs
   const equippedIds = (player.equippedSkillIds ?? [])
@@ -100,10 +135,16 @@ export const PassiveSkillsView: React.FC<{
     .slice(0, MAX_MAIN_SKILL_SLOTS);
   const skillLevels = player.skillLevels ?? {};
   const ownedSkillSet = new Set((player.ownedSkillIds ?? []).filter((id) => validSkillIds.has(id)));
-  const rankChoices = getRankSkillChoicesForTier(dynamicSkills, player.rank);
-  const showRankPicker =
-    rankChoices.length >= 2 && !player.rankSkillChoices?.[player.rank];
-  const nowMs = Date.now();
+  const playerRankIdx = getRankOrderIndex(player.rank);
+
+  // Build E-S Rank progression rows for ranks that actually have admin-created rank skills
+  const rankRows = RANK_PROGRESSION.map((rk, idx) => ({
+    rank: rk,
+    choices: getRankSkillChoicesForTier(dynamicSkills, rk),
+    chosenId: player.rankSkillChoices?.[rk] ?? null,
+    isCurrent: rk === player.rank,
+    isUnlocked: idx <= playerRankIdx,
+  })).filter((row) => row.choices.length > 0 || Boolean(row.chosenId));
 
   const getSkillLevel = (id: string) => skillLevels[id] ?? 1;
   const getDynamicSkillDef = (id: string): DynamicSkillDef | undefined =>
@@ -127,13 +168,16 @@ export const PassiveSkillsView: React.FC<{
     setTappedIconId({ id, tick: Date.now() });
   };
 
-  const handlePickRankSkill = async (skill: DynamicSkillDef) => {
-    if (pendingAction) return;
+  const handleConfirmPickRankSkill = async () => {
+    if (!pendingRankConfirm || pendingAction) return;
+    const { rank, skill } = pendingRankConfirm;
     setPendingAction(true);
     try {
-      const res = await pickServerRankSkill(player.rank, skill.skill_id, player);
+      const res = await pickServerRankSkill(rank, skill.skill_id, player);
       setPlayer(res.player);
-      onNotice(`Rank ${player.rank} Skill Unlocked: ${skill.name}`);
+      setIgnitedRank({ rank, tick: Date.now() });
+      setPendingRankConfirm(null);
+      onNotice(`Rank ${rank} Rune Ignited: ${skill.name}`);
     } catch (err) {
       onNotice(err instanceof Error ? err.message : 'Unable to select rank skill.');
     } finally {
@@ -148,6 +192,20 @@ export const PassiveSkillsView: React.FC<{
   const selectedEquipped = selectedSlotIdx >= 0;
   const selectedUpgradeCost = selectedDef ? getSkillUpgradeCost(selectedDef.id, selectedLevel) : 30;
   const selectedIsMax = selectedDef ? selectedLevel >= selectedDef.maxLevel : false;
+  const selectedIdxInList = selectedSkillId
+    ? dynamicSkills.findIndex((s) => s.skill_id === selectedSkillId)
+    : -1;
+
+  const stepDetailSkill = (delta: -1 | 1) => {
+    if (dynamicSkills.length <= 1 || selectedIdxInList < 0) return;
+    const nextIdx = (selectedIdxInList + delta + dynamicSkills.length) % dynamicSkills.length;
+    const nextSkill = dynamicSkills[nextIdx];
+    if (nextSkill) {
+      setSelectedSkillId(nextSkill.skill_id);
+      setSwapPickerForId(null);
+      triggerIconTap(nextSkill.skill_id);
+    }
+  };
 
   const handleEquipOrSwap = async (skillId: string, replaceSlotIdx?: number) => {
     if (pendingAction) return;
@@ -226,7 +284,7 @@ export const PassiveSkillsView: React.FC<{
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Passive Skills Hub"
+      aria-label="Rune Loadout Chamber — Passive Skills"
       data-testid="passive-skills-screen"
       {...swipeHandlers}
       className="rpg-contain absolute inset-0 bottom-[58px] z-40 flex flex-col overflow-hidden animate-window-enter select-none"
@@ -235,23 +293,31 @@ export const PassiveSkillsView: React.FC<{
           'radial-gradient(ellipse 90% 42% at 20% 10%, rgba(245, 185, 74, 0.16), transparent 66%), radial-gradient(ellipse 90% 46% at 84% 86%, rgba(242, 107, 122, 0.16), transparent 70%), linear-gradient(180deg, #141117 0%, #1C1422 100%)',
       }}
     >
-      {/* Top Warm Collectible Header */}
-      <header className="shrink-0 mx-3 mt-2.5 df-capsule relative overflow-hidden rounded-[22px] px-3.5 py-1.5 flex items-center justify-between gap-2">
+      {/* Top Bar: Back + PASSIVE SKILLS + Cores + Close */}
+      <header className="shrink-0 mx-3 mt-2.5 df-capsule relative overflow-hidden rounded-[22px] px-2.5 py-1.5 flex items-center justify-between gap-2">
         <LiquidGlassOverlay tone="gold" compact roundedClass="rounded-[22px]" />
-        <div className="relative z-10 flex items-center gap-2">
+        <div className="relative z-10 flex items-center gap-1.5 min-w-0">
+          <button
+            type="button"
+            data-testid="skills-header-back-btn"
+            onClick={onClose}
+            className="apple-btn-press df-mini-well h-8 px-2.5 rounded-full text-[10.5px] font-black text-[#FFF6E9] cursor-pointer shrink-0"
+          >
+            ← Back
+          </button>
           <span
             aria-hidden="true"
-            className="w-2.5 h-2.5 rotate-45 bg-[#FFD479] border border-[#FFF6E9]"
+            className="w-2 h-2 rotate-45 bg-[#FFD479] border border-[#FFF6E9] shrink-0"
           />
-          <h1 className="rpg-engraved-title text-[15px] font-black tracking-[0.14em] text-[#FFF6E9] uppercase">
+          <h1 className="rpg-engraved-title text-[13.5px] font-black tracking-[0.12em] text-[#FFF6E9] uppercase truncate">
             PASSIVE SKILLS
           </h1>
         </div>
 
-        <div className="relative z-10 flex items-center gap-2">
-          <div className="df-mini-well h-8 px-2.5 rounded-full flex items-center gap-1.5">
-            <CoreCoinIcon className="w-4 h-4 shrink-0" />
-            <span data-testid="skills-cores-balance" className="text-xs font-black text-[#FFF6E9] tabular-nums">
+        <div className="relative z-10 flex items-center gap-1.5 shrink-0">
+          <div className="df-mini-well h-8 px-2.5 rounded-full flex items-center gap-1">
+            <CoreCoinIcon className="w-3.5 h-3.5 shrink-0" />
+            <span data-testid="skills-cores-balance" className="text-[11px] font-black text-[#FFF6E9] tabular-nums">
               {player.cores}
             </span>
           </div>
@@ -259,23 +325,18 @@ export const PassiveSkillsView: React.FC<{
           <button
             type="button"
             aria-label="Close Passive Skills"
-            onClick={() => {
-              if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                navigator.vibrate(10);
-              }
-              onClose();
-            }}
-            className="apple-btn-press df-mini-well w-11 h-11 min-w-[44px] min-h-[44px] -my-1 -mr-1.5 rounded-full flex items-center justify-center cursor-pointer"
+            onClick={onClose}
+            className="apple-btn-press df-mini-well w-9 h-9 min-w-[36px] min-h-[36px] rounded-full flex items-center justify-center cursor-pointer"
           >
-            <CloseRuneIcon className="w-5.5 h-5.5" />
+            <CloseRuneIcon className="w-5 h-5" />
           </button>
         </div>
       </header>
 
-      {/* 2 Sculpted Main Skill Slot Sockets */}
+      {/* Hero S1/S2 Sculpted Rune Sockets */}
       <section
         aria-label="Main Skill Loadout"
-        className="rpg-liquid-glass relative overflow-hidden shrink-0 mx-3 mt-2.5 rounded-2xl p-2.5 flex flex-col gap-2"
+        className="rpg-liquid-glass relative overflow-hidden shrink-0 mx-3 mt-2 rounded-2xl p-2.5 flex flex-col gap-1.5"
       >
         <LiquidGlassOverlay tone="warm" compact roundedClass="rounded-2xl" />
         <div className="relative z-10 grid grid-cols-2 gap-2.5">
@@ -288,9 +349,10 @@ export const PassiveSkillsView: React.FC<{
             const isPulsing = pulsedSlot?.idx === slotIdx;
 
             return (
-              <button
+              <div
                 key={slotIdx}
-                type="button"
+                role="button"
+                tabIndex={0}
                 data-testid={`main-skill-slot-${slotIdx}`}
                 aria-label={
                   def ? `Main Slot ${slotIdx + 1}: ${def.name} Tier ${lv}` : `Main Slot ${slotIdx + 1}: Empty`
@@ -308,7 +370,16 @@ export const PassiveSkillsView: React.FC<{
                     );
                   }
                 }}
-                className="rpg-liquid-glass apple-btn-press relative h-[78px] rounded-2xl flex items-center gap-2.5 px-2.5 cursor-pointer overflow-hidden text-left"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (def) {
+                      setSelectedSkillId(def.id);
+                      setSwapPickerForId(null);
+                    }
+                  }
+                }}
+                className="rpg-liquid-glass apple-btn-press relative h-[78px] rounded-2xl flex items-center gap-2 px-2 cursor-pointer overflow-hidden text-left"
                 style={{
                   borderTop: def ? `1.5px solid ${catStyle!.rimHex}` : undefined,
                 }}
@@ -335,17 +406,31 @@ export const PassiveSkillsView: React.FC<{
                         iconKey={dynSlot.icon_key}
                         originType={dynSlot.type}
                         level={lv}
-                        className="w-11 h-11"
+                        className="w-10 h-10"
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <span className="block text-[8px] font-black tracking-[0.14em] text-[#FFD479] uppercase leading-none">
-                        MAIN SLOT {slotIdx + 1}
-                      </span>
-                      <span className="mt-1 block text-[10.5px] font-black text-[#FFF6E9] truncate leading-tight">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[7.5px] font-black tracking-[0.14em] text-[#FFD479] uppercase leading-none">
+                          S{slotIdx + 1}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid={`slot-${slotIdx}-unequip-btn`}
+                          disabled={pendingAction}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleUnequip(def.id);
+                          }}
+                          className="rounded-full px-1.5 py-[1px] bg-[#3A1822] border border-[#F26B7A]/60 text-[6.8px] font-black text-[#FFD3DA] uppercase cursor-pointer"
+                        >
+                          Unequip
+                        </button>
+                      </div>
+                      <span className="mt-0.5 block text-[10px] font-black text-[#FFF6E9] truncate leading-tight">
                         {def.name}
                       </span>
-                      <span className="mt-0.5 inline-block text-[8.5px] font-black text-[#3DDC97] tabular-nums leading-none">
+                      <span className="mt-0.5 inline-block text-[8px] font-black text-[#3DDC97] tabular-nums leading-none">
                         Tier {lv}{def.rarity === 'LEGENDARY' ? ' · SPECIAL' : ''}
                       </span>
                     </div>
@@ -355,12 +440,12 @@ export const PassiveSkillsView: React.FC<{
                     <div className="w-8 h-8 rounded-full bg-[#17111D] border border-[#FFF6E9]/22 flex items-center justify-center text-base font-black text-[#B8A9C9]">
                       +
                     </div>
-                    <span className="text-[8.5px] font-extrabold tracking-wider text-[#B8A9C9] uppercase">
+                    <span className="text-[8px] font-extrabold tracking-wider text-[#B8A9C9] uppercase">
                       MAIN SLOT {slotIdx + 1}
                     </span>
                   </div>
                 )}
-              </button>
+              </div>
             );
           })}
         </div>
@@ -373,48 +458,108 @@ export const PassiveSkillsView: React.FC<{
         </p>
       </section>
 
-      {/* Scrollable Admin-Created Skills List */}
+      {/* Scrollable Rune Chamber Content */}
       <div
         data-scrollable="true"
         data-testid="skills-track-list"
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3 py-2.5 flex flex-col gap-2"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3 py-2 flex flex-col gap-2"
       >
-        {showRankPicker && (
-          <div
-            data-testid="rank-skill-picker"
-            className="rpg-liquid-glass relative overflow-hidden shrink-0 rounded-[22px] p-2.5 border border-[#F5B94A]/65 flex flex-col gap-2"
-          >
-            <LiquidGlassOverlay tone="gold" compact roundedClass="rounded-[22px]" />
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-black tracking-[0.14em] text-[#FFD479] uppercase">
-                Rank {player.rank} Skill Choice (Pick 1 Permanently)
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {rankChoices.slice(0, 3).map((sk) => (
-                <button
-                  key={sk.skill_id}
-                  type="button"
-                  data-testid={`pick-rank-skill-${sk.skill_id}`}
-                  disabled={pendingAction}
-                  onClick={() => handlePickRankSkill(sk)}
-                  className="rounded-xl p-1.5 bg-[#231C2A] border border-[#FFF6E9]/25 flex flex-col items-center gap-1 cursor-pointer active:scale-95 transition-transform"
+        {/* E-S Rank Choice Progression Rows */}
+        {rankRows.length > 0 && (
+          <div data-testid="rank-skill-picker" className="flex flex-col gap-1.5 shrink-0">
+            {rankRows.map((row) => {
+              const chosenDef = row.chosenId ? getDynamicSkillDef(row.chosenId) : undefined;
+              const isPassed = Boolean(row.chosenId);
+              const isIgnited = ignitedRank?.rank === row.rank;
+              const canPickNow = row.isUnlocked && !isPassed && row.choices.length >= 1;
+
+              return (
+                <div
+                  key={row.rank}
+                  data-testid={`rank-choice-row-${row.rank}`}
+                  className="rpg-liquid-glass relative overflow-hidden rounded-[18px] p-2 border flex flex-col gap-1.5"
+                  style={{
+                    borderColor: isPassed
+                      ? 'rgba(61, 220, 151, 0.55)'
+                      : canPickNow
+                        ? 'rgba(245, 185, 74, 0.7)'
+                        : 'rgba(255, 246, 233, 0.14)',
+                    opacity: row.isUnlocked ? 1 : 0.62,
+                  }}
                 >
-                  <SkillEffectIconSvg
-                    effectType={sk.effect_type}
-                    iconKey={sk.icon_key}
-                    originType={sk.type}
-                    className="w-10 h-10"
+                  <LiquidGlassOverlay
+                    tone={isPassed ? 'emerald' : canPickNow ? 'gold' : 'warm'}
+                    compact
+                    showCaustic={isIgnited}
+                    roundedClass="rounded-[18px]"
                   />
-                  <span className="text-[8.5px] font-black text-[#FFF6E9] leading-tight text-center line-clamp-1">
-                    {sk.name}
-                  </span>
-                  <span className="text-[7px] font-bold text-[#6BCBEF] leading-tight text-center line-clamp-2">
-                    {getSkillEffectSummary(sk)}
-                  </span>
-                </button>
-              ))}
-            </div>
+                  {isIgnited && (
+                    <span
+                      key={ignitedRank?.tick}
+                      aria-hidden="true"
+                      className="animate-slot-flash pointer-events-none absolute inset-0 rounded-[18px] border-2 border-[#FFD479] bg-[#3DDC97]/25"
+                    />
+                  )}
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <span className="text-[9.5px] font-black tracking-[0.14em] text-[#FFD479] uppercase">
+                      Rank {row.rank} Choice {row.isCurrent ? '· Current Tier' : ''}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-[1px] text-[7.5px] font-black uppercase ${
+                        isPassed
+                          ? 'bg-[#153328] text-[#3DDC97] border border-[#3DDC97]/55'
+                          : row.isUnlocked
+                            ? 'bg-[#352514] text-[#FFD479] border border-[#F5B94A]/55'
+                            : 'bg-[#1C1422] text-[#B8A9C9] border border-[#FFF6E9]/15'
+                      }`}
+                    >
+                      {isPassed ? 'Passed' : row.isUnlocked ? 'Choose 1 Permanently' : `Locked • Rank ${row.rank}`}
+                    </span>
+                  </div>
+
+                  {isPassed && chosenDef ? (
+                    <div className="relative z-10 flex items-center gap-2 rounded-xl px-2 py-1 bg-[#141117]/70 border border-[#3DDC97]/40">
+                      <SkillEffectIconSvg
+                        effectType={chosenDef.effect_type}
+                        iconKey={chosenDef.icon_key}
+                        originType={chosenDef.type}
+                        className="w-7 h-7 shrink-0"
+                      />
+                      <span className="text-[10px] font-black text-[#FFF6E9] truncate flex-1">{chosenDef.name}</span>
+                      <span className="text-[8px] font-extrabold text-[#3DDC97] uppercase">Ignited</span>
+                    </div>
+                  ) : (
+                    <div className="relative z-10 grid grid-cols-3 gap-1.5">
+                      {row.choices.slice(0, 3).map((sk) => (
+                        <button
+                          key={sk.skill_id}
+                          type="button"
+                          data-testid={`pick-rank-skill-${sk.skill_id}`}
+                          disabled={!canPickNow || pendingAction}
+                          onClick={() => {
+                            if (canPickNow) setPendingRankConfirm({ rank: row.rank, skill: sk });
+                          }}
+                          className="rounded-xl p-1.5 bg-[#231C2A] border border-[#FFF6E9]/25 flex flex-col items-center gap-1 cursor-pointer active:scale-95 transition-transform disabled:opacity-55"
+                        >
+                          <SkillEffectIconSvg
+                            effectType={sk.effect_type}
+                            iconKey={sk.icon_key}
+                            originType={sk.type}
+                            className="w-9 h-9"
+                          />
+                          <span className="text-[8.5px] font-black text-[#FFF6E9] leading-tight text-center line-clamp-1">
+                            {sk.name}
+                          </span>
+                          <span className="text-[7px] font-bold text-[#6BCBEF] leading-tight text-center line-clamp-2">
+                            {getSkillEffectSummary(sk)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -444,6 +589,7 @@ export const PassiveSkillsView: React.FC<{
               (sk.type === 'NORMAL' && sk.unlock_source?.rank === player.rank) ||
               ownedSkillSet.size === 0;
             const cat = CATEGORY_STYLE[sk.category];
+            const scope = getSkillTargetScope(sk);
             const cd = formatSkillCooldownRemaining(player.skillCooldowns?.[sk.skill_id], nowMs);
             const slotsFull = equippedIds.length >= MAX_MAIN_SKILL_SLOTS;
             const isTapped = tappedIconId?.id === sk.skill_id;
@@ -479,7 +625,7 @@ export const PassiveSkillsView: React.FC<{
                 style={{
                   borderTop: `1.5px solid ${isEquipped ? effectBadge.rim : 'rgba(255,246,233,0.34)'}`,
                   borderLeft: `1px solid ${isEquipped ? effectBadge.rim : 'rgba(255,246,233,0.22)'}`,
-                  opacity: isOwned ? 1 : 0.72,
+                  opacity: isOwned ? 1 : 0.7,
                 }}
               >
                 <LiquidGlassOverlay
@@ -524,6 +670,12 @@ export const PassiveSkillsView: React.FC<{
                       style={{ backgroundColor: effectBadge.bg, color: effectBadge.text, border: `1px solid ${effectBadge.rim}` }}
                     >
                       {effectBadge.label}
+                    </span>
+                    <span
+                      className="shrink-0 rounded px-1 py-[0.5px] text-[7px] font-black uppercase leading-none"
+                      style={{ backgroundColor: scope.bg, color: scope.text, border: `1px solid ${scope.border}` }}
+                    >
+                      {scope.label}
                     </span>
                     <span
                       className="shrink-0 rounded px-1 py-[0.5px] text-[7px] font-black uppercase leading-none"
@@ -589,25 +741,38 @@ export const PassiveSkillsView: React.FC<{
         )}
       </div>
 
-      {/* Horizontal Detail / Equip Overlay */}
+      {/* Horizontal Swipeable Detail / Equip Modal */}
       {selectedDef && selectedDyn && (
         <div
           role="region"
           aria-label={`${selectedDef.name} Details`}
           data-testid="skill-detail-overlay"
-          className="rpg-liquid-glass relative overflow-hidden shrink-0 mx-3 mb-2.5 rounded-[22px] p-3 animate-window-enter flex flex-col gap-2"
+          onTouchStart={(e) => {
+            modalSwipeStartXRef.current = e.touches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(e) => {
+            const startX = modalSwipeStartXRef.current;
+            modalSwipeStartXRef.current = null;
+            if (startX === null) return;
+            const endX = e.changedTouches[0]?.clientX ?? startX;
+            const delta = endX - startX;
+            if (Math.abs(delta) > 48) {
+              stepDetailSkill(delta < 0 ? 1 : -1);
+            }
+          }}
+          className="rpg-liquid-glass relative overflow-hidden shrink-0 mx-3 mb-2 rounded-[22px] p-3 animate-window-enter flex flex-col gap-2"
           style={{
             borderTop: `1.5px solid ${CATEGORY_STYLE[selectedDef.category].rimHex}`,
           }}
         >
           <LiquidGlassOverlay tone="gold" compact roundedClass="rounded-[22px]" />
-          <div className="relative z-10 flex items-center justify-between gap-2.5">
+          <div className="relative z-10 flex items-center justify-between gap-2">
             <SkillEffectIconSvg
               effectType={selectedDyn.effect_type}
               iconKey={selectedDyn.icon_key}
               originType={selectedDyn.type}
               level={selectedLevel}
-              className="w-13 h-13 shrink-0"
+              className="w-12 h-12 shrink-0"
             />
 
             <div className="min-w-0 flex-1">
@@ -615,20 +780,47 @@ export const PassiveSkillsView: React.FC<{
                 <h2 className="text-xs font-black text-[#FFF6E9] uppercase tracking-wide truncate">
                   {selectedDef.name} • TIER {selectedLevel}
                 </h2>
-                {selectedDef.rarity === 'LEGENDARY' && (
-                  <span className="shrink-0 rounded-full px-1.5 py-[1px] bg-[#352514] border border-[#F5B94A] text-[8px] font-black text-[#FFD479] uppercase">
-                    SPECIAL
-                  </span>
-                )}
+                <span
+                  className="shrink-0 rounded-full px-1.5 py-[1px] text-[7.5px] font-black uppercase"
+                  style={{
+                    backgroundColor: getSkillTargetScope(selectedDyn).bg,
+                    color: getSkillTargetScope(selectedDyn).text,
+                    border: `1px solid ${getSkillTargetScope(selectedDyn).border}`,
+                  }}
+                >
+                  {getSkillTargetScope(selectedDyn).label}
+                </span>
               </div>
               <p className="mt-0.5 text-[10px] font-bold text-[#6BCBEF] truncate">
                 {selectedIsMax
                   ? `${selectedDef.effectValue(selectedLevel)} (MAX)`
                   : `${selectedDef.effectValue(selectedLevel)} -> ${selectedDef.effectValue(selectedLevel + 1)}`}
               </p>
-              <div className="mt-1 flex items-center gap-1 text-[10px] font-extrabold text-[#FFD479]">
-                <CoreCoinIcon className="w-3.5 h-3.5" />
-                <span>{selectedIsMax ? 'Max Rank Achieved' : `Upgrade Cost: ${selectedUpgradeCost} Cores`}</span>
+              <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] font-extrabold text-[#FFD479]">
+                <span className="flex items-center gap-1">
+                  <CoreCoinIcon className="w-3.5 h-3.5" />
+                  <span>{selectedIsMax ? 'Max Rank Achieved' : `Upgrade Cost: ${selectedUpgradeCost} Cores`}</span>
+                </span>
+                {dynamicSkills.length > 1 && (
+                  <span className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="Previous Skill"
+                      onClick={() => stepDetailSkill(-1)}
+                      className="px-1.5 py-0.5 rounded-full bg-[#17111D] border border-[#FFF6E9]/20 text-[9px] text-[#FFF6E9] cursor-pointer"
+                    >
+                      ‹
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next Skill"
+                      onClick={() => stepDetailSkill(1)}
+                      className="px-1.5 py-0.5 rounded-full bg-[#17111D] border border-[#FFF6E9]/20 text-[9px] text-[#FFF6E9] cursor-pointer"
+                    >
+                      ›
+                    </button>
+                  </span>
+                )}
               </div>
             </div>
 
@@ -639,9 +831,9 @@ export const PassiveSkillsView: React.FC<{
                 setSelectedSkillId(null);
                 setSwapPickerForId(null);
               }}
-              className="apple-btn-press df-mini-well self-start w-10 h-10 min-w-[40px] min-h-[40px] -mt-1 -mr-1 rounded-full flex items-center justify-center cursor-pointer"
+              className="apple-btn-press df-mini-well self-start w-9 h-9 min-w-[36px] min-h-[36px] -mt-0.5 -mr-0.5 rounded-full flex items-center justify-center cursor-pointer"
             >
-              <CloseRuneIcon className="w-5 h-5" />
+              <CloseRuneIcon className="w-4.5 h-4.5" />
             </button>
           </div>
 
@@ -667,7 +859,7 @@ export const PassiveSkillsView: React.FC<{
             <div className="relative z-10 flex items-center justify-end gap-2 pt-0.5">
               {selectedEquipped ? (
                 <>
-                  <span className="h-10 px-3 rounded-xl bg-[#153328] border border-[#3DDC97]/70 flex items-center gap-1.5 text-[10px] font-black text-[#B7F7DC] uppercase">
+                  <span className="h-9 px-3 rounded-xl bg-[#153328] border border-[#3DDC97]/70 flex items-center gap-1.5 text-[10px] font-black text-[#B7F7DC] uppercase">
                     <CheckRuneIcon className="w-3.5 h-3.5 text-[#3DDC97]" />
                     EQUIPPED (S{selectedSlotIdx + 1})
                   </span>
@@ -675,7 +867,7 @@ export const PassiveSkillsView: React.FC<{
                     type="button"
                     data-testid="overlay-unequip-btn"
                     onClick={() => void handleUnequip(selectedDef.id)}
-                    className="apple-btn-press h-10 px-2.5 rounded-xl bg-[#3A1822] border border-[#F26B7A]/60 text-[9.5px] font-black text-[#FFD3DA] uppercase cursor-pointer"
+                    className="apple-btn-press h-9 px-2.5 rounded-xl bg-[#3A1822] border border-[#F26B7A]/60 text-[9.5px] font-black text-[#FFD3DA] uppercase cursor-pointer"
                   >
                     UNEQUIP
                   </button>
@@ -685,7 +877,7 @@ export const PassiveSkillsView: React.FC<{
                   type="button"
                   data-testid="overlay-swap-btn"
                   onClick={() => setSwapPickerForId(selectedDef.id)}
-                  className="apple-btn-press h-10 px-3 rounded-xl bg-gradient-to-r from-[#30223A] to-[#231C2A] border border-[#FFD479]/70 text-[10px] font-black text-[#FFF6E9] uppercase cursor-pointer"
+                  className="apple-btn-press h-9 px-3 rounded-xl bg-gradient-to-r from-[#30223A] to-[#231C2A] border border-[#FFD479]/70 text-[10px] font-black text-[#FFF6E9] uppercase cursor-pointer"
                 >
                   SWAP MAIN SKILL
                 </button>
@@ -694,7 +886,7 @@ export const PassiveSkillsView: React.FC<{
                   type="button"
                   data-testid="overlay-equip-btn"
                   onClick={() => void handleEquipOrSwap(selectedDef.id)}
-                  className="apple-cta-sheen apple-btn-press h-10 px-3 rounded-xl bg-gradient-to-r from-[#3DDC97] to-[#2ABF84] border border-[#FFF6E9] text-[10px] font-black text-[#11241B] uppercase cursor-pointer"
+                  className="apple-cta-sheen apple-btn-press h-9 px-3 rounded-xl bg-gradient-to-r from-[#3DDC97] to-[#2ABF84] border border-[#FFF6E9] text-[10px] font-black text-[#11241B] uppercase cursor-pointer"
                 >
                   EQUIP MAIN
                 </button>
@@ -705,7 +897,7 @@ export const PassiveSkillsView: React.FC<{
                 data-testid="overlay-upgrade-btn"
                 disabled={selectedIsMax || player.cores < selectedUpgradeCost}
                 onClick={() => void handleUpgrade(selectedDef.id)}
-                className="apple-cta-sheen apple-btn-press h-10 px-3 rounded-xl bg-gradient-to-b from-[#FFD479] via-[#F5B94A] to-[#D98E26] border border-[#FFF6E9] text-[10px] font-black text-[#231407] uppercase cursor-pointer disabled:opacity-40 flex items-center gap-1 tabular-nums"
+                className="apple-cta-sheen apple-btn-press h-9 px-3 rounded-xl bg-gradient-to-b from-[#FFD479] via-[#F5B94A] to-[#D98E26] border border-[#FFF6E9] text-[10px] font-black text-[#231407] uppercase cursor-pointer disabled:opacity-40 flex items-center gap-1 tabular-nums"
               >
                 {selectedIsMax ? (
                   <span>MAX</span>
@@ -721,6 +913,66 @@ export const PassiveSkillsView: React.FC<{
           )}
         </div>
       )}
+
+      {/* Permanent Rank Skill Choice Confirmation Modal */}
+      {pendingRankConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm Rank Skill Choice"
+          data-testid="rank-skill-confirm-modal"
+          className="absolute inset-0 z-50 bg-[#141117]/95 p-4 flex items-center justify-center animate-window-enter"
+        >
+          <div className="df-liquid-panel relative overflow-hidden w-full max-w-[330px] rounded-[24px] p-4 flex flex-col gap-3">
+            <LiquidGlassOverlay tone="gold" roundedClass="rounded-[24px]" />
+            <div className="relative z-10 text-center">
+              <p className="text-[11px] font-black tracking-[0.16em] text-[#FFD479] uppercase">
+                Choose this Rank Skill permanently?
+              </p>
+              <p className="mt-1.5 text-sm font-black text-[#FFF6E9]">
+                Rank {pendingRankConfirm.rank} · {pendingRankConfirm.skill.name}
+              </p>
+              <p className="mt-1 text-[11px] font-semibold text-[#6BCBEF]">
+                {getSkillEffectSummary(pendingRankConfirm.skill)}
+              </p>
+              <p className="mt-1 text-[9.5px] font-bold text-[#B8A9C9]">
+                Other Rank {pendingRankConfirm.rank} choices will be sealed once ignited.
+              </p>
+            </div>
+            <div className="relative z-10 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingRankConfirm(null)}
+                className="apple-btn-press df-mini-well h-10 rounded-full border border-[#FFF6E9]/25 text-xs font-black text-[#FFF6E9] uppercase cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-rank-skill-btn"
+                disabled={pendingAction}
+                onClick={() => void handleConfirmPickRankSkill()}
+                className="apple-cta-green apple-cta-sheen h-10 rounded-full text-xs font-black text-[#0E1E16] uppercase cursor-pointer"
+              >
+                {pendingAction ? 'Igniting...' : 'Ignite Rune'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sticky Bottom Return Pill */}
+      <footer className="shrink-0 px-3 pb-2.5 pt-1">
+        <button
+          type="button"
+          data-testid="skills-bottom-return-btn"
+          onClick={onClose}
+          className="apple-card apple-btn-press relative overflow-hidden w-full h-9 rounded-full flex items-center justify-center text-[11px] font-black uppercase tracking-[0.16em] text-[#FFF6E9] cursor-pointer"
+        >
+          <LiquidGlassOverlay tone="warm" compact showCaustic={false} roundedClass="rounded-full" />
+          <span className="relative z-10">Return to Sanctuary</span>
+        </button>
+      </footer>
     </div>
   );
 };

@@ -237,6 +237,7 @@ export function adminCreateCard(
         classType: res.card.classType,
         rarity: res.card.rarity,
         starTier: res.card.starTier,
+        element: res.card.element,
         atk: res.card.atk,
         def: res.card.def,
         hp: res.card.hp ?? 10,
@@ -306,6 +307,7 @@ export function adminEditCard(
     classType: updates.classType ?? updates.class ?? existing.classType,
     rarity: updates.rarity ?? existing.rarity,
     starTier: updates.starTier ?? updates.stars ?? existing.starTier,
+    element: updates.element !== undefined ? updates.element : existing.element,
     atk: updates.atk ?? existing.atk,
     def: updates.def ?? existing.def,
     hp: updates.hp ?? existing.hp ?? getCardDisplayHp(existing),
@@ -383,6 +385,7 @@ export function adminEditCard(
         };
         rec.special = updatedCard.special;
         rec.star_tier = updatedCard.starTier;
+        rec.element = updatedCard.element;
         rec.effect_id = updatedCard.effectId;
         if (updatedCard.effectParams && Object.keys(updatedCard.effectParams).length > 0) {
           rec.effect_params = { ...updatedCard.effectParams };

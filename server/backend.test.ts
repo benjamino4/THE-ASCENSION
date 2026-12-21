@@ -1784,3 +1784,112 @@ test('Phase 2 deck integrity blocks unowned/unequipped Shadow cards across match
     await close();
   }
 });
+
+test('Practice Room allows damaged cards, turn/phase resets, zero RP/Cores/CardHP loss, and Suggest Deck updates slots', async () => {
+  const prevToken = process.env.TELEGRAM_BOT_TOKEN;
+  process.env.TELEGRAM_BOT_TOKEN = TEST_BOT_TOKEN;
+  const { baseUrl, store, close } = await startTestServer();
+
+  try {
+    const pInit = makeSignedInitData(880177, 'PracticeTester');
+    const authRes = await fetch(`${baseUrl}/api/auth/telegram`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': pInit },
+      body: JSON.stringify({}),
+    });
+    const { sessionToken, player: initPlayer } = (await authRes.json()) as {
+      sessionToken: string;
+      player: { rp: number; cores: number; wins: number; deck: Array<{ id: string; hp: number; currentHp?: number }> };
+    };
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sessionToken}`,
+    };
+
+    // Damage first equipped card to verify Practice Room allows damaged cards without error
+    await store.runTransaction((db) => {
+      const pid = db.telegramIndex['880177']!;
+      const firstInst = (db.cards_inventory[pid] ?? [])[0];
+      if (firstInst) {
+        firstInst.current_hp = 1;
+      }
+    });
+
+    // Test Suggest Deck server endpoint
+    const sugRes = await fetch(`${baseUrl}/api/player/deck-slot`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ action: 'suggest' }),
+    });
+    assert.equal(sugRes.status, 200);
+    const sugJson = (await sugRes.json()) as { action: string; player: { deckSlots: Array<string | null> } };
+    assert.equal(sugJson.action, 'suggest');
+    assert.equal(sugJson.player.deckSlots.length, 5);
+
+    // Start Practice Room battle
+    const startRes = await fetch(`${baseUrl}/api/battle/start`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        isPractice: true,
+        practiceDifficulty: 'PASSIVE',
+        customSlots: initPlayer.deck.slice(0, 5).map((c) => c.id),
+      }),
+    });
+    assert.equal(startRes.status, 200);
+    const startJson = (await startRes.json()) as {
+      battleId: string;
+      duel: { turn: number; isPractice?: boolean; playerHand: Array<{ id: string }> };
+    };
+    assert.ok(startJson.battleId);
+    assert.equal(startJson.duel.isPractice, true);
+
+    // Practice Reset Phase / Turn succeeds and resets turn state cleanly
+    const resetRes = await fetch(`${baseUrl}/api/battle/practice-reset`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ battleId: startJson.battleId, op: 'phase' }),
+    });
+    assert.equal(resetRes.status, 200);
+    const resetJson = (await resetRes.json()) as {
+      duel: { turn: number; phase: string; isPractice?: boolean; playerHand: Array<{ id: string }> };
+    };
+    assert.equal(resetJson.duel.phase, 'PLANNING');
+    assert.equal(resetJson.duel.isPractice, true);
+
+    // End battle with opponent win in Practice -> zero RP/Cores mutation
+    const attackingCardId = resetJson.duel.playerHand[0]!.id;
+    await store.runTransaction((db) => {
+      const b = db.battles[startJson.battleId]!;
+      b.duel_state.opponentHp = 1;
+      b.duel_state.opponentPool = [];
+      b.duel_state.opponentSlots = { WARRIOR: null, SENTINEL: null, MAGE: null };
+      if (b.duel_state.playerHand[0]) {
+        b.duel_state.playerHand[0] = { ...b.duel_state.playerHand[0]!, atk: 15, special: 'Double Attack' };
+      }
+    });
+    const pWinRes = await fetch(`${baseUrl}/api/battle/end-phase`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        battleId: startJson.battleId,
+        slots: { WARRIOR: attackingCardId, SENTINEL: null, MAGE: null },
+      }),
+    });
+    assert.equal(pWinRes.status, 200);
+    const pWinJson = (await pWinRes.json()) as {
+      player: { rp: number; cores: number; wins: number };
+    };
+    assert.equal(pWinJson.player.rp, initPlayer.rp);
+    assert.equal(pWinJson.player.cores, initPlayer.cores);
+    assert.equal(pWinJson.player.wins, initPlayer.wins);
+  } finally {
+    if (prevToken === undefined) {
+      delete process.env.TELEGRAM_BOT_TOKEN;
+    } else {
+      process.env.TELEGRAM_BOT_TOKEN = prevToken;
+    }
+    await close();
+  }
+});
+

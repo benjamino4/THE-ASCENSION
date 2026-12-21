@@ -15,7 +15,6 @@ import {
 } from '../icons';
 import { LiquidGlassOverlay, LiquidMeniscusTip, useEdgeSwipeBack } from './LiquidGlassSurface';
 import { RpgCard } from './RpgCard';
-import { ShockwaveBurst } from './ShockwaveFx';
 
 export interface DuelResultScreenProps {
   duel: ColiseumDuelState;
@@ -147,7 +146,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
   onBase,
   onClose,
 }) => {
-  const [burstKey] = useState(() => `${duel.winner}-${duel.turn}-${Date.now()}`);
+  const isPractice = Boolean(duel.isPractice);
   const [animRpDelta, setAnimRpDelta] = useState(0);
   const [animCores, setAnimCores] = useState(0);
   const startRpValue = Math.max(0, postPlayer.rp - (duel.rpReward || 0));
@@ -252,13 +251,10 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="relative shrink-0 w-13 h-13 flex items-center justify-center">
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <ShockwaveBurst
-                  variant={isVictory ? 'victory' : isDraw ? 'mage' : 'defeat'}
-                  triggerKey={burstKey}
-                  className="w-[144px] h-[108px] shrink-0"
-                />
-              </div>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-1 rounded-full border border-[#FFD479]/35"
+              />
               <div className={`relative z-10 ${isVictory ? 'animate-crest-slam' : 'animate-crest-sink'}`}>
                 <SculptedResultCrest outcome={outcome} className="w-12 h-12" />
               </div>
@@ -267,18 +263,32 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="text-[26px] font-extrabold tracking-tight text-[#FFF6E9] leading-none">
-                  {isVictory ? (isFinalTrial ? 'Ascended' : 'Victory') : isDraw ? 'Stalemate' : 'Defeat'}
+                  {isPractice
+                    ? isVictory
+                      ? 'Spar Won'
+                      : isDraw
+                        ? 'Spar Draw'
+                        : 'Spar Over'
+                    : isVictory
+                      ? isFinalTrial
+                        ? 'Ascended'
+                        : 'Victory'
+                      : isDraw
+                        ? 'Stalemate'
+                        : 'Defeat'}
                 </h1>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide shrink-0 ${
-                    isVictory
-                      ? 'bg-[#F5B94A] text-[#1A1104]'
-                      : isDraw
-                        ? 'bg-[#2BE0C8] text-[#08201D]'
-                        : 'bg-[#FF5C7A] text-white'
+                    isPractice
+                      ? 'bg-[#6BCBEF] text-[#0A1F2E]'
+                      : isVictory
+                        ? 'bg-[#F5B94A] text-[#1A1104]'
+                        : isDraw
+                          ? 'bg-[#2BE0C8] text-[#08201D]'
+                          : 'bg-[#FF5C7A] text-white'
                   }`}
                 >
-                  1v1 Arena
+                  {isPractice ? 'Practice' : '1v1 Arena'}
                 </span>
               </div>
               <p className="text-[12px] font-semibold text-white/75 truncate mt-0.5">
@@ -348,14 +358,18 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             <span
               data-testid="victory-rp-delta"
               className={`animate-point-pop rounded-full px-2.5 py-1 text-[11px] font-extrabold tabular-nums shrink-0 ${
-                duel.rpReward > 0
-                  ? 'bg-[#2BE07A]/20 text-[#2BE07A] border border-[#2BE07A]/50'
-                  : duel.rpReward < 0
-                    ? 'bg-[#FF5C7A]/20 text-[#FF8FA3] border border-[#FF5C7A]/50'
-                    : 'bg-white/10 text-white/75'
+                isPractice
+                  ? 'bg-[#1D3244] text-[#6BCBEF] border border-[#6BCBEF]/45'
+                  : duel.rpReward > 0
+                    ? 'bg-[#2BE07A]/20 text-[#2BE07A] border border-[#2BE07A]/50'
+                    : duel.rpReward < 0
+                      ? 'bg-[#FF5C7A]/20 text-[#FF8FA3] border border-[#FF5C7A]/50'
+                      : 'bg-white/10 text-white/75'
               }`}
             >
-              {duel.rpReward > 0 ? '↑' : duel.rpReward < 0 ? '↓' : ''} {animRpSigned} RP
+              {isPractice
+                ? 'Practice • 0 RP'
+                : `${duel.rpReward > 0 ? '↑' : duel.rpReward < 0 ? '↓' : ''} ${animRpSigned} RP`}
             </span>
           </div>
 
@@ -464,16 +478,21 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             <TrophySolidIcon className="w-4.5 h-4.5 shrink-0" />
             <div className="min-w-0">
               <p className="text-[12.5px] font-bold text-[#FFF6E9] leading-tight truncate">
-                {isFinalTrial ? 'Pantheon Trial Reward' : 'Battle Reward'}
+                {isPractice
+                  ? 'Practice Simulation'
+                  : isFinalTrial
+                    ? 'Pantheon Trial Reward'
+                    : 'Battle Reward'}
               </p>
               <p className="text-[10px] font-medium text-white/65 truncate">
-                {duel.rpBreakdown?.upsetBonus ? 'Upset Bonus' : rankInfo.title}
-                {(duel.rpBreakdown?.streakBonus ?? 0) > 0 ? ` · Streak +${duel.rpBreakdown?.streakBonus}` : ''}
+                {isPractice
+                  ? 'No Rewards · No Rank Change · No HP/Supply Loss'
+                  : `${duel.rpBreakdown?.upsetBonus ? 'Upset Bonus' : rankInfo.title}${(duel.rpBreakdown?.streakBonus ?? 0) > 0 ? ` · Streak +${duel.rpBreakdown?.streakBonus}` : ''}`}
               </p>
             </div>
           </div>
           <span className="relative z-10 inline-flex items-center gap-1 text-[13.5px] font-extrabold text-[#F5B94A] tabular-nums shrink-0">
-            <CoreCoinIcon className="w-4 h-4" /> +{animCores}
+            <CoreCoinIcon className="w-4 h-4" /> +{isPractice ? 0 : animCores}
           </span>
         </div>
 
@@ -619,7 +638,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             onClick={onRetry}
             className="apple-cta-coral apple-cta-sheen apple-btn-press min-h-[44px] h-11 rounded-full text-[12px] font-extrabold cursor-pointer"
           >
-            Retry Duel
+            {isPractice ? 'Reset Practice' : 'Retry Duel'}
           </button>
 
           <button
@@ -628,7 +647,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             onClick={onBase}
             className="apple-cta-green apple-cta-sheen apple-btn-press min-h-[44px] h-11 rounded-full text-[12px] font-extrabold cursor-pointer"
           >
-            Base
+            {isPractice ? 'Return' : 'Base'}
           </button>
         </div>
       </div>

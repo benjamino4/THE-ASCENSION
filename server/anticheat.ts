@@ -4,6 +4,7 @@ import {
   MAX_CARD_UPGRADE_LEVEL,
   getCardBaseStats,
   getCardStatCaps,
+  type CardElement,
   type CardStarTier,
   type ShadowCard,
 } from '../src/gameState.ts';
@@ -76,6 +77,7 @@ export interface CardInventoryRecord {
   effect_id?: string;
   effect_params?: EffectParams;
   star_tier?: CardStarTier;
+  element?: CardElement;
   art_motif_key?: string;
   visual_color?: string;
   max_upgrade_cap?: number;
@@ -172,6 +174,7 @@ export function detectImpossibleCards(cards: CardInventoryRecord[]): string[] {
       baseDef: card.stats.baseDef,
       baseHp: card.stats.baseHp,
       special: card.special,
+      ...(card.element ? { element: card.element } : {}),
       equipped: card.equipped,
     };
     const base = getCardBaseStats(synthetic);

@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import {
+  ELEMENT_ADVANTAGE_MAP,
+  ELEMENT_META,
   getCardCurrentHp,
+  getCardElement,
   getCardMaxHp,
   getCardRole,
   resolveCardEffectInfo,
@@ -49,6 +52,9 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   const starsCount = Math.max(0, Math.min(5, Math.round(card.starTier ?? 0)));
   const upgradeLv = Math.max(0, Math.min(card.maxUpgradeCap ?? 5, card.upgradeLevel ?? 0));
   const effectInfo = resolveCardEffectInfo(card, player.dynamicEffects);
+  const cardElement = getCardElement(card);
+  const elementMeta = ELEMENT_META[cardElement];
+  const beatsMeta = ELEMENT_META[ELEMENT_ADVANTAGE_MAP[cardElement]];
 
   return (
     <div
@@ -110,6 +116,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               hp={currentHp}
               maxHp={maxHp}
               special={card.special}
+              element={cardElement}
               penaltyTag={card.penaltyTag}
               mythicPenalty={card.mythicPenalty}
               upgradeLevel={card.upgradeLevel}
@@ -135,6 +142,19 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             </span>
             <span className="df-mini-well apple-pill min-h-[30px] rounded-full px-3 text-[11px] font-bold text-[#FFF6E9] uppercase justify-center">
               {roleLabel}
+            </span>
+            <span
+              data-testid="card-detail-element-pill"
+              className="col-span-2 apple-pill min-h-[30px] rounded-full px-3 text-[11px] font-bold justify-center gap-1.5"
+              style={{
+                backgroundColor: elementMeta.bg,
+                color: elementMeta.color,
+                border: `1px solid ${elementMeta.border}`,
+              }}
+            >
+              <span>{elementMeta.label}</span>
+              <span aria-hidden="true">·</span>
+              <span>Beats {beatsMeta.label} (+1 Edge)</span>
             </span>
             {starsCount > 0 && (
               <span className="df-mini-well apple-pill min-h-[30px] rounded-full px-3 text-[11px] font-bold text-[#F5B94A] justify-center">

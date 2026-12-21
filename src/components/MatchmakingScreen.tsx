@@ -30,7 +30,6 @@ import { CardVectorIllustration } from './CardIllustrations';
 import { CircularPlayerHpRing } from './CircularPlayerHpRing';
 import { LatencyPill } from './LatencyPill';
 import { LiquidGlassOverlay, LiquidMeniscusTip, useEdgeSwipeBack } from './LiquidGlassSurface';
-import { ShockwaveBurst } from './ShockwaveFx';
 
 interface MatchmakingScreenProps {
   player: PlayerState;
@@ -617,6 +616,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   const [swapSourceSlotIdx, setSwapSourceSlotIdx] = useState<number | null>(null);
   const [deckNotice, setDeckNotice] = useState<string | null>(null);
   const [dotStep, setDotStep] = useState<number>(3);
+  const [practiceDifficulty, setPracticeDifficulty] = useState<'PASSIVE' | 'EASY' | 'MEDIUM'>('PASSIVE');
   const [shockwaveKey, setShockwaveKey] = useState<number>(0);
   const [selfReady, setSelfReady] = useState<boolean>(false);
   const [oppReady, setOppReady] = useState<boolean>(false);
@@ -1073,6 +1073,20 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     onClose();
   };
 
+  const handleEnterPracticeRoom = () => {
+    if (stageRef.current !== 'searching') return;
+    clearTransitionTimers();
+    wsClient.send({ type: 'cancel_queue' });
+    wsClient.setActiveBattleId(null);
+    onOpenWindow({
+      type: 'coliseum',
+      mode: '1v1',
+      fromScenario,
+      isPractice: true,
+      practiceDifficulty,
+    });
+  };
+
   const handleReadyPress = () => {
     if (stage === 'entering' || selfReady) return;
     const bid = resolvedMatchRef.current?.battleId;
@@ -1275,14 +1289,16 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             </div>
           )}
 
-          {/* Center Emblem + One Warm Shockwave on Match Found */}
+          {/* Center Emblem + Crisp Thin Liquid Ripple on Match Found */}
           <div className="relative flex items-center justify-center">
             {stage === 'ripple_burst' && (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
-                <ShockwaveBurst
-                  variant={activeOpp.type === 'BOT' ? 'victory' : 'clash'}
-                  triggerKey={`opp-erupt-${shockwaveKey}`}
-                  className="w-[240px] h-[240px]"
+                <div
+                  key={`opp-erupt-${shockwaveKey}`}
+                  className="w-[180px] h-[180px] rounded-full border-2 animate-ping"
+                  style={{
+                    borderColor: activeOpp.type === 'BOT' ? 'rgba(61, 220, 151, 0.7)' : 'rgba(255, 212, 121, 0.75)',
+                  }}
                 />
               </div>
             )}
@@ -1392,10 +1408,9 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
           {/* Clean Rounded Glass Profile Panels + Center Crossed Greatswords Emblem */}
           <div className="relative z-10 w-full max-w-[356px] flex flex-col items-center gap-0.5 shrink-0">
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-0">
-              <ShockwaveBurst
-                variant="clash"
-                triggerKey={`vs-seam-${shockwaveKey}`}
-                className="w-[240px] h-[160px]"
+              <div
+                key={`vs-seam-${shockwaveKey}`}
+                className="w-[170px] h-[110px] rounded-full border border-[#FFD479]/35"
               />
             </div>
 
@@ -1466,6 +1481,37 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       <div className="relative z-20 flex flex-col gap-1.5 shrink-0">
         {matchPhaseAttr === 'searching' ? (
           <>
+            <div className="apple-card relative overflow-hidden rounded-2xl px-2.5 py-2 flex items-center justify-between gap-2">
+              <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-2xl" />
+              <div className="relative z-10 flex items-center gap-1">
+                {(['PASSIVE', 'EASY', 'MEDIUM'] as const).map((diff) => {
+                  const selected = practiceDifficulty === diff;
+                  return (
+                    <button
+                      key={diff}
+                      type="button"
+                      data-testid={`practice-diff-${diff.toLowerCase()}`}
+                      onClick={() => setPracticeDifficulty(diff)}
+                      className={`px-2 py-1 rounded-full text-[9px] font-black uppercase tracking-wider cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-[#FFD479] text-[#1A1104]'
+                          : 'bg-[#141117]/80 text-[#B8A9C9] border border-[#FFF6E9]/15'
+                      }`}
+                    >
+                      {diff}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                data-testid="practice-room-btn"
+                onClick={handleEnterPracticeRoom}
+                className="relative z-10 apple-btn-press px-3 py-1.5 rounded-full bg-gradient-to-r from-[#3DDC97]/25 to-[#6BCBEF]/25 border border-[#3DDC97]/65 text-[10px] font-black uppercase tracking-wider text-[#FFF6E9] cursor-pointer whitespace-nowrap"
+              >
+                Practice Room
+              </button>
+            </div>
             <button
               type="button"
               data-testid="cancel-matchmaking-btn"
@@ -1587,7 +1633,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                       className="relative z-10 text-[8.5px] font-black uppercase tracking-wider leading-none"
                       style={{ color: isSelected ? '#3DDC97' : '#FFD479' }}
                     >
-                      S{idx + 1}
+                      S{idx + 1} · {idx === 0 ? 'WAR' : idx === 1 ? 'SEN' : idx === 2 ? 'MAG' : 'FLX'}
                     </span>
                     {card ? (
                       <>

@@ -41,7 +41,9 @@ jobs:
 
       - name: Build shared Lambda bundle from root
         working-directory: .
-        run: npm ci && npm run build:lambdas
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+          npm run build:lambdas
 
       - name: Verify Lambda coreBundle exports
         working-directory: .
@@ -82,11 +84,15 @@ jobs:
           });
           "
 
-      - name: Install Lambda dependencies
-        run: npm install --omit=dev
+      - name: Install Lambda dependencies and run Lambda & WS tests
+        run: |
+          npm install --omit=dev
+          node --test lambdas.test.mjs ws.test.mjs
 
-      - name: Build SAM application
-        run: sam build
+      - name: Validate and build SAM application
+        run: |
+          sam validate
+          sam build
 
       - name: Deploy SAM stack
         run: |
@@ -104,10 +110,16 @@ jobs:
               "TelegramWebhookSecret=${{ secrets.TELEGRAM_WEBHOOK_SECRET }}" \
               "SessionSecret=${{ secrets.SESSION_SECRET }}"
 
-      - name: Print deployed stack outputs
+      - name: Verify deployed stack outputs and WS Lambdas
         run: |
           aws cloudformation describe-stacks \
             --stack-name the-ascended-backend \
             --region "${{ secrets.AWS_REGION }}" \
             --query "Stacks[0].Outputs" \
             --output table
+          aws cloudformation describe-stack-resources \
+            --stack-name the-ascended-backend \
+            --region "${{ secrets.AWS_REGION }}" \
+            --query "StackResources[?ResourceType=='AWS::Lambda::Function' || ResourceType=='AWS::ApiGatewayV2::Api'].[LogicalResourceId,PhysicalResourceId,ResourceStatus]" \
+            --output table
+

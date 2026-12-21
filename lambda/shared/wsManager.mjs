@@ -25,11 +25,13 @@ export function createWsDocClient(region = process.env.AWS_REGION || 'us-east-1'
 }
 
 export function resolveWsEndpoint(event) {
-  const envEndpoint = process.env.WS_API_ENDPOINT?.trim();
-  if (envEndpoint) return envEndpoint;
   const domain = event?.requestContext?.domainName;
   const stage = event?.requestContext?.stage || 'prod';
-  if (domain) return `https://${domain}/${stage}`;
+  if (domain && typeof domain === 'string') {
+    return `https://${domain}/${stage}`;
+  }
+  const envEndpoint = process.env.WS_API_ENDPOINT?.trim();
+  if (envEndpoint) return envEndpoint;
   return null;
 }
 

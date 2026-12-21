@@ -1275,80 +1275,94 @@ export const TcgCardBackSvg: React.FC<{
             <circle cx="6" cy="5.5" r="0.55" fill="#FFFFFF" fillOpacity="0.18" />
             <path d="M0 7H8" stroke="#8C6746" strokeOpacity="0.06" strokeWidth="0.6" />
           </pattern>
+          <linearGradient id={`oppBrass-${uid}`} x1="42" y1="64" x2="104" y2="144" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#FFF6E9" />
+            <stop offset="0.35" stopColor="#F5B94A" />
+            <stop offset="100%" stopColor="#8E5418" />
+          </linearGradient>
         </defs>
 
         {/* Solid cast shadow */}
-        <rect x="7" y="8" width="141" height="202" rx="14" fill="#0F0B13" fillOpacity="0.88" />
+        <rect x="7" y="8" width="141" height="202" rx="16" fill="#0F0B13" fillOpacity="0.88" />
         {/* Warm sepia card thickness edge */}
-        <rect x="4.5" y="4.5" width="141" height="202" rx="14" fill="#9A7852" stroke="#2B1E1A" strokeWidth="1.4" />
-        {/* Beige Paper Cardstock Body */}
+        <rect x="4.5" y="4.5" width="141" height="202" rx="16" fill="#8D6B48" stroke="#241914" strokeWidth="1.4" />
+        {/* Beige tactile paper cardstock body */}
         <rect
           x="2.5"
           y="2.5"
           width="141"
           height="202"
-          rx="14"
+          rx="16"
           fill={`url(#oppPaper-${uid})`}
           stroke="#2B1E1A"
-          strokeWidth="2.2"
+          strokeWidth="2.1"
         />
-        <rect x="2.5" y="2.5" width="141" height="202" rx="14" fill={`url(#oppPaperGrain-${uid})`} />
+        <rect x="2.5" y="2.5" width="141" height="202" rx="16" fill={`url(#oppPaperGrain-${uid})`} />
 
-        {/* Inner sepia comic ink border */}
+        {/* Double-bezel embossed inner border */}
         <rect
           x="10.5"
           y="10.5"
           width="125"
           height="186"
-          rx="10"
+          rx="11"
           stroke="#5C4030"
-          strokeOpacity="0.55"
-          strokeWidth="1.4"
+          strokeOpacity="0.56"
+          strokeWidth="1.35"
         />
-        {/* Corner stars / rivets */}
-        <circle cx="17" cy="17" r="2" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
-        <circle cx="129" cy="17" r="2" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
-        <circle cx="17" cy="190" r="2" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
-        <circle cx="129" cy="190" r="2" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
-
-        {/* Central Line-Art Masked Gate Mascot Crest */}
-        <circle cx="73" cy="103" r="42" fill="#F8EFE0" stroke="#2B1E1A" strokeWidth="2.4" />
-        <circle cx="73" cy="103" r="35" fill="#E6CFAD" stroke="#5C4030" strokeWidth="1.2" strokeDasharray="3 3" />
-
-        {/* Comic Line-Art Horned Hood & Mask */}
-        <path
-          d="M44 128 C44 96, 54 68, 73 62 C92 68, 102 96, 102 128 Z"
-          fill="#F5EAD6"
-          stroke="#2B1E1A"
-          strokeWidth="2.4"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M52 79 L42 62 L58 70 M94 79 L104 62 L88 70"
-          fill="#D48C46"
-          stroke="#2B1E1A"
-          strokeWidth="2"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M56 100 C56 88, 90 88, 90 100 L86 122 L73 128 L60 122 Z"
-          fill="#FFF8EC"
-          stroke="#2B1E1A"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-        />
-        {/* Expressive Comic Eyes */}
-        <polygon points="60,101 70,104 62,109" fill="#FF5C7A" stroke="#2B1E1A" strokeWidth="1.4" strokeLinejoin="round" />
-        <polygon points="86,101 76,104 84,109" fill="#FF5C7A" stroke="#2B1E1A" strokeWidth="1.4" strokeLinejoin="round" />
-        {/* Mascot Banner Line */}
         {!compact && (
-          <path d="M52 154 H94" stroke="#2B1E1A" strokeOpacity="0.45" strokeWidth="1.8" strokeLinecap="round" />
+          <rect
+            x="15"
+            y="15"
+            width="116"
+            height="177"
+            rx="8.5"
+            stroke="#8C6746"
+            strokeOpacity="0.32"
+            strokeWidth="0.9"
+            strokeDasharray="3 3"
+          />
         )}
+
+        {/* Corner wax rivets */}
+        <circle cx="17" cy="17" r="2.1" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
+        <circle cx="129" cy="17" r="2.1" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
+        <circle cx="17" cy="190" r="2.1" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
+        <circle cx="129" cy="190" r="2.1" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
+
+        {/* Central Tactile Paper Seal & Astral Gate Emblem (zero eyes) */}
+        <circle cx="73" cy="103.5" r="41" fill="#F8EFE0" stroke="#2B1E1A" strokeWidth="2.2" />
+        <circle cx="73" cy="103.5" r="34.5" fill="#DFC6A1" stroke="#5C4030" strokeWidth="1.1" strokeDasharray="3 3" />
+
+        {/* Engraved Gate Diamond & Compass Seal */}
+        <polygon
+          points="73,63 107,103.5 73,144 39,103.5"
+          fill="#261B23"
+          stroke={`url(#oppBrass-${uid})`}
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <polygon points="73,67 73,103.5 43,103.5" fill="#F5B94A" fillOpacity="0.24" />
+        <polygon points="73,67 103,103.5 73,103.5" fill="#C4535C" fillOpacity="0.24" />
+
+        {/* Central Embossed Gate Crest & Twin Crossed Blades */}
+        <path d="M55 119 L91 88 M91 119 L55 88" stroke={`url(#oppBrass-${uid})`} strokeWidth="2.4" strokeLinecap="round" />
+        <polygon points="73,77 83,103.5 73,130 63,103.5" fill="#F5EAD6" stroke="#2B1E1A" strokeWidth="1.6" strokeLinejoin="round" />
+        <polygon points="73,83 78.5,103.5 73,124 67.5,103.5" fill="#C4535C" />
+        <circle cx="73" cy="103.5" r="4.2" fill="#FFF8EC" stroke="#2B1E1A" strokeWidth="1.2" />
+
+        {!compact && (
+          <>
+            <path d="M50 42 H96" stroke="#5C4030" strokeOpacity="0.45" strokeWidth="1.4" strokeLinecap="round" />
+            <path d="M50 165 H96" stroke="#5C4030" strokeOpacity="0.45" strokeWidth="1.4" strokeLinecap="round" />
+          </>
+        )}
+
         {/* Top-left cream highlight */}
         <path
-          d="M15 4.2 H125 M4.2 15 V184"
+          d="M16 4.2 H125 M4.2 16 V184"
           stroke="#FFFFFF"
-          strokeOpacity="0.65"
+          strokeOpacity="0.68"
           strokeWidth="1.2"
           strokeLinecap="round"
         />
@@ -1400,10 +1414,10 @@ export const TcgCardBackSvg: React.FC<{
       </defs>
 
       {/* Solid cast shadow */}
-      <rect x="7" y="8" width="141" height="202" rx="14" fill="#0F0B13" fillOpacity="0.92" />
+      <rect x="7" y="8" width="141" height="202" rx="16" fill="#0F0B13" fillOpacity="0.92" />
 
       {/* Clean 2px dark cardstock thickness edge */}
-      <rect x="4.5" y="4.5" width="141" height="202" rx="14" fill="#18121F" stroke="#141117" strokeWidth="1" />
+      <rect x="4.5" y="4.5" width="141" height="202" rx="16" fill="#18121F" stroke="#141117" strokeWidth="1" />
 
       {/* Warm deep cocoa cardstock body */}
       <rect
@@ -1411,18 +1425,18 @@ export const TcgCardBackSvg: React.FC<{
         y="2.5"
         width="141"
         height="202"
-        rx="14"
+        rx="16"
         fill={`url(#tcgObsidian-${uid})`}
         stroke="#4B3B59"
         strokeOpacity="0.82"
         strokeWidth="1.2"
       />
-      <rect x="2.5" y="2.5" width="141" height="202" rx="14" fill={`url(#tcgNebula-${uid})`} />
-      <rect x="2.5" y="2.5" width="141" height="202" rx="14" fill={`url(#tcgGrain-${uid})`} />
+      <rect x="2.5" y="2.5" width="141" height="202" rx="16" fill={`url(#tcgNebula-${uid})`} />
+      <rect x="2.5" y="2.5" width="141" height="202" rx="16" fill={`url(#tcgGrain-${uid})`} />
 
       {/* Top-left cream highlight rim */}
       <path
-        d="M15 3.6H126 M3.6 15V186"
+        d="M16 3.6H126 M3.6 16V186"
         stroke="#FFF6E9"
         strokeOpacity="0.38"
         strokeWidth="1.1"
@@ -1507,7 +1521,7 @@ export const TcgCardBackSvg: React.FC<{
 
       {/* Upper Curve Specular Sheen */}
       <path
-        d="M3 78C36 52 84 30 143 17V14C143 7.5 137.5 2.5 131 2.5H14.5C7.9 2.5 2.5 7.9 2.5 14.5V78Z"
+        d="M3 78C36 52 84 30 143 17V16C143 8.5 137 2.5 129.5 2.5H16C8.5 2.5 2.5 8.5 2.5 16V78Z"
         fill={`url(#tcgCurveSheen-${uid})`}
       />
     </svg>
@@ -1595,99 +1609,154 @@ export const GraveyardSkullIcon: React.FC<IconProps & { activeGlow?: boolean }> 
   );
 };
 
-export const WoundedCracksSvg: React.FC<IconProps & { hpPct?: number }> = ({
+export const CardTearDamageSvg: React.FC<IconProps & { hpPct?: number }> = React.memo(({
   className = 'w-full h-full',
   hpPct = 35,
 }) => {
-  // 76–100%: pristine card, no cracks
+  // 76–100% HP: Pristine cardstock (zero tear overlay)
   if (hpPct > 75) return null;
 
-  // 51–75%: 1–2 subtle hairline cracks near bottom-right edge (dark fissure core + 1px bright lip bevel)
+  // 51–75% HP ("nick"): 1 crisp edge nick + 1–2 white torn paper fibers + subtle shadow crease + folded corner flap
   if (hpPct > 50) {
     return (
       <svg viewBox="0 0 100 144" preserveAspectRatio="none" fill="none" className={className} aria-hidden="true">
-        <polyline points="100,114 88,121 82,130" stroke="#09060E" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-        <polyline points="100,115 88,122 82,131" stroke="#FFFFFF" strokeOpacity="0.48" strokeWidth="0.85" strokeLinecap="round" strokeLinejoin="round" />
-        <polyline points="88,121 84,116" stroke="#09060E" strokeWidth="1.2" strokeLinecap="round" />
-        <polyline points="88,122 84,117" stroke="#FFFFFF" strokeOpacity="0.34" strokeWidth="0.55" strokeLinecap="round" />
+        {/* Crisp upper-right border nick revealing inner cream backing */}
+        <polygon points="100,26 91,31 94,35 100,34" fill="#0E0A13" />
+        <polygon points="91,31 95.5,28.5 94,35" fill="#F5EAD6" fillOpacity="0.92" />
+        {/* 2 torn white paper fiber wisps */}
+        <polyline points="92,31 87,33" stroke="#FFF8EC" strokeWidth="1.1" strokeLinecap="round" />
+        <polyline points="93,34 89,37" stroke="#FFF8EC" strokeOpacity="0.78" strokeWidth="0.85" strokeLinecap="round" />
+        {/* Subtle fold crease + tucked corner flap */}
+        <path d="M84,144 L91,132 L100,136" stroke="#0B0810" strokeOpacity="0.45" strokeWidth="1" />
+        <polygon points="90,144 100,134 100,144" fill="#18121E" fillOpacity="0.68" />
+        <polygon points="90,144 93,134 100,134" fill="#EFE0C6" stroke="#2B1E1A" strokeWidth="0.75" strokeLinejoin="round" />
       </svg>
     );
   }
 
-  // 26–50%: branching cracks from edges toward center + chipped corner shard + darkened rim
+  // 26–50% HP ("frayed"): 2–3 tears across outer paper borders, white paper fibers, corner curl/dog-ear, surface scuff
   if (hpPct > 25) {
     return (
       <svg viewBox="0 0 100 144" preserveAspectRatio="none" fill="none" className={className} aria-hidden="true">
-        {/* Slight darkened inner edge shadow around chipped bottom-right corner */}
-        <polygon points="84,144 100,126 100,144" fill="#06040A" fillOpacity="0.86" />
-        <polyline points="84,144 91,134 100,126" stroke="#FFFFFF" strokeOpacity="0.38" strokeWidth="0.9" strokeLinejoin="round" />
+        {/* Left-edge border tear exposing cream cardstock + fibers */}
+        <polygon points="0,34 13,39 8,45 16,49 0,52" fill="#110C16" />
+        <polyline points="1,34 13,39 8,45 16,49 1,52" stroke="#F8EFE0" strokeWidth="1.3" strokeLinejoin="round" />
+        <polyline points="12,39 18,41" stroke="#FFFDF8" strokeWidth="0.9" strokeLinecap="round" />
+        <polyline points="15,49 20,51" stroke="#FFFDF8" strokeOpacity="0.8" strokeWidth="0.8" strokeLinecap="round" />
 
-        {/* Bottom-right branching fracture */}
-        <polyline points="100,98 84,107 76,97 61,106" stroke="#09060E" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-        <polyline points="100,99 84,108 76,98 61,107" stroke="#FFFFFF" strokeOpacity="0.46" strokeWidth="0.85" strokeLinecap="round" strokeLinejoin="round" />
-        <polyline points="84,107 80,124 70,132" stroke="#09060E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        <polyline points="84,108 80,125 70,133" stroke="#E2E8F0" strokeOpacity="0.35" strokeWidth="0.7" strokeLinecap="round" strokeLinejoin="round" />
+        {/* Top-right edge nick */}
+        <polygon points="100,22 89,27 93,32 100,31" fill="#110C16" />
+        <polyline points="100,22 89,27 93,32 100,31" stroke="#F8EFE0" strokeWidth="1.15" strokeLinejoin="round" />
 
-        {/* Left-edge secondary hairline */}
-        <polyline points="0,34 16,42 25,37" stroke="#09060E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        <polyline points="0,35 16,43 25,38" stroke="#FFFFFF" strokeOpacity="0.36" strokeWidth="0.7" strokeLinecap="round" strokeLinejoin="round" />
+        {/* Bottom-right torn dog-ear curl exposing underside paper */}
+        <polygon points="79,144 100,121 100,144" fill="#0B0810" />
+        <path
+          d="M79,144 C84,132 90,126 100,121 L92,135 Z"
+          fill="#EFE0C6"
+          stroke="#2B1E1A"
+          strokeWidth="0.95"
+          strokeLinejoin="round"
+        />
+        <polyline points="82,137 77,134" stroke="#FFFDF8" strokeOpacity="0.85" strokeWidth="0.85" strokeLinecap="round" />
 
-        {/* Detached corner shard micro-triangles */}
-        <polygon points="91,137 97,132 95,140" fill="#1E293B" stroke="#09060E" strokeWidth="0.7" />
-        <polygon points="75,98 78,94 80,99" fill="#0F172A" stroke="#CBD5E1" strokeOpacity="0.4" strokeWidth="0.5" />
+        {/* Paper surface scuff fold */}
+        <path d="M18,108 L40,118 L34,122" stroke="#FFF8EC" strokeOpacity="0.28" strokeWidth="1" strokeLinecap="round" />
+        <path d="M19,109 L41,119" stroke="#09060E" strokeOpacity="0.45" strokeWidth="0.85" strokeLinecap="round" />
       </svg>
     );
   }
 
-  // 1–25%: heavy jagged fractures across art window, glowing ember/crimson fissure lines, chipped edges, dust pixels
+  // 1–25% HP ("critical"): deep ragged tears reaching into art edge exposing inner cream backing & dark void beneath, ragged fibers, crimson-amber under-glow
   return (
     <svg viewBox="0 0 100 144" preserveAspectRatio="none" fill="none" className={className} aria-hidden="true">
-      {/* Chipped dark corners */}
-      <polygon points="0,0 14,0 0,18" fill="#040207" fillOpacity="0.82" />
-      <polygon points="82,144 100,122 100,144" fill="#040207" fillOpacity="0.9" />
-      <polyline points="82,144 89,131 100,122" stroke="#FCA5A5" strokeOpacity="0.65" strokeWidth="1" />
+      {/* Upper-left torn away corner */}
+      <polygon points="0,0 18,0 11,8 15,15 0,21" fill="#08050C" />
+      <polyline points="18,0 11,8 15,15 0,21" stroke="#F8EFE0" strokeWidth="1.5" strokeLinejoin="round" />
+      <polyline points="11,8 19,10" stroke="#FFFDF8" strokeWidth="0.9" strokeLinecap="round" />
 
-      {/* Main diagonal jagged fissure across card face (dark core -> glowing ember -> bright bevel) */}
-      <polyline points="0,24 19,36 14,52 38,63 54,55 72,72 82,92 100,104" stroke="#05020A" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" />
-      <polyline points="0,24 19,36 14,52 38,63 54,55 72,72 82,92 100,104" stroke="#FF2A5F" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-      <polyline points="0,25.2 19,37.2 14,53.2 38,64.2 54,56.2 72,73.2 82,93.2 100,105.2" stroke="#FEF08A" strokeOpacity="0.72" strokeWidth="0.75" strokeLinecap="round" strokeLinejoin="round" />
+      {/* Deep diagonal ragged tear reaching into art window */}
+      <polygon
+        points="0,42 18,49 14,57 33,64 29,71 42,74 26,77 10,66 14,59 0,53"
+        fill="#08050C"
+      />
+      <polyline
+        points="0,42 18,49 14,57 33,64 29,71 42,74"
+        stroke="#F5B94A"
+        strokeOpacity="0.65"
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+      />
+      <polyline
+        points="0,42 18,49 14,57 33,64 29,71 42,74"
+        stroke="#F8EFE0"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <polyline
+        points="0,53 14,59 10,66 26,77 42,74"
+        stroke="#FFFDF8"
+        strokeOpacity="0.92"
+        strokeWidth="1.15"
+        strokeLinejoin="round"
+      />
 
-      {/* Secondary vertical crown branch */}
-      <polyline points="54,55 48,34 58,18 52,0" stroke="#05020A" strokeWidth="3.1" strokeLinecap="round" strokeLinejoin="round" />
-      <polyline points="54,55 48,34 58,18 52,0" stroke="#F97316" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
-      <polyline points="55,55 49,34 59,18 53,0" stroke="#FECACA" strokeOpacity="0.6" strokeWidth="0.65" strokeLinecap="round" strokeLinejoin="round" />
+      {/* Right-side deep tear + crimson/amber distress edge */}
+      <polygon points="100,66 80,74 85,82 68,90 83,93 100,82" fill="#08050C" />
+      <polyline points="100,66 80,74 85,82 68,90" stroke="#F26B7A" strokeOpacity="0.72" strokeWidth="2" strokeLinejoin="round" />
+      <polyline points="100,66 80,74 85,82 68,90" stroke="#EFE0C6" strokeWidth="1.25" strokeLinejoin="round" />
 
-      {/* Lower-left splinter branch */}
-      <polyline points="38,63 26,86 14,96 0,114" stroke="#05020A" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-      <polyline points="38,63 26,86 14,96 0,114" stroke="#DC2626" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-      <polyline points="39,63.8 27,86.8 15,96.8" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="0.6" strokeLinecap="round" />
-
-      {/* Solid shard triangles & resting dust pixels */}
-      <polygon points="34,58 43,60 39,68" fill="#09060E" stroke="#FCA5A5" strokeOpacity="0.55" strokeWidth="0.6" />
-      <polygon points="72,70 79,76 70,80" fill="#1F0A14" stroke="#F97316" strokeWidth="0.6" />
-      <rect x="22" y="45" width="2.2" height="2.2" fill="#FECACA" fillOpacity="0.78" />
-      <rect x="64" y="61" width="2.5" height="2.5" fill="#FDE047" fillOpacity="0.82" />
-      <rect x="44" y="76" width="2" height="2" fill="#FCA5A5" fillOpacity="0.72" />
-      <rect x="78" y="109" width="2.4" height="2.4" fill="#F97316" fillOpacity="0.8" />
+      {/* Bottom-right large torn corner curl */}
+      <polygon points="72,144 100,112 100,144" fill="#06040A" />
+      <path
+        d="M72,144 C78,128 87,120 100,112 L90,132 Z"
+        fill="#EFE0C6"
+        stroke="#2B1E1A"
+        strokeWidth="1.05"
+        strokeLinejoin="round"
+      />
+      {/* Ragged torn paper fiber strands */}
+      <polyline points="42,74 49,76" stroke="#FFFDF8" strokeWidth="1" strokeLinecap="round" />
+      <polyline points="68,90 61,93" stroke="#FFFDF8" strokeWidth="1" strokeLinecap="round" />
+      <polyline points="75,134 69,131" stroke="#F5EAD6" strokeWidth="0.9" strokeLinecap="round" />
     </svg>
   );
-};
+});
 
-export const CardShatterShardsSvg: React.FC<IconProps> = ({ className = 'w-24 h-24' }) => (
-  <svg viewBox="0 0 100 120" fill="none" className={className} aria-hidden="true">
-    {/* 10 solid beveled polygon shards dispersing toward Graveyard */}
-    <polygon points="6,14 26,8 30,28 12,32" fill="#E11D48" stroke="#FECACA" strokeWidth="1.1" strokeLinejoin="round" />
-    <polygon points="70,6 92,18 82,36 64,24" fill="#9333EA" stroke="#E9D5FF" strokeWidth="1.1" strokeLinejoin="round" />
-    <polygon points="34,12 56,4 60,22 40,26" fill="#F59E0B" stroke="#FEF3C7" strokeWidth="1.1" strokeLinejoin="round" />
-    <polygon points="4,52 24,42 28,64 10,72" fill="#CBD5E1" stroke="#FFFFFF" strokeWidth="1.1" strokeLinejoin="round" />
-    <polygon points="36,38 58,32 66,52 44,60 32,48" fill="#FFFFFF" fillOpacity="0.92" stroke="#09060E" strokeWidth="1.2" strokeLinejoin="round" />
-    <polygon points="72,46 96,54 88,74 68,64" fill="#0EA5E9" stroke="#E0F2FE" strokeWidth="1.1" strokeLinejoin="round" />
-    <polygon points="10,84 32,76 36,96 14,104" fill="#3B0764" stroke="#C084FC" strokeWidth="1.1" strokeLinejoin="round" />
-    <polygon points="42,74 62,68 60,94 40,88" fill="#F97316" stroke="#FFEDD5" strokeWidth="1.1" strokeLinejoin="round" />
-    <polygon points="70,84 94,78 88,108 66,98" fill="#18181B" stroke="#F43F5E" strokeWidth="1.1" strokeLinejoin="round" />
-    <polygon points="28,102 48,96 42,118 24,112" fill="#FDE047" stroke="#78350F" strokeWidth="1.1" strokeLinejoin="round" />
+export const CardTearApartDestroyFx: React.FC<IconProps> = React.memo(({ className = 'w-full h-full' }) => (
+  <svg viewBox="0 0 100 140" fill="none" className={className} aria-hidden="true">
+    {/* 3 ragged torn cardstock strips drifting downward & fading cleanly */}
+    <g className="animate-tear-strip-a" style={{ transformOrigin: '28px 54px' }}>
+      <polygon
+        points="8,14 44,10 38,44 46,72 34,116 10,122 6,64"
+        fill="#EAD6B7"
+        stroke="#2B1E1A"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <polygon points="14,22 36,19 32,96 14,100" fill="#231C2A" fillOpacity="0.88" />
+    </g>
+    <g className="animate-tear-strip-b" style={{ transformOrigin: '54px 68px' }}>
+      <polygon
+        points="42,16 66,14 62,56 70,92 56,126 38,118 46,72"
+        fill="#F5EAD6"
+        stroke="#2B1E1A"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <polygon points="46,28 60,26 58,92 44,90" fill="#3B253A" fillOpacity="0.84" />
+    </g>
+    <g className="animate-tear-strip-c" style={{ transformOrigin: '78px 62px' }}>
+      <polygon
+        points="64,18 92,22 90,76 88,120 62,124 70,88 64,52"
+        fill="#D7BD97"
+        stroke="#2B1E1A"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <polygon points="68,30 85,32 82,100 66,102" fill="#1F1826" fillOpacity="0.86" />
+    </g>
   </svg>
-);
+));
 
 export const RarityBurstSvg: React.FC<{ rarity: CardRarity; className?: string }> = ({
   rarity,

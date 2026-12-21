@@ -118,12 +118,13 @@ export class RealtimeClient {
       this.reconnectAttempts = 0;
       const token = getActiveSessionToken();
       const authPayload: Record<string, unknown> = {
+        action: 'sendAction',
         type: 'auth',
         ...(token ? { token } : {}),
         ...(this.initData ? { initData: this.initData } : {}),
       };
       this.rawWsSend(authPayload);
-      this.rawWsSend({ type: 'resync', lastEventVersion: this.lastVersion });
+      this.rawWsSend({ action: 'sendAction', type: 'resync', lastEventVersion: this.lastVersion });
       this.emit('resync_needed', {});
       if (typeof document === 'undefined' || !document.hidden) {
         this.startPing();
@@ -192,7 +193,7 @@ export class RealtimeClient {
     this.pingTimer = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        this.rawWsSend({ type: 'ping', t0: performance.now() });
+        this.rawWsSend({ action: 'ping', type: 'ping', t0: performance.now() });
         if (performance.now() - this.lastPongAt > timeoutMs) {
           this.healthy = false;
           try {
@@ -247,10 +248,12 @@ export class RealtimeClient {
         const token = getActiveSessionToken();
         const params = new URLSearchParams({ sinceVersion: String(this.lastVersion) });
         const headers: Record<string, string> = {};
+        if (this.initData) {
+          headers['X-Telegram-Init-Data'] = this.initData;
+          params.set('initData', this.initData);
+        }
         if (token) {
           headers.Authorization = `Bearer ${token}`;
-        } else if (this.initData) {
-          params.set('initData', this.initData);
         }
         const url = `${base}/realtime/events?${params.toString()}`;
         const res = await fetch(url, { method: 'GET', headers });
@@ -301,13 +304,17 @@ export class RealtimeClient {
   }
 
   send(obj: Record<string, unknown>): void {
-    if (this.rawWsSend(obj)) return;
-    if (obj.type === 'ping') return;
+    const envelope = obj.action
+      ? obj
+      : { action: obj.type === 'ping' ? 'ping' : 'sendAction', ...obj };
+    if (this.rawWsSend(envelope)) return;
+    if (envelope.type === 'ping') return;
     const base = this.getHttpBase();
     const token = getActiveSessionToken();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (this.initData) headers['X-Telegram-Init-Data'] = this.initData;
     if (token) headers.Authorization = `Bearer ${token}`;
-    const body = token || !this.initData ? obj : { ...obj, initData: this.initData };
+    const body = !this.initData ? envelope : { ...envelope, initData: this.initData };
     void fetch(`${base}/realtime/action`, {
       method: 'POST',
       headers,

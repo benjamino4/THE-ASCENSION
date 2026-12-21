@@ -113,6 +113,9 @@ export function createBattleStateFromPlayer(opts: {
   balanceConfig?: Partial<ArenaBalanceConfig>;
   playerLivingArt?: boolean;
   opponentLivingArt?: boolean;
+  isPractice?: boolean;
+  practiceBotDifficulty?: 'PASSIVE' | 'EASY' | 'MEDIUM';
+  elementsEnabled?: boolean;
 }): ColiseumDuelState {
   return createInitialColiseumState(opts.deck, {
     deckSlots: opts.deckSlots,
@@ -133,6 +136,9 @@ export function createBattleStateFromPlayer(opts: {
     balanceConfig: opts.balanceConfig,
     playerLivingArt: opts.playerLivingArt,
     opponentLivingArt: opts.opponentLivingArt,
+    isPractice: opts.isPractice,
+    practiceBotDifficulty: opts.practiceBotDifficulty,
+    elementsEnabled: opts.elementsEnabled,
   });
 }
 
@@ -223,6 +229,22 @@ export function chooseSeededOpponentFormation(
     if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
       chosen[role] = lockedCard;
     }
+  }
+
+  // Practice Room Passive / Easy Bot: predictable, gentle dummy placement for testing damage & element math
+  if (state.isPractice && (state.practiceBotDifficulty ?? 'PASSIVE') !== 'MEDIUM') {
+    const passiveMode = (state.practiceBotDifficulty ?? 'PASSIVE') === 'PASSIVE';
+    const byLowestAtk = [...alivePool].sort((a, b) => (a.atk + a.def) - (b.atk + b.def));
+    const targetRoles: RoleSlot[] = passiveMode ? ['SENTINEL'] : ['SENTINEL', 'WARRIOR'];
+    for (const role of targetRoles) {
+      if (chosen[role]) continue;
+      const pick = byLowestAtk.find((c) => !used.has(c.id)) ?? null;
+      if (pick) {
+        used.add(pick.id);
+        chosen[role] = pick;
+      }
+    }
+    return chosen;
   }
 
   // Pass 1: Perfect Fit native-role matches

@@ -1,6 +1,9 @@
 import {
   calculateRpChange,
+  getCardElement,
+  getElementAdvantageEdge,
   type ArenaMode,
+  type CardElement,
   type CardRarity,
   type CardSpecial,
   type DynamicSkillDef,
@@ -98,6 +101,7 @@ export interface ArenaCard {
   maxHp: number;
   currentHp: number;
   special: CardSpecial;
+  element?: CardElement;
   penaltyTag?: string;
   mythicPenalty?: string;
   upgradeLevel?: number;
@@ -125,6 +129,7 @@ export interface ArenaBalanceConfig {
   perfectFitMageSpecial: number;
   liquidHpScale: number;
   awakeningHpThreshold?: number;
+  elementsEnabled?: boolean;
 }
 
 export const DEFAULT_ARENA_BALANCE_CONFIG: ArenaBalanceConfig = {
@@ -134,6 +139,7 @@ export const DEFAULT_ARENA_BALANCE_CONFIG: ArenaBalanceConfig = {
   perfectFitMageSpecial: 1,
   liquidHpScale: 1,
   awakeningHpThreshold: 3,
+  elementsEnabled: true,
 };
 
 export type FormationSlots = Record<RoleSlot, ArenaCard | null>;
@@ -176,6 +182,10 @@ export interface WarriorVsSentinelBreakdown {
   sentinelShattered: boolean;
   breakthroughToMage: number;
   breakthroughToCore: number;
+  attackerElement?: CardElement;
+  defenderElement?: CardElement;
+  elementAtkEdge?: number;
+  elementDefEdge?: number;
   formulaLine: string;
 }
 
@@ -188,6 +198,10 @@ export interface MageClashBreakdown {
   oppPower: number;
   damageToOppMage: number;
   damageToPlayerMage: number;
+  playerElement?: CardElement;
+  oppElement?: CardElement;
+  playerElementEdge?: number;
+  oppElementEdge?: number;
   summaryLine: string;
 }
 
@@ -309,6 +323,9 @@ export interface ColiseumDuelState {
   perfectFitMageSpecial?: number;
   awakeningHpThreshold?: number;
   strictEquippedDeck?: boolean;
+  isPractice?: boolean;
+  practiceBotDifficulty?: 'PASSIVE' | 'EASY' | 'MEDIUM';
+  elementsEnabled?: boolean;
   damagedCards?: Array<{ id: string; name: string; rarity: CardRarity; currentHp: number; maxHp: number }>;
   usedSkillIdsDuel?: string[];
   usedSkillIdsPhase?: string[];
@@ -776,6 +793,7 @@ function hydrateCard(
     currentHp?: number;
     maxHp?: number;
     special: CardSpecial;
+    element?: CardElement;
     penaltyTag?: string;
     mythicPenalty?: string;
     upgradeLevel?: number;
@@ -803,6 +821,12 @@ function hydrateCard(
     typeof raw.currentHp === 'number' && Number.isFinite(raw.currentHp)
       ? Math.max(0, Math.min(maxHp, Math.round(raw.currentHp)))
       : maxHp;
+  const element = getCardElement({
+    element: raw.element,
+    artMotifKey: raw.artMotifKey,
+    id: raw.sourceCardId ?? raw.id,
+    name: raw.name,
+  });
   return {
     id: raw.id,
     name: raw.name,
@@ -812,6 +836,7 @@ function hydrateCard(
     maxHp,
     currentHp,
     special: raw.special,
+    element,
     penaltyTag: raw.penaltyTag,
     mythicPenalty: raw.mythicPenalty,
     upgradeLevel: raw.upgradeLevel,
@@ -1011,12 +1036,18 @@ export function createInitialColiseumState(
     playerLivingArt?: boolean;
     opponentLivingArt?: boolean;
     effectRegistry?: Record<string, DynamicEffectDef>;
+    isPractice?: boolean;
+    practiceBotDifficulty?: 'PASSIVE' | 'EASY' | 'MEDIUM';
+    elementsEnabled?: boolean;
   },
 ): ColiseumDuelState {
+  const isPractice = Boolean(opts?.isPractice);
+  const practiceBotDifficulty = opts?.practiceBotDifficulty ?? 'PASSIVE';
+  const elementsEnabled = opts?.elementsEnabled ?? opts?.balanceConfig?.elementsEnabled ?? true;
   const playerName = opts?.playerName ?? '@SungJin';
   const playerRank: PlayerRank = opts?.playerRank ?? 'E';
   const playerWinStreak = opts?.playerWinStreak ?? 0;
-  const isFinalTrial = Boolean(opts?.isFinalTrial);
+  const isFinalTrial = !isPractice && Boolean(opts?.isFinalTrial);
   const baseCoreHp = Math.max(6, Math.min(30, Math.round(opts?.balanceConfig?.baseCoreHp ?? DEFAULT_ARENA_BALANCE_CONFIG.baseCoreHp)));
   const pfWarrior = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitWarriorAtk ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitWarriorAtk)));
   const pfSentinel = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitSentinelDef ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitSentinelDef)));
@@ -1048,29 +1079,45 @@ export function createInitialColiseumState(
     playerReserve = balanced.reserve;
   }
 
+  // Practice Room allows testing any owned/equipped cards including damaged cards cleanly
+  if (isPractice && playerHand.length === 0 && deck.length > 0) {
+    const nonDestroyed = deck.filter((c) => !c.destroyed).slice(0, 5);
+    const fallbackPractice = (nonDestroyed.length > 0 ? nonDestroyed : deck.slice(0, 5)).map((c) => {
+      const hydrated = hydrateCard(c, liquidHpScale);
+      return hydrated.currentHp > 0 ? hydrated : { ...hydrated, currentHp: Math.max(1, Math.round(hydrated.maxHp * 0.5)), defeated: false };
+    });
+    playerHand = fallbackPractice.slice(0, ACTIVE_HAND_LIMIT);
+    playerReserve = fallbackPractice.slice(ACTIVE_HAND_LIMIT, 5);
+  }
+
   const oppSource =
-    opts?.customOpponentPool && opts.customOpponentPool.length >= 6
+    opts?.customOpponentPool && opts.customOpponentPool.length >= 3
       ? opts.customOpponentPool.slice(0, 12)
       : RAW_VEX_POOL.slice(0, 6);
   const opponentPool = oppSource.slice(0, 6).map((raw) => hydrateCard(raw, liquidHpScale));
-  const opponentRank: PlayerRank = isFinalTrial ? 'ASCENDED' : (opts?.opponentRank ?? 'B');
+  const opponentRank: PlayerRank = isFinalTrial ? 'ASCENDED' : (opts?.opponentRank ?? (isPractice ? playerRank : 'B'));
   const opponentName =
-    opts?.opponentName ?? (isFinalTrial ? '@FirstShadow' : '@Vex');
+    opts?.opponentName ?? (isFinalTrial ? '@FirstShadow' : isPractice ? '@TrainingDummy' : '@Vex');
   const opponentRankLabel =
     opts?.opponentRankLabel ??
-    (isFinalTrial ? 'PANTHEON TRIAL' : `${opponentRank}-RANK`);
-  const upsetBonus = opponentRank !== playerRank;
-  const extractionChancePct = calculateShadowExtractionChance({
-    upsetBonus,
-    shadowMonarchLevel: opts?.shadowMonarchLevel ?? 0,
-    turn: 1,
-  });
+    (isFinalTrial ? 'PANTHEON TRIAL' : isPractice ? `PRACTICE · ${practiceBotDifficulty}` : `${opponentRank}-RANK`);
+  const upsetBonus = !isPractice && opponentRank !== playerRank;
+  const extractionChancePct = isPractice
+    ? 0
+    : calculateShadowExtractionChance({
+        upsetBonus,
+        shadowMonarchLevel: opts?.shadowMonarchLevel ?? 0,
+        turn: 1,
+      });
 
   return {
     mode: '1v1',
     turn: 1,
-    maxTurns: opts?.unlimitedTurns ? (opts.maxTurns ?? 999) : (opts?.maxTurns ?? 4),
-    unlimitedTurns: Boolean(opts?.unlimitedTurns),
+    maxTurns: (opts?.unlimitedTurns || isPractice) ? (opts?.maxTurns ?? 999) : (opts?.maxTurns ?? 4),
+    unlimitedTurns: Boolean(opts?.unlimitedTurns || isPractice),
+    isPractice,
+    practiceBotDifficulty,
+    elementsEnabled,
     playerShadowPerfectFitUsed: false,
     opponentShadowPerfectFitUsed: false,
     perfectFitWarriorAtk: pfWarrior,
@@ -1105,10 +1152,15 @@ export function createInitialColiseumState(
     pendingPlayerFormation: null,
     pendingOpponentFormation: null,
     lastClash: null,
-    combatLog: [
-      `${opts?.unlimitedTurns ? 'Turn 1' : 'Turn 1/4'} · Place cards into WARRIOR, SENTINEL & MAGE (class match = Perfect Fit).`,
-      `${opponentName} is planning a hidden 3-card formation.`,
-    ],
+    combatLog: isPractice
+      ? [
+          `Practice Room · No Rewards, No Rank Change, No Supply Loss.`,
+          `Place cards to inspect element +1 edges, damage math & skills.`,
+        ]
+      : [
+          `${opts?.unlimitedTurns ? 'Turn 1' : 'Turn 1/4'} · Place cards into WARRIOR, SENTINEL & MAGE (class match = Perfect Fit).`,
+          `${opponentName} is planning a hidden 3-card formation.`,
+        ],
     winner: null,
     coresReward: 0,
     rpReward: 0,
@@ -1124,7 +1176,7 @@ export function createInitialColiseumState(
     playerGraveyard: [],
     opponentGraveyard: [],
     playedCards: [],
-    fromScenario: Boolean(opts?.fromScenario),
+    fromScenario: !isPractice && Boolean(opts?.fromScenario),
     activeScenarioTitle: opts?.activeScenario?.title,
     activeScenarioRuleText: opts?.activeScenario?.hidden_rule_text,
     strictEquippedDeck,
@@ -1877,6 +1929,48 @@ export function resolveFormationClash(
   const oWar = oForm.WARRIOR;
   const pSen = pForm.SENTINEL;
   const oSen = oForm.SENTINEL;
+  const elementsOn = state.elementsEnabled !== false;
+  const pWarEl = pWar ? getCardElement(pWar) : undefined;
+  const oWarEl = oWar ? getCardElement(oWar) : undefined;
+  const pSenEl = pSen ? getCardElement(pSen) : undefined;
+  const oSenEl = oSen ? getCardElement(oSen) : undefined;
+  const pWarElEdge = elementsOn && pWarEl && oSenEl ? getElementAdvantageEdge(pWarEl, oSenEl) : 0;
+  const oSenElEdge = elementsOn && oSenEl && pWarEl ? getElementAdvantageEdge(oSenEl, pWarEl) : 0;
+  const oWarElEdge = elementsOn && oWarEl && pSenEl ? getElementAdvantageEdge(oWarEl, pSenEl) : 0;
+  const pSenElEdge = elementsOn && pSenEl && oWarEl ? getElementAdvantageEdge(pSenEl, oWarEl) : 0;
+
+  if (pWarElEdge > 0 && pWar && oSen) {
+    triggeredEffects.push({
+      side: 'PLAYER',
+      badge: '▲ ELEMENT EDGE +1',
+      text: `${pWarEl} strikes ${oSenEl} (+1 ATK)`,
+      tone: 'amber',
+    });
+  }
+  if (pSenElEdge > 0 && pSen && oWar) {
+    triggeredEffects.push({
+      side: 'PLAYER',
+      badge: '▲ ELEMENT EDGE +1',
+      text: `${pSenEl} guards ${oWarEl} (+1 DEF)`,
+      tone: 'cyan',
+    });
+  }
+  if (oWarElEdge > 0 && oWar && pSen) {
+    triggeredEffects.push({
+      side: 'OPPONENT',
+      badge: '▲ FOE ELEMENT +1',
+      text: `${oWarEl} strikes ${pSenEl} (+1 ATK)`,
+      tone: 'amber',
+    });
+  }
+  if (oSenElEdge > 0 && oSen && pWar) {
+    triggeredEffects.push({
+      side: 'OPPONENT',
+      badge: '▲ FOE ELEMENT +1',
+      text: `${oSenEl} guards ${pWarEl} (+1 DEF)`,
+      tone: 'amber',
+    });
+  }
 
   const pfWarAtk = state.perfectFitWarriorAtk ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitWarriorAtk;
   const pfSenDef = state.perfectFitSentinelDef ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitSentinelDef;
@@ -1892,6 +1986,7 @@ export function resolveFormationClash(
     ? [
         ...(pWarFrozenDelta !== 0 ? [{ label: 'Frozen', delta: pWarFrozenDelta }] : []),
         ...(pWarRoleDelta !== 0 ? [{ label: 'Perfect Fit', delta: pWarRoleDelta }] : []),
+        ...(pWarElEdge !== 0 ? [{ label: 'Element', delta: pWarElEdge }] : []),
         ...(pWarDoubleDelta !== 0 ? [{ label: '2x Strike', delta: pWarDoubleDelta }] : []),
         ...(pWarriorBuff !== 0 ? [{ label: 'Mage', delta: pWarriorBuff }] : []),
         ...(pWarEmpowerDelta !== 0 ? [{ label: 'Empower', delta: pWarEmpowerDelta }] : []),
@@ -1914,6 +2009,7 @@ export function resolveFormationClash(
     ? [
         ...(oWarFrozenDelta !== 0 ? [{ label: 'Frozen', delta: oWarFrozenDelta }] : []),
         ...(oWarRoleDelta !== 0 ? [{ label: 'Perfect Fit', delta: oWarRoleDelta }] : []),
+        ...(oWarElEdge !== 0 ? [{ label: 'Element', delta: oWarElEdge }] : []),
         ...(oWarDoubleDelta !== 0 ? [{ label: '2x Strike', delta: oWarDoubleDelta }] : []),
         ...(oWarriorBuff !== 0 ? [{ label: 'Mage', delta: oWarriorBuff }] : []),
         ...(oWarEmpowerDelta !== 0 ? [{ label: 'Empower', delta: oWarEmpowerDelta }] : []),
@@ -1934,6 +2030,7 @@ export function resolveFormationClash(
     ? [
         ...(pSenFrozenDelta !== 0 ? [{ label: 'Frozen', delta: pSenFrozenDelta }] : []),
         ...(pSenGuardDelta !== 0 ? [{ label: 'Perfect Fit', delta: pSenGuardDelta }] : []),
+        ...(pSenElEdge !== 0 ? [{ label: 'Element', delta: pSenElEdge }] : []),
         ...(pSentinelBuff !== 0 ? [{ label: 'Shield', delta: pSentinelBuff }] : []),
         ...(state.playerShield !== 0 ? [{ label: 'Ward', delta: state.playerShield }] : []),
         ...(pSenEscDelta !== 0 ? [{ label: 'T3 Esc', delta: pSenEscDelta }] : []),
@@ -1950,6 +2047,7 @@ export function resolveFormationClash(
     ? [
         ...(oSenFrozenDelta !== 0 ? [{ label: 'Frozen', delta: oSenFrozenDelta }] : []),
         ...(oSenGuardDelta !== 0 ? [{ label: 'Perfect Fit', delta: oSenGuardDelta }] : []),
+        ...(oSenElEdge !== 0 ? [{ label: 'Element', delta: oSenElEdge }] : []),
         ...(oSentinelBuff !== 0 ? [{ label: 'Shield', delta: oSentinelBuff }] : []),
         ...(state.opponentShield !== 0 ? [{ label: 'Ward', delta: state.opponentShield }] : []),
         ...(oSenEscDelta !== 0 ? [{ label: 'T3 Esc', delta: oSenEscDelta }] : []),
@@ -2047,11 +2145,15 @@ export function resolveFormationClash(
   const oWarAfterHp = oWar ? Math.max(0, oWar.currentHp - oWarTakesDmg) : 0;
 
   // Mage vs Mage backline pressure + Exposed Sentinel breakthrough damage
+  const pMageEl = pMage ? getCardElement(pMage) : undefined;
+  const oMageEl = oMage ? getCardElement(oMage) : undefined;
+  const pMageElEdge = elementsOn && pMageEl && oMageEl ? getElementAdvantageEdge(pMageEl, oMageEl) : 0;
+  const oMageElEdge = elementsOn && oMageEl && pMageEl ? getElementAdvantageEdge(oMageEl, pMageEl) : 0;
   const pMagePower = pMage
-    ? getEffectiveCardAtk(pMage) + getEffectiveCardDef(pMage) + pMageFitBonus + mageEscBonus
+    ? getEffectiveCardAtk(pMage) + getEffectiveCardDef(pMage) + pMageFitBonus + mageEscBonus + pMageElEdge
     : 0;
   const oMagePower = oMage
-    ? getEffectiveCardAtk(oMage) + getEffectiveCardDef(oMage) + oMageFitBonus + mageEscBonus
+    ? getEffectiveCardAtk(oMage) + getEffectiveCardDef(oMage) + oMageFitBonus + mageEscBonus + oMageElEdge
     : 0;
 
   const dmgToOppMageCard = oMage ? (pMage ? Math.max(1, Math.floor(pMagePower * 0.35)) : 0) + pBreakthroughToMage : 0;
@@ -2277,6 +2379,10 @@ export function resolveFormationClash(
     sentinelShattered: Boolean(oSen && oSenFell),
     breakthroughToMage: pBreakthroughToMage,
     breakthroughToCore: pCoreBreakthrough,
+    attackerElement: pWarEl,
+    defenderElement: oSenEl,
+    elementAtkEdge: pWarElEdge,
+    elementDefEdge: oSenElEdge,
     formulaLine: pFormulaLine,
   };
 
@@ -2298,6 +2404,10 @@ export function resolveFormationClash(
     sentinelShattered: Boolean(pSen && pSenFell),
     breakthroughToMage: oBreakthroughToMage,
     breakthroughToCore: oCoreBreakthrough,
+    attackerElement: oWarEl,
+    defenderElement: pSenEl,
+    elementAtkEdge: oWarElEdge,
+    elementDefEdge: pSenElEdge,
     formulaLine: oFormulaLine,
   };
 
@@ -2310,6 +2420,10 @@ export function resolveFormationClash(
     oppPower: oMagePower,
     damageToOppMage: dmgToOppMageCard,
     damageToPlayerMage: dmgToPlayerMageCard,
+    playerElement: pMageEl,
+    oppElement: oMageEl,
+    playerElementEdge: pMageElEdge,
+    oppElementEdge: oMageElEdge,
     summaryLine: `MAGE: ${pMage ? pMage.special.toUpperCase() : 'EMPTY'} (${pMagePower} PWR) vs ${oMage ? oMage.special.toUpperCase() : 'EMPTY'} (${oMagePower} PWR) → -${dmgToOppMageCard} / -${dmgToPlayerMageCard} HP`,
   };
 
@@ -2586,7 +2700,7 @@ export function advanceAfterClash(
           ? 'Vessel Exhausted — insufficient cards'
           : undefined;
 
-    const coresReward = isDraw ? 20 : playerWon ? 60 : 12;
+    const coresReward = state.isPractice ? 0 : (isDraw ? 20 : playerWon ? 60 : 12);
     const mvpBonusCores = 0;
     const rpCalc = calculateRpChange({
       won: playerWon,
@@ -2595,7 +2709,7 @@ export function advanceAfterClash(
       opponentRank: state.opponentRank,
       winStreak: state.playerWinStreak,
     });
-    const rpReward = rpCalc.rpDelta;
+    const rpReward = state.isPractice ? 0 : rpCalc.rpDelta;
 
     const echoEquipped =
       opts?.sovereignsEchoEquipped ?? (opts?.shadowMonarchLevel ?? 0) > 0;

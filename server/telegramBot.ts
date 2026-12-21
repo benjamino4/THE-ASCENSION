@@ -2123,14 +2123,15 @@ export async function handleTelegramWebhookUpdate(opts: {
         const pending = ((wiz?.flow === 'gamestats' && wiz.draft.pending)
           ? { ...(wiz.draft.pending as GlobalGameConfig) }
           : { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) });
+        const curVal = Number(pending[f.key] ?? DEFAULT_GAME_CONFIG[f.key]);
         const rawNext =
           dir === 'def'
-            ? DEFAULT_GAME_CONFIG[f.key]
+            ? Number(DEFAULT_GAME_CONFIG[f.key])
             : dir === 'inc'
-              ? Number(pending[f.key]) + f.step
-              : Number(pending[f.key]) - f.step;
-        const clamped = Math.max(f.min, Math.min(f.max, Number(rawNext.toFixed(2))));
-        (pending as Record<string, number>)[f.key] = clamped;
+              ? curVal + (f.step ?? 1)
+              : curVal - (f.step ?? 1);
+        const clamped = Math.max(f.min ?? 0, Math.min(f.max ?? 99999, Number(rawNext.toFixed(2))));
+        (pending as unknown as Record<string, number>)[f.key] = clamped;
         setWizard('gamestats', 1, { fieldIdx: idx, pending });
         reply(
           `CONFIRM GLOBAL STAT\n${f.label}: ${clamped} (Pending Save)`,

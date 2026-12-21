@@ -209,12 +209,13 @@ class AscendedWsClient {
     try {
       const token = getActiveSessionToken();
       const initData = getRawTelegramInitData();
+      const hasExternalWs = Boolean((import.meta.env?.VITE_WS_URL as string | undefined)?.trim());
       const sep = url.includes('?') ? '&' : '?';
-      const query = token
+      // External API Gateway $connect accepts open connections and authenticates on the first auth frame;
+      // local dev /ws accepts either query params or the first auth frame.
+      const query = !hasExternalWs && !initData && token
         ? `${sep}token=${encodeURIComponent(token)}`
-        : initData
-          ? `${sep}initData=${encodeURIComponent(initData)}`
-          : '';
+        : '';
       ws = new WebSocket(`${url}${query}`);
     } catch {
       this.startPollingFallback();
@@ -237,7 +238,7 @@ class AscendedWsClient {
       const initData = getRawTelegramInitData();
       if (token || initData) {
         this.rawSend({
-          action: 'auth',
+          action: 'sendAction',
           type: 'auth',
           ...(token ? { token } : {}),
           ...(initData ? { initData } : {}),
@@ -294,7 +295,7 @@ class AscendedWsClient {
     if (!token && !initData) return;
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.rawSend({
-        action: 'auth',
+        action: 'sendAction',
         type: 'auth',
         ...(token ? { token } : {}),
         ...(initData ? { initData } : {}),
@@ -400,10 +401,10 @@ class AscendedWsClient {
     if (!token && !initData) return;
 
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (initData) headers['X-Telegram-Init-Data'] = initData;
     if (token) headers.Authorization = `Bearer ${token}`;
-    else if (initData) headers['X-Telegram-Init-Data'] = initData;
 
-    const body = token || !initData ? envelope : { ...envelope, initData };
+    const body = !initData ? envelope : { ...envelope, initData };
     void fetch(url, {
       method: 'POST',
       headers,
@@ -411,6 +412,7 @@ class AscendedWsClient {
     })
       .then(async (res) => {
         if (!res.ok) return;
+        this.fallbackHealthy = true;
         const data = (await res.json()) as {
           version?: number;
           events?: WsServerMessage[];
@@ -593,15 +595,15 @@ class AscendedWsClient {
       const url = resolveRealtimeEventsUrl(
         this.lastEventVersion,
         this.activeBattleId,
-        !token && initData ? initData : undefined,
+        initData || undefined,
       );
       if (!url) return;
 
       this.pollInFlight = true;
       try {
         const headers: Record<string, string> = {};
+        if (initData) headers['X-Telegram-Init-Data'] = initData;
         if (token) headers.Authorization = `Bearer ${token}`;
-        else if (initData) headers['X-Telegram-Init-Data'] = initData;
 
         const res = await fetch(url, { method: 'GET', headers });
         if (!res.ok) {

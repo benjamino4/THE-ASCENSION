@@ -1022,7 +1022,64 @@ test('Expanded SkillTargetScope (WARRIOR_SENTINEL, ENEMY_ALL) & separated player
   assert.equal(hexRes.ok, true);
   assert.equal(hexRes.nextDuel.opponentHp, 9);
   assert.equal(hexRes.nextDuel.opponentSlots.WARRIOR?.currentHp, 7);
+  assert.equal(hexRes.nextDuel.opponentSlots.WARRIOR?.currentHp, 7);
   assert.equal(hexRes.nextDuel.opponentSlots.WARRIOR?.atk, 4);
   assert.equal(hexRes.nextDuel.opponentSlots.SENTINEL?.currentHp, 6);
 });
 
+test('Element Advantage-Only (+1 ATK) applies against advantaged element, never penalizes disadvantage, and respects elementsEnabled flag', () => {
+  const baseOn = createInitialColiseumState(INITIAL_DECK, { mode: '1v1', elementsEnabled: true });
+  const lockedOn = endPlanningPhase(baseOn, { allowAutoFill: true });
+  const emberWarrior = {
+    ...lockedOn.pendingPlayerFormation!.WARRIOR!,
+    atk: 4,
+    def: 2,
+    special: 'Double Attack' as const,
+    element: 'EMBER' as const,
+    penaltyTag: undefined,
+  };
+  const frostSentinel = {
+    ...lockedOn.pendingOpponentFormation!.SENTINEL!,
+    atk: 1,
+    def: 2,
+    currentHp: 10,
+    maxHp: 10,
+    element: 'FROST' as const,
+    penaltyTag: undefined,
+  };
+  const frostWarrior = {
+    ...lockedOn.pendingOpponentFormation!.WARRIOR!,
+    atk: 4,
+    def: 2,
+    special: 'Double Attack' as const,
+    element: 'FROST' as const,
+    penaltyTag: undefined,
+  };
+  const emberSentinel = {
+    ...lockedOn.pendingPlayerFormation!.SENTINEL!,
+    atk: 1,
+    def: 2,
+    currentHp: 10,
+    maxHp: 10,
+    element: 'EMBER' as const,
+    penaltyTag: undefined,
+  };
+
+  const clashedOn = resolveFormationClash({
+    ...lockedOn,
+    pendingPlayerFormation: { WARRIOR: emberWarrior, SENTINEL: emberSentinel, MAGE: null },
+    pendingOpponentFormation: { WARRIOR: frostWarrior, SENTINEL: frostSentinel, MAGE: null },
+  });
+  // EMBER > FROST grants +1 ATK edge to player Warrior (4 + 1 = 5), while FROST vs EMBER has ZERO penalty (stays 4)
+  assert.equal(clashedOn.lastClash?.playerWarriorVsOppSentinel.elementAtkEdge, 1);
+  assert.equal(clashedOn.lastClash?.oppWarriorVsPlayerSentinel.elementAtkEdge, 0);
+  assert.ok(clashedOn.lastClash?.triggeredEffects.some((ef) => ef.badge === '▲ ELEMENT EDGE +1'));
+
+  const clashedOff = resolveFormationClash({
+    ...lockedOn,
+    elementsEnabled: false,
+    pendingPlayerFormation: { WARRIOR: emberWarrior, SENTINEL: emberSentinel, MAGE: null },
+    pendingOpponentFormation: { WARRIOR: frostWarrior, SENTINEL: frostSentinel, MAGE: null },
+  });
+  assert.equal(clashedOff.lastClash?.playerWarriorVsOppSentinel.elementAtkEdge, 0);
+});

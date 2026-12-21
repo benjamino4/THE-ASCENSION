@@ -6,6 +6,7 @@ import {
   BURN_RARITY_GAIN_PCT,
   CARD_ART_MOTIF_LABELS,
   CARD_FOIL_CATALOG,
+  ELEMENT_ADVANTAGE_MAP,
   DEFAULT_DYNAMIC_SKILLS,
   DEFAULT_GAME_CONFIG,
   INITIAL_PLAYER_STATE,
@@ -39,8 +40,10 @@ import {
   getActiveDockTab,
   getCappedDevicePixelRatio,
   getCardEffectText,
+  getCardElement,
   getCardStatCaps,
   getDefaultStarTierForRarity,
+  getElementAdvantageEdge,
   getNextRankThreshold,
   getNormalizedDeckSlots,
   getRankForRp,
@@ -61,6 +64,7 @@ import {
   safeParseTelegramPayload,
   scaleCardStatsForStarTier,
   startNewSeason,
+  suggestOptimalDeckSlots,
   toggleDeckCardSlot,
   unequipPassiveSkill,
   unlockOrEquipFoil,
@@ -1087,4 +1091,25 @@ test('Probability engine: 1000-roll distribution matches normalized rarity weigh
   assert.ok(emptyUnseal.error?.includes('exhausted'));
 });
 
+test('Element advantage map and suggestOptimalDeckSlots work deterministically', () => {
+  assert.equal(ELEMENT_ADVANTAGE_MAP.EMBER, 'FROST');
+  assert.equal(getElementAdvantageEdge('EMBER', 'FROST'), 1);
+  assert.equal(getElementAdvantageEdge('FROST', 'EMBER'), 0);
+  assert.equal(getCardElement({ id: 'e-1', element: 'VOID' }), 'VOID');
+
+  const deckForSuggest: ShadowCard[] = [
+    { ...INITIAL_PLAYER_STATE.deck[0]!, id: 's-war', special: 'Double Attack', atk: 9, def: 3, hp: 12 },
+    { ...INITIAL_PLAYER_STATE.deck[1]!, id: 's-sen', special: 'Shield', atk: 3, def: 9, hp: 14 },
+    { ...INITIAL_PLAYER_STATE.deck[2]!, id: 's-mag', special: 'Drain', atk: 6, def: 5, hp: 12 },
+    { ...INITIAL_PLAYER_STATE.deck[0]!, id: 's-shd1', rarity: 'SHADOW', special: 'Pierce', atk: 12, def: 5, hp: 16 },
+    { ...INITIAL_PLAYER_STATE.deck[0]!, id: 's-shd2', rarity: 'SHADOW', special: 'Pierce', atk: 11, def: 5, hp: 15 },
+    { ...INITIAL_PLAYER_STATE.deck[0]!, id: 's-flex', rarity: 'LEGENDARY', special: 'Double Attack', atk: 8, def: 6, hp: 14 },
+  ];
+  const sug = suggestOptimalDeckSlots(deckForSuggest);
+  assert.equal(sug.slots.length, 5);
+  assert.equal(sug.hasFullCore, true);
+  // Respects single Shadow limit across all 5 slots
+  const shadowEquippedCount = sug.slots.filter((id) => id === 's-shd1' || id === 's-shd2').length;
+  assert.ok(shadowEquippedCount <= 1);
+});
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   BURN_RARITY_GAIN_PCT,
+  CARD_ELEMENTS,
   INITIAL_PANTHEON_GODS,
   MAX_CARD_UPGRADE_LEVEL,
   MAX_DECK_SLOTS,
@@ -13,6 +14,7 @@ import {
   getCardCurrentHp,
   getCardDisplayHp,
   getCardEffectText,
+  getCardElement,
   getCardMaxHp,
   getCardRepairCost,
   getCardRole,
@@ -31,6 +33,8 @@ import {
   resolveCardEffectInfo,
   sanitizeTelegramPhotoUrl,
   type ActiveWindow,
+  type CardElement,
+  type CardRarity,
   type LeaderboardEntry,
   type PlayerState,
   type RankTransitionNotice,
@@ -57,7 +61,6 @@ import {
   CardArchetypeArt,
   CardMiniCrestSvg,
   CardRarityGem,
-  CardShatterShardsSvg,
   CheckRuneIcon,
   CloseRuneIcon,
   CobaltDefCrystalIcon,
@@ -113,6 +116,13 @@ const DeckScreenView: React.FC<{
   const [pulsedUpgradeCardId, setPulsedUpgradeCardId] = useState<string | null>(null);
   const [inspectedCardId, setInspectedCardId] = useState<string | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'WARRIOR' | 'SENTINEL' | 'MAGE' | 'SHADOW' | 'DAMAGED'>('ALL');
+  const [rarityFilter, setRarityFilter] = useState<'ALL' | CardRarity>('ALL');
+  const [minStarsFilter, setMinStarsFilter] = useState<0 | 3 | 4 | 5>(0);
+  const [elementFilter, setElementFilter] = useState<'ALL' | CardElement>('ALL');
+  const [sortBy, setSortBy] = useState<'NEWEST' | 'ATK' | 'DEF' | 'HP' | 'STARS' | 'MASTERY' | 'NAME'>('NEWEST');
+  const [suggestTooltip, setSuggestTooltip] = useState<string | null>(null);
+  const [suggestBusy, setSuggestBusy] = useState(false);
 
   const trackRef = useRef<HTMLDivElement | null>(null);
   const cardItemRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -124,10 +134,39 @@ const DeckScreenView: React.FC<{
   const burnTimersRef = useRef<number[]>([]);
 
   const deck = player.deck;
-  const safeIndex = Math.min(Math.max(0, activeIndex), Math.max(0, deck.length - 1));
-  const activeCard = deck[safeIndex];
+  const filteredDeck = deck.filter((c) => {
+    const role = getCardRole(c.special);
+    if (roleFilter === 'WARRIOR' && role !== 'STRIKE') return false;
+    if (roleFilter === 'SENTINEL' && role !== 'GUARD') return false;
+    if (roleFilter === 'MAGE' && role !== 'CHANNEL') return false;
+    if (roleFilter === 'SHADOW' && c.rarity !== 'SHADOW') return false;
+    if (roleFilter === 'DAMAGED' && getCardCurrentHp(c) >= getCardMaxHp(c)) return false;
+    if (rarityFilter !== 'ALL' && c.rarity !== rarityFilter) return false;
+    if (minStarsFilter > 0 && (c.starTier ?? 1) < minStarsFilter) return false;
+    if (elementFilter !== 'ALL' && getCardElement(c) !== elementFilter) return false;
+    return true;
+  });
+  const displayDeck = [...filteredDeck].sort((a, b) => {
+    if (sortBy === 'ATK') return b.atk - a.atk;
+    if (sortBy === 'DEF') return b.def - a.def;
+    if (sortBy === 'HP') return getCardCurrentHp(b) - getCardCurrentHp(a);
+    if (sortBy === 'STARS') return (b.starTier ?? 1) - (a.starTier ?? 1);
+    if (sortBy === 'MASTERY') return (b.upgradeLevel ?? 0) - (a.upgradeLevel ?? 0);
+    if (sortBy === 'NAME') return a.name.localeCompare(b.name);
+    return 0;
+  });
+  const safeIndex = Math.min(Math.max(0, activeIndex), Math.max(0, displayDeck.length - 1));
+  const activeCard = displayDeck[safeIndex] ?? deck[0];
   const slots = getNormalizedDeckSlots(player);
   const equippedCount = slots.filter((s) => s !== null).length;
+  const slotCards = slots.map((id) => (id ? deck.find((c) => c.id === id) ?? null : null));
+  const coreMatchFlags = [
+    Boolean(slotCards[0] && (getCardRole(slotCards[0].special) === 'STRIKE' || slotCards[0].rarity === 'SHADOW')),
+    Boolean(slotCards[1] && (getCardRole(slotCards[1].special) === 'GUARD' || slotCards[1].rarity === 'SHADOW')),
+    Boolean(slotCards[2] && (getCardRole(slotCards[2].special) === 'CHANNEL' || slotCards[2].rarity === 'SHADOW')),
+  ];
+  const hasFullCore = coreMatchFlags[0] && coreMatchFlags[1] && coreMatchFlags[2];
+  const flexFilledCount = [slots[3], slots[4]].filter((id) => id !== null).length;
   const deckSwipeHandlers = useEdgeSwipeBack(
     onClose,
     !burnerTargetId && !swapSlotCardId && !inspectedCardId,
@@ -191,13 +230,34 @@ const DeckScreenView: React.FC<{
   }, []);
 
   const scrollToCardIndex = (idx: number) => {
-    const clamped = Math.min(Math.max(0, idx), deck.length - 1);
+    const clamped = Math.min(Math.max(0, idx), Math.max(0, displayDeck.length - 1));
     setActiveIndex(clamped);
     const track = trackRef.current;
     const el = cardItemRefs.current[clamped];
     if (track && el) {
       const targetLeft = el.offsetLeft - (track.clientWidth - el.clientWidth) / 2;
       track.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+    }
+  };
+
+  const handleSuggestDeck = async () => {
+    if (suggestBusy || deck.length === 0) return;
+    setSuggestBusy(true);
+    try {
+      const res = await updateServerDeckSlot({
+        action: 'suggest',
+        currentPlayer: player,
+      });
+      setPlayer(res.player);
+      const summary = res.message || 'Optimal Core (WAR·SEN·MAG) + Flex equipped.';
+      setSuggestTooltip(summary);
+      onNotice(`Suggested Deck applied — ${summary}`);
+      const t = window.setTimeout(() => setSuggestTooltip(null), 4200);
+      burnTimersRef.current.push(t);
+    } catch (err) {
+      onNotice(err instanceof Error ? err.message : 'Unable to suggest deck.');
+    } finally {
+      setSuggestBusy(false);
     }
   };
 
@@ -532,27 +592,47 @@ const DeckScreenView: React.FC<{
         data-scrollable="true"
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3.5 pb-5 flex flex-col gap-2.5"
       >
-        {/* 2) CURRENT DECK PANEL (5 horizontal collectible slot sockets + Let's Clash CTA) */}
+        {/* 2) CURRENT DECK PANEL (S1-S3 Core + S4-S5 Diamond Flex Wells + Suggest Deck) */}
         <section
           aria-label="Current Deck"
           className="vault-deck-tray relative shrink-0 rounded-[22px] p-2.5 flex flex-col gap-2 overflow-hidden"
         >
           <LiquidGlassOverlay tone="emerald" compact showCaustic={false} roundedClass="rounded-[22px]" />
           <div className="relative z-10 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <h2 className="text-sm font-black text-[#FFF6E9] tracking-tight truncate">Current Deck</h2>
-              <span className="text-[11px] font-extrabold text-[#3DDC97] tabular-nums shrink-0">
-                {equippedCount}/{MAX_DECK_SLOTS}
-              </span>
+            <div className="flex flex-col min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span data-testid="deck-summary-line" className="text-[11px] font-black text-[#FFF6E9] tracking-tight tabular-nums truncate">
+                  Deck {equippedCount}/{MAX_DECK_SLOTS} • Core {hasFullCore ? '✓' : '—'} Flex {flexFilledCount}/2
+                </span>
+                <span
+                  data-testid="deck-battle-ready-pill"
+                  className={`rounded-full px-1.5 py-[1px] text-[7.5px] font-black uppercase tracking-wider shrink-0 ${
+                    hasFullCore
+                      ? 'bg-[#153328] text-[#3DDC97] border border-[#3DDC97]/65'
+                      : 'bg-[#352514] text-[#FFD479] border border-[#F5B94A]/60'
+                  }`}
+                >
+                  {hasFullCore ? 'Battle Ready' : 'Need Core'}
+                </span>
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                data-testid="suggest-deck-btn"
+                disabled={suggestBusy || deck.length === 0}
+                onClick={() => void handleSuggestDeck()}
+                className="apple-btn-press df-mini-well min-h-[30px] px-2.5 rounded-full border border-[#6BCBEF]/55 text-[9.5px] font-black text-[#6BCBEF] uppercase tracking-wide cursor-pointer disabled:opacity-50"
+              >
+                {suggestBusy ? '...' : 'Suggest Deck'}
+              </button>
               {onOpenPacks && (
                 <button
                   type="button"
                   data-testid="deck-open-packs-btn"
                   onClick={onOpenPacks}
-                  className="apple-cta-sheen apple-btn-press min-h-[34px] px-3 rounded-full border-t border-[#FFF6E9]/45 border-b-2 border-[#7C4C10] text-[10.5px] font-black text-[#1A1104] uppercase tracking-wide cursor-pointer"
+                  className="apple-cta-sheen apple-btn-press min-h-[30px] px-2.5 rounded-full border-t border-[#FFF6E9]/45 border-b-2 border-[#7C4C10] text-[9.5px] font-black text-[#1A1104] uppercase tracking-wide cursor-pointer"
                   style={{
                     background: 'linear-gradient(135deg, #FFD479 0%, #F5B94A 100%)',
                     boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.48), 2px 3px 0 rgba(10,8,14,0.88)',
@@ -564,22 +644,41 @@ const DeckScreenView: React.FC<{
               <button
                 type="button"
                 onClick={onOpenArena}
-                className="apple-cta-green apple-cta-sheen min-h-[34px] px-3 rounded-full text-[10.5px] font-black text-[#0E1E16] uppercase tracking-wide cursor-pointer"
+                className="apple-cta-green apple-cta-sheen min-h-[30px] px-2.5 rounded-full text-[9.5px] font-black text-[#0E1E16] uppercase tracking-wide cursor-pointer"
               >
-                LET&apos;S CLASH
+                CLASH
               </button>
             </div>
           </div>
 
+          {suggestTooltip && (
+            <div
+              data-testid="suggest-deck-tooltip"
+              className="relative z-10 rounded-xl px-2.5 py-1 bg-[#141117]/88 border border-[#6BCBEF]/55 flex items-center justify-between gap-2 text-[9px] font-bold text-[#E6F8FF]"
+            >
+              <span className="truncate">{suggestTooltip}</span>
+              <button
+                type="button"
+                onClick={() => setSuggestTooltip(null)}
+                className="text-[9px] font-black text-[#FFD479] uppercase cursor-pointer shrink-0"
+              >
+                OK
+              </button>
+            </div>
+          )}
+
           <div
             role="list"
             aria-label="5 Deck Slot Sockets"
-            className="grid grid-cols-5 gap-1.5"
+            className="relative z-10 grid grid-cols-5 gap-1.5"
           >
             {slots.map((cardId, slotIdx) => {
               const slottedCard = cardId ? deck.find((c) => c.id === cardId) : undefined;
               const slotTheme = slottedCard ? RARITY_THEME[slottedCard.rarity] : null;
               const slotRole = slottedCard ? ROLE_BODY_THEME[getCardRole(slottedCard.special)] : null;
+              const isCoreSlot = slotIdx < 3;
+              const isPerfectFit = isCoreSlot && coreMatchFlags[slotIdx];
+              const coreLabel = slotIdx === 0 ? 'WAR' : slotIdx === 1 ? 'SEN' : slotIdx === 2 ? 'MAG' : 'FLX';
               const isActiveCardInSlot = slottedCard?.id === activeCard.id;
               const isPreferredTarget = preferredSlot === slotIdx && !slottedCard;
               const isPulsing = pulsedSlot?.idx === slotIdx;
@@ -589,48 +688,66 @@ const DeckScreenView: React.FC<{
                   key={slotIdx}
                   type="button"
                   role="listitem"
+                  data-testid={`deck-slot-socket-${slotIdx}`}
                   aria-label={
                     slottedCard
-                      ? `Slot ${slotIdx + 1}: ${slottedCard.name}`
-                      : `Slot ${slotIdx + 1}: Empty`
+                      ? `Slot ${slotIdx + 1} (${coreLabel}): ${slottedCard.name}`
+                      : `Slot ${slotIdx + 1} (${coreLabel}): Empty`
                   }
                   onClick={() => {
                     if (slottedCard) {
-                      const cardIdx = deck.findIndex((c) => c.id === slottedCard.id);
-                      if (cardIdx >= 0) scrollToCardIndex(cardIdx);
+                      const cardIdx = displayDeck.findIndex((c) => c.id === slottedCard.id);
+                      if (cardIdx >= 0) {
+                        scrollToCardIndex(cardIdx);
+                      } else {
+                        setRoleFilter('ALL');
+                        setRarityFilter('ALL');
+                        setMinStarsFilter(0);
+                        setElementFilter('ALL');
+                      }
                     } else {
                       setPreferredSlot(slotIdx);
-                      onNotice(`Targeted empty Slot ${slotIdx + 1}`);
+                      onNotice(`Targeted empty S${slotIdx + 1} (${coreLabel})`);
                     }
                   }}
-                  className="relative h-[62px] rounded-xl flex flex-col items-center justify-between py-1.5 px-1 cursor-pointer transition-transform active:scale-95 overflow-hidden"
+                  className="relative h-[68px] rounded-xl flex flex-col items-center justify-between py-1 px-1 cursor-pointer transition-transform active:scale-95 overflow-hidden"
                   style={{
                     background: slottedCard
                       ? slottedCard.rarity === 'SHADOW'
                         ? 'linear-gradient(155deg, #2D2535 0%, #16111C 100%)'
                         : slotRole?.gradient
-                      : 'linear-gradient(160deg, #1E1726 0%, #141117 100%)',
+                      : isCoreSlot
+                        ? 'linear-gradient(160deg, #1E1726 0%, #141117 100%)'
+                        : 'linear-gradient(160deg, #23192D 0%, #141117 100%)',
                     borderTop: isActiveCardInSlot
                       ? '1.5px solid #FFF6E9'
                       : isPreferredTarget
                         ? '1.5px solid #6BCBEF'
-                        : slottedCard
-                          ? `1px solid ${slotTheme?.metalTop ?? '#FFD479'}`
-                          : '1px solid rgba(255, 246, 233, 0.16)',
+                        : isPerfectFit
+                          ? '1.5px solid #FFD479'
+                          : slottedCard
+                            ? `1px solid ${slotTheme?.metalTop ?? '#FFD479'}`
+                            : isCoreSlot
+                              ? '1px solid rgba(255, 246, 233, 0.16)'
+                              : '1px solid rgba(192, 132, 252, 0.34)',
                     borderLeft: isActiveCardInSlot
                       ? '1.5px solid #FFF6E9'
                       : isPreferredTarget
                         ? '1.5px solid #6BCBEF'
-                        : slottedCard
-                          ? `1px solid ${slotTheme?.accentHex ?? '#F5B94A'}`
-                          : '1px solid rgba(184, 169, 201, 0.14)',
+                        : isPerfectFit
+                          ? '1.5px solid #FFD479'
+                          : slottedCard
+                            ? `1px solid ${slotTheme?.accentHex ?? '#F5B94A'}`
+                            : '1px solid rgba(184, 169, 201, 0.14)',
                     borderRight: '1px solid rgba(10, 8, 14, 0.85)',
                     borderBottom: '1.5px solid rgba(10, 8, 14, 0.94)',
-                    boxShadow: slottedCard
-                      ? isActiveCardInSlot
-                        ? 'inset 0 1px 0 rgba(255,246,233,0.45), 2px 3px 0 rgba(10, 8, 14, 0.88)'
-                        : 'inset 0 1px 0 rgba(255,246,233,0.28), 2px 3px 0 rgba(10, 8, 14, 0.8)'
-                      : 'inset 2px 2px 0 rgba(10, 8, 14, 0.9), inset -1px -1px 0 rgba(255, 246, 233, 0.08)',
+                    boxShadow: isPerfectFit
+                      ? 'inset 0 1px 0 rgba(255,212,121,0.55), 0 0 0 1px rgba(255,212,121,0.45), 2px 3px 0 rgba(10, 8, 14, 0.85)'
+                      : slottedCard
+                        ? isActiveCardInSlot
+                          ? 'inset 0 1px 0 rgba(255,246,233,0.45), 2px 3px 0 rgba(10, 8, 14, 0.88)'
+                          : 'inset 0 1px 0 rgba(255,246,233,0.28), 2px 3px 0 rgba(10, 8, 14, 0.8)'
+                        : 'inset 2px 2px 0 rgba(10, 8, 14, 0.9), inset -1px -1px 0 rgba(255, 246, 233, 0.08)',
                   }}
                 >
                   <span
@@ -645,41 +762,180 @@ const DeckScreenView: React.FC<{
                     <span
                       key={pulsedSlot?.tick}
                       aria-hidden="true"
-                      className="animate-slot-flash pointer-events-none absolute inset-0 rounded-xl border-2 border-[#FFF6E9] bg-[#3DDC97]/35"
+                      className="animate-slot-flash pointer-events-none absolute inset-0 rounded-xl border-2 border-[#FFF6E9] bg-[#FFD479]/35"
                     />
                   )}
 
                   {slottedCard ? (
                     <>
                       <div className="relative z-10 w-full flex items-center justify-between px-0.5 leading-none">
-                        <span className="text-[7px] font-black uppercase text-[#FFF6E9]/85">
-                          {slottedCard.rarity === 'SHADOW' ? 'SHD' : `S${slotIdx + 1}`}
+                        <span className={`text-[6.8px] font-black uppercase ${isPerfectFit ? 'text-[#FFD479]' : 'text-[#FFF6E9]/85'}`}>
+                          S{slotIdx + 1}·{coreLabel}
                         </span>
-                        <span className="text-[9.5px] font-black text-[#FFF6E9] tabular-nums">
+                        <span className="text-[9px] font-black text-[#FFF6E9] tabular-nums">
                           {slottedCard.atk}
                         </span>
                       </div>
-                      <CardMiniCrestSvg
-                        name={slottedCard.artSourceName ?? slottedCard.name}
-                        special={slottedCard.special}
-                        rarity={slottedCard.rarity}
-                        className="relative z-10 w-[20px] h-[20px] shrink-0"
-                      />
-                      <span className="relative z-10 text-[7.5px] font-extrabold text-[#FFF6E9]/95 truncate max-w-full leading-none">
-                        {slottedCard.name.split(' ')[0]}
+                      {isCoreSlot ? (
+                        <CardMiniCrestSvg
+                          name={slottedCard.artSourceName ?? slottedCard.name}
+                          special={slottedCard.special}
+                          rarity={slottedCard.rarity}
+                          className="relative z-10 w-[20px] h-[20px] shrink-0"
+                        />
+                      ) : (
+                        <div className="relative z-10 w-[24px] h-[24px] flex items-center justify-center">
+                          <span aria-hidden="true" className="absolute inset-[2px] rotate-45 rounded-[4px] border border-[#C084FC]/70 bg-[#141117]/75" />
+                          <CardMiniCrestSvg
+                            name={slottedCard.artSourceName ?? slottedCard.name}
+                            special={slottedCard.special}
+                            rarity={slottedCard.rarity}
+                            className="relative z-10 w-[16px] h-[16px] shrink-0"
+                          />
+                        </div>
+                      )}
+                      <span className="relative z-10 text-[7.2px] font-extrabold text-[#FFF6E9]/95 truncate max-w-full leading-none">
+                        {isPerfectFit ? `★ ${slottedCard.name.split(' ')[0]}` : slottedCard.name.split(' ')[0]}
                       </span>
                     </>
                   ) : (
                     <>
-                      <span className="mt-1 text-base font-black text-[#B8A9C9]/55 leading-none">+</span>
-                      <span className="text-[7px] font-bold text-[#B8A9C9]/55 uppercase leading-none">
-                        S{slotIdx + 1}
+                      <span className="relative z-10 text-[6.8px] font-black text-[#B8A9C9]/80 uppercase leading-none">
+                        S{slotIdx + 1}·{coreLabel}
+                      </span>
+                      {isCoreSlot ? (
+                        <span className="relative z-10 text-base font-black text-[#B8A9C9]/55 leading-none">+</span>
+                      ) : (
+                        <div className="relative z-10 w-6 h-6 flex items-center justify-center">
+                          <span aria-hidden="true" className="absolute inset-0.5 rotate-45 rounded-[4px] border border-[#C084FC]/50 bg-[#141117]/75" />
+                          <span className="relative z-10 text-xs font-black text-[#E9D5FF]/75 leading-none">+</span>
+                        </div>
+                      )}
+                      <span className="relative z-10 text-[6.5px] font-bold text-[#B8A9C9]/65 uppercase leading-none">
+                        {isCoreSlot ? (slotIdx === 0 ? 'Warrior' : slotIdx === 1 ? 'Sentinel' : 'Mage') : 'Flex'}
                       </span>
                     </>
                   )}
                 </button>
               );
             })}
+          </div>
+        </section>
+
+        {/* FILTER & SORT CONTROLS */}
+        <section aria-label="Deck Filters and Sort" className="shrink-0 flex flex-col gap-1">
+          <div className="flex items-center gap-1 overflow-x-auto scrollbar-none py-0.5">
+            {(['ALL', 'WARRIOR', 'SENTINEL', 'MAGE', 'SHADOW', 'DAMAGED'] as const).map((rf) => (
+              <button
+                key={rf}
+                type="button"
+                data-testid={`deck-filter-role-${rf.toLowerCase()}`}
+                onClick={() => {
+                  setRoleFilter(rf);
+                  setActiveIndex(0);
+                }}
+                className={`shrink-0 px-2.5 py-1 rounded-full text-[8.5px] font-black uppercase tracking-wider cursor-pointer ${
+                  roleFilter === rf
+                    ? 'bg-[#FFD479] text-[#1A1104]'
+                    : 'bg-[#1D1625] text-[#B8A9C9] border border-[#FFF6E9]/14'
+                }`}
+              >
+                {rf}
+              </button>
+            ))}
+            {(['ALL', 'LEGENDARY', 'MYTHIC', 'EPIC', 'RARE', 'COMMON'] as const).map((rar) =>
+              rar === 'ALL' ? null : (
+                <button
+                  key={rar}
+                  type="button"
+                  onClick={() => {
+                    setRarityFilter((prev) => (prev === rar ? 'ALL' : rar));
+                    setActiveIndex(0);
+                  }}
+                  className={`shrink-0 px-2 py-1 rounded-full text-[8.5px] font-black uppercase cursor-pointer ${
+                    rarityFilter === rar
+                      ? 'bg-[#C084FC] text-[#141117]'
+                      : 'bg-[#1D1625] text-[#B8A9C9] border border-[#FFF6E9]/14'
+                  }`}
+                >
+                  {rar}
+                </button>
+              ),
+            )}
+            {([3, 4, 5] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => {
+                  setMinStarsFilter((prev) => (prev === st ? 0 : st));
+                  setActiveIndex(0);
+                }}
+                className={`shrink-0 px-2 py-1 rounded-full text-[8.5px] font-black uppercase cursor-pointer ${
+                  minStarsFilter === st
+                    ? 'bg-[#3DDC97] text-[#0E1E16]'
+                    : 'bg-[#1D1625] text-[#B8A9C9] border border-[#FFF6E9]/14'
+                }`}
+              >
+                {st}★+
+              </button>
+            ))}
+            {CARD_ELEMENTS.map((el) => (
+              <button
+                key={el}
+                type="button"
+                onClick={() => {
+                  setElementFilter((prev) => (prev === el ? 'ALL' : el));
+                  setActiveIndex(0);
+                }}
+                className={`shrink-0 px-2 py-1 rounded-full text-[8.5px] font-black uppercase cursor-pointer ${
+                  elementFilter === el
+                    ? 'bg-[#6BCBEF] text-[#0D1E2B]'
+                    : 'bg-[#1D1625] text-[#B8A9C9] border border-[#FFF6E9]/14'
+                }`}
+              >
+                {el}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
+              <span className="text-[8px] font-black uppercase text-[#B8A9C9]/70 shrink-0 mr-0.5">Sort:</span>
+              {(['NEWEST', 'ATK', 'DEF', 'HP', 'STARS', 'MASTERY', 'NAME'] as const).map((sb) => (
+                <button
+                  key={sb}
+                  type="button"
+                  data-testid={`deck-sort-${sb.toLowerCase()}`}
+                  onClick={() => {
+                    setSortBy(sb);
+                    setActiveIndex(0);
+                  }}
+                  className={`shrink-0 px-2 py-0.5 rounded-full text-[8px] font-black uppercase cursor-pointer ${
+                    sortBy === sb
+                      ? 'bg-[#3DDC97]/25 text-[#3DDC97] border border-[#3DDC97]/65'
+                      : 'bg-[#16111C] text-[#B8A9C9] border border-[#FFF6E9]/12'
+                  }`}
+                >
+                  {sb}
+                </button>
+              ))}
+            </div>
+            {(roleFilter !== 'ALL' || rarityFilter !== 'ALL' || minStarsFilter !== 0 || elementFilter !== 'ALL') && (
+              <button
+                type="button"
+                data-testid="deck-reset-filters-btn"
+                onClick={() => {
+                  setRoleFilter('ALL');
+                  setRarityFilter('ALL');
+                  setMinStarsFilter(0);
+                  setElementFilter('ALL');
+                  setActiveIndex(0);
+                }}
+                className="shrink-0 text-[8.5px] font-black text-[#FF8FA3] uppercase cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
           </div>
         </section>
 
@@ -721,60 +977,120 @@ const DeckScreenView: React.FC<{
           >
             <div aria-hidden="true" className="shrink-0 w-[calc(50%-98px)]" />
 
-            {deck.map((card, idx) => {
-              const offset = idx - safeIndex;
-              const isCenter = offset === 0;
-              const cardEquipped = slots.includes(card.id);
-
-              const transformStr = isCenter
-                ? 'scale(1.08) translate3d(0, -10px, 0) rotate(0deg)'
-                : offset < 0
-                  ? 'scale(0.84) translate3d(10px, 6px, 0) rotate(-7deg)'
-                  : 'scale(0.84) translate3d(-10px, 6px, 0) rotate(7deg)';
-
-              const opacityClass = isCenter ? 'opacity-100 z-20' : Math.abs(offset) === 1 ? 'opacity-72 z-10' : 'opacity-45 z-0';
-
-              return (
-                <div
-                  key={card.id}
-                  ref={(el) => {
-                    cardItemRefs.current[idx] = el;
+            {displayDeck.length === 0 ? (
+              <div className="w-[220px] mx-auto rounded-2xl p-4 bg-[#1A1420]/90 border border-[#FFF6E9]/18 flex flex-col items-center gap-2 text-center">
+                <p className="text-xs font-black text-[#FFF6E9]">No cards match filters</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoleFilter('ALL');
+                    setRarityFilter('ALL');
+                    setMinStarsFilter(0);
+                    setElementFilter('ALL');
+                    setActiveIndex(0);
                   }}
-                  data-testid={`carousel-card-${card.id}`}
-                  data-active={isCenter ? 'true' : 'false'}
-                  onClick={() => handleCardTapInteraction(card.id, idx, 'carousel')}
-                  onPointerDown={(e) => handleCardPointerDown(card.id, e)}
-                  onPointerMove={handleCardPointerMove}
-                  onPointerUp={handleCardPointerEnd}
-                  onPointerLeave={handleCardPointerEnd}
-                  onPointerCancel={handleCardPointerEnd}
-                  className={`relative shrink-0 w-[196px] mx-1.5 snap-center flex items-center justify-center transition-[transform,opacity] duration-200 ease-out cursor-pointer ${opacityClass}`}
-                  style={{ transform: transformStr }}
+                  className="px-3 py-1.5 rounded-full bg-[#FFD479] text-[10px] font-black text-[#1A1104] uppercase cursor-pointer"
                 >
-                  {isCenter && isTearingActive && nextCardAfterTear ? (
-                    <TornPaperRip
-                      direction="left-to-right"
-                      tone="cream"
-                      roughness={72}
-                      durationMs={820}
-                      onComplete={async () => {
-                        try {
-                          const res = await updateServerDeckSlot({
-                            action: 'sacrifice',
-                            cardId: card.id,
-                            currentPlayer: player,
-                          });
-                          setTearingCardId(null);
-                          setPlayer(res.player);
-                          onNotice(
-                            `Sacrificed ${res.sacrificedName ?? card.name} · +${res.coresGained ?? 25} Cores`,
-                          );
-                        } catch (err) {
-                          setTearingCardId(null);
-                          onNotice(err instanceof Error ? err.message : 'Cannot sacrifice card.');
+                  Reset Filters
+                </button>
+              </div>
+            ) : (
+              displayDeck.map((card, idx) => {
+                const offset = idx - safeIndex;
+                const isCenter = offset === 0;
+                const cardEquipped = slots.includes(card.id);
+
+                const transformStr = isCenter
+                  ? 'scale(1.08) translate3d(0, -10px, 0) rotate(0deg)'
+                  : offset < 0
+                    ? 'scale(0.84) translate3d(10px, 6px, 0) rotate(-7deg)'
+                    : 'scale(0.84) translate3d(-10px, 6px, 0) rotate(7deg)';
+
+                const opacityClass = isCenter ? 'opacity-100 z-20' : Math.abs(offset) === 1 ? 'opacity-72 z-10' : 'opacity-45 z-0';
+
+                return (
+                  <div
+                    key={card.id}
+                    ref={(el) => {
+                      cardItemRefs.current[idx] = el;
+                    }}
+                    data-testid={`carousel-card-${card.id}`}
+                    data-active={isCenter ? 'true' : 'false'}
+                    onClick={() => handleCardTapInteraction(card.id, idx, 'carousel')}
+                    onPointerDown={(e) => handleCardPointerDown(card.id, e)}
+                    onPointerMove={handleCardPointerMove}
+                    onPointerUp={handleCardPointerEnd}
+                    onPointerLeave={handleCardPointerEnd}
+                    onPointerCancel={handleCardPointerEnd}
+                    className={`relative shrink-0 w-[196px] mx-1.5 snap-center flex items-center justify-center transition-[transform,opacity] duration-200 ease-out cursor-pointer ${opacityClass}`}
+                    style={{ transform: transformStr }}
+                  >
+                    {isCenter && isTearingActive && nextCardAfterTear ? (
+                      <TornPaperRip
+                        direction="left-to-right"
+                        tone="cream"
+                        roughness={72}
+                        durationMs={820}
+                        onComplete={async () => {
+                          try {
+                            const res = await updateServerDeckSlot({
+                              action: 'sacrifice',
+                              cardId: card.id,
+                              currentPlayer: player,
+                            });
+                            setTearingCardId(null);
+                            setPlayer(res.player);
+                            onNotice(
+                              `Sacrificed ${res.sacrificedName ?? card.name} · +${res.coresGained ?? 25} Cores`,
+                            );
+                          } catch (err) {
+                            setTearingCardId(null);
+                            onNotice(err instanceof Error ? err.message : 'Cannot sacrifice card.');
+                          }
+                        }}
+                        fromSlot={
+                          <RpgCard
+                            cardId={card.id}
+                            name={card.name}
+                            rarity={card.rarity}
+                            atk={card.atk}
+                            def={card.def}
+                            hp={getCardCurrentHp(card)}
+                            maxHp={getCardMaxHp(card)}
+                            special={card.special}
+                            element={getCardElement(card)}
+                            penaltyTag={card.penaltyTag}
+                            mythicPenalty={card.mythicPenalty}
+                            upgradeLevel={card.upgradeLevel}
+                            starTier={card.starTier}
+                            artSourceName={card.artSourceName}
+                            artMotifKey={card.artMotifKey}
+                            size="carousel"
+                          />
                         }
-                      }}
-                      fromSlot={
+                        toSlot={
+                          <RpgCard
+                            cardId={nextCardAfterTear.id}
+                            name={nextCardAfterTear.name}
+                            rarity={nextCardAfterTear.rarity}
+                            atk={nextCardAfterTear.atk}
+                            def={nextCardAfterTear.def}
+                            hp={getCardCurrentHp(nextCardAfterTear)}
+                            maxHp={getCardMaxHp(nextCardAfterTear)}
+                            special={nextCardAfterTear.special}
+                            element={getCardElement(nextCardAfterTear)}
+                            penaltyTag={nextCardAfterTear.penaltyTag}
+                            mythicPenalty={nextCardAfterTear.mythicPenalty}
+                            upgradeLevel={nextCardAfterTear.upgradeLevel}
+                            starTier={nextCardAfterTear.starTier}
+                            artSourceName={nextCardAfterTear.artSourceName}
+                            artMotifKey={nextCardAfterTear.artMotifKey}
+                            size="carousel"
+                          />
+                        }
+                      />
+                    ) : (
+                      <div className={`relative ${pulsedUpgradeCardId === card.id ? 'animate-upgrade-pulse' : ''}`}>
                         <RpgCard
                           cardId={card.id}
                           name={card.name}
@@ -784,85 +1100,47 @@ const DeckScreenView: React.FC<{
                           hp={getCardCurrentHp(card)}
                           maxHp={getCardMaxHp(card)}
                           special={card.special}
+                          element={getCardElement(card)}
                           penaltyTag={card.penaltyTag}
                           mythicPenalty={card.mythicPenalty}
                           upgradeLevel={card.upgradeLevel}
                           starTier={card.starTier}
                           artSourceName={card.artSourceName}
                           artMotifKey={card.artMotifKey}
+                          serialNumber={card.serialNumber}
+                          existingCount={card.existingCount}
+                          maxSupply={card.maxSupply}
+                          selected={isCenter}
+                          suppressHalo={!isCenter}
+                          livingCardArt={isCenter && Boolean(player.livingCardArt)}
+                          animationsPaused={!isCenter}
+                          showLivingBadge={isCenter && !player.livingCardArt}
                           size="carousel"
                         />
-                      }
-                      toSlot={
-                        <RpgCard
-                          cardId={nextCardAfterTear.id}
-                          name={nextCardAfterTear.name}
-                          rarity={nextCardAfterTear.rarity}
-                          atk={nextCardAfterTear.atk}
-                          def={nextCardAfterTear.def}
-                          hp={getCardCurrentHp(nextCardAfterTear)}
-                          maxHp={getCardMaxHp(nextCardAfterTear)}
-                          special={nextCardAfterTear.special}
-                          penaltyTag={nextCardAfterTear.penaltyTag}
-                          mythicPenalty={nextCardAfterTear.mythicPenalty}
-                          upgradeLevel={nextCardAfterTear.upgradeLevel}
-                          starTier={nextCardAfterTear.starTier}
-                          artSourceName={nextCardAfterTear.artSourceName}
-                          artMotifKey={nextCardAfterTear.artMotifKey}
-                          size="carousel"
-                        />
-                      }
-                    />
-                  ) : (
-                    <div className={`relative ${pulsedUpgradeCardId === card.id ? 'animate-upgrade-pulse' : ''}`}>
-                      <RpgCard
-                        cardId={card.id}
-                        name={card.name}
-                        rarity={card.rarity}
-                        atk={card.atk}
-                        def={card.def}
-                        hp={getCardCurrentHp(card)}
-                        maxHp={getCardMaxHp(card)}
-                        special={card.special}
-                        penaltyTag={card.penaltyTag}
-                        mythicPenalty={card.mythicPenalty}
-                        upgradeLevel={card.upgradeLevel}
-                        starTier={card.starTier}
-                        artSourceName={card.artSourceName}
-                        artMotifKey={card.artMotifKey}
-                        serialNumber={card.serialNumber}
-                        existingCount={card.existingCount}
-                        maxSupply={card.maxSupply}
-                        selected={isCenter}
-                        suppressHalo={!isCenter}
-                        livingCardArt={isCenter && Boolean(player.livingCardArt)}
-                        animationsPaused={!isCenter}
-                        showLivingBadge={isCenter && !player.livingCardArt}
-                        size="carousel"
-                      />
-                      {cardEquipped && (
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 z-30 w-4 h-4 rotate-45 bg-[#120A2A] border border-[#67E8F9] flex items-center justify-center"
-                        >
-                          <span className="w-1.5 h-1.5 bg-[#67E8F9]" />
-                        </span>
-                      )}
-                      {!isCenter && (
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 rounded-[14px] z-30"
-                          style={{
-                            background:
-                              'linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(11, 5, 26, 0.44) 55%, rgba(6, 3, 16, 0.56) 100%)',
-                          }}
-                        />
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                        {cardEquipped && (
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute -top-2 left-1/2 -translate-x-1/2 z-30 w-4 h-4 rotate-45 bg-[#120A2A] border border-[#67E8F9] flex items-center justify-center"
+                          >
+                            <span className="w-1.5 h-1.5 bg-[#67E8F9]" />
+                          </span>
+                        )}
+                        {!isCenter && (
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 rounded-[14px] z-30"
+                            style={{
+                              background:
+                                'linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(11, 5, 26, 0.44) 55%, rgba(6, 3, 16, 0.56) 100%)',
+                            }}
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
 
             <div aria-hidden="true" className="shrink-0 w-[calc(50%-98px)]" />
           </div>
@@ -877,7 +1155,7 @@ const DeckScreenView: React.FC<{
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <span className="text-[10px] font-extrabold uppercase" style={{ color: activeTheme.metalTop }}>
-                {activeCard.rarity} · {activeCard.special}
+                {activeCard.rarity} · {activeCard.special} · {getCardElement(activeCard)}
               </span>
               <button
                 type="button"
@@ -948,6 +1226,29 @@ const DeckScreenView: React.FC<{
                   : ''}
             </span>
           </button>
+
+          {/* Direct S1-S5 Quick Slot Selector */}
+          <div className="grid grid-cols-5 gap-1">
+            {[0, 1, 2, 3, 4].map((sIdx) => {
+              const occupiedByThis = slots[sIdx] === activeCard.id;
+              const slotLbl = sIdx === 0 ? 'WAR' : sIdx === 1 ? 'SEN' : sIdx === 2 ? 'MAG' : 'FLX';
+              return (
+                <button
+                  key={sIdx}
+                  type="button"
+                  data-testid={`quick-assign-slot-${sIdx}`}
+                  onClick={() => void handleEquipForCard(activeCard.id, sIdx)}
+                  className={`h-7 rounded-lg text-[8.5px] font-black uppercase tracking-wider cursor-pointer transition-transform active:scale-95 ${
+                    occupiedByThis
+                      ? 'bg-[#3DDC97]/25 border border-[#3DDC97] text-[#3DDC97]'
+                      : 'bg-[#1D1625] border border-[#FFF6E9]/16 text-[#FFF6E9]/85'
+                  }`}
+                >
+                  S{sIdx + 1}·{slotLbl}
+                </button>
+              );
+            })}
+          </div>
 
           <button
             type="button"
@@ -1029,7 +1330,7 @@ const DeckScreenView: React.FC<{
           </div>
 
           <div className="flex flex-col pt-1 pb-2">
-            {deck.map((card, idx) => {
+            {displayDeck.map((card, idx) => {
               const role = getCardRole(card.special);
               const roleTheme = ROLE_BODY_THEME[role];
               const isShadow = card.rarity === 'SHADOW';
@@ -1188,10 +1489,10 @@ const DeckScreenView: React.FC<{
             <LiquidGlassOverlay tone="gold" roundedClass="rounded-[24px]" />
             <div className="relative z-10 text-center">
               <p className="text-xs font-black tracking-[0.18em] text-[#FFD479] uppercase">
-                DECK FULL (5/5) — REPLACE WHICH SLOT?
+                Replace Slot Sx?
               </p>
               <p className="mt-1 text-xs font-bold text-[#FFF6E9]">
-                Tap a slot below to replace with{' '}
+                Deck full (5/5) — choose a slot to replace with{' '}
                 {deck.find((c) => c.id === swapSlotCardId)?.name ?? 'Card'}
               </p>
             </div>
@@ -1220,9 +1521,11 @@ const DeckScreenView: React.FC<{
                           className="w-4.5 h-4.5 shrink-0"
                         />
                       )}
-                      <span className="truncate">Slot {idx + 1}: {slotted?.name ?? 'Empty'}</span>
+                      <span className="truncate">
+                        S{idx + 1} ({idx === 0 ? 'Warrior' : idx === 1 ? 'Sentinel' : idx === 2 ? 'Mage' : 'Flex'}): {slotted?.name ?? 'Empty'}
+                      </span>
                     </span>
-                    <span className="text-[10px] text-[#FFD479] uppercase">SWAP</span>
+                    <span className="text-[10px] text-[#FFD479] uppercase">Replace</span>
                   </button>
                 );
               })}
@@ -2621,6 +2924,9 @@ export const ActiveSystemWindowHost: React.FC<{
         botId={activeWindow.botId}
         opponent={activeWindow.opponent}
         matchedBattle={activeWindow.matchedBattle}
+        isPractice={activeWindow.isPractice}
+        practiceDifficulty={activeWindow.practiceDifficulty}
+        elementsEnabled
         onBase={onClose}
         onClose={() =>
           onOpenWindow({
@@ -3244,7 +3550,10 @@ export const RankUpEvolutionOverlay: React.FC<{
                 aria-hidden="true"
                 className="animate-rank-shard pointer-events-none absolute inset-0 flex items-center justify-center"
               >
-                <CardShatterShardsSvg className="w-32 h-32" />
+                <svg viewBox="0 0 120 120" fill="none" className="w-32 h-32">
+                  <circle cx="60" cy="60" r="46" stroke="#FFD479" strokeWidth="2.4" strokeOpacity="0.85" />
+                  <circle cx="60" cy="60" r="36" stroke="#FFF6E9" strokeWidth="1.4" strokeDasharray="6 6" strokeOpacity="0.72" />
+                </svg>
               </div>
               <div
                 aria-hidden="true"

@@ -1,8 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
+  ELEMENT_META,
   getCardDisplayHp,
   getCardEffectText,
+  getCardElement,
   getCardRole,
+  type CardElement,
   type CardRarity,
   type CardRole,
   type CardSpecial,
@@ -11,9 +14,25 @@ import {
 import {
   CardArchetypeArt,
   CardRarityGem,
-  CardShatterShardsSvg,
-  WoundedCracksSvg,
+  CardTearApartDestroyFx,
+  CardTearDamageSvg,
 } from '../icons';
+
+const MemoCardGrainSvg: React.FC<{ className?: string }> = React.memo(({ className = 'pointer-events-none absolute inset-0 w-full h-full z-[5]' }) => {
+  const uid = useId().replace(/:/g, '');
+  return (
+    <svg viewBox="0 0 100 144" preserveAspectRatio="none" fill="none" aria-hidden="true" className={className}>
+      <defs>
+        <pattern id={`cardPaperGrain-${uid}`} width="10" height="10" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="3" r="0.55" fill="#FFF6E9" fillOpacity="0.06" />
+          <circle cx="7" cy="7.5" r="0.45" fill="#141117" fillOpacity="0.14" />
+          <path d="M0 9H10" stroke="#FFF6E9" strokeOpacity="0.028" strokeWidth="0.5" />
+        </pattern>
+      </defs>
+      <rect width="100" height="144" fill={`url(#cardPaperGrain-${uid})`} />
+    </svg>
+  );
+});
 
 export interface RpgCardProps {
   cardId?: string;
@@ -24,6 +43,7 @@ export interface RpgCardProps {
   hp?: number;
   maxHp?: number;
   special: CardSpecial;
+  element?: CardElement;
   penaltyTag?: string;
   mythicPenalty?: string;
   upgradeLevel?: number;
@@ -277,6 +297,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   hp,
   maxHp,
   special,
+  element,
   penaltyTag,
   mythicPenalty,
   upgradeLevel = 0,
@@ -305,6 +326,13 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const effectivePenaltyTag = penaltyTag ?? (isShadow ? 'FROZEN -20%' : undefined);
 
   const role = getCardRole(special);
+  const resolvedElement = getCardElement({
+    id: cardId ?? name,
+    name,
+    special,
+    element,
+  });
+  const elementMeta = ELEMENT_META[resolvedElement];
   const roleStyle = ROLE_BODY_THEME[role];
   const microTag = getMicroSpecialTag(special);
   const effectText = effectSummary?.trim() ? effectSummary : getCardEffectText(special, rarity, mythicPenalty);
@@ -316,7 +344,15 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const displayHp = Math.max(0, Math.min(effectiveMaxHp, Math.round(rawDisplayHp)));
   const hpPct = Math.max(0, Math.min(1, displayHp / Math.max(1, effectiveMaxHp)));
   const hpPctInt = Math.round(hpPct * 100);
-  const showCracks = !drained && displayHp > 0 && hpPctInt <= 75;
+  const tearTier: 'nick' | 'frayed' | 'critical' | null =
+    !drained && displayHp > 0 && hpPctInt <= 75
+      ? hpPctInt <= 25
+        ? 'critical'
+        : hpPctInt <= 50
+          ? 'frayed'
+          : 'nick'
+      : null;
+  const showTears = tearTier !== null;
   const isLowHp = !drained && displayHp > 0 && hpPctInt <= 30;
   const isWounded = (!drained && displayHp > 0 && hpPctInt <= 50) || (displayHp > 0 && displayHp <= 3);
   const isShattered = drained || displayHp <= 0;
@@ -400,16 +436,16 @@ export const RpgCard: React.FC<RpgCardProps> = ({
 
   const selectedStateClass = isHand6
     ? selected
-      ? '-translate-y-[12px] scale-[1.06] z-30'
-      : 'opacity-98 hover:opacity-100 hover:-translate-y-[3px]'
+      ? '-translate-y-[8px] scale-[1.05] z-30'
+      : 'opacity-98 hover:opacity-100 hover:-translate-y-[4px]'
     : isHand
       ? selected
-        ? '-translate-y-[14px] scale-[1.06] z-30'
+        ? '-translate-y-[8px] scale-[1.05] z-30'
         : 'opacity-98 hover:opacity-100 hover:-translate-y-[4px]'
       : isCarousel
         ? selected
-          ? '-translate-y-[3px]'
-          : 'hover:-translate-y-[2px]'
+          ? '-translate-y-[6px]'
+          : 'hover:-translate-y-[3px]'
         : '';
 
   const showHalo =
@@ -480,7 +516,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
           ? 'linear-gradient(180deg, rgba(78,12,32,0.56) 0%, rgba(242,107,122,0.32) 100%)'
           : roleStyle.headerBg;
 
-  const roundedClass = isLarge || isPack ? 'rounded-[18px]' : isClash ? 'rounded-[14px]' : 'rounded-[12px]';
+  const roundedClass = isLarge || isPack ? 'rounded-[18px]' : 'rounded-[16px]';
 
   const topRimColor = isWounded
     ? 'rgba(255, 143, 163, 0.92)'
@@ -549,6 +585,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
 
   const reducedMotionRef = useRef(false);
   const [tapReact, setTapReact] = useState(false);
+  const [tapSweepKey, setTapSweepKey] = useState<number | null>(null);
 
   useEffect(() => {
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
@@ -557,20 +594,26 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   }, []);
 
   const handleCardTap = () => {
-    if (!livingCardArt || animationsPaused || reducedMotionRef.current) return;
-    setTapReact(false);
-    requestAnimationFrame(() => {
-      setTapReact(true);
-      window.setTimeout(() => setTapReact(false), 480);
-    });
+    if (animationsPaused || reducedMotionRef.current) return;
+    setTapSweepKey(Date.now());
+    window.setTimeout(() => setTapSweepKey(null), 360);
+    if (livingCardArt) {
+      setTapReact(false);
+      requestAnimationFrame(() => {
+        setTapReact(true);
+        window.setTimeout(() => setTapReact(false), 480);
+      });
+    }
   };
 
   const lcaActive = livingCardArt && !animationsPaused;
+  const criticalTiltClass =
+    tearTier === 'critical' && (isSlot || isClash || isHand || isHand6) ? 'rotate-[1.5deg]' : '';
 
   return (
     <div
-      onClick={livingCardArt ? handleCardTap : undefined}
-      className={`relative ${outerSizeClass} transition-transform duration-150 ${selectedStateClass} ${
+      onClick={handleCardTap}
+      className={`relative ${outerSizeClass} transition-transform duration-150 ${selectedStateClass} ${criticalTiltClass} ${
         isShattered ? 'grayscale opacity-75' : ''
       } ${livingState === 'hit' ? 'animate-card-hit-shake' : ''} ${
         animationsPaused ? 'lca-paused' : ''
@@ -636,13 +679,14 @@ export const RpgCard: React.FC<RpgCardProps> = ({
               'inset 1px 1px 0 rgba(255, 246, 233, 0.36), inset -1px -1.5px 0 rgba(107, 203, 239, 0.22)',
           }}
         >
-          {/* Layer 5 & 6: Curved Upper Glass Gloss + Micro-Grain + Diagonal Rim Shimmer + Corner Specular Glints */}
+          {/* Layer 5 & 6: Static Memoized Paper Micro-Grain + Diagonal Surface Gloss + 350ms Tap Sheen Sweep */}
+          <MemoCardGrainSvg className={`pointer-events-none absolute inset-0 w-full h-full z-[5] ${roundedClass}`} />
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute inset-0 z-[5] ${roundedClass}`}
             style={{
               backgroundImage:
-                'repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0px, rgba(255, 255, 255, 0.025) 1px, transparent 1px, transparent 4px), linear-gradient(148deg, rgba(255, 246, 233, 0.14) 0%, rgba(255, 246, 233, 0.03) 34%, rgba(2, 1, 8, 0.34) 100%)',
+                'linear-gradient(148deg, rgba(255, 246, 233, 0.14) 0%, rgba(255, 246, 233, 0.03) 34%, rgba(2, 1, 8, 0.32) 100%)',
             }}
           />
           <span
@@ -660,6 +704,17 @@ export const RpgCard: React.FC<RpgCardProps> = ({
               style={{
                 background:
                   'linear-gradient(108deg, transparent 15%, rgba(255, 246, 233, 0.20) 50%, transparent 85%)',
+              }}
+            />
+          )}
+          {tapSweepKey && (
+            <span
+              key={tapSweepKey}
+              aria-hidden="true"
+              className="animate-card-tap-sweep pointer-events-none absolute inset-y-0 -left-1/3 w-[44%] z-[9]"
+              style={{
+                background:
+                  'linear-gradient(108deg, transparent 10%, rgba(255, 246, 233, 0.32) 50%, transparent 90%)',
               }}
             />
           )}
@@ -683,26 +738,26 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             </svg>
           )}
 
-          {/* Progressive Realistic Card Cracks Overlay (75% hairline, 50% branching, 25% jagged ember) */}
-          {showCracks && (
+          {/* Progressive Realistic Paper Tear Damage Overlay (51-75% nick, 26-50% frayed, 1-25% critical) */}
+          {showTears && (
             <div
               aria-hidden="true"
-              data-testid="wounded-cracks"
-              data-crack-tier={hpPctInt <= 25 ? 'critical' : hpPctInt <= 50 ? 'moderate' : 'hairline'}
+              data-testid="card-tear-damage"
+              data-tear-tier={tearTier ?? undefined}
               className="pointer-events-none absolute inset-0 z-25"
             >
-              <WoundedCracksSvg hpPct={hpPctInt} className="w-full h-full" />
+              <CardTearDamageSvg hpPct={hpPctInt} className="w-full h-full" />
             </div>
           )}
 
-          {/* Shatter Shard-Burst Polygon FX when Card HP hits 0 */}
+          {/* Lightweight Tear-Apart Destruction FX when Card HP hits 0 (500ms ragged strips) */}
           {isShattered && (
             <div
               aria-hidden="true"
-              data-testid="card-shatter-fx"
-              className="animate-shatter-burst pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
+              data-testid="card-tear-apart-fx"
+              className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
             >
-              <CardShatterShardsSvg className="w-full h-full" />
+              <CardTearApartDestroyFx className="w-full h-full" />
             </div>
           )}
 
@@ -1085,25 +1140,48 @@ export const RpgCard: React.FC<RpgCardProps> = ({
               }}
             >
               <div className="flex items-center justify-between gap-1 shrink-0">
-                <span
-                  className={`inline-block font-black uppercase tracking-wider rounded-[3px] leading-none ${
-                    isSlot
-                      ? 'px-1 py-[1px] text-[4.4px]'
-                      : isCompact
-                        ? 'px-1 py-[1.5px] text-[5px]'
-                        : isClash
-                          ? 'px-1.5 py-[2px] text-[6.3px]'
-                          : isPack
-                            ? 'px-1.5 py-[2.5px] text-[6.8px]'
-                            : 'px-2 py-[3px] text-[8.2px]'
-                  }`}
-                  style={{
-                    backgroundColor: isShadow ? '#E4E4E7' : roleStyle.badgeBg,
-                    color: isShadow ? '#09090B' : roleStyle.badgeText,
-                  }}
-                >
-                  {microTag}
-                </span>
+                <div className="flex items-center gap-1 min-w-0">
+                  <span
+                    className={`inline-block font-black uppercase tracking-wider rounded-[3px] leading-none ${
+                      isSlot
+                        ? 'px-1 py-[1px] text-[4.4px]'
+                        : isCompact
+                          ? 'px-1 py-[1.5px] text-[5px]'
+                          : isClash
+                            ? 'px-1.5 py-[2px] text-[6.3px]'
+                            : isPack
+                              ? 'px-1.5 py-[2.5px] text-[6.8px]'
+                              : 'px-2 py-[3px] text-[8.2px]'
+                    }`}
+                    style={{
+                      backgroundColor: isShadow ? '#E4E4E7' : roleStyle.badgeBg,
+                      color: isShadow ? '#09090B' : roleStyle.badgeText,
+                    }}
+                  >
+                    {microTag}
+                  </span>
+                  {!isSlot && (
+                    <span
+                      data-testid="card-element-pill"
+                      className={`inline-flex items-center font-black uppercase tracking-wide rounded-full leading-none shrink-0 ${
+                        isCompact
+                          ? 'px-1 py-[1px] text-[4.3px]'
+                          : isClash
+                            ? 'px-1.5 py-[1.5px] text-[5.4px]'
+                            : isPack
+                              ? 'px-1.5 py-[2px] text-[6px]'
+                              : 'px-2 py-[2px] text-[6.8px]'
+                      }`}
+                      style={{
+                        backgroundColor: elementMeta.bg,
+                        color: elementMeta.color,
+                        border: `1px solid ${elementMeta.border}`,
+                      }}
+                    >
+                      {elementMeta.label}
+                    </span>
+                  )}
+                </div>
 
                 <div className="flex items-center gap-1">
                   {!isShadow && clampedUpgrade > 0 && !isSlot && (

@@ -37,51 +37,60 @@ export function createWsConnectHandler({
 
     if (token) {
       const check = verifySessionToken(token);
-      if (!check.ok) {
-        return { statusCode: 401, body: JSON.stringify({ error: check.reason }) };
+      const botToken = getTelegramBotToken();
+      if (check.ok && (!botToken || !check.payload.isPreview)) {
+        await wsRepo.putConnection({
+          connectionId,
+          telegramId: check.payload.tgId,
+          playerId: check.payload.sub,
+          battleId,
+          role: 'PLAYER',
+        });
+        return { statusCode: 200, body: 'OK' };
       }
-      await wsRepo.putConnection({
-        connectionId,
-        telegramId: check.payload.tgId,
-        playerId: check.payload.sub,
-        battleId,
-        role: 'PLAYER',
-      });
-      return { statusCode: 200, body: 'OK' };
     }
 
-    const botToken = getTelegramBotToken();
-    if (!botToken) {
-      return { statusCode: 503, body: JSON.stringify({ error: 'Telegram bot token not configured.' }) };
-    }
-    const verified = validateTelegramInitData(initData, botToken);
-    if (!verified.ok) {
-      return { statusCode: 401, body: JSON.stringify({ error: verified.reason }) };
+    if (initData) {
+      const botToken = getTelegramBotToken();
+      if (botToken) {
+        const verified = validateTelegramInitData(initData, botToken);
+        if (verified.ok) {
+          const player = await store.runTransaction((db) => {
+            hydrateDbDefaults(db);
+            return createInitialPlayerInDb(db, {
+              telegramId: verified.data.telegramId,
+              username: verified.data.username,
+              avatarUrl: verified.data.photoUrl ?? null,
+              ip: event?.requestContext?.identity?.sourceIp || 'ws',
+              deviceFingerprint: 'ws-api-gateway',
+              accountAgeDaysEstimate: verified.data.accountAgeDaysEstimate,
+            });
+          });
+
+          if (player.banned) {
+            return { statusCode: 403, body: JSON.stringify({ error: 'Account is banned.' }) };
+          }
+
+          await wsRepo.putConnection({
+            connectionId,
+            telegramId: player.telegram_id,
+            playerId: player.player_id,
+            battleId,
+            role: 'PLAYER',
+          });
+          return { statusCode: 200, body: 'OK' };
+        }
+      }
     }
 
-    const player = await store.runTransaction((db) => {
-      hydrateDbDefaults(db);
-      return createInitialPlayerInDb(db, {
-        telegramId: verified.data.telegramId,
-        username: verified.data.username,
-        avatarUrl: verified.data.photoUrl ?? null,
-        ip: event?.requestContext?.identity?.sourceIp || 'ws',
-        deviceFingerprint: 'ws-api-gateway',
-        accountAgeDaysEstimate: verified.data.accountAgeDaysEstimate,
-      });
-    });
-
-    if (player.banned) {
-      return { statusCode: 403, body: JSON.stringify({ error: 'Account is banned.' }) };
-    }
-
+    // Store connectionId as PENDING so client can authenticate via first { type: 'auth', initData } frame
     await wsRepo.putConnection({
       connectionId,
-      telegramId: player.telegram_id,
-      playerId: player.player_id,
+      telegramId: null,
+      playerId: null,
       battleId,
-      role: 'PLAYER',
-    });
+      role: 'PENDING',
+    }).catch(() => {});
 
     return { statusCode: 200, body: 'OK' };
   };

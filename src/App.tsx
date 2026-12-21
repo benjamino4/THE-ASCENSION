@@ -1045,15 +1045,33 @@ export default function App() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  data-testid="home-play-arena-btn"
-                  onClick={() => navigateToWindow({ type: 'arena', mode: '1v1' })}
-                  className="relative z-10 shrink-0 apple-cta-green apple-cta-sheen w-full min-h-[44px] h-11 rounded-full flex items-center justify-center gap-2.5 text-[15px] font-extrabold tracking-wide cursor-pointer"
-                >
-                  <ArenaDuelEmblem className="w-5.5 h-5.5 shrink-0" />
-                  <span>Play Ranked Arena</span>
-                </button>
+                <div className="relative z-10 shrink-0 flex items-center gap-2 w-full">
+                  <button
+                    type="button"
+                    data-testid="home-play-arena-btn"
+                    onClick={() => navigateToWindow({ type: 'arena', mode: '1v1' })}
+                    className="apple-cta-green apple-cta-sheen flex-1 min-h-[44px] h-11 rounded-full flex items-center justify-center gap-2 text-[14.5px] font-extrabold tracking-wide cursor-pointer"
+                  >
+                    <ArenaDuelEmblem className="w-5 h-5 shrink-0" />
+                    <span>Play Ranked Arena</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="home-practice-arena-btn"
+                    onClick={() =>
+                      navigateToWindow({
+                        type: 'coliseum',
+                        mode: '1v1',
+                        isPractice: true,
+                        practiceDifficulty: 'PASSIVE',
+                      })
+                    }
+                    className="apple-card apple-btn-press relative overflow-hidden shrink-0 min-h-[44px] h-11 px-3.5 rounded-full flex items-center justify-center text-[12px] font-extrabold text-[#FFD479] cursor-pointer"
+                  >
+                    <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-full" />
+                    <span className="relative z-10">Practice</span>
+                  </button>
+                </div>
               </section>
 
               {/* SCENARIO + LIVING ART 2-COL EQUAL FEATURE ROW (8-Layer Liquid Glass) */}

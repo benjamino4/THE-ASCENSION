@@ -12,6 +12,7 @@ import {
   burnMultipleCardsToUpgrade,
   buildAiOpponentPoolForRank,
   buildServerSRankLeaderboard,
+  buildWsBattleSnapshotForPlayer,
   cancelServerMatchmaking,
   completeFinalTrial,
   computePlanChecksum,
@@ -34,6 +35,7 @@ import {
   persistBattleCardStates,
   pickRankMatchedBot,
   pollServerMatchmaking,
+  processWsAction,
   pushPlayerMailboxNotification,
   repairPlayerCardOnServer,
   runAnomalyScan,
@@ -53,6 +55,7 @@ import {
 } from '../shared/coreBundle.mjs';
 import { createLambdaStore } from '../shared/dynamoStore.mjs';
 import { getClientIp, getHeader, jsonResponse, parseEventBody, withErrorBoundary } from '../shared/http.mjs';
+import { WsConnectionRepository } from '../shared/wsManager.mjs';
 
 function buildDynamicOpponentPool(db) {
   const active = Object.values(db.global_cards).filter((c) => c.active);
@@ -86,12 +89,13 @@ function buildDynamicOpponentPool(db) {
   return picked.length >= 6 ? picked : undefined;
 }
 
-async function resolveCallerIdentity(event, store, autoCreate = false) {
+async function resolveCallerIdentity(event, store, autoCreate = false, bodyInitData = null) {
   const botToken = getTelegramBotToken();
+  const qsInitData = typeof event?.queryStringParameters?.initData === 'string' ? event.queryStringParameters.initData.trim() : null;
   const rawInitData = getHeader(event, 'x-telegram-init-data') || (() => {
     const auth = getHeader(event, 'authorization');
     return auth && auth.startsWith('tma ') ? auth.slice(4).trim() : null;
-  })();
+  })() || (typeof bodyInitData === 'string' && bodyInitData.trim() ? bodyInitData.trim() : null) || qsInitData;
   const authHeader = getHeader(event, 'authorization');
   const bearer = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
   const ip = getClientIp(event);
@@ -179,13 +183,100 @@ function applyLedgerSyncedPlayer(db, player, nextState, reason, battleId) {
   upsertPlayerLeaderboardEntry(db, player);
 }
 
-export function createBattleEngineHandler(store = createLambdaStore()) {
+export function createBattleEngineHandler(store = createLambdaStore(), wsRepo = new WsConnectionRepository()) {
   return withErrorBoundary('battle-engine', async (event) => {
+    const rawPath = String(event?.rawPath || event?.path || event?.requestContext?.http?.path || '');
+    const httpMethod = String(event?.requestContext?.http?.method || event?.httpMethod || 'POST').toUpperCase();
+
+    // Realtime REST polling fallback: GET /realtime/events
+    if (httpMethod === 'GET' || rawPath.endsWith('/realtime/events')) {
+      const auth = await resolveCallerIdentity(event, store, false);
+      if (!auth.ok) {
+        return jsonResponse(auth.status, { error: auth.error });
+      }
+      const { playerId } = auth;
+      const sinceRaw = Number(event?.queryStringParameters?.sinceVersion ?? 0);
+      const sinceVersion = Number.isFinite(sinceRaw) ? sinceRaw : 0;
+      const reqBattleId = typeof event?.queryStringParameters?.battleId === 'string'
+        ? event.queryStringParameters.battleId.trim()
+        : '';
+
+      const pollData = await store.readOnly((db) => {
+        hydrateDbDefaults(db);
+        const version = db.realtime_version ?? 0;
+        const events = (db.realtime_events ?? [])
+          .filter((ev) => {
+            if (ev.version <= sinceVersion) return false;
+            if (ev.channel === 'GLOBAL') return true;
+            if (ev.channel === 'PERSONAL') return ev.targetPlayerId === playerId;
+            if (ev.channel === 'BATTLE') return Boolean(reqBattleId && ev.battleId === reqBattleId);
+            return false;
+          })
+          .slice(-40)
+          .map((ev) => ev.event);
+
+        const activeBattle = reqBattleId && db.battles[reqBattleId]?.player_ids.includes(playerId)
+          ? db.battles[reqBattleId]
+          : Object.values(db.battles).find(
+              (b) => b.status !== 'FINISHED' && b.status !== 'CANCELLED' && b.player_ids.includes(playerId),
+            );
+        const snapshot = activeBattle ? buildWsBattleSnapshotForPlayer(db, activeBattle, playerId, Date.now()) : null;
+        return { version, events, snapshot, serverNowMs: Date.now() };
+      });
+      return jsonResponse(200, pollData);
+    }
+
     const parsed = parseEventBody(event);
     if (!parsed.ok) {
       return jsonResponse(400, { error: parsed.error });
     }
     const body = parsed.data;
+
+    // Realtime REST action fallback: POST /realtime/action
+    if (rawPath.endsWith('/realtime/action')) {
+      const rawKind = String(body.action ?? '').trim();
+      const kind = rawKind && rawKind !== 'sendAction' ? rawKind : String(body.type ?? '').trim();
+      if (kind === 'ping') {
+        return jsonResponse(200, {
+          type: 'pong',
+          t0: typeof body.t0 === 'number' ? body.t0 : 0,
+          serverTs: Date.now(),
+        });
+      }
+      const auth = await resolveCallerIdentity(event, store, false, body.initData ?? null);
+      if (!auth.ok) {
+        return jsonResponse(auth.status, { error: auth.error });
+      }
+      const { playerId } = auth;
+      const nowMs = Date.now();
+      const { res, version, battleSummary } = await store.runTransaction((db) => {
+        const out = processWsAction(db, playerId, body, nowMs);
+        const b = out.battleId ? db.battles?.[out.battleId] : null;
+        return { res: out, version: db.realtime_version ?? 0, battleSummary: b ? { ...b } : null };
+      });
+      if (battleSummary && typeof wsRepo.putBattleSummary === 'function') {
+        await wsRepo.putBattleSummary(battleSummary, battleSummary.deploy_state?.pvp?.countdown_ends_at ?? nowMs + 30_000, nowMs).catch(() => {});
+      }
+      const wsEndpoint = process.env.WS_API_ENDPOINT?.trim() || null;
+      if (wsEndpoint) {
+        for (const env of res.outbound) {
+          if (env.targetPlayerId !== playerId) {
+            await wsRepo.broadcastToPlayer(env.targetPlayerId, env.event, wsEndpoint).catch(() => {});
+          }
+        }
+      }
+      const events = res.outbound
+        .filter((env) => env.targetPlayerId === playerId)
+        .map((env) => env.event);
+      return jsonResponse(res.ok ? 200 : 400, {
+        ok: res.ok,
+        version,
+        events,
+        battleId: res.battleId,
+        error: res.error,
+      });
+    }
+
     const action = String(body.action || (body.battleId && body.slots ? 'end-phase' : 'simulate-unlimited'));
 
     // 1. Stateless or DB-enriched Combined Vessel Unlimited-Turn Battle Simulation
