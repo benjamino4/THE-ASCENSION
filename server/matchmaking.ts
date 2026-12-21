@@ -5,9 +5,11 @@ import {
   sanitizeDuelForClient,
 } from '../src/gameCore.ts';
 import {
+  DEFAULT_GAME_CONFIG,
   getRankOrderIndex,
   isLivingCardArtActive,
   type ArenaMode,
+  type GlobalGameConfig,
   type MatchmakingOpponentInfo,
 } from '../src/gameState.ts';
 import { computeScenarioRuleModifier } from './registry.ts';
@@ -140,6 +142,7 @@ function createMatchedPvpBattle(
   const nonce = crypto.randomBytes(8).toString('hex');
   const nowIso = new Date().toISOString();
 
+  const cfgSnapshot: GlobalGameConfig = { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) };
   db.battles[battleId] = {
     battle_id: battleId,
     mode,
@@ -148,6 +151,7 @@ function createMatchedPvpBattle(
     player_ids: [ownerPlayerId, opponentPlayerId],
     from_scenario: fromScenario,
     is_final_trial: false,
+    balance_config_snapshot: cfgSnapshot,
     deploy_state: null,
     resolved_state: null,
     duel_state: duel,
@@ -451,6 +455,7 @@ export function botFallbackServerMatchmaking(
   const nonce = crypto.randomBytes(8).toString('hex');
   const nowIso = new Date().toISOString();
 
+  const cfgSnapshot: GlobalGameConfig = { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) };
   db.battles[battleId] = {
     battle_id: battleId,
     mode,
@@ -459,6 +464,7 @@ export function botFallbackServerMatchmaking(
     player_ids: [playerId],
     from_scenario: fromScenario,
     is_final_trial: false,
+    balance_config_snapshot: cfgSnapshot,
     deploy_state: null,
     resolved_state: null,
     duel_state: duel,

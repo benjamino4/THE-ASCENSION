@@ -480,19 +480,23 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
               <p className="text-[12.5px] font-bold text-[#FFF6E9] leading-tight truncate">
                 {isPractice
                   ? 'Practice Simulation'
-                  : isFinalTrial
-                    ? 'Pantheon Trial Reward'
-                    : 'Battle Reward'}
+                  : isDraw
+                    ? 'Stalemate · Draw'
+                    : isFinalTrial
+                      ? 'Pantheon Trial Reward'
+                      : 'Battle Reward'}
               </p>
               <p className="text-[10px] font-medium text-white/65 truncate">
                 {isPractice
                   ? 'No Rewards · No Rank Change · No HP/Supply Loss'
-                  : `${duel.rpBreakdown?.upsetBonus ? 'Upset Bonus' : rankInfo.title}${(duel.rpBreakdown?.streakBonus ?? 0) > 0 ? ` · Streak +${duel.rpBreakdown?.streakBonus}` : ''}`}
+                  : isDraw
+                    ? 'No Cores Awarded · Streak Preserved'
+                    : `${duel.rpBreakdown?.upsetBonus ? 'Upset Bonus' : rankInfo.title}${(duel.rpBreakdown?.streakBonus ?? 0) > 0 ? ` · Streak +${duel.rpBreakdown?.streakBonus}` : ''}`}
               </p>
             </div>
           </div>
           <span className="relative z-10 inline-flex items-center gap-1 text-[13.5px] font-extrabold text-[#F5B94A] tabular-nums shrink-0">
-            <CoreCoinIcon className="w-4 h-4" /> +{isPractice ? 0 : animCores}
+            <CoreCoinIcon className="w-4 h-4" /> +{isPractice || isDraw ? 0 : animCores}
           </span>
         </div>
 

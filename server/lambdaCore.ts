@@ -6,11 +6,17 @@ export {
   applyFlexCardSwap,
   applyFlexCardTribute,
   createInitialColiseumState,
+  declarePlayerPairing,
   doesCardMatchRole,
   getNativeRoleSlot,
   getPlayerSkillMonarchLevel,
   hasSovereignsEchoEquipped,
+  normalizePalaceSlot,
   resolveFormationClash,
+  selectMageTargetSlot,
+  swapBoardSlots,
+  tryAssignCardToRole,
+  validatePalaceSlotPlacement,
 } from '../src/arenaEngine.ts';
 export {
   applyRequestedFormationSlots,
@@ -25,6 +31,7 @@ export {
   simulateDeterministicTurn,
 } from '../src/gameCore.ts';
 export {
+  DEFAULT_FEATURE_FLAGS,
   DEFAULT_GAME_CONFIG,
   DEFAULT_DYNAMIC_SKILLS,
   DEFAULT_PACK_CONFIG,
@@ -135,6 +142,7 @@ export {
 export {
   EFFECT_TEMPLATES,
   computeScenarioRuleModifier,
+  validateGameConfig,
   validatePackConfig,
 } from './registry.ts';
 export {

@@ -74,6 +74,7 @@ import {
 } from './store.ts';
 import {
   ALL_CARD_ART_MOTIF_KEYS,
+  DEFAULT_FEATURE_FLAGS,
   DEFAULT_GAME_CONFIG,
   DEFAULT_PACK_CONFIG,
   PANTHEON_DIVINE_RANKS,
@@ -87,6 +88,7 @@ import {
   type CardRarity,
   type CardStarTier,
   type DynamicSkillDef,
+  type FeatureFlagKey,
   type GlobalGameConfig,
   type SkillEffectType,
   type SkillIconKey,
@@ -473,10 +475,173 @@ function formatCardDetail(db: DatabaseState, cardId: string): {
   };
 }
 
-function formatGlobalStatsText(db: DatabaseState): string {
-  const gc = { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) };
+type GameStatsCategory = 'cor' | 'tim' | 'pen' | 'pal' | 'bon' | 'end' | 'flg';
+
+const GAME_STAT_FIELDS: Array<{
+  key: keyof GlobalGameConfig;
+  label: string;
+  step: number;
+  min: number;
+  max: number;
+  category: GameStatsCategory;
+}> = [
+  // 0..11 preserved at exact indices for backwards compatibility
+  { key: 'baseCoreHp', label: 'Player HP (Vessel)', step: 1, min: 6, max: 30, category: 'cor' },
+  { key: 'liquidHpScale', label: 'Liquid HP', step: 0.1, min: 0.6, max: 1.5, category: 'cor' },
+  { key: 'perfectFitWarriorAtk', label: 'PF Warrior', step: 1, min: 0, max: 5, category: 'cor' },
+  { key: 'perfectFitSentinelDef', label: 'PF Sentinel', step: 1, min: 0, max: 5, category: 'cor' },
+  { key: 'perfectFitMageSpecial', label: 'PF Mage', step: 1, min: 0, max: 5, category: 'cor' },
+  { key: 'packPrice', label: 'Pack Price', step: 5, min: 10, max: 500, category: 'cor' },
+  { key: 'seasonTotalDays', label: 'Season Days', step: 5, min: 15, max: 180, category: 'cor' },
+  { key: 'awakeningHpThreshold', label: 'Awaken Player HP', step: 1, min: 1, max: 8, category: 'cor' },
+  { key: 'starScalingFactor', label: 'Star Scale', step: 0.1, min: 0.5, max: 2.0, category: 'cor' },
+  { key: 'statCapMultiplier', label: 'Stat Cap', step: 0.1, min: 0.7, max: 1.5, category: 'cor' },
+  { key: 'ascensionTopCap', label: 'Ascend Cap', step: 5, min: 5, max: 200, category: 'cor' },
+  { key: 'seasonNewGodsCap', label: 'New Gods Cap', step: 1, min: 1, max: 50, category: 'cor' },
+  // 12.. Timers & Reconnect
+  { key: 'activationTimerSeconds', label: 'Activation Secs', step: 5, min: 10, max: 45, category: 'tim' },
+  { key: 'battleDeclareTimerSeconds', label: 'Battle Declare Secs', step: 2, min: 5, max: 30, category: 'tim' },
+  { key: 'clashRevealTimerSeconds', label: 'Clash Reveal Secs', step: 5, min: 5, max: 45, category: 'tim' },
+  { key: 'botFallbackSeconds', label: 'Bot Fallback Secs', step: 2, min: 5, max: 30, category: 'tim' },
+  { key: 'maxReconnectRetries', label: 'Reconnect Retries', step: 1, min: 2, max: 10, category: 'tim' },
+  // 17.. Timeout Penalties
+  { key: 'timeoutPenaltyHp', label: 'Timeout HP Loss', step: 1, min: 0, max: 8, category: 'pen' },
+  { key: 'maxPenaltyHpPerRound', label: 'Max Penalty/Rnd', step: 1, min: 0, max: 10, category: 'pen' },
+  // 19.. Tactical Bonuses & Caps
+  { key: 'totalTacticalBonusCap', label: 'Total Bonus Cap', step: 1, min: 0, max: 8, category: 'bon' },
+  { key: 'breachBonusValue', label: 'Breach Val', step: 1, min: 0, max: 5, category: 'bon' },
+  { key: 'breachBonusCap', label: 'Breach Cap', step: 1, min: 0, max: 5, category: 'bon' },
+  { key: 'directBreachValue', label: 'Direct Breach Val', step: 1, min: 0, max: 5, category: 'bon' },
+  { key: 'directBreachCap', label: 'Direct Breach Cap', step: 1, min: 0, max: 5, category: 'bon' },
+  { key: 'duelistEdgeValue', label: 'Duelist Edge Val', step: 1, min: 0, max: 5, category: 'bon' },
+  { key: 'duelistEdgeCap', label: 'Duelist Edge Cap', step: 1, min: 0, max: 5, category: 'bon' },
+  { key: 'guardHoldDefBonus', label: 'Guard Hold DEF', step: 1, min: 0, max: 5, category: 'bon' },
+  { key: 'guardHoldCap', label: 'Guard Hold Cap', step: 1, min: 0, max: 5, category: 'bon' },
+  { key: 'flankBonusValue', label: 'Flank Val', step: 1, min: 0, max: 5, category: 'bon' },
+  { key: 'flankBonusCap', label: 'Flank Cap', step: 1, min: 0, max: 5, category: 'bon' },
+  { key: 'elementEdgeValue', label: 'Element Edge Val', step: 1, min: 0, max: 3, category: 'bon' },
+  { key: 'elementEdgeCap', label: 'Element Edge Cap', step: 1, min: 0, max: 3, category: 'bon' },
+  // 32.. Draw & Anti-Stalemate
+  { key: 'antiStalemateChipDamage', label: 'Chip Damage', step: 1, min: 0, max: 3, category: 'end' },
+  { key: 'antiStalemateDefDecayValue', label: 'DEF Decay', step: 1, min: 0, max: 3, category: 'end' },
+  { key: 'drawRpDelta', label: 'Draw RP Delta', step: 1, min: -20, max: 20, category: 'end' },
+];
+
+const GAME_BOOL_RULES: Array<{
+  key: keyof GlobalGameConfig;
+  label: string;
+  category: GameStatsCategory;
+}> = [
+  { key: 'pauseTimerOnReconnect', label: 'Pause Timer on Reconnect', category: 'tim' },
+  { key: 'exemptTimeoutPenaltyIfNoCards', label: 'Exempt Penalty If No Cards', category: 'pen' },
+  { key: 'mageSupportOnly', label: 'Mage Support Only', category: 'pal' },
+  { key: 'allowSlotSwaps', label: 'Allow Front Swaps', category: 'pal' },
+  { key: 'emptyOpeningOverflow', label: 'Empty Opening Overflow', category: 'pal' },
+  { key: 'mageBuffSurvivesClash', label: 'Mage Buff Survives Clash', category: 'pal' },
+  { key: 'elementsEnabled', label: 'Elements Enabled', category: 'bon' },
+  { key: 'breachBonusEnabled', label: 'Breach Bonus', category: 'bon' },
+  { key: 'directBreachEnabled', label: 'Direct Breach', category: 'bon' },
+  { key: 'duelistEdgeEnabled', label: 'Duelist Edge', category: 'bon' },
+  { key: 'guardHoldEnabled', label: 'Guard Hold DEF', category: 'bon' },
+  { key: 'flankBonusEnabled', label: 'Flank Bonus', category: 'bon' },
+  { key: 'elementEdgeEnabled', label: 'Element Edge', category: 'bon' },
+  { key: 'antiStalemateChipEnabled', label: 'Anti-Stalemate Chip', category: 'end' },
+  { key: 'antiStalemateDefDecayEnabled', label: 'Anti-Stalemate DEF Decay', category: 'end' },
+  { key: 'drawPreserveStreak', label: 'Draw Preserves Streak', category: 'end' },
+  { key: 'unlimitedRounds', label: 'Unlimited Rounds', category: 'end' },
+];
+
+const GAME_ENUM_RULES: Array<{
+  key: keyof GlobalGameConfig;
+  label: string;
+  options: readonly string[];
+  category: GameStatsCategory;
+}> = [
+  { key: 'defaultPairing', label: 'Default Pairing', options: ['ALIGNED', 'SWAPPED'], category: 'pal' },
+  { key: 'twoVsOneAttackOrder', label: '2v1 Order', options: ['LEFT_FIRST', 'RIGHT_FIRST'], category: 'pal' },
+  { key: 'practiceBotDifficulty', label: 'Practice Bot', options: ['PASSIVE', 'EASY', 'MEDIUM'], category: 'pal' },
+];
+
+const FEATURE_FLAG_KEYS = Object.keys(DEFAULT_FEATURE_FLAGS) as FeatureFlagKey[];
+
+function resolveMergedGameConfig(db: DatabaseState): GlobalGameConfig {
+  return {
+    ...DEFAULT_GAME_CONFIG,
+    ...(db.game_config ?? {}),
+    featureFlags: {
+      ...DEFAULT_FEATURE_FLAGS,
+      ...(db.game_config?.featureFlags ?? {}),
+    },
+  };
+}
+
+function formatGlobalStatsText(db: DatabaseState, category?: GameStatsCategory): string {
+  const gc = resolveMergedGameConfig(db);
   const pc = db.pack_config;
   const sc = ensureStoreConfig(db);
+  const onOff = (b: boolean | undefined) => (b ? 'ON' : 'OFF');
+  const flags = gc.featureFlags ?? DEFAULT_FEATURE_FLAGS;
+  const enabledFlagsCount = FEATURE_FLAG_KEYS.filter((k) => flags[k] !== false).length;
+
+  if (category === 'tim') {
+    return [
+      `GLOBAL RULES · TIMERS & RECONNECT`,
+      `• Activation Timer: ${gc.activationTimerSeconds}s (max 45s total/turn)`,
+      `• Battle Declare Timer: ${gc.battleDeclareTimerSeconds}s`,
+      `• Clash Reveal Window: ${gc.clashRevealTimerSeconds}s`,
+      `• 1v1 Bot Fallback: ${gc.botFallbackSeconds}s`,
+      `• Pause Timer on Reconnect: ${onOff(gc.pauseTimerOnReconnect)} · Retries: ${gc.maxReconnectRetries}`,
+      `Tap a setting below to adjust or toggle:`,
+    ].join('\n');
+  }
+  if (category === 'pen') {
+    return [
+      `GLOBAL RULES · TIMEOUT PENALTIES`,
+      `• Timeout Penalty: -${gc.timeoutPenaltyHp} Player HP`,
+      `• Max Penalty Per Round: -${gc.maxPenaltyHpPerRound} HP`,
+      `• Exempt If No Playable Cards: ${onOff(gc.exemptTimeoutPenaltyIfNoCards)}`,
+    ].join('\n');
+  }
+  if (category === 'pal') {
+    return [
+      `GLOBAL RULES · PALACE-OPENINGS BOARD`,
+      `• Mage Chamber Support-Only: ${onOff(gc.mageSupportOnly)}`,
+      `• Allow Front Slot Swaps: ${onOff(gc.allowSlotSwaps)}`,
+      `• Empty Opening Overflow (Mage → Player HP): ${onOff(gc.emptyOpeningOverflow)}`,
+      `• Mage Buff Survives Clash: ${onOff(gc.mageBuffSurvivesClash)}`,
+      `• Default Pairing: ${gc.defaultPairing} · 2v1 Order: ${gc.twoVsOneAttackOrder}`,
+      `• Practice Bot Difficulty: ${gc.practiceBotDifficulty}`,
+    ].join('\n');
+  }
+  if (category === 'bon') {
+    return [
+      `GLOBAL RULES · TACTICAL BONUSES & CAPS`,
+      `• Total Tactical Bonus Cap: +${gc.totalTacticalBonusCap} per attack`,
+      `• Elements Enabled: ${onOff(gc.elementsEnabled)}`,
+      `• Breach: ${onOff(gc.breachBonusEnabled)} (+${gc.breachBonusValue}/cap ${gc.breachBonusCap})`,
+      `• Direct Breach: ${onOff(gc.directBreachEnabled)} (+${gc.directBreachValue}/cap ${gc.directBreachCap})`,
+      `• Duelist Edge: ${onOff(gc.duelistEdgeEnabled)} (+${gc.duelistEdgeValue}/cap ${gc.duelistEdgeCap})`,
+      `• Guard Hold DEF: ${onOff(gc.guardHoldEnabled)} (+${gc.guardHoldDefBonus}/cap ${gc.guardHoldCap})`,
+      `• Flank Bonus: ${onOff(gc.flankBonusEnabled)} (+${gc.flankBonusValue}/cap ${gc.flankBonusCap})`,
+      `• Element Edge: ${onOff(gc.elementEdgeEnabled)} (+${gc.elementEdgeValue}/cap ${gc.elementEdgeCap})`,
+    ].join('\n');
+  }
+  if (category === 'end') {
+    return [
+      `GLOBAL RULES · ANTI-STALEMATE & DRAW / ENDLESS`,
+      `• Unlimited Rounds Until Winner/Draw: ${onOff(gc.unlimitedRounds)}`,
+      `• Anti-Stalemate Chip Damage: ${onOff(gc.antiStalemateChipEnabled)} (${gc.antiStalemateChipDamage} dmg)`,
+      `• Anti-Stalemate DEF Decay: ${onOff(gc.antiStalemateDefDecayEnabled)} (-${gc.antiStalemateDefDecayValue} DEF on hold)`,
+      `• Simultaneous 0 HP Draw RP Delta: ${gc.drawRpDelta} RP · Preserve Streak: ${onOff(gc.drawPreserveStreak)}`,
+    ].join('\n');
+  }
+  if (category === 'flg') {
+    return [
+      `GLOBAL RULES · FEATURE FLAGS (${enabledFlagsCount}/${FEATURE_FLAG_KEYS.length} ON)`,
+      ...FEATURE_FLAG_KEYS.map((k) => `• ${k}: ${onOff(flags[k] !== false)}`),
+    ].join('\n');
+  }
+
   const storeLines = STORE_CATALOG.map((it) => {
     const price = sc.priceOverrides[it.id] ?? it.defaultStars;
     return `${it.id}: ${price === 0 ? 'PRICELESS (0★)' : `${price}★`}`;
@@ -489,44 +654,68 @@ function formatGlobalStatsText(db: DatabaseState): string {
     `8. Awakening Player HP Threshold: <=${gc.awakeningHpThreshold} HP`,
     `9. Star Scale: ${gc.starScalingFactor}x · 10. Stat Cap Mult: ${gc.statCapMultiplier}x`,
     `11. Ascension Top Cap: Top ${gc.ascensionTopCap} · 12. New Gods Cap: ${gc.seasonNewGodsCap}`,
+    `Palace Timers: Act ${gc.activationTimerSeconds}s / Decl ${gc.battleDeclareTimerSeconds}s · Timeout -${gc.timeoutPenaltyHp} HP (Cap ${gc.maxPenaltyHpPerRound}) · Bot ${gc.botFallbackSeconds}s`,
+    `Palace Rules: MageSupportOnly=${onOff(gc.mageSupportOnly)} · Default=${gc.defaultPairing} · 2v1=${gc.twoVsOneAttackOrder} · BonusCap=+${gc.totalTacticalBonusCap} · Unlimited=${onOff(gc.unlimitedRounds)}`,
+    `Feature Flags Active: ${enabledFlagsCount}/${FEATURE_FLAG_KEYS.length}`,
     `Pack Odds: C ${pc.rarityWeights.COMMON}% / R ${pc.rarityWeights.RARE}% / M ${pc.rarityWeights.MYTHIC}% / S ${pc.rarityWeights.SHADOW}% / L ${pc.rarityWeights.LEGENDARY}%`,
     `Store Stars: ${storeLines}`,
   ].join('\n');
 }
 
-const GAME_STAT_FIELDS: Array<{
-  key: keyof GlobalGameConfig;
-  label: string;
-  step: number;
-  min: number;
-  max: number;
-}> = [
-  { key: 'baseCoreHp', label: 'Player HP (Vessel)', step: 1, min: 6, max: 30 },
-  { key: 'liquidHpScale', label: 'Liquid HP', step: 0.1, min: 0.6, max: 1.5 },
-  { key: 'perfectFitWarriorAtk', label: 'PF Warrior', step: 1, min: 0, max: 5 },
-  { key: 'perfectFitSentinelDef', label: 'PF Sentinel', step: 1, min: 0, max: 5 },
-  { key: 'perfectFitMageSpecial', label: 'PF Mage', step: 1, min: 0, max: 5 },
-  { key: 'packPrice', label: 'Pack Price', step: 5, min: 10, max: 500 },
-  { key: 'seasonTotalDays', label: 'Season Days', step: 5, min: 15, max: 180 },
-  { key: 'awakeningHpThreshold', label: 'Awaken Player HP', step: 1, min: 1, max: 8 },
-  { key: 'starScalingFactor', label: 'Star Scale', step: 0.1, min: 0.5, max: 2.0 },
-  { key: 'statCapMultiplier', label: 'Stat Cap', step: 0.1, min: 0.7, max: 1.5 },
-  { key: 'ascensionTopCap', label: 'Ascend Cap', step: 5, min: 5, max: 200 },
-  { key: 'seasonNewGodsCap', label: 'New Gods Cap', step: 1, min: 1, max: 50 },
-];
-
-function buildGlobalStatsMenu(): { inline_keyboard: TelegramInlineButton[][] } {
+function buildGlobalStatsMenu(db?: DatabaseState, category?: GameStatsCategory): { inline_keyboard: TelegramInlineButton[][] } {
   const rows: TelegramInlineButton[][] = [];
-  for (let i = 0; i < GAME_STAT_FIELDS.length; i += 3) {
+  if (!category) {
+    rows.push([btn('⏱ Timers & Reconnect', 'gs:c:tim'), btn('⚠️ Timeouts & -3 HP', 'gs:c:pen')]);
+    rows.push([btn('🏰 Palace Board Rules', 'gs:c:pal'), btn('⚔️ Tactical Bonuses', 'gs:c:bon')]);
+    rows.push([btn('♾️ Draw & Endless', 'gs:c:end'), btn('🚩 Feature Flags', 'gs:c:flg')]);
+    rows.push([btn('💎 Core Economy & Season Stats', 'gs:c:cor')]);
+    rows.push([btn('🗑️ Reset All Stats to Defaults', 'gs:rst')]);
+    return withNav(rows, { back: 'menu:admin' });
+  }
+
+  const gc = db ? resolveMergedGameConfig(db) : DEFAULT_GAME_CONFIG;
+
+  if (category === 'flg') {
+    const flags = gc.featureFlags ?? DEFAULT_FEATURE_FLAGS;
+    for (let i = 0; i < FEATURE_FLAG_KEYS.length; i += 2) {
+      const row: TelegramInlineButton[] = [];
+      for (let j = 0; j < 2 && i + j < FEATURE_FLAG_KEYS.length; j += 1) {
+        const fk = FEATURE_FLAG_KEYS[i + j]!;
+        const isOn = flags[fk] !== false;
+        row.push(btn(`${isOn ? '🟢' : '🔴'} ${fk}`, `gs:fl:${i + j}`));
+      }
+      rows.push(row);
+    }
+    return withNav(rows, { back: 'menu:stats' });
+  }
+
+  const bools = GAME_BOOL_RULES.map((b, idx) => ({ ...b, idx })).filter((b) => b.category === category);
+  for (let i = 0; i < bools.length; i += 2) {
     const row: TelegramInlineButton[] = [];
-    for (let j = 0; j < 3 && i + j < GAME_STAT_FIELDS.length; j += 1) {
-      const f = GAME_STAT_FIELDS[i + j]!;
-      row.push(btn(f.label, `gs:f:${i + j}`));
+    for (let j = 0; j < 2 && i + j < bools.length; j += 1) {
+      const b = bools[i + j]!;
+      const cur = Boolean(gc[b.key]);
+      row.push(btn(`${cur ? '✅' : '❌'} ${b.label}`, `gs:tb:${b.idx}`));
     }
     rows.push(row);
   }
-  rows.push([btn('🗑️ Reset All Stats to Defaults', 'gs:rst')]);
-  return withNav(rows, { back: 'menu:admin' });
+
+  const enums = GAME_ENUM_RULES.map((e, idx) => ({ ...e, idx })).filter((e) => e.category === category);
+  for (const e of enums) {
+    rows.push([btn(`🔁 ${e.label}: ${String(gc[e.key] ?? e.options[0])}`, `gs:ce:${e.idx}`)]);
+  }
+
+  const nums = GAME_STAT_FIELDS.map((f, idx) => ({ ...f, idx })).filter((f) => f.category === category);
+  for (let i = 0; i < nums.length; i += 2) {
+    const row: TelegramInlineButton[] = [];
+    for (let j = 0; j < 2 && i + j < nums.length; j += 1) {
+      const f = nums[i + j]!;
+      row.push(btn(`${f.label} (${String(gc[f.key] ?? '')})`, `gs:f:${f.idx}`));
+    }
+    rows.push(row);
+  }
+
+  return withNav(rows, { back: 'menu:stats' });
 }
 
 function formatPlayersPage(db: DatabaseState, page = 1): {
@@ -2072,24 +2261,82 @@ export async function handleTelegramWebhookUpdate(opts: {
         return;
       }
 
-      // ---- GLOBAL STATS INTERACTIVE EDITOR ----
+      // ---- GLOBAL STATS & PALACE RULES INTERACTIVE EDITOR ----
       if (data === 'menu:stats') {
-        setWizard('gamestats', 0, { pending: { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) } });
-        reply(formatGlobalStatsText(db), buildGlobalStatsMenu());
+        const merged = resolveMergedGameConfig(db);
+        setWizard('gamestats', 0, { pending: merged });
+        reply(formatGlobalStatsText(db), buildGlobalStatsMenu(db));
+        return;
+      }
+      if (data.startsWith('gs:c:')) {
+        const cat = data.slice('gs:c:'.length) as GameStatsCategory;
+        const merged = resolveMergedGameConfig(db);
+        setWizard('gamestats', 0, { pending: merged, category: cat });
+        reply(formatGlobalStatsText(db, cat), buildGlobalStatsMenu(db, cat));
+        return;
+      }
+      if (data.startsWith('gs:tb:')) {
+        const idx = Number(data.slice('gs:tb:'.length));
+        const rule = GAME_BOOL_RULES[idx];
+        if (!rule) return;
+        const cur = resolveMergedGameConfig(db);
+        const nextVal = !Boolean(cur[rule.key]);
+        const res = adminUpdateGameConfig(db, actor, { [rule.key]: nextVal });
+        reply(
+          res.ok
+            ? `${rule.label}: ${nextVal ? 'ON' : 'OFF'}\n\n${formatGlobalStatsText(db, rule.category)}`
+            : `Rejected: ${res.error}`,
+          buildGlobalStatsMenu(db, rule.category),
+        );
+        return;
+      }
+      if (data.startsWith('gs:ce:')) {
+        const idx = Number(data.slice('gs:ce:'.length));
+        const rule = GAME_ENUM_RULES[idx];
+        if (!rule) return;
+        const cur = resolveMergedGameConfig(db);
+        const curVal = String(cur[rule.key] ?? rule.options[0]);
+        const curPos = Math.max(0, rule.options.indexOf(curVal));
+        const nextVal = rule.options[(curPos + 1) % rule.options.length]!;
+        const res = adminUpdateGameConfig(db, actor, { [rule.key]: nextVal });
+        reply(
+          res.ok
+            ? `${rule.label}: ${nextVal}\n\n${formatGlobalStatsText(db, rule.category)}`
+            : `Rejected: ${res.error}`,
+          buildGlobalStatsMenu(db, rule.category),
+        );
+        return;
+      }
+      if (data.startsWith('gs:fl:')) {
+        const idx = Number(data.slice('gs:fl:'.length));
+        const fk = FEATURE_FLAG_KEYS[idx];
+        if (!fk) return;
+        const cur = resolveMergedGameConfig(db);
+        const flags = cur.featureFlags ?? DEFAULT_FEATURE_FLAGS;
+        const nextVal = flags[fk] === false ? true : false;
+        const res = adminUpdateGameConfig(db, actor, {
+          featureFlags: { ...flags, [fk]: nextVal },
+        });
+        reply(
+          res.ok
+            ? `Feature '${fk}': ${nextVal ? 'ON' : 'OFF'}\n\n${formatGlobalStatsText(db, 'flg')}`
+            : `Rejected: ${res.error}`,
+          buildGlobalStatsMenu(db, 'flg'),
+        );
         return;
       }
       if (data === 'gs:rst') {
         reply(
-          '⚠️ CONFIRM RESET GLOBAL STATS\nReset all global balance values back to system defaults?',
-          withNav([[btn('🗑️ Confirm Reset Defaults', 'gs:rsk')]], { back: 'menu:gamestats' }),
+          '⚠️ CONFIRM RESET GLOBAL STATS\nReset all global balance values, Palace rules, and feature flags back to system defaults?',
+          withNav([[btn('🗑️ Confirm Reset Defaults', 'gs:rsk')]], { back: 'menu:stats' }),
         );
         return;
       }
       if (data === 'gs:rsk') {
         const res = adminUpdateGameConfig(db, actor, { ...DEFAULT_GAME_CONFIG });
         reply(
-          res.ok ? 'Global Stats reset to defaults (logged).' : `Reset failed: ${res.error}`,
-          buildGlobalStatsMenu(),
+          res.ok ? `Global Stats reset to defaults (logged).\n\n${formatGlobalStatsText(db)}` : `Reset failed: ${res.error}`,
+          buildGlobalStatsMenu(db),
         );
         return;
       }
@@ -2099,18 +2346,18 @@ export async function handleTelegramWebhookUpdate(opts: {
         if (!f) return;
         const pending = ((wiz?.flow === 'gamestats' && wiz.draft.pending)
           ? wiz.draft.pending
-          : { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) }) as GlobalGameConfig;
-        setWizard('gamestats', 1, { fieldIdx: idx, pending });
+          : resolveMergedGameConfig(db)) as GlobalGameConfig;
+        setWizard('gamestats', 1, { fieldIdx: idx, category: f.category, pending });
         const curVal = pending[f.key];
         reply(
-          `EDIT GLOBAL STAT · ${f.label}\nCurrent: ${curVal} (Allowed: ${f.min}..${f.max})\nTap +/- to adjust, then Confirm:`,
+          `EDIT GLOBAL STAT · ${f.label}\nCurrent: ${String(curVal)} (Allowed: ${f.min}..${f.max})\nTap +/- to adjust, then Confirm:`,
           withNav(
             [
               [btn(`- ${f.step}`, `gs:d:${idx}:dec`), btn(`+ ${f.step}`, `gs:d:${idx}:inc`)],
-              [btn(`Reset Default (${DEFAULT_GAME_CONFIG[f.key]})`, `gs:d:${idx}:def`)],
+              [btn(`Reset Default (${String(DEFAULT_GAME_CONFIG[f.key])})`, `gs:d:${idx}:def`)],
               [btn('✅ Confirm Save Config', 'gs:ok')],
             ],
-            { back: 'menu:stats' },
+            { back: `gs:c:${f.category}` },
           ),
         );
         return;
@@ -2122,7 +2369,7 @@ export async function handleTelegramWebhookUpdate(opts: {
         if (!f) return;
         const pending = ((wiz?.flow === 'gamestats' && wiz.draft.pending)
           ? { ...(wiz.draft.pending as GlobalGameConfig) }
-          : { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) });
+          : resolveMergedGameConfig(db));
         const curVal = Number(pending[f.key] ?? DEFAULT_GAME_CONFIG[f.key]);
         const rawNext =
           dir === 'def'
@@ -2132,7 +2379,7 @@ export async function handleTelegramWebhookUpdate(opts: {
               : curVal - (f.step ?? 1);
         const clamped = Math.max(f.min ?? 0, Math.min(f.max ?? 99999, Number(rawNext.toFixed(2))));
         (pending as unknown as Record<string, number>)[f.key] = clamped;
-        setWizard('gamestats', 1, { fieldIdx: idx, pending });
+        setWizard('gamestats', 1, { fieldIdx: idx, category: f.category, pending });
         reply(
           `CONFIRM GLOBAL STAT\n${f.label}: ${clamped} (Pending Save)`,
           withNav(
@@ -2140,17 +2387,18 @@ export async function handleTelegramWebhookUpdate(opts: {
               [btn(`- ${f.step}`, `gs:d:${idx}:dec`), btn(`+ ${f.step}`, `gs:d:${idx}:inc`)],
               [btn('✅ Confirm Save Config', 'gs:ok')],
             ],
-            { back: 'menu:stats' },
+            { back: `gs:c:${f.category}` },
           ),
         );
         return;
       }
       if (data === 'gs:ok' && wiz?.flow === 'gamestats' && wiz.draft.pending) {
+        const cat = (wiz.draft.category as GameStatsCategory | undefined) ?? undefined;
         const res = adminUpdateGameConfig(db, actor, wiz.draft.pending as Record<string, unknown>);
         clearWizard();
         reply(
-          res.ok ? `Global Stats Saved!\n\n${formatGlobalStatsText(db)}` : `Rejected: ${res.error}`,
-          buildGlobalStatsMenu(),
+          res.ok ? `Global Stats Saved!\n\n${formatGlobalStatsText(db, cat)}` : `Rejected: ${res.error}`,
+          buildGlobalStatsMenu(db, cat),
         );
         return;
       }
@@ -3887,35 +4135,47 @@ export async function handleTelegramWebhookUpdate(opts: {
             res.ok
               ? `Global Stats Updated!\n${formatGlobalStatsText(db)}`
               : `Stats update rejected: ${res.error}`,
-            buildGlobalStatsMenu(),
+            buildGlobalStatsMenu(db),
           );
           return;
         }
         const kvs = parseInlineKeyValues(restTokens);
         if (Object.keys(kvs).length > 0) {
           const patch: Record<string, unknown> = {};
-          if (kvs.baseCoreHp) patch.baseCoreHp = Number(kvs.baseCoreHp);
-          if (kvs.packPrice) patch.packPrice = Number(kvs.packPrice);
-          if (kvs.perfectFitWarriorAtk) patch.perfectFitWarriorAtk = Number(kvs.perfectFitWarriorAtk);
-          if (kvs.perfectFitSentinelDef) patch.perfectFitSentinelDef = Number(kvs.perfectFitSentinelDef);
-          if (kvs.perfectFitMageSpecial) patch.perfectFitMageSpecial = Number(kvs.perfectFitMageSpecial);
-          if (kvs.liquidHpScale) patch.liquidHpScale = Number(kvs.liquidHpScale);
-          if (kvs.seasonTotalDays) patch.seasonTotalDays = Number(kvs.seasonTotalDays);
-          if (kvs.awakeningHpThreshold) patch.awakeningHpThreshold = Number(kvs.awakeningHpThreshold);
-          if (kvs.starScalingFactor) patch.starScalingFactor = Number(kvs.starScalingFactor);
-          if (kvs.statCapMultiplier) patch.statCapMultiplier = Number(kvs.statCapMultiplier);
-          if (kvs.ascensionTopCap) patch.ascensionTopCap = Number(kvs.ascensionTopCap);
-          if (kvs.seasonNewGodsCap) patch.seasonNewGodsCap = Number(kvs.seasonNewGodsCap);
+          const numericKeys = new Set(GAME_STAT_FIELDS.map((f) => String(f.key)));
+          const boolKeys = new Set(GAME_BOOL_RULES.map((b) => String(b.key)));
+          const enumKeys = new Set(GAME_ENUM_RULES.map((e) => String(e.key)));
+          const flagPatch: Record<string, boolean> = {};
+          for (const [k, rawVal] of Object.entries(kvs)) {
+            if (numericKeys.has(k)) {
+              patch[k] = Number(rawVal);
+            } else if (boolKeys.has(k)) {
+              patch[k] = ['1', 'true', 'yes', 'on'].includes(rawVal.toLowerCase());
+            } else if (enumKeys.has(k)) {
+              patch[k] = rawVal.toUpperCase();
+            } else if (k.startsWith('flag_') || (FEATURE_FLAG_KEYS as string[]).includes(k)) {
+              const fk = k.startsWith('flag_') ? k.slice('flag_'.length) : k;
+              if ((FEATURE_FLAG_KEYS as string[]).includes(fk)) {
+                flagPatch[fk] = ['1', 'true', 'yes', 'on'].includes(rawVal.toLowerCase());
+              }
+            }
+          }
+          if (Object.keys(flagPatch).length > 0) {
+            patch.featureFlags = {
+              ...(resolveMergedGameConfig(db).featureFlags ?? DEFAULT_FEATURE_FLAGS),
+              ...flagPatch,
+            };
+          }
           const res = adminUpdateGameConfig(db, actor, patch);
           reply(
             res.ok
               ? `Global Stats Updated!\n${formatGlobalStatsText(db)}`
               : `Stats update rejected: ${res.error}`,
-            buildGlobalStatsMenu(),
+            buildGlobalStatsMenu(db),
           );
           return;
         }
-        reply(formatGlobalStatsText(db), buildGlobalStatsMenu());
+        reply(formatGlobalStatsText(db), buildGlobalStatsMenu(db));
         return;
       }
 

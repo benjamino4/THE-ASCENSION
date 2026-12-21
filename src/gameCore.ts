@@ -4,23 +4,45 @@ import {
   advanceAfterClash,
   applyFlexCardSwap,
   applyFlexCardTribute,
-  assignCardToRole,
   createInitialColiseumState,
+  declarePlayerPairing,
   doesCardMatchRole,
+  getPalaceCardRole,
   isCardAssignedToSlot,
+  isSupportCard,
+  normalizePalaceSlot,
   resolveFormationClash,
+  selectMageTargetSlot,
+  swapBoardSlots,
+  tryAssignCardToRole,
   unassignRoleSlot,
+  validatePalaceSlotPlacement,
   type ArenaBalanceConfig,
   type ArenaCard,
   type ColiseumDuelState,
   type DynamicEffectDef,
   type FormationSlots,
+  type PairingDeclaration,
+  type PalaceRole,
+  type PalaceSlotKey,
   type RoleSlot,
   type ScenarioRuleModifier,
 } from './arenaEngine.ts';
 import type { ArenaMode, PlayerRank, ShadowCard } from './gameState.ts';
 
-export { applyFlexCardSwap, applyFlexCardTribute };
+export {
+  applyFlexCardSwap,
+  applyFlexCardTribute,
+  declarePlayerPairing,
+  getPalaceCardRole,
+  isSupportCard,
+  normalizePalaceSlot,
+  selectMageTargetSlot,
+  swapBoardSlots,
+  tryAssignCardToRole,
+  validatePalaceSlotPlacement,
+};
+export type { PairingDeclaration, PalaceRole, PalaceSlotKey };
 
 export interface SeededRng {
   next: () => number;
@@ -143,54 +165,87 @@ export function createBattleStateFromPlayer(opts: {
 }
 
 function scoreCardRoleFit(card: ArenaCard, role: RoleSlot): number {
+  const palaceRole = getPalaceCardRole(card);
   if (role === 'WARRIOR') {
     const bonus = card.special === 'Double Attack' ? 2.5 : card.special === 'Pierce' ? 2.2 : 0;
-    return card.atk * 2 + card.currentHp * 0.25 + bonus;
+    const roleBoost = palaceRole === 'ATK_MAJOR' ? 8 : palaceRole === 'DEF_MAJOR' ? 1 : -5;
+    return card.atk * 2 + card.currentHp * 0.25 + bonus + roleBoost;
   }
   if (role === 'SENTINEL') {
     const bonus = card.special === 'Shield' ? 2.5 : 0;
-    return card.def * 2 + card.currentHp * 0.5 + bonus;
+    const roleBoost = palaceRole === 'DEF_MAJOR' ? 8 : palaceRole === 'ATK_MAJOR' ? 1 : -5;
+    return card.def * 2 + card.currentHp * 0.5 + bonus + roleBoost;
   }
-  const bonus = card.special === 'Steal' ? 2.2 : card.special === 'Heal' ? 1.8 : card.special === 'Drain' ? 1.8 : 0;
-  return (card.atk + card.def) * 0.8 + card.currentHp * 0.4 + bonus;
+  const bonus =
+    card.special === 'Steal'
+      ? 2.6
+      : card.special === 'Heal'
+        ? 2.4
+        : card.special === 'Drain'
+          ? 2.2
+          : 0;
+  const roleBoost = palaceRole === 'SUPPORT' ? 20 : -50;
+  return (card.atk + card.def) * 0.8 + card.currentHp * 0.4 + bonus + roleBoost;
 }
 
 export function autoAssignTimeoutFormation(
   state: ColiseumDuelState,
-  _seed: string,
-  _nonce: string,
+  seed: string,
+  nonce: string,
 ): ColiseumDuelState {
   if (state.phase !== 'PLANNING') return state;
   let working = state;
+  const mageSupportOnly = working.balanceConfigSnapshot?.mageSupportOnly !== false;
+  const rng = createSeededRng(seed || 'auto', nonce || 'timeout', working.turn * 17 + 9);
 
   const getAvailablePool = (cur: ColiseumDuelState): ArenaCard[] =>
     cur.playerHand.filter(
       (c) => !c.defeated && c.currentHp > 0 && isCardAssignedToSlot(cur.playerSlots, c.id) === null,
     );
 
-  // Pass 1: Globally lock exact native-role matches (Perfect Fit) first.
-  for (const role of ROLE_SLOTS) {
-    if (working.playerSlots[role]) continue;
-    const pool = getAvailablePool(working);
-    const exactMatches = pool
-      .filter((c) => c.rarity !== 'SHADOW' && doesCardMatchRole(c, role))
-      .sort((a, b) => scoreCardRoleFit(b, role) - scoreCardRoleFit(a, role));
-    if (exactMatches.length > 0) {
-      working = assignCardToRole(working, exactMatches[0]!.id, role);
+  // Pass 1: Fill MAGE chamber legally first (Support-only when enabled)
+  if (!working.playerSlots.MAGE) {
+    const supportPool = getAvailablePool(working).filter(
+      (c) => validatePalaceSlotPlacement(c, 'MAGE', mageSupportOnly).ok,
+    );
+    if (supportPool.length > 0) {
+      const shuffledSupport = rng.shuffle(supportPool).sort(
+        (a, b) => scoreCardRoleFit(b, 'MAGE') - scoreCardRoleFit(a, 'MAGE'),
+      );
+      const tried = tryAssignCardToRole(working, shuffledSupport[0]!.id, 'MAGE');
+      if (tried.ok) working = tried.state;
     }
   }
 
-  // Pass 2: Assign remaining cards (including Shadow) by highest stat-fit score into open slots.
-  for (const role of ROLE_SLOTS) {
+  // Pass 2: Best-effort ATK-major -> FRONT_LEFT (WARRIOR), DEF-major -> FRONT_RIGHT (SENTINEL)
+  const frontOrder: RoleSlot[] = ['WARRIOR', 'SENTINEL'];
+  for (const role of frontOrder) {
     if (working.playerSlots[role]) continue;
-    const pool = getAvailablePool(working);
+    const pool = getAvailablePool(working).filter(
+      (c) => validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
+    );
+    const nativeMatches = pool.filter((c) => doesCardMatchRole(c, role));
+    if (nativeMatches.length > 0) {
+      const picked = rng.shuffle(nativeMatches).sort(
+        (a, b) => scoreCardRoleFit(b, role) - scoreCardRoleFit(a, role),
+      )[0]!;
+      const tried = tryAssignCardToRole(working, picked.id, role);
+      if (tried.ok) working = tried.state;
+    }
+  }
+
+  // Pass 3: Blind best-effort legal fill for any still-open front openings (never force non-Support into Mage)
+  for (const role of frontOrder) {
+    if (working.playerSlots[role]) continue;
+    const pool = getAvailablePool(working).filter(
+      (c) => validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
+    );
     if (pool.length === 0) continue;
-    const ranked = [...pool].sort((a, b) => {
-      const aShadowNative = a.rarity === 'SHADOW' && doesCardMatchRole(a, role) ? 3 : 0;
-      const bShadowNative = b.rarity === 'SHADOW' && doesCardMatchRole(b, role) ? 3 : 0;
-      return scoreCardRoleFit(b, role) + bShadowNative - (scoreCardRoleFit(a, role) + aShadowNative);
-    });
-    working = assignCardToRole(working, ranked[0]!.id, role);
+    const nonSupport = pool.filter((c) => !isSupportCard(c));
+    const candidates = nonSupport.length > 0 ? nonSupport : pool;
+    const picked = rng.pick(candidates);
+    const tried = tryAssignCardToRole(working, picked.id, role);
+    if (tried.ok) working = tried.state;
   }
 
   return working;
@@ -202,12 +257,19 @@ export function chooseSeededOpponentFormation(
   nonce: string,
 ): FormationSlots {
   const rng = createSeededRng(seed, nonce, state.turn * 100 + 31);
+  const mageSupportOnly = state.balanceConfigSnapshot?.mageSupportOnly !== false;
   const lockedSurvivors = state.opponentSlots;
   const oppGraveIds = new Set(state.opponentGraveyard.map((g) => g.card.id));
   const used = new Set<string>();
   for (const role of ROLE_SLOTS) {
     const lockedCard = state.opponentSlotsLocked[role] ? lockedSurvivors[role] : null;
-    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
+    if (
+      lockedCard &&
+      !lockedCard.defeated &&
+      lockedCard.currentHp > 0 &&
+      !oppGraveIds.has(lockedCard.id) &&
+      validatePalaceSlotPlacement(lockedCard, role, mageSupportOnly).ok
+    ) {
       used.add(lockedCard.id);
     }
   }
@@ -226,7 +288,13 @@ export function chooseSeededOpponentFormation(
   // Preserve locked living survivors first
   for (const role of ROLE_SLOTS) {
     const lockedCard = state.opponentSlotsLocked[role] ? lockedSurvivors[role] : null;
-    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
+    if (
+      lockedCard &&
+      !lockedCard.defeated &&
+      lockedCard.currentHp > 0 &&
+      !oppGraveIds.has(lockedCard.id) &&
+      validatePalaceSlotPlacement(lockedCard, role, mageSupportOnly).ok
+    ) {
       chosen[role] = lockedCard;
     }
   }
@@ -234,11 +302,18 @@ export function chooseSeededOpponentFormation(
   // Practice Room Passive / Easy Bot: predictable, gentle dummy placement for testing damage & element math
   if (state.isPractice && (state.practiceBotDifficulty ?? 'PASSIVE') !== 'MEDIUM') {
     const passiveMode = (state.practiceBotDifficulty ?? 'PASSIVE') === 'PASSIVE';
-    const byLowestAtk = [...alivePool].sort((a, b) => (a.atk + a.def) - (b.atk + b.def));
+    const byLowestAtk = [...alivePool].sort((a, b) => a.atk + a.def - (b.atk + b.def));
     const targetRoles: RoleSlot[] = passiveMode ? ['SENTINEL'] : ['SENTINEL', 'WARRIOR'];
     for (const role of targetRoles) {
       if (chosen[role]) continue;
-      const pick = byLowestAtk.find((c) => !used.has(c.id)) ?? null;
+      const pick =
+        byLowestAtk.find(
+          (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok && !isSupportCard(c),
+        ) ??
+        byLowestAtk.find(
+          (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
+        ) ??
+        null;
       if (pick) {
         used.add(pick.id);
         chosen[role] = pick;
@@ -247,20 +322,46 @@ export function chooseSeededOpponentFormation(
     return chosen;
   }
 
-  // Pass 1: Perfect Fit native-role matches
-  for (const role of ROLE_SLOTS) {
+  // Pass 1: Assign MAGE legally (Support-only when enabled)
+  if (!chosen.MAGE) {
+    const exactSupport = shuffled.find(
+      (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, 'MAGE', mageSupportOnly).ok,
+    );
+    if (exactSupport) {
+      used.add(exactSupport.id);
+      chosen.MAGE = exactSupport;
+    }
+  }
+
+  // Pass 2: Perfect Fit native-role matches for front openings
+  for (const role of ['WARRIOR', 'SENTINEL'] as const) {
     if (chosen[role]) continue;
-    const exact = shuffled.find((c) => !used.has(c.id) && doesCardMatchRole(c, role));
+    const exact = shuffled.find(
+      (c) =>
+        !used.has(c.id) &&
+        doesCardMatchRole(c, role) &&
+        validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
+    );
     if (exact) {
       used.add(exact.id);
       chosen[role] = exact;
     }
   }
 
-  // Pass 2: Best remaining living cards; leave slot null if exhausted (never reuse dead cards)
-  for (const role of ROLE_SLOTS) {
+  // Pass 3: Best remaining non-Support living cards for empty front openings
+  for (const role of ['WARRIOR', 'SENTINEL'] as const) {
     if (chosen[role]) continue;
-    const fallback = shuffled.find((c) => !used.has(c.id)) ?? null;
+    const fallback =
+      shuffled.find(
+        (c) =>
+          !used.has(c.id) &&
+          !isSupportCard(c) &&
+          validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
+      ) ??
+      shuffled.find(
+        (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
+      ) ??
+      null;
     if (fallback) {
       used.add(fallback.id);
       chosen[role] = fallback;
@@ -268,6 +369,30 @@ export function chooseSeededOpponentFormation(
   }
 
   return chosen;
+}
+
+export function chooseSeededOpponentPairing(
+  state: ColiseumDuelState,
+  formation: FormationSlots,
+  seed: string,
+  nonce: string,
+): PairingDeclaration {
+  const defaultPairing: PairingDeclaration =
+    state.balanceConfigSnapshot?.defaultPairing === 'SWAPPED' ? 'SWAPPED' : 'ALIGNED';
+  if (state.isPractice && (state.practiceBotDifficulty ?? 'PASSIVE') !== 'MEDIUM') {
+    return defaultPairing;
+  }
+  const hasLeft = Boolean(formation.WARRIOR && !formation.WARRIOR.defeated && formation.WARRIOR.currentHp > 0);
+  const hasRight = Boolean(formation.SENTINEL && !formation.SENTINEL.defeated && formation.SENTINEL.currentHp > 0);
+  if (!hasLeft && !hasRight) return defaultPairing;
+
+  const rng = createSeededRng(seed, nonce, state.turn * 100 + 67);
+  if (hasLeft !== hasRight) {
+    // 1v1 or 1v2 single front card: aim at empty/softer enemy opening 50% or use rank intelligence
+    const roll = rng.next();
+    return roll < 0.5 ? 'SINGLE_LEFT' : 'SINGLE_RIGHT';
+  }
+  return rng.next() < 0.55 ? 'ALIGNED' : 'SWAPPED';
 }
 
 export interface AiRankProfileWeights {
@@ -288,18 +413,26 @@ export function selectAiFormationWithProfile(opts: {
   nonce: string;
 }): {
   formation: FormationSlots;
+  pairing: PairingDeclaration;
   scoreBreakdown: Partial<Record<RoleSlot, { cardId: string; cardName: string; score: number }>>;
   rationale: string;
 } {
   const { state, profile, metaCardWeights = {}, seed, nonce } = opts;
   const rng = createSeededRng(seed, nonce, state.turn * 100 + 53);
+  const mageSupportOnly = state.balanceConfigSnapshot?.mageSupportOnly !== false;
   const oppGraveIds = new Set(state.opponentGraveyard.map((g) => g.card.id));
   const used = new Set<string>();
   const locked = state.opponentSlots;
 
   for (const role of ROLE_SLOTS) {
     const lockedCard = state.opponentSlotsLocked[role] ? locked[role] : null;
-    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
+    if (
+      lockedCard &&
+      !lockedCard.defeated &&
+      lockedCard.currentHp > 0 &&
+      !oppGraveIds.has(lockedCard.id) &&
+      validatePalaceSlotPlacement(lockedCard, role, mageSupportOnly).ok
+    ) {
       used.add(lockedCard.id);
     }
   }
@@ -319,14 +452,15 @@ export function selectAiFormationWithProfile(opts: {
       const pierceBonus = card.special === 'Pierce' ? 2.5 * profile.counterWeight : 0;
       const doubleBonus = card.special === 'Double Attack' ? 2.2 * profile.aggression : 0;
       const counterGap = Math.max(0, card.atk - playerSenDef) * 0.8 * profile.counterWeight;
-      return card.atk * profile.aggression + roleMatchBonus + pierceBonus + doubleBonus + counterGap + metaDelta + noise;
+      const supportPenalty = isSupportCard(card) ? -8 : 0;
+      return card.atk * profile.aggression + roleMatchBonus + pierceBonus + doubleBonus + counterGap + supportPenalty + metaDelta + noise;
     }
     if (role === 'SENTINEL') {
       const shieldBonus = card.special === 'Shield' ? 2.4 * profile.guardPriority : 0;
       const survivalScore = Math.max(0, card.def + card.currentHp * 0.35 - playerWarAtk * 0.4) * profile.guardPriority;
-      return survivalScore + roleMatchBonus + shieldBonus + metaDelta + noise;
+      const supportPenalty = isSupportCard(card) ? -8 : 0;
+      return survivalScore + roleMatchBonus + shieldBonus + supportPenalty + metaDelta + noise;
     }
-    // MAGE
     const supportBonus =
       (card.special === 'Heal' ? 1.8 : card.special === 'Steal' ? 2.2 : 1.9) * profile.magePriority;
     const effectBonus = card.effectId ? 1.5 * profile.counterWeight : 0;
@@ -336,14 +470,22 @@ export function selectAiFormationWithProfile(opts: {
   const chosen: FormationSlots = { WARRIOR: null, SENTINEL: null, MAGE: null };
   const breakdown: Partial<Record<RoleSlot, { cardId: string; cardName: string; score: number }>> = {};
 
-  for (const role of ROLE_SLOTS) {
+  for (const role of ['MAGE', 'WARRIOR', 'SENTINEL'] as const) {
     const lockedCard = state.opponentSlotsLocked[role] ? locked[role] : null;
-    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
+    if (
+      lockedCard &&
+      !lockedCard.defeated &&
+      lockedCard.currentHp > 0 &&
+      !oppGraveIds.has(lockedCard.id) &&
+      validatePalaceSlotPlacement(lockedCard, role, mageSupportOnly).ok
+    ) {
       chosen[role] = lockedCard;
       breakdown[role] = { cardId: lockedCard.id, cardName: lockedCard.name, score: 999 };
       continue;
     }
-    const candidates = sourcePool.filter((c) => !used.has(c.id));
+    const candidates = sourcePool.filter(
+      (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
+    );
     if (candidates.length === 0) continue;
     let bestCard = candidates[0]!;
     let bestScore = -Infinity;
@@ -363,10 +505,13 @@ export function selectAiFormationWithProfile(opts: {
     };
   }
 
+  const pairing = chooseSeededOpponentPairing(state, chosen, seed, nonce);
+
   return {
     formation: chosen,
+    pairing,
     scoreBreakdown: breakdown,
-    rationale: `${profile.rank}-Rank AI selected ${chosen.WARRIOR?.name ?? 'EMPTY'} / ${chosen.SENTINEL?.name ?? 'EMPTY'} / ${chosen.MAGE?.name ?? 'EMPTY'} (Turn ${state.turn})`,
+    rationale: `${profile.rank}-Rank AI selected L:${chosen.WARRIOR?.name ?? 'EMPTY'} / R:${chosen.SENTINEL?.name ?? 'EMPTY'} / M:${chosen.MAGE?.name ?? 'EMPTY'} (${pairing}, Round ${state.turn})`,
   };
 }
 
@@ -378,6 +523,7 @@ export function computePlanChecksum(params: {
   opponentHp: number;
   seed: string;
   nonce: string;
+  pairing?: PairingDeclaration;
 }): string {
   return deterministicDigestHex(
     canonicalStringify({
@@ -390,6 +536,7 @@ export function computePlanChecksum(params: {
       opponentHp: params.opponentHp,
       seed: params.seed,
       nonce: params.nonce,
+      ...(params.pairing ? { pairing: params.pairing } : {}),
     }),
   );
 }
@@ -425,10 +572,18 @@ export function computeOutcomeHash(
 
 export function applyRequestedFormationSlots(
   state: ColiseumDuelState,
-  requestedSlots: Partial<Record<RoleSlot, string | null>>,
+  requestedSlots: Partial<Record<RoleSlot | PalaceSlotKey, string | null>>,
 ): { nextState: ColiseumDuelState; error?: string } {
   if (state.phase !== 'PLANNING') {
     return { nextState: state, error: 'Battle is not in PLANNING phase.' };
+  }
+
+  const normalizedReq: Partial<Record<RoleSlot, string | null>> = {};
+  for (const [k, v] of Object.entries(requestedSlots)) {
+    const norm = normalizePalaceSlot(k);
+    if (norm && v !== undefined) {
+      normalizedReq[norm] = v;
+    }
   }
 
   let working: ColiseumDuelState = {
@@ -441,7 +596,7 @@ export function applyRequestedFormationSlots(
   };
 
   for (const role of ROLE_SLOTS) {
-    const requestedId = requestedSlots[role];
+    const requestedId = normalizedReq[role];
     if (requestedId === null) {
       if (working.playerSlots[role]) {
         working = unassignRoleSlot(working, role);
@@ -455,22 +610,22 @@ export function applyRequestedFormationSlots(
       continue;
     }
 
-    const availableInHand = working.playerHand.some((c) => c.id === requestedId);
-
-    if (!availableInHand) {
+    const availableCard = working.playerHand.find((c) => c.id === requestedId);
+    if (!availableCard) {
       return {
         nextState: state,
         error: `Card ${requestedId} is not available in your active hand.`,
       };
     }
 
-    working = assignCardToRole(working, requestedId, role);
-    if (working.playerSlots[role]?.id !== requestedId) {
+    const tried = tryAssignCardToRole(working, requestedId, role);
+    if (!tried.ok) {
       return {
         nextState: state,
-        error: working.combatLog[0] || `Invalid assignment for ${role}.`,
+        error: tried.error || `Invalid assignment for ${role}.`,
       };
     }
+    working = tried.state;
   }
 
   return { nextState: working };
@@ -481,7 +636,12 @@ export function simulateDeterministicTurn(
   opts: {
     seed: string;
     nonce: string;
-    slots?: Partial<Record<RoleSlot, string | null>>;
+    slots?: Partial<Record<RoleSlot | PalaceSlotKey, string | null>>;
+    pairing?: PairingDeclaration;
+    opponentPairing?: PairingDeclaration;
+    mageTarget?: 'FRONT_LEFT' | 'FRONT_RIGHT' | 'ALL';
+    frontTargets?: Partial<Record<'WARRIOR' | 'SENTINEL', 'WARRIOR' | 'SENTINEL'>>;
+    opponentFrontTargets?: Partial<Record<'WARRIOR' | 'SENTINEL', 'WARRIOR' | 'SENTINEL'>>;
     allowAutoFill?: boolean;
     shadowMonarchLevel?: number;
     sovereignsEchoEquipped?: boolean;
@@ -515,6 +675,15 @@ export function simulateDeterministicTurn(
   if (opts.allowAutoFill) {
     working = autoAssignTimeoutFormation(working, opts.seed, opts.nonce);
   }
+  if (opts.pairing) {
+    working = declarePlayerPairing(working, opts.pairing);
+  }
+  if (opts.mageTarget) {
+    working = selectMageTargetSlot(working, opts.mageTarget);
+  }
+  if (opts.frontTargets) {
+    working = { ...working, playerFrontTargets: opts.frontTargets };
+  }
 
   const playerFormation: FormationSlots = {
     WARRIOR: working.playerSlots.WARRIOR,
@@ -522,6 +691,8 @@ export function simulateDeterministicTurn(
     MAGE: working.playerSlots.MAGE,
   };
   const opponentFormation = chooseSeededOpponentFormation(working, opts.seed, opts.nonce);
+  const opponentPairing =
+    opts.opponentPairing ?? chooseSeededOpponentPairing(working, opponentFormation, opts.seed, opts.nonce);
 
   const newlyDeployedIds = new Set(
     ROLE_SLOTS.filter((r) => playerFormation[r] !== null && !working.playerSlotsLocked[r]).map(
@@ -546,9 +717,11 @@ export function simulateDeterministicTurn(
     opponentPool: nextOppPool,
     pendingPlayerFormation: playerFormation,
     pendingOpponentFormation: opponentFormation,
+    opponentPairing,
+    ...(opts.opponentFrontTargets ? { opponentFrontTargets: opts.opponentFrontTargets } : {}),
     combatLog: [
-      `Both commanders lock formations — REVEALING...`,
-      `WARRIOR · SENTINEL · MAGE prepare simultaneous clash!`,
+      `Both commanders lock formations & pairings — REVEALING...`,
+      `Front-Left · Front-Right · Mage Chamber prepare simultaneous clash!`,
     ],
   };
 

@@ -12,10 +12,14 @@ import {
   clearTemporaryPhaseSkillModifiers,
   completeAriseExtraction,
   createInitialColiseumState,
+  declarePlayerPairing,
   doesCardMatchRole,
   endPlanningPhase,
   resolveFormationClash,
+  selectMageTargetSlot,
+  swapBoardSlots,
   triggerAriseShatter,
+  tryAssignCardToRole,
   unassignRoleSlot,
 } from './arenaEngine';
 import {
@@ -52,7 +56,8 @@ test('1v1 starts with strictly 3 active hand cards + 3 reserve cards (6 total) a
   });
   assert.equal(state.playerHp, 12);
   assert.equal(state.opponentHp, 12);
-  assert.equal(state.maxTurns, 4);
+  assert.equal(state.unlimitedTurns, true);
+  assert.equal(state.maxTurns, 999);
   assert.equal(state.phase, 'PLANNING');
   assert.equal(state.playerHand.length, ACTIVE_HAND_LIMIT);
   assert.equal(state.playerHand.length, 3);
@@ -96,61 +101,68 @@ test('1v1 starts with strictly 3 active hand cards + 3 reserve cards (6 total) a
   assert.equal(next.playerHand.length, Math.min(3, 6 - next.playerGraveyard.length));
 });
 
-test('1v1 clash math enforces Damage = max(0, ATK - DEF) and floor(ATK/2) breakthrough on Sentinel death', () => {
-  let state = createInitialColiseumState(INITIAL_DECK, { mode: '1v1' });
+test('1v1 clash math enforces aligned Front Left/Right pairing, Guard Hold, and full sequential overkill Front -> Mage -> Player HP', () => {
+  let state = createInitialColiseumState(INITIAL_DECK, { mode: '1v1', unlimitedTurns: true });
   state = endPlanningPhase(state, { allowAutoFill: true });
 
-  // Case A: Equal/lower ATK vs Sentinel DEF yields 0 Sentinel damage
+  // Case A: Attacker (< floor(DEF/2)) vs high-DEF DEF-major yields 0 damage & triggers Guard Hold
   const blockedForm = {
     ...state.pendingPlayerFormation!,
     WARRIOR: { ...state.pendingPlayerFormation!.WARRIOR!, atk: 2, special: 'Double Attack' as const, penaltyTag: undefined },
-    SENTINEL: { ...state.pendingPlayerFormation!.SENTINEL!, currentHp: 8, def: 4, penaltyTag: undefined },
+    SENTINEL: { ...state.pendingPlayerFormation!.SENTINEL!, currentHp: 8, atk: 1, def: 8, special: 'Shield' as const, penaltyTag: undefined },
+    MAGE: null,
   };
   const highDefOppForm = {
     ...state.pendingOpponentFormation!,
-    SENTINEL: { ...state.pendingOpponentFormation!.SENTINEL!, currentHp: 9, def: 12, penaltyTag: undefined },
-    WARRIOR: { ...state.pendingOpponentFormation!.WARRIOR!, atk: 2, special: 'Double Attack' as const, penaltyTag: undefined },
+    WARRIOR: { ...state.pendingOpponentFormation!.WARRIOR!, currentHp: 9, atk: 2, def: 12, special: 'Shield' as const, penaltyTag: undefined },
+    SENTINEL: { ...state.pendingOpponentFormation!.SENTINEL!, atk: 2, def: 4, special: 'Double Attack' as const, penaltyTag: undefined },
+    MAGE: null,
   };
   const zeroDmgClash = resolveFormationClash({
     ...state,
+    playerPairing: 'ALIGNED',
+    opponentPairing: 'ALIGNED',
     pendingPlayerFormation: blockedForm,
     pendingOpponentFormation: highDefOppForm,
   });
-  assert.equal(zeroDmgClash.lastClash?.playerWarriorVsOppSentinel.damageToSentinel, 0);
+  const pLeftAtk = zeroDmgClash.lastClash?.attacks?.find((a) => a.attackerSide === 'PLAYER' && a.attackerSlot === 'WARRIOR');
+  assert.equal(pLeftAtk?.totalAttackDamage, 0);
+  assert.equal(pLeftAtk?.guardHoldTriggered, true);
 
-  // Case B: Fragile Sentinel shatters -> floor(ATK/2) breakthrough to exposed Mage & Core
+  // Case B: Overkill shatters Front-Left and overflows full remainder -> Mage HP -> Player HP
   const pForm = {
-    ...state.pendingPlayerFormation!,
-    WARRIOR: { ...state.pendingPlayerFormation!.WARRIOR!, atk: 8, special: 'Pierce' as const, penaltyTag: undefined },
-    SENTINEL: { ...state.pendingPlayerFormation!.SENTINEL!, currentHp: 2, def: 1 },
+    WARRIOR: { ...state.pendingPlayerFormation!.WARRIOR!, atk: 8, def: 1, currentHp: 6, maxHp: 6, special: 'Double Attack' as const, penaltyTag: undefined, element: undefined },
+    SENTINEL: null,
+    MAGE: null,
   };
   const oForm = {
-    ...state.pendingOpponentFormation!,
-    WARRIOR: { ...state.pendingOpponentFormation!.WARRIOR!, atk: 8, special: 'Pierce' as const, penaltyTag: undefined },
-    SENTINEL: { ...state.pendingOpponentFormation!.SENTINEL!, currentHp: 2, def: 1 },
+    WARRIOR: { ...state.pendingOpponentFormation!.WARRIOR!, atk: 2, def: 1, currentHp: 2, maxHp: 2, special: 'Double Attack' as const, penaltyTag: undefined, element: undefined },
+    SENTINEL: null,
+    MAGE: { ...state.pendingOpponentFormation!.MAGE!, atk: 1, def: 1, currentHp: 3, maxHp: 3, special: 'Heal' as const, rarity: 'COMMON' as const, penaltyTag: undefined, element: undefined },
   };
   const clashed = resolveFormationClash({
     ...state,
+    playerPairing: 'ALIGNED',
+    opponentPairing: 'ALIGNED',
     pendingPlayerFormation: pForm,
     pendingOpponentFormation: oForm,
   });
-  const breakdown = clashed.lastClash!.playerWarriorVsOppSentinel;
-  assert.equal(breakdown.sentinelShattered, true);
-  assert.equal(breakdown.breakthroughToMage, Math.floor(breakdown.finalAtk / 2));
-  assert.equal(breakdown.breakthroughToCore, Math.floor(breakdown.finalAtk / 2));
-  assert.equal(clashed.playerSlots.SENTINEL, null);
-  assert.equal(clashed.opponentSlots.SENTINEL, null);
-  assert.ok(clashed.playerGraveyard.length >= 1);
-  assert.ok(clashed.opponentGraveyard.length >= 1);
-  assert.match(clashed.playerGraveyard[0]!.causeOfDeath, /Shattered by/);
-
-  if (!clashed.lastClash?.playerFormation.MAGE?.defeated) {
-    assert.ok(clashed.lastClash?.playerFormation.MAGE?.statusTags?.includes('EXPOSED'));
-  }
+  const att = clashed.lastClash!.attacks!.find((a) => a.attackerSide === 'PLAYER' && a.attackerSlot === 'WARRIOR')!;
+  // 8 ATK vs 1 DEF -> 7 base + (+2 BREACH + +1 DUELIST_EDGE) = 10 total DMG -> 2 Front + 3 Mage (dead) + 5 Player HP
+  assert.equal(att.totalAttackDamage, 10);
+  assert.equal(att.defenderDestroyed, true);
+  assert.equal(att.overkillDamage, 8);
+  assert.equal(att.overflowToMage, 3);
+  assert.equal(att.overflowToPlayerHp, 5);
+  assert.equal(att.mageDestroyed, true);
+  assert.equal(clashed.opponentSlots.WARRIOR, null);
+  assert.equal(clashed.opponentSlots.MAGE, null);
+  assert.ok(clashed.opponentGraveyard.length >= 2);
+  assert.match(clashed.opponentGraveyard[0]!.causeOfDeath, /Shattered in|Overflow breached/);
 
   const next = advanceAfterClash(clashed);
-  assert.equal(next.playerSlotsLocked.SENTINEL, false);
-  assert.equal(next.playerSlots.SENTINEL, null);
+  assert.equal(next.opponentSlotsLocked.WARRIOR, false);
+  assert.equal(next.opponentSlots.WARRIOR, null);
 });
 
 test('1v1 Coliseum starts immediately in PLANNING with 3-hand + 3-reserve and calculates 1v1 RP rewards', () => {
@@ -195,9 +207,11 @@ test('1v1 Coliseum starts immediately in PLANNING with 3-hand + 3-reserve and ca
   assert.equal(lost.winner, 'OPPONENT');
   assert.equal(lost.rpReward, -10);
 
-  // Draw yields 0 RP
+  // Finite round cap Draw yields 0 RP & 0 Cores
   const drawMatch = advanceAfterClash({
     ...clashed,
+    unlimitedTurns: false,
+    maxTurns: 4,
     turn: 4,
     playerHp: 5,
     opponentHp: 5,
@@ -265,12 +279,12 @@ test('Final Ascension Trial pits player vs @FirstShadow and ARISE extraction wor
   state = { ...state, turn: 3, playerHp: 3, opponentHp: 2 };
   state = endPlanningPhase(state, { allowAutoFill: true });
   const clashed = resolveFormationClash(state);
-  assert.equal(clashed.lastClash?.escalationActive, true);
+  assert.equal(clashed.lastClash?.escalationActive, false);
   assert.equal(clashed.lastClash?.playerAwakened, true);
   assert.equal(clashed.lastClash?.opponentAwakened, true);
   assert.ok(clashed.lastClash?.prePlayerFormation.SENTINEL!.currentHp! > 0);
   assert.ok(['EMPOWER', 'SHIELD'].includes(clashed.lastClash!.playerMageBuff.buffKind));
-  assert.match(clashed.lastClash!.playerMageBuff.plaqueText, /(EMPOWER \+\d+ ATK|SHIELD \+\d+ DEF)/);
+  assert.match(clashed.lastClash!.playerMageBuff.plaqueText, /(EMPOWER \+\d+ ATK|WARD \+\d+ DEF|HEAL \+\d+ HP|SHIELD \+\d+ DEF)/);
 
   // Without destroyed enemy cards, Sovereign's Echo yields null
   const noKillEnd = advanceAfterClash(
@@ -375,7 +389,7 @@ test('Shadow extraction chance honors upset multiplier and Shadow Monarch skill 
   assert.equal(calculateShadowExtractionChance({ upsetBonus: true, shadowMonarchLevel: 3, turn: 1 }), 33);
 });
 
-test('Any card fills any slot, Perfect Fit grants +1 class bonus, Shadow Perfect Fit applies 1x per duel, empty slots skip cleanly, and unlimitedTurns runs past Turn 4', () => {
+test('Palace Openings place any Front card in Left/Right, restrict MAGE to Support only, overflow empty openings directly, and run unlimited rounds past Turn 4', () => {
   let state = createInitialColiseumState(INITIAL_DECK, {
     mode: '1v1',
     unlimitedTurns: true,
@@ -384,7 +398,12 @@ test('Any card fills any slot, Perfect Fit grants +1 class bonus, Shadow Perfect
   const sentinelCard = state.playerHand.find((c) => c.special === 'Shield')!;
   const warriorCard = state.playerHand.find((c) => c.special === 'Double Attack' || c.special === 'Pierce')!;
 
-  // Off-role placement allowed without blocking
+  // Placing non-Support card in MAGE chamber is rejected cleanly
+  const illegalMage = tryAssignCardToRole(state, warriorCard.id, 'MAGE');
+  assert.equal(illegalMage.ok, false);
+  assert.equal(illegalMage.error, 'Mage chamber: Support only');
+
+  // Front openings allow ATK-major or DEF-major interchangeably
   state = assignCardToRole(state, sentinelCard.id, 'WARRIOR');
   state = assignCardToRole(state, warriorCard.id, 'SENTINEL');
   assert.equal(state.playerSlots.WARRIOR?.id, sentinelCard.id);
@@ -394,44 +413,63 @@ test('Any card fills any slot, Perfect Fit grants +1 class bonus, Shadow Perfect
   state = unassignRoleSlot(state, 'SENTINEL');
   assert.equal(state.playerSlots.SENTINEL, null);
 
-  // End phase allowed even with only WARRIOR assigned (SENTINEL & MAGE empty)
+  // End phase allowed even with only WARRIOR (Front-Left) assigned
   assert.equal(canEndPhase(state), true);
   const locked = endPlanningPhase(state);
   assert.equal(locked.phase, 'REVEAL');
   assert.equal(locked.pendingPlayerFormation?.SENTINEL, null);
   assert.equal(locked.pendingPlayerFormation?.MAGE, null);
 
-  // Empty Sentinel slot skips cleanly in absorption chain and Core takes direct damage
-  const basePlayerWar = { ...locked.pendingPlayerFormation!.WARRIOR!, atk: 4, special: 'Pierce' as const, penaltyTag: undefined };
-  const oppWar = { ...locked.pendingOpponentFormation!.WARRIOR!, atk: 5, special: 'Double Attack' as const, penaltyTag: undefined };
+  // Empty opponent Front-Left opening skips defender and sends full ATK + DIRECT_BREACH (+1) -> Player HP
+  const basePlayerWar = {
+    ...locked.pendingPlayerFormation!.WARRIOR!,
+    atk: 4,
+    rarity: 'COMMON' as const,
+    special: 'Pierce' as const,
+    effectId: undefined,
+    effectParams: undefined,
+    penaltyTag: undefined,
+    element: undefined,
+  };
+  const oppWar = {
+    ...locked.pendingOpponentFormation!.WARRIOR!,
+    atk: 5,
+    rarity: 'COMMON' as const,
+    special: 'Double Attack' as const,
+    effectId: undefined,
+    effectParams: undefined,
+    penaltyTag: undefined,
+    element: undefined,
+  };
   const emptySlotClash = resolveFormationClash({
     ...locked,
+    playerPairing: 'ALIGNED',
+    opponentPairing: 'ALIGNED',
     pendingPlayerFormation: {
       WARRIOR: basePlayerWar,
       SENTINEL: null,
       MAGE: null,
     },
     pendingOpponentFormation: {
-      WARRIOR: oppWar,
-      SENTINEL: null,
+      WARRIOR: null,
+      SENTINEL: oppWar,
       MAGE: null,
     },
   });
-  // Warrior vs empty enemy Sentinel -> Sentinel slot skipped (nothing shattered) and Warrior ATK overflows directly to Core
-  assert.equal(emptySlotClash.lastClash?.playerWarriorVsOppSentinel.sentinelShattered, false);
-  assert.equal(emptySlotClash.lastClash?.playerWarriorVsOppSentinel.breakthroughToCore, 2);
-  assert.ok((emptySlotClash.lastClash?.totalCoreDamageToOpponent ?? 0) >= 3);
-  // Player Mage buffer skipped cleanly when Mage is null
+  const directAtt = emptySlotClash.lastClash?.attacks?.find((a) => a.attackerSide === 'PLAYER' && a.attackerSlot === 'WARRIOR');
+  assert.equal(directAtt?.targetWasEmpty, true);
+  assert.equal(directAtt?.overflowToPlayerHp, 5); // 4 ATK + 1 DIRECT BREACH
+  assert.equal(emptySlotClash.lastClash?.totalCoreDamageToOpponent, 5);
   assert.equal(emptySlotClash.lastClash?.playerMageBuff.amount, 0);
 
-  // Shadow Perfect Fit counts once per duel
+  // Shadow card marks playerShadowPerfectFitUsed on deployment
   const shadowCard = {
     ...basePlayerWar,
     id: 'shadow-test-once',
     rarity: 'SHADOW' as const,
     atk: 4,
     def: 4,
-    special: 'Shield' as const, // Native Sentinel placed in WARRIOR slot
+    special: 'Shield' as const,
   };
   const firstShadowClash = resolveFormationClash({
     ...locked,
@@ -448,34 +486,6 @@ test('Any card fills any slot, Perfect Fit grants +1 class bonus, Shadow Perfect
     },
   });
   assert.equal(firstShadowClash.playerShadowPerfectFitUsed, true);
-  assert.ok(
-    firstShadowClash.lastClash?.playerWarriorVsOppSentinel.atkModifiers.some(
-      (m) => m.label === 'Perfect Fit' && m.delta === 1,
-    ),
-  );
-  assert.equal(firstShadowClash.lastClash?.playerWarriorVsOppSentinel.finalAtk, 5); // 4 + 1 Perfect Fit
-
-  const secondShadowClash = resolveFormationClash({
-    ...firstShadowClash,
-    phase: 'REVEAL',
-    pendingPlayerFormation: {
-      WARRIOR: shadowCard,
-      SENTINEL: null,
-      MAGE: null,
-    },
-    pendingOpponentFormation: {
-      WARRIOR: oppWar,
-      SENTINEL: null,
-      MAGE: null,
-    },
-  });
-  assert.equal(
-    secondShadowClash.lastClash?.playerWarriorVsOppSentinel.atkModifiers.some(
-      (m) => m.label === 'Perfect Fit',
-    ),
-    false,
-  );
-  assert.equal(secondShadowClash.lastClash?.playerWarriorVsOppSentinel.finalAtk, 4); // No second Shadow Perfect Fit
 
   // Unlimited turns continues past Turn 4 while both Cores are > 0
   const turn5 = advanceAfterClash({
@@ -834,7 +844,7 @@ test('Card Exhaustion Loss Rule ends duel immediately with zero graveyard recycl
   });
   assert.equal(exhaustedPlayer.phase, 'DUEL_END');
   assert.equal(exhaustedPlayer.winner, 'OPPONENT');
-  assert.equal(exhaustedPlayer.defeatReason, 'Vessel Exhausted — all cards destroyed');
+  assert.equal(exhaustedPlayer.defeatReason, 'Vessel Exhausted — no cards left in hand or slots');
   assert.equal(exhaustedPlayer.playerHand.length, 0);
   assert.equal(exhaustedPlayer.playerReserve.length, 0);
 
@@ -1073,7 +1083,7 @@ test('Element Advantage-Only (+1 ATK) applies against advantaged element, never 
   // EMBER > FROST grants +1 ATK edge to player Warrior (4 + 1 = 5), while FROST vs EMBER has ZERO penalty (stays 4)
   assert.equal(clashedOn.lastClash?.playerWarriorVsOppSentinel.elementAtkEdge, 1);
   assert.equal(clashedOn.lastClash?.oppWarriorVsPlayerSentinel.elementAtkEdge, 0);
-  assert.ok(clashedOn.lastClash?.triggeredEffects.some((ef) => ef.badge === '▲ ELEMENT EDGE +1'));
+  assert.ok(clashedOn.lastClash?.allBonusPlaques?.some((p) => p.code === 'ELEMENT_EDGE' && p.cappedDelta === 1));
 
   const clashedOff = resolveFormationClash({
     ...lockedOn,
@@ -1083,3 +1093,76 @@ test('Element Advantage-Only (+1 ATK) applies against advantaged element, never 
   });
   assert.equal(clashedOff.lastClash?.playerWarriorVsOppSentinel.elementAtkEdge, 0);
 });
+
+test('Palace-Openings: swapBoardSlots, SINGLE_LEFT/SWAPPED pairings, 2v1 flank + bonus cap (+3), Mage buff persistence on Mage death, and cumulative DEF Decay breaking Guard Hold', () => {
+  let state = createInitialColiseumState(INITIAL_DECK, { mode: '1v1', unlimitedTurns: true });
+  const wCard = { ...state.playerHand[0]!, id: 'pal-w', special: 'Double Attack' as const, rarity: 'COMMON' as const, atk: 5, def: 1, currentHp: 8, maxHp: 8, element: 'EMBER' as const, penaltyTag: undefined, effectId: undefined, effectParams: undefined };
+  const sCard = { ...state.playerHand[1]!, id: 'pal-s', special: 'Double Attack' as const, rarity: 'COMMON' as const, atk: 5, def: 1, currentHp: 8, maxHp: 8, element: 'EMBER' as const, penaltyTag: undefined, effectId: undefined, effectParams: undefined };
+  const mCard = { ...state.playerHand[2]!, id: 'pal-m', special: 'Drain' as const, rarity: 'LEGENDARY' as const, atk: 2, def: 2, currentHp: 2, maxHp: 4, penaltyTag: undefined, effectId: undefined, effectParams: undefined };
+
+  state = {
+    ...state,
+    playerHand: [wCard, sCard, mCard],
+    playerSlots: { WARRIOR: wCard, SENTINEL: sCard, MAGE: mCard },
+  };
+  // swapBoardSlots between Front-Left & Front-Right works; Front -> MAGE blocked
+  const swapped = swapBoardSlots(state, 'WARRIOR', 'SENTINEL');
+  assert.equal(swapped.ok, true);
+  assert.equal(swapped.state.playerSlots.WARRIOR?.id, 'pal-s');
+  assert.equal(swapped.state.playerSlots.SENTINEL?.id, 'pal-w');
+  const blockedMageSwap = swapBoardSlots(swapped.state, 'WARRIOR', 'MAGE');
+  assert.equal(blockedMageSwap.ok, false);
+  assert.equal(blockedMageSwap.error, 'Mage chamber: Support only');
+
+  // Target Mage buff & Single Left pairing -> Both attack Opp Front-Left, triggering 2v1 FLANK + ELEMENT_EDGE + BREACH, capped at +3 total tactical bonus
+  let primed = selectMageTargetSlot(swapped.state, 'FRONT_LEFT');
+  primed = declarePlayerPairing(primed, 'SINGLE_LEFT');
+  primed = endPlanningPhase(primed, { allowAutoFill: false });
+
+  const oppLeft = { ...primed.opponentPool[0]!, id: 'opp-left', special: 'Double Attack' as const, rarity: 'COMMON' as const, atk: 7, def: 1, currentHp: 2, maxHp: 6, element: 'FROST' as const, penaltyTag: undefined, effectId: undefined, effectParams: undefined };
+  const clashRes = resolveFormationClash({
+    ...primed,
+    pendingOpponentFormation: { WARRIOR: oppLeft, SENTINEL: null, MAGE: null },
+  });
+
+  // 2v1 right attacker triggers FLANK + BREACH + ELEMENT_EDGE -> uncapped > 3 clamped to capped 3
+  const secondHit = clashRes.lastClash!.attacks!.find((a) => a.attackerSide === 'PLAYER' && a.attackerSlot === 'SENTINEL')!;
+  assert.ok(secondHit.bonusPlaques.some((p) => p.code === 'FLANK'));
+  assert.ok(secondHit.bonusPlaques.some((p) => p.code === 'BREACH'));
+  assert.equal(secondHit.appliedBonusDamage, 3);
+
+  // Even when Player Mage takes fatal overflow from oppLeft's attack, Player Mage's Drain (+1 ATK Left / +1 HP) persisted for the clash!
+  const firstHit = clashRes.lastClash!.attacks!.find((a) => a.attackerSide === 'PLAYER' && a.attackerSlot === 'WARRIOR')!;
+  assert.ok(firstHit.finalAtk >= 6); // 5 base + 1 Drain buff
+
+  // Cumulative DEF Decay breaks Guard Hold turtles across rounds
+  let stallState = createInitialColiseumState(INITIAL_DECK, { mode: '1v1', unlimitedTurns: true });
+  const weakAtt = { ...wCard, id: 'att-chip', atk: 3, def: 1, currentHp: 10, maxHp: 10, special: 'Double Attack' as const, element: undefined };
+  const turtle = { ...sCard, id: 'def-turtle', atk: 1, def: 4, currentHp: 10, maxHp: 10, special: 'Shield' as const, rarity: 'RARE' as const, element: undefined };
+  stallState = {
+    ...stallState,
+    playerSlots: { WARRIOR: weakAtt, SENTINEL: null, MAGE: null },
+    opponentSlots: { WARRIOR: turtle, SENTINEL: null, MAGE: null },
+    playerSlotsLocked: { WARRIOR: true, SENTINEL: false, MAGE: false },
+    opponentSlotsLocked: { WARRIOR: true, SENTINEL: false, MAGE: false },
+  };
+  let s = resolveFormationClash({
+    ...stallState,
+    phase: 'REVEAL',
+    pendingPlayerFormation: stallState.playerSlots,
+    pendingOpponentFormation: stallState.opponentSlots,
+  });
+  const round1Decay = s.opponentCarryOverMods?.defDecay.WARRIOR ?? 0;
+  assert.equal(round1Decay, 1);
+  // Round 2 on same locked turtle accumulates decay to 2 (breaking Guard Hold's +1 cap)
+  s = resolveFormationClash({
+    ...s,
+    phase: 'REVEAL',
+    playerSlotsLocked: { WARRIOR: true, SENTINEL: false, MAGE: false },
+    opponentSlotsLocked: { WARRIOR: true, SENTINEL: false, MAGE: false },
+    pendingPlayerFormation: s.playerSlots,
+    pendingOpponentFormation: s.opponentSlots,
+  });
+  assert.equal(s.opponentCarryOverMods?.defDecay.WARRIOR, 2);
+});
+

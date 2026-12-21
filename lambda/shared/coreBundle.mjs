@@ -2535,6 +2535,18 @@ function getPalaceCardRole(card) {
 function isSupportCard(card) {
   return getPalaceCardRole(card) === "SUPPORT";
 }
+function normalizePalaceSlot(slot) {
+  const key = String(slot ?? "").trim().toUpperCase();
+  if (key === "FRONT_LEFT" || key === "WARRIOR" || key === "LEFT" || key === "S1") return "WARRIOR";
+  if (key === "FRONT_RIGHT" || key === "SENTINEL" || key === "RIGHT" || key === "S2") return "SENTINEL";
+  if (key === "MAGE" || key === "SUPPORT" || key === "S3") return "MAGE";
+  return null;
+}
+function roleSlotToPalaceSlot(role) {
+  if (role === "WARRIOR") return "FRONT_LEFT";
+  if (role === "SENTINEL") return "FRONT_RIGHT";
+  return "MAGE";
+}
 function getPalaceSlotLabel(role) {
   if (role === "WARRIOR") return "FRONT-LEFT";
   if (role === "SENTINEL") return "FRONT-RIGHT";
@@ -2882,7 +2894,7 @@ function tryAssignCardToRole(state, cardId, role) {
   } else {
     if (displacedCard && displacedCard.id !== card.id && isLockedSurvivor) {
       if (!nextPlayerHand.some((c) => c.id === displacedCard.id)) {
-        nextPlayerHand = nextPlayerHand.map((c) => c.id === card.id ? displacedCard : c);
+        nextPlayerHand = [...nextPlayerHand, displacedCard];
       }
       nextLocks[role] = false;
     } else if (isLockedSurvivor) {
@@ -2909,8 +2921,81 @@ function tryAssignCardToRole(state, cardId, role) {
     }
   };
 }
-function assignCardToRole(state, cardId, role) {
-  return tryAssignCardToRole(state, cardId, role).state;
+function swapBoardSlots(state, slotA, slotB) {
+  if (state.phase !== "PLANNING") {
+    return { ok: false, error: "Cannot swap slots outside Activation phase.", state };
+  }
+  if (slotA === slotB) return { ok: true, state };
+  if (state.balanceConfigSnapshot?.allowSlotSwaps === false) {
+    return { ok: false, error: "Slot swapping is disabled by Global Rules.", state };
+  }
+  const cardA = state.playerSlots[slotA];
+  const cardB = state.playerSlots[slotB];
+  if (!cardA && !cardB) return { ok: true, state };
+  const mageSupportOnly = state.balanceConfigSnapshot?.mageSupportOnly !== false;
+  if (cardA) {
+    const chkA = validatePalaceSlotPlacement(cardA, slotB, mageSupportOnly);
+    if (!chkA.ok) {
+      return {
+        ok: false,
+        error: chkA.reason,
+        state: { ...state, lastPlacementError: chkA.reason, combatLog: [chkA.reason, state.combatLog[1]] }
+      };
+    }
+  }
+  if (cardB) {
+    const chkB = validatePalaceSlotPlacement(cardB, slotA, mageSupportOnly);
+    if (!chkB.ok) {
+      return {
+        ok: false,
+        error: chkB.reason,
+        state: { ...state, lastPlacementError: chkB.reason, combatLog: [chkB.reason, state.combatLog[1]] }
+      };
+    }
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      playerSlots: {
+        ...state.playerSlots,
+        [slotA]: cardB,
+        [slotB]: cardA
+      },
+      playerSlotsLocked: {
+        ...state.playerSlotsLocked,
+        [slotA]: state.playerSlotsLocked[slotB],
+        [slotB]: state.playerSlotsLocked[slotA]
+      },
+      selectedHandCardId: null,
+      lastPlacementError: null,
+      combatLog: [
+        `Swapped ${getPalaceSlotLabel(slotA)} \u2194 ${getPalaceSlotLabel(slotB)} face-down.`,
+        state.combatLog[1]
+      ]
+    }
+  };
+}
+function declarePlayerPairing(state, pairing) {
+  const normalized = pairing === "SWAPPED" || pairing === "SINGLE_LEFT" || pairing === "SINGLE_RIGHT" ? pairing : "ALIGNED";
+  return {
+    ...state,
+    playerPairing: normalized,
+    combatLog: [
+      normalized === "SWAPPED" ? "Pairing declared: SWAPPED (Left\u2192EnemyRight, Right\u2192EnemyLeft)." : normalized === "SINGLE_LEFT" ? "Pairing declared: Target Enemy FRONT-LEFT opening." : normalized === "SINGLE_RIGHT" ? "Pairing declared: Target Enemy FRONT-RIGHT opening." : "Pairing declared: ALIGNED (Left\u2192EnemyLeft, Right\u2192EnemyRight).",
+      state.combatLog[1]
+    ]
+  };
+}
+function selectMageTargetSlot(state, target) {
+  return {
+    ...state,
+    playerMageTarget: target,
+    combatLog: [
+      target === "ALL" ? "Mage support targeting both front openings." : `Mage support focused on ${target.replace("_", "-")}.`,
+      state.combatLog[1]
+    ]
+  };
 }
 function unassignRoleSlot(state, role) {
   if (state.phase !== "PLANNING") return state;
@@ -2926,7 +3011,7 @@ function unassignRoleSlot(state, role) {
     [role]: false
   };
   let nextPlayerHand = state.playerHand;
-  if (wasLockedSurvivor && !nextPlayerHand.some((c) => c.id === existing.id)) {
+  if (!nextPlayerHand.some((c) => c.id === existing.id)) {
     nextPlayerHand = [...nextPlayerHand, existing];
   }
   return {
@@ -3023,164 +3108,185 @@ function getEffectiveCardAtk(card) {
   return card.penaltyTag && !card.sourceCardId ? Math.max(1, Math.floor(card.atk * 0.8)) : card.atk;
 }
 function getEffectiveCardDef(card) {
-  return card.penaltyTag && !card.sourceCardId ? Math.max(1, Math.floor(card.def * 0.8)) : card.def;
+  return card.penaltyTag && !card.sourceCardId ? Math.max(0, Math.floor(card.def * 0.8)) : card.def;
 }
-function formatModList(mods) {
-  return mods.filter((m) => m.delta !== 0).map((m) => `${m.delta > 0 ? "+" : ""}${m.delta} ${m.label}`).join(", ");
+var FRONT_SLOTS_LEFT_FIRST = ["WARRIOR", "SENTINEL"];
+var FRONT_SLOTS_RIGHT_FIRST = ["SENTINEL", "WARRIOR"];
+function resolveFrontSlotTargets(form, pairing, explicitTargets) {
+  const hasLeft = Boolean(form.WARRIOR && !form.WARRIOR.defeated && form.WARRIOR.currentHp > 0);
+  const hasRight = Boolean(form.SENTINEL && !form.SENTINEL.defeated && form.SENTINEL.currentHp > 0);
+  const pickDefault = (slot) => {
+    if (slot === "WARRIOR" && !hasLeft) return null;
+    if (slot === "SENTINEL" && !hasRight) return null;
+    if (explicitTargets?.[slot]) return explicitTargets[slot];
+    if (pairing === "SINGLE_LEFT") return "WARRIOR";
+    if (pairing === "SINGLE_RIGHT") return "SENTINEL";
+    if (pairing === "SWAPPED") return slot === "WARRIOR" ? "SENTINEL" : "WARRIOR";
+    return slot;
+  };
+  return {
+    WARRIOR: pickDefault("WARRIOR"),
+    SENTINEL: pickDefault("SENTINEL")
+  };
 }
 function resolveFormationClash(state, opts) {
   if (state.phase !== "REVEAL" || !state.pendingPlayerFormation || !state.pendingOpponentFormation) {
     return state;
   }
+  const cfg = {
+    ...DEFAULT_GAME_CONFIG,
+    ...state.balanceConfigSnapshot ?? {},
+    ...state.elementsEnabled !== void 0 ? { elementsEnabled: state.elementsEnabled } : {},
+    ...state.practiceBotDifficulty !== void 0 ? { practiceBotDifficulty: state.practiceBotDifficulty } : {}
+  };
   const pForm = state.pendingPlayerFormation;
   const oForm = state.pendingOpponentFormation;
   const registry = opts?.effectRegistry ?? state.effectRegistry;
   const scenarioMod = state.fromScenario ? opts?.activeScenario ?? null : null;
-  const escalationActive = state.turn >= 3;
+  const pPairing = state.playerPairing ?? (cfg.defaultPairing === "SWAPPED" ? "SWAPPED" : "ALIGNED");
+  const oPairing = state.opponentPairing ?? (cfg.defaultPairing === "SWAPPED" ? "SWAPPED" : "ALIGNED");
+  const escalationActive = false;
   const awakenThresh = state.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3;
   const playerAwakened = state.playerHp <= awakenThresh;
   const opponentAwakened = state.opponentHp <= awakenThresh;
-  const mageEscBonus = escalationActive ? 1 : 0;
   let nextPShadowFitUsed = Boolean(state.playerShadowPerfectFitUsed);
   let nextOShadowFitUsed = Boolean(state.opponentShadowPerfectFitUsed);
-  const evalSlotFit = (card, role, shadowUsed) => {
-    if (!card) return { perfectFit: false, offRole: false, consumedShadowFit: false };
-    if (getNativeRoleSlot(card) === role) {
-      return { perfectFit: true, offRole: false, consumedShadowFit: false };
-    }
-    if (card.rarity === "SHADOW") {
-      if (!shadowUsed) {
-        return { perfectFit: true, offRole: false, consumedShadowFit: true };
-      }
-      return { perfectFit: false, offRole: false, consumedShadowFit: false };
-    }
-    return { perfectFit: false, offRole: true, consumedShadowFit: false };
-  };
-  const pWarFit = evalSlotFit(pForm.WARRIOR, "WARRIOR", nextPShadowFitUsed);
-  if (pWarFit.consumedShadowFit) nextPShadowFitUsed = true;
-  const pSenFit = evalSlotFit(pForm.SENTINEL, "SENTINEL", nextPShadowFitUsed);
-  if (pSenFit.consumedShadowFit) nextPShadowFitUsed = true;
-  const pMageFit = evalSlotFit(pForm.MAGE, "MAGE", nextPShadowFitUsed);
-  if (pMageFit.consumedShadowFit) nextPShadowFitUsed = true;
-  const oWarFit = evalSlotFit(oForm.WARRIOR, "WARRIOR", nextOShadowFitUsed);
-  if (oWarFit.consumedShadowFit) nextOShadowFitUsed = true;
-  const oSenFit = evalSlotFit(oForm.SENTINEL, "SENTINEL", nextOShadowFitUsed);
-  if (oSenFit.consumedShadowFit) nextOShadowFitUsed = true;
-  const oMageFit = evalSlotFit(oForm.MAGE, "MAGE", nextOShadowFitUsed);
-  if (oMageFit.consumedShadowFit) nextOShadowFitUsed = true;
+  if (pForm.WARRIOR?.rarity === "SHADOW" || pForm.SENTINEL?.rarity === "SHADOW" || pForm.MAGE?.rarity === "SHADOW") {
+    nextPShadowFitUsed = true;
+  }
+  if (oForm.WARRIOR?.rarity === "SHADOW" || oForm.SENTINEL?.rarity === "SHADOW" || oForm.MAGE?.rarity === "SHADOW") {
+    nextOShadowFitUsed = true;
+  }
   const pMage = pForm.MAGE;
   const oMage = oForm.MAGE;
-  const pfMageBonus = state.perfectFitMageSpecial ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitMageSpecial;
-  const pMageFitBonus = pMageFit.perfectFit ? pfMageBonus : 0;
-  const oMageFitBonus = oMageFit.perfectFit ? pfMageBonus : 0;
+  const pMageTarget = state.playerMageTarget ?? "ALL";
+  const oMageTarget = state.opponentMageTarget ?? "ALL";
+  const pAtkBuffSlot = { WARRIOR: 0, SENTINEL: 0 };
+  const oAtkBuffSlot = { WARRIOR: 0, SENTINEL: 0 };
+  const pDefBuffSlot = { WARRIOR: 0, SENTINEL: 0 };
+  const oDefBuffSlot = { WARRIOR: 0, SENTINEL: 0 };
   let pHeal = 0;
   let oHeal = 0;
+  let pCardHealAll = 0;
+  let oCardHealAll = 0;
+  let pCardHealLeft = 0;
+  let pCardHealRight = 0;
+  let oCardHealLeft = 0;
+  let oCardHealRight = 0;
   let pShieldGrant = 0;
   let oShieldGrant = 0;
-  let pWarriorBuff = 0;
-  let oWarriorBuff = 0;
-  let pSentinelBuff = 0;
-  let oSentinelBuff = 0;
   let enemyGuardStolen = false;
   let playerGuardStolen = false;
   let pWarriorEmpowered = false;
   let oWarriorEmpowered = false;
   const triggeredEffects = [];
-  if (pMage && cardHasActiveEffect(pMage)) {
+  const applyToTargetFront = (map, target, amount) => {
+    if (target === "FRONT_LEFT" || target === "ALL") map.WARRIOR += amount;
+    if (target === "FRONT_RIGHT" || target === "ALL") map.SENTINEL += amount;
+  };
+  if (pMage && cardHasActiveEffect(pMage) && (cfg.mageSupportOnly === false || isSupportCard(pMage))) {
+    const tgtLabel = pMageTarget === "ALL" ? "Front Line" : pMageTarget === "FRONT_LEFT" ? "Front-Left" : "Front-Right";
     if (pMage.special === "Heal") {
-      pHeal += 2 + mageEscBonus + pMageFitBonus;
+      pHeal += 2;
+      if (pMageTarget === "FRONT_LEFT") pCardHealLeft += 2;
+      else if (pMageTarget === "FRONT_RIGHT") pCardHealRight += 2;
+      else {
+        pCardHealLeft += 2;
+        pCardHealRight += 2;
+      }
       triggeredEffects.push({
         side: "PLAYER",
         badge: "HEAL",
-        text: `+${pHeal} Player HP & +${2 + pMageFitBonus} Card HP`,
+        text: `${pMage.name}: +2 Player HP & +2 Card HP (${tgtLabel})`,
         tone: "emerald"
       });
-    } else if (pMage.special === "Shield") {
-      pSentinelBuff += 2 + mageEscBonus + pMageFitBonus;
-      pShieldGrant += 2 + pMageFitBonus;
-      triggeredEffects.push({
-        side: "PLAYER",
-        badge: "SHIELD",
-        text: `+${pSentinelBuff} Guard DEF & +${pShieldGrant} Ward`,
-        tone: "cyan"
-      });
     } else if (pMage.special === "Drain") {
-      pWarriorBuff += 1 + mageEscBonus + pMageFitBonus;
-      oWarriorBuff -= 1;
-      pHeal += 1 + pMageFitBonus;
+      applyToTargetFront(pAtkBuffSlot, pMageTarget, 1);
+      applyToTargetFront(oAtkBuffSlot, "ALL", -1);
+      pHeal += 1;
       triggeredEffects.push({
         side: "PLAYER",
         badge: "DRAIN",
-        text: `+${1 + mageEscBonus + pMageFitBonus} ATK, -1 foe ATK, +${1 + pMageFitBonus} HP`,
+        text: `${pMage.name}: +1 ATK (${tgtLabel}), -1 enemy ATK, +1 Player HP`,
         tone: "violet"
       });
     } else if (pMage.special === "Steal") {
       enemyGuardStolen = true;
-      pWarriorBuff += 1 + mageEscBonus + pMageFitBonus;
+      applyToTargetFront(pAtkBuffSlot, pMageTarget, 1);
+      applyToTargetFront(pDefBuffSlot, pMageTarget, 1);
       triggeredEffects.push({
         side: "PLAYER",
         badge: "STEAL",
-        text: `Stole enemy Guard DEF bonus (+${1 + mageEscBonus + pMageFitBonus} ATK)`,
+        text: `${pMage.name}: Stole Ward (+1 ATK / +1 DEF to ${tgtLabel})`,
         tone: "amber"
       });
     } else {
       pWarriorEmpowered = true;
-      pWarriorBuff += 2 + mageEscBonus + pMageFitBonus;
+      applyToTargetFront(pAtkBuffSlot, pMageTarget, 2);
       triggeredEffects.push({
         side: "PLAYER",
         badge: "EMPOWER",
-        text: `+${2 + mageEscBonus + pMageFitBonus} Warrior ATK surge`,
+        text: `${pMage.name}: +2 ATK surge (${tgtLabel})`,
         tone: "crimson"
       });
     }
   }
-  if (oMage && cardHasActiveEffect(oMage)) {
+  if (oMage && cardHasActiveEffect(oMage) && (cfg.mageSupportOnly === false || isSupportCard(oMage))) {
+    const tgtLabel = oMageTarget === "ALL" ? "Front Line" : oMageTarget === "FRONT_LEFT" ? "Front-Left" : "Front-Right";
     if (oMage.special === "Heal") {
-      oHeal += 2 + mageEscBonus + oMageFitBonus;
+      oHeal += 2;
+      if (oMageTarget === "FRONT_LEFT") oCardHealLeft += 2;
+      else if (oMageTarget === "FRONT_RIGHT") oCardHealRight += 2;
+      else {
+        oCardHealLeft += 2;
+        oCardHealRight += 2;
+      }
       triggeredEffects.push({
         side: "OPPONENT",
         badge: "FOE HEAL",
-        text: `${state.opponentName} restored +${oHeal} HP`,
+        text: `${oMage.name}: +2 Foe HP & +2 Card HP (${tgtLabel})`,
         tone: "emerald"
       });
-    } else if (oMage.special === "Shield") {
-      oSentinelBuff += 2 + mageEscBonus + oMageFitBonus;
-      oShieldGrant += 2 + oMageFitBonus;
-      triggeredEffects.push({
-        side: "OPPONENT",
-        badge: "FOE SHIELD",
-        text: `${state.opponentName} gained +${oSentinelBuff} Guard DEF`,
-        tone: "cyan"
-      });
     } else if (oMage.special === "Drain") {
-      oWarriorBuff += 1 + mageEscBonus + oMageFitBonus;
-      pWarriorBuff -= 1;
-      oHeal += 1 + oMageFitBonus;
+      applyToTargetFront(oAtkBuffSlot, oMageTarget, 1);
+      applyToTargetFront(pAtkBuffSlot, "ALL", -1);
+      oHeal += 1;
       triggeredEffects.push({
         side: "OPPONENT",
         badge: "FOE DRAIN",
-        text: `Siphoned -1 ATK & +${1 + oMageFitBonus} HP`,
+        text: `${oMage.name}: +1 ATK (${tgtLabel}), -1 Player ATK, +1 Foe HP`,
         tone: "violet"
       });
     } else if (oMage.special === "Steal") {
       playerGuardStolen = true;
-      oWarriorBuff += 1 + mageEscBonus + oMageFitBonus;
+      applyToTargetFront(oAtkBuffSlot, oMageTarget, 1);
+      applyToTargetFront(oDefBuffSlot, oMageTarget, 1);
       triggeredEffects.push({
         side: "OPPONENT",
         badge: "FOE STEAL",
-        text: `Stripped player Guard DEF bonus`,
+        text: `${oMage.name}: Stole Ward (+1 ATK / +1 DEF to ${tgtLabel})`,
         tone: "amber"
       });
     } else {
       oWarriorEmpowered = true;
-      oWarriorBuff += 2 + mageEscBonus + oMageFitBonus;
+      applyToTargetFront(oAtkBuffSlot, oMageTarget, 2);
       triggeredEffects.push({
         side: "OPPONENT",
         badge: "FOE EMPOWER",
-        text: `+${2 + mageEscBonus + oMageFitBonus} foe Warrior ATK`,
+        text: `${oMage.name}: +2 ATK surge (${tgtLabel})`,
         tone: "crimson"
       });
     }
+  }
+  const pCarry = state.playerCarryOverMods ?? { atkBuffs: {}, defBuffs: {}, defDecay: {} };
+  const oCarry = state.opponentCarryOverMods ?? { atkBuffs: {}, defBuffs: {}, defDecay: {} };
+  for (const fs3 of FRONT_SLOTS_LEFT_FIRST) {
+    if (pCarry.atkBuffs[fs3]) pAtkBuffSlot[fs3] += pCarry.atkBuffs[fs3];
+    if (pCarry.defBuffs[fs3]) pDefBuffSlot[fs3] += pCarry.defBuffs[fs3];
+    if (pCarry.defDecay[fs3]) pDefBuffSlot[fs3] -= pCarry.defDecay[fs3];
+    if (oCarry.atkBuffs[fs3]) oAtkBuffSlot[fs3] += oCarry.atkBuffs[fs3];
+    if (oCarry.defBuffs[fs3]) oDefBuffSlot[fs3] += oCarry.defBuffs[fs3];
+    if (oCarry.defDecay[fs3]) oDefBuffSlot[fs3] -= oCarry.defDecay[fs3];
   }
   let pCustomPiercePct = null;
   let oCustomPiercePct = null;
@@ -3195,20 +3301,16 @@ function resolveFormationClash(state, opts) {
   let pMythicRecoil = 0;
   let oMythicRecoil = 0;
   if (scenarioMod) {
-    if (scenarioMod.warriorAtkDelta) {
-      pWarriorBuff += scenarioMod.warriorAtkDelta;
-    }
-    if (scenarioMod.sentinelDefDelta) {
-      pSentinelBuff += scenarioMod.sentinelDefDelta;
-    }
+    if (scenarioMod.warriorAtkDelta) pAtkBuffSlot.WARRIOR += scenarioMod.warriorAtkDelta;
+    if (scenarioMod.sentinelDefDelta) pDefBuffSlot.SENTINEL += scenarioMod.sentinelDefDelta;
     if (scenarioMod.mageBoostMultiplier && scenarioMod.mageBoostMultiplier > 1) {
       const mult = Math.min(2, scenarioMod.mageBoostMultiplier);
-      pWarriorBuff = Math.round(pWarriorBuff * mult);
-      pSentinelBuff = Math.round(pSentinelBuff * mult);
+      pAtkBuffSlot.WARRIOR = Math.round(pAtkBuffSlot.WARRIOR * mult);
+      pDefBuffSlot.SENTINEL = Math.round(pDefBuffSlot.SENTINEL * mult);
       pHeal = Math.round(pHeal * mult);
     }
-    if (scenarioMod.shadowEscalationDelta && (escalationActive || [pForm.WARRIOR, pForm.SENTINEL, pForm.MAGE].some((c) => c?.rarity === "SHADOW"))) {
-      pWarriorBuff += scenarioMod.shadowEscalationDelta;
+    if (scenarioMod.shadowEscalationDelta && [pForm.WARRIOR, pForm.SENTINEL, pForm.MAGE].some((c) => c?.rarity === "SHADOW")) {
+      applyToTargetFront(pAtkBuffSlot, "ALL", scenarioMod.shadowEscalationDelta);
     }
     triggeredEffects.push({
       side: "PLAYER",
@@ -3242,66 +3344,54 @@ function resolveFormationClash(state, opts) {
       const deathHeal = Math.max(0, Math.round(p.coreHeal ?? 0));
       if (side === "PLAYER") {
         playerOnDeathEffects.push({ role, cardName: card.name, effName, shard, coreHeal: deathHeal });
-        if (role === "SENTINEL") pOnDeathAtkShard += shard;
+        if (role !== "MAGE") pOnDeathAtkShard += shard;
       } else {
         oppOnDeathEffects.push({ role, cardName: card.name, effName, shard, coreHeal: deathHeal });
-        if (role === "SENTINEL") oOnDeathAtkShard += shard;
+        if (role !== "MAGE") oOnDeathAtkShard += shard;
       }
       return;
     }
     if (phase !== "PHASE_1_AUTO_CLASH" && phase !== "PHASE_2_FLEX" && phase !== "POST_CLASH") {
       return;
     }
+    const ownAtk = side === "PLAYER" ? pAtkBuffSlot : oAtkBuffSlot;
+    const enemyAtk = side === "PLAYER" ? oAtkBuffSlot : pAtkBuffSlot;
+    const ownDef = side === "PLAYER" ? pDefBuffSlot : oDefBuffSlot;
+    const enemyDef = side === "PLAYER" ? oDefBuffSlot : pDefBuffSlot;
+    const tgtFront = target === "SELF_WARRIOR" ? "WARRIOR" : target === "SELF_SENTINEL" ? "SENTINEL" : null;
     if (p.atkBoost) {
-      if (target === "ENEMY") {
-        if (side === "PLAYER") oWarriorBuff += p.atkBoost;
-        else pWarriorBuff += p.atkBoost;
-      } else if (target === "BOTH") {
-        pWarriorBuff += p.atkBoost;
-        oWarriorBuff += p.atkBoost;
-      } else {
-        if (side === "PLAYER") pWarriorBuff += p.atkBoost;
-        else oWarriorBuff += p.atkBoost;
-      }
+      if (target === "ENEMY") applyToTargetFront(enemyAtk, "ALL", p.atkBoost);
+      else if (target === "BOTH") {
+        applyToTargetFront(ownAtk, "ALL", p.atkBoost);
+        applyToTargetFront(enemyAtk, "ALL", p.atkBoost);
+      } else if (tgtFront) ownAtk[tgtFront] += p.atkBoost;
+      else applyToTargetFront(ownAtk, "ALL", p.atkBoost);
     }
     if (p.atkReduce) {
       if (target === "BOTH") {
-        pWarriorBuff -= p.atkReduce;
-        oWarriorBuff -= p.atkReduce;
-      } else {
-        if (side === "PLAYER") oWarriorBuff -= p.atkReduce;
-        else pWarriorBuff -= p.atkReduce;
-      }
+        applyToTargetFront(ownAtk, "ALL", -p.atkReduce);
+        applyToTargetFront(enemyAtk, "ALL", -p.atkReduce);
+      } else applyToTargetFront(enemyAtk, "ALL", -p.atkReduce);
     }
     if (p.defBoost) {
-      if (target === "ENEMY") {
-        if (side === "PLAYER") oSentinelBuff += p.defBoost;
-        else pSentinelBuff += p.defBoost;
-      } else if (target === "BOTH") {
-        pSentinelBuff += p.defBoost;
-        oSentinelBuff += p.defBoost;
-      } else {
-        if (side === "PLAYER") pSentinelBuff += p.defBoost;
-        else oSentinelBuff += p.defBoost;
-      }
+      if (target === "ENEMY") applyToTargetFront(enemyDef, "ALL", p.defBoost);
+      else if (target === "BOTH") {
+        applyToTargetFront(ownDef, "ALL", p.defBoost);
+        applyToTargetFront(enemyDef, "ALL", p.defBoost);
+      } else if (tgtFront) ownDef[tgtFront] += p.defBoost;
+      else applyToTargetFront(ownDef, "ALL", p.defBoost);
     }
     if (p.defReduce) {
       if (target === "BOTH") {
-        pSentinelBuff -= p.defReduce;
-        oSentinelBuff -= p.defReduce;
-      } else {
-        if (side === "PLAYER") oSentinelBuff -= p.defReduce;
-        else pSentinelBuff -= p.defReduce;
-      }
+        applyToTargetFront(ownDef, "ALL", -p.defReduce);
+        applyToTargetFront(enemyDef, "ALL", -p.defReduce);
+      } else applyToTargetFront(enemyDef, "ALL", -p.defReduce);
     }
     if (p.shield) {
-      if (side === "PLAYER") {
-        pSentinelBuff += p.shield;
-        pShieldGrant += p.shield;
-      } else {
-        oSentinelBuff += p.shield;
-        oShieldGrant += p.shield;
-      }
+      if (tgtFront) ownDef[tgtFront] += p.shield;
+      else applyToTargetFront(ownDef, "ALL", p.shield);
+      if (side === "PLAYER") pShieldGrant += p.shield;
+      else oShieldGrant += p.shield;
     }
     if (p.coreHeal) {
       if (side === "PLAYER") pHeal += p.coreHeal;
@@ -3320,32 +3410,20 @@ function resolveFormationClash(state, opts) {
       else pCustomCardDamage += p.cardDamage;
     }
     if (p.hpDrain) {
-      if (side === "PLAYER") {
-        pWarriorBuff += p.hpDrain;
-        oWarriorBuff -= p.hpDrain;
-        pHeal += Math.min(2, p.hpDrain);
-      } else {
-        oWarriorBuff += p.hpDrain;
-        pWarriorBuff -= p.hpDrain;
-        oHeal += Math.min(2, p.hpDrain);
-      }
+      applyToTargetFront(ownAtk, "ALL", p.hpDrain);
+      applyToTargetFront(enemyAtk, "ALL", -p.hpDrain);
+      if (side === "PLAYER") pHeal += Math.min(2, p.hpDrain);
+      else oHeal += Math.min(2, p.hpDrain);
     }
     if (p.stealDef) {
-      if (side === "PLAYER") {
-        oSentinelBuff -= p.stealDef;
-        pSentinelBuff += p.stealDef;
-      } else {
-        pSentinelBuff -= p.stealDef;
-        oSentinelBuff += p.stealDef;
-      }
+      applyToTargetFront(enemyDef, "ALL", -p.stealDef);
+      applyToTargetFront(ownDef, "ALL", p.stealDef);
     }
     if (p.exposeDef) {
-      if (side === "PLAYER") oSentinelBuff -= p.exposeDef;
-      else pSentinelBuff -= p.exposeDef;
+      applyToTargetFront(enemyDef, "ALL", -p.exposeDef);
     }
     if (p.chainBonus && state.turn >= 2) {
-      if (side === "PLAYER") pWarriorBuff += p.chainBonus;
-      else oWarriorBuff += p.chainBonus;
+      applyToTargetFront(ownAtk, "ALL", p.chainBonus);
     }
     if (p.piercePct && p.piercePct > 0) {
       if (side === "PLAYER") pCustomPiercePct = Math.max(pCustomPiercePct ?? 0, Math.min(90, p.piercePct));
@@ -3368,229 +3446,403 @@ function resolveFormationClash(state, opts) {
     const oCard = oForm[role];
     if (oCard) applyRegistryEffectForSide(oCard, role, "OPPONENT");
   }
-  for (const card of [pForm.WARRIOR, pForm.SENTINEL, pForm.MAGE]) {
-    if (card && (card.rarity === "MYTHIC" || card.rarity === "EPIC")) {
-      const pen = card.mythicPenalty ?? "Recoil -1 Core";
-      if (pen.includes("Expose")) {
-        pSentinelBuff -= 1;
-      } else {
-        pMythicRecoil += 1;
-      }
-      triggeredEffects.push({
-        side: "PLAYER",
-        badge: "MYTHIC TOLL",
-        text: `${card.name}: ${pen}`,
-        tone: "amber"
-      });
+  for (const fs3 of FRONT_SLOTS_LEFT_FIRST) {
+    const pc = pForm[fs3];
+    if (pc && (pc.rarity === "MYTHIC" || pc.rarity === "EPIC")) {
+      const pen = pc.mythicPenalty ?? "Recoil -1 Core";
+      if (pen.includes("Expose")) pDefBuffSlot[fs3] -= 1;
+      else pMythicRecoil += 1;
+      triggeredEffects.push({ side: "PLAYER", badge: "MYTHIC TOLL", text: `${pc.name}: ${pen}`, tone: "amber" });
+    }
+    const oc = oForm[fs3];
+    if (oc && (oc.rarity === "MYTHIC" || oc.rarity === "EPIC")) {
+      const pen = oc.mythicPenalty ?? "Recoil -1 Core";
+      if (pen.includes("Expose")) oDefBuffSlot[fs3] -= 1;
+      else oMythicRecoil += 1;
+      triggeredEffects.push({ side: "OPPONENT", badge: "FOE TOLL", text: `${oc.name}: ${pen}`, tone: "amber" });
     }
   }
-  for (const card of [oForm.WARRIOR, oForm.SENTINEL, oForm.MAGE]) {
-    if (card && (card.rarity === "MYTHIC" || card.rarity === "EPIC")) {
-      const pen = card.mythicPenalty ?? "Recoil -1 Core";
-      if (pen.includes("Expose")) {
-        oSentinelBuff -= 1;
-      } else {
-        oMythicRecoil += 1;
+  if (pMage && (pMage.rarity === "MYTHIC" || pMage.rarity === "EPIC")) {
+    const pen = pMage.mythicPenalty ?? "Recoil -1 Core";
+    if (pen.includes("Expose")) applyToTargetFront(pDefBuffSlot, "ALL", -1);
+    else pMythicRecoil += 1;
+    triggeredEffects.push({ side: "PLAYER", badge: "MYTHIC TOLL", text: `${pMage.name}: ${pen}`, tone: "amber" });
+  }
+  if (oMage && (oMage.rarity === "MYTHIC" || oMage.rarity === "EPIC")) {
+    const pen = oMage.mythicPenalty ?? "Recoil -1 Core";
+    if (pen.includes("Expose")) applyToTargetFront(oDefBuffSlot, "ALL", -1);
+    else oMythicRecoil += 1;
+    triggeredEffects.push({ side: "OPPONENT", badge: "FOE TOLL", text: `${oMage.name}: ${pen}`, tone: "amber" });
+  }
+  if (!playerGuardStolen && state.playerShield > 0) {
+    applyToTargetFront(pDefBuffSlot, "ALL", state.playerShield);
+  }
+  if (!enemyGuardStolen && state.opponentShield > 0) {
+    applyToTargetFront(oDefBuffSlot, "ALL", state.opponentShield);
+  }
+  const healPreCard = (card, healDelta) => {
+    if (!card) return null;
+    if (healDelta === 0) return { ...card };
+    const nextHp = Math.max(0, Math.min(card.maxHp, card.currentHp + healDelta));
+    return { ...card, currentHp: nextHp };
+  };
+  const prePCard = {
+    WARRIOR: healPreCard(pForm.WARRIOR, pCardHealLeft + pCardHealAll + pCustomCardHeal - pCustomCardDamage),
+    SENTINEL: healPreCard(pForm.SENTINEL, pCardHealRight + pCardHealAll + pCustomCardHeal - pCustomCardDamage),
+    MAGE: healPreCard(pMage, pCustomCardHeal - pCustomCardDamage)
+  };
+  const preOCard = {
+    WARRIOR: healPreCard(oForm.WARRIOR, oCardHealLeft + oCardHealAll + oCustomCardHeal - oCustomCardDamage),
+    SENTINEL: healPreCard(oForm.SENTINEL, oCardHealRight + oCardHealAll + oCustomCardHeal - oCustomCardDamage),
+    MAGE: healPreCard(oMage, oCustomCardHeal - oCustomCardDamage)
+  };
+  const computePreSlotStats = (card, atkDelta, defDelta) => {
+    if (!card) return { atkMods: [], defMods: [], finalAtk: 0, finalDef: 0 };
+    const frozenAtk = card.penaltyTag ? getEffectiveCardAtk(card) - card.atk : 0;
+    const frozenDef = card.penaltyTag ? getEffectiveCardDef(card) - card.def : 0;
+    const atkMods = [
+      ...frozenAtk !== 0 ? [{ label: "Frozen", delta: frozenAtk }] : [],
+      ...atkDelta !== 0 ? [{ label: atkDelta > 0 ? "Mage/Skill" : "Drain", delta: atkDelta }] : []
+    ];
+    const defMods = [
+      ...frozenDef !== 0 ? [{ label: "Frozen", delta: frozenDef }] : [],
+      ...defDelta !== 0 ? [{ label: defDelta > 0 ? "Mage/Guard" : "Decay/Toll", delta: defDelta }] : []
+    ];
+    return {
+      atkMods,
+      defMods,
+      finalAtk: Math.max(0, card.atk + atkMods.reduce((s, m) => s + m.delta, 0)),
+      finalDef: Math.max(0, card.def + defMods.reduce((s, m) => s + m.delta, 0))
+    };
+  };
+  const pStats = {
+    WARRIOR: computePreSlotStats(prePCard.WARRIOR, pAtkBuffSlot.WARRIOR, pDefBuffSlot.WARRIOR),
+    SENTINEL: computePreSlotStats(prePCard.SENTINEL, pAtkBuffSlot.SENTINEL, pDefBuffSlot.SENTINEL)
+  };
+  const oStats = {
+    WARRIOR: computePreSlotStats(preOCard.WARRIOR, oAtkBuffSlot.WARRIOR, oDefBuffSlot.WARRIOR),
+    SENTINEL: computePreSlotStats(preOCard.SENTINEL, oAtkBuffSlot.SENTINEL, oDefBuffSlot.SENTINEL)
+  };
+  const remFrontHp = {
+    PLAYER: {
+      WARRIOR: prePCard.WARRIOR?.currentHp ?? 0,
+      SENTINEL: prePCard.SENTINEL?.currentHp ?? 0
+    },
+    OPPONENT: {
+      WARRIOR: preOCard.WARRIOR?.currentHp ?? 0,
+      SENTINEL: preOCard.SENTINEL?.currentHp ?? 0
+    }
+  };
+  const remMageHp = {
+    PLAYER: prePCard.MAGE?.currentHp ?? 0,
+    OPPONENT: preOCard.MAGE?.currentHp ?? 0
+  };
+  const mageHpStart = {
+    PLAYER: remMageHp.PLAYER,
+    OPPONENT: remMageHp.OPPONENT
+  };
+  const remPlayerHp = {
+    PLAYER: Math.min(state.playerMaxHp, Math.max(0, state.playerHp + pHeal - pMythicRecoil)),
+    OPPONENT: Math.min(state.opponentMaxHp, Math.max(0, state.opponentHp + oHeal - oMythicRecoil))
+  };
+  const attackOrder = cfg.twoVsOneAttackOrder === "RIGHT_FIRST" ? FRONT_SLOTS_RIGHT_FIRST : FRONT_SLOTS_LEFT_FIRST;
+  const pTargets = resolveFrontSlotTargets(prePCard, pPairing, state.playerFrontTargets);
+  const oTargets = resolveFrontSlotTargets(preOCard, oPairing, state.opponentFrontTargets);
+  const attacks = [];
+  const allBonusPlaques = [];
+  const overflowChains = [];
+  const nextCarryOver = {
+    player: {
+      atkBuffs: {},
+      defBuffs: {},
+      defDecay: {
+        ...state.playerSlotsLocked.WARRIOR && pCarry.defDecay.WARRIOR ? { WARRIOR: pCarry.defDecay.WARRIOR } : {},
+        ...state.playerSlotsLocked.SENTINEL && pCarry.defDecay.SENTINEL ? { SENTINEL: pCarry.defDecay.SENTINEL } : {}
       }
-      triggeredEffects.push({
-        side: "OPPONENT",
-        badge: "FOE TOLL",
-        text: `${card.name}: ${pen}`,
-        tone: "amber"
+    },
+    opponent: {
+      atkBuffs: {},
+      defBuffs: {},
+      defDecay: {
+        ...state.opponentSlotsLocked.WARRIOR && oCarry.defDecay.WARRIOR ? { WARRIOR: oCarry.defDecay.WARRIOR } : {},
+        ...state.opponentSlotsLocked.SENTINEL && oCarry.defDecay.SENTINEL ? { SENTINEL: oCarry.defDecay.SENTINEL } : {}
+      }
+    }
+  };
+  const elementsOn = cfg.elementsEnabled !== false;
+  const totalBonusCap = Math.max(0, cfg.totalTacticalBonusCap ?? 3);
+  const pendingOverflows = [];
+  const executeSideFrontAttacks = (attSide) => {
+    const defSide = attSide === "PLAYER" ? "OPPONENT" : "PLAYER";
+    const attForm = attSide === "PLAYER" ? prePCard : preOCard;
+    const defForm = defSide === "PLAYER" ? prePCard : preOCard;
+    const attStatsMap = attSide === "PLAYER" ? pStats : oStats;
+    const defStatsMap = defSide === "PLAYER" ? pStats : oStats;
+    const targetsMap = attSide === "PLAYER" ? pTargets : oTargets;
+    const customPiercePct = attSide === "PLAYER" ? pCustomPiercePct : oCustomPiercePct;
+    const targetHitCount = { WARRIOR: 0, SENTINEL: 0 };
+    for (const attSlot of attackOrder) {
+      const attCard = attForm[attSlot];
+      const targetSlot = targetsMap[attSlot];
+      if (!attCard || attCard.defeated || attCard.currentHp <= 0 || !targetSlot) continue;
+      targetHitCount[targetSlot] += 1;
+      const isFlankHit = targetHitCount[targetSlot] >= 2;
+      const defCard = defForm[targetSlot];
+      const defAliveAtStart = Boolean(defCard && !defCard.defeated && defCard.currentHp > 0);
+      const targetWasEmpty = !defAliveAtStart;
+      const attRole = getPalaceCardRole(attCard);
+      const defRole = defAliveAtStart && defCard ? getPalaceCardRole(defCard) : null;
+      const attPre = attStatsMap[attSlot];
+      const defPre = defStatsMap[targetSlot];
+      const finalAtk = attPre.finalAtk;
+      const finalDef = defAliveAtStart ? defPre.finalDef : 0;
+      const isPierce = Boolean(cardHasActiveEffect(attCard) && attCard.special === "Pierce" || customPiercePct !== null);
+      const keepRatio = customPiercePct !== null ? Math.max(0.25, 1 - customPiercePct / 100) : 0.4;
+      const effectiveDef = defAliveAtStart ? isPierce ? Math.floor(finalDef * keepRatio) : finalDef : 0;
+      const pierceIgnoredDef = defAliveAtStart ? finalDef - effectiveDef : 0;
+      const attEl = getCardElement(attCard);
+      const defEl = defAliveAtStart && defCard ? getCardElement(defCard) : void 0;
+      const elAdvantage = elementsOn && attEl && defEl ? getElementAdvantageEdge(attEl, defEl) : 0;
+      let baseDamage = defAliveAtStart ? Math.max(0, finalAtk - effectiveDef) : finalAtk;
+      let antiStalemateChipApplied = false;
+      const bonusPlaques = [];
+      let bonusBudgetRemaining = totalBonusCap;
+      let uncappedBonusDamage = 0;
+      let appliedBonusDamage = 0;
+      const pushCappedBonus = (code, label, rawVal, capVal) => {
+        const clamped = Math.max(0, Math.min(capVal, rawVal));
+        if (clamped <= 0) return;
+        uncappedBonusDamage += clamped;
+        const applied = Math.min(clamped, bonusBudgetRemaining);
+        bonusBudgetRemaining = Math.max(0, bonusBudgetRemaining - applied);
+        appliedBonusDamage += applied;
+        const plaque = {
+          code,
+          label: applied < clamped ? `${label} (cap +${applied})` : label,
+          delta: clamped,
+          cappedDelta: applied,
+          targetStat: "DMG",
+          attackerSlot: attSlot,
+          defenderSlot: targetSlot,
+          side: attSide
+        };
+        bonusPlaques.push(plaque);
+        allBonusPlaques.push(plaque);
+      };
+      if (cfg.antiStalemateChipEnabled !== false && defAliveAtStart && attRole === "ATK_MAJOR" && finalAtk < effectiveDef && finalAtk >= Math.floor(effectiveDef / 2)) {
+        const chipVal = Math.max(1, cfg.antiStalemateChipDamage ?? 1);
+        if (baseDamage < chipVal) {
+          baseDamage = chipVal;
+          antiStalemateChipApplied = true;
+          const chipPlaque = {
+            code: "CHIP_1",
+            label: `CHIP ${chipVal}`,
+            delta: chipVal,
+            cappedDelta: chipVal,
+            targetStat: "DMG",
+            attackerSlot: attSlot,
+            defenderSlot: targetSlot,
+            side: attSide
+          };
+          bonusPlaques.push(chipPlaque);
+          allBonusPlaques.push(chipPlaque);
+        }
+      }
+      if (cfg.breachBonusEnabled !== false && defAliveAtStart && attRole === "ATK_MAJOR" && effectiveDef <= Math.floor(finalAtk / 2)) {
+        const val = cfg.breachBonusValue ?? 2;
+        const cap = cfg.breachBonusCap ?? 2;
+        pushCappedBonus("BREACH", `BREACH +${Math.min(cap, val)}`, val, cap);
+      }
+      if (cfg.directBreachEnabled !== false && targetWasEmpty) {
+        const val = cfg.directBreachValue ?? 1;
+        const cap = cfg.directBreachCap ?? 1;
+        pushCappedBonus("DIRECT_BREACH", "DIRECT BREACH", val, cap);
+      }
+      let duelistEdgeTriggered = false;
+      if (cfg.duelistEdgeEnabled !== false && defAliveAtStart && attRole === "ATK_MAJOR" && defRole === "ATK_MAJOR" && baseDamage > 0) {
+        duelistEdgeTriggered = true;
+        const val = cfg.duelistEdgeValue ?? 1;
+        const cap = cfg.duelistEdgeCap ?? 1;
+        pushCappedBonus("DUELIST_EDGE", `DUELIST EDGE +${Math.min(cap, val)}`, val, cap);
+      }
+      if (cfg.flankBonusEnabled !== false && isFlankHit) {
+        const val = cfg.flankBonusValue ?? 1;
+        const cap = cfg.flankBonusCap ?? 1;
+        pushCappedBonus("FLANK", `FLANK +${Math.min(cap, val)}`, val, cap);
+      }
+      if (cfg.elementEdgeEnabled !== false && elementsOn && elAdvantage > 0) {
+        const val = cfg.elementEdgeValue ?? 1;
+        const cap = cfg.elementEdgeCap ?? 1;
+        pushCappedBonus("ELEMENT_EDGE", `ELEMENT EDGE +${Math.min(cap, val)}`, val, cap);
+      }
+      const totalAttackDamage = baseDamage + appliedBonusDamage;
+      const defHpBefore = remFrontHp[defSide][targetSlot];
+      let defHpAfter = defHpBefore;
+      let overkill = 0;
+      if (defHpBefore > 0) {
+        overkill = Math.max(0, totalAttackDamage - defHpBefore);
+        defHpAfter = Math.max(0, defHpBefore - totalAttackDamage);
+        remFrontHp[defSide][targetSlot] = defHpAfter;
+      } else {
+        overkill = totalAttackDamage;
+      }
+      const defenderDestroyed = Boolean(defAliveAtStart && defHpAfter <= 0);
+      let guardHoldTriggered = false;
+      let defDecayApplied = false;
+      const defCarryTarget = defSide === "PLAYER" ? nextCarryOver.player : nextCarryOver.opponent;
+      if (defHpAfter <= 0) {
+        delete defCarryTarget.defBuffs[targetSlot];
+        delete defCarryTarget.defDecay[targetSlot];
+      } else if (defAliveAtStart && defCard && defHpBefore > 0 && defRole === "DEF_MAJOR") {
+        if (totalAttackDamage === 0 && cfg.guardHoldEnabled !== false) {
+          guardHoldTriggered = true;
+          const holdBonus = Math.min(cfg.guardHoldCap ?? 1, cfg.guardHoldDefBonus ?? 1);
+          if (holdBonus > 0 && defHpAfter > 0) {
+            defCarryTarget.defBuffs[targetSlot] = Math.min(
+              cfg.guardHoldCap ?? 1,
+              (defCarryTarget.defBuffs[targetSlot] ?? 0) + holdBonus
+            );
+          }
+          const ghPlaque = {
+            code: "GUARD_HOLD",
+            label: "GUARD HOLD",
+            delta: holdBonus,
+            cappedDelta: holdBonus,
+            targetStat: "DEF",
+            attackerSlot: attSlot,
+            defenderSlot: targetSlot,
+            side: defSide
+          };
+          bonusPlaques.push(ghPlaque);
+          allBonusPlaques.push(ghPlaque);
+        }
+        if (cfg.antiStalemateDefDecayEnabled !== false && defHpAfter > 0 && finalDef > 0) {
+          defDecayApplied = true;
+          const decayAmt = Math.max(0, cfg.antiStalemateDefDecayValue ?? 1);
+          if (decayAmt > 0) {
+            defCarryTarget.defDecay[targetSlot] = (defCarryTarget.defDecay[targetSlot] ?? 0) + decayAmt;
+            const decPlaque = {
+              code: "DEF_DECAY",
+              label: `DEF \u2212${decayAmt}`,
+              delta: -decayAmt,
+              cappedDelta: -decayAmt,
+              targetStat: "DEF",
+              attackerSlot: attSlot,
+              defenderSlot: targetSlot,
+              side: defSide
+            };
+            bonusPlaques.push(decPlaque);
+            allBonusPlaques.push(decPlaque);
+          }
+        }
+      }
+      const bonusStr = bonusPlaques.map((b) => b.label).join(" \xB7 ");
+      const formulaLine = targetWasEmpty ? `${getPalaceSlotLabel(attSlot)} (${attCard.name}): ${finalAtk} ATK vs EMPTY ${getPalaceSlotLabel(targetSlot)}${bonusStr ? ` \xB7 ${bonusStr}` : ""} \u2192 ${totalAttackDamage} DMG overflow` : `${getPalaceSlotLabel(attSlot)} (${attCard.name}): ${finalAtk} ATK vs ${defCard.name} ${effectiveDef} DEF${bonusStr ? ` \xB7 ${bonusStr}` : ""} \u2192 ${totalAttackDamage} DMG${overkill > 0 ? ` (${overkill} overflow)` : ""}`;
+      const breakdown = {
+        attackerSide: attSide,
+        attackerSlot: attSlot,
+        attackerPalaceSlot: roleSlotToPalaceSlot(attSlot),
+        attackerName: attCard.name,
+        attackerRole: attRole,
+        targetSlot,
+        targetPalaceSlot: roleSlotToPalaceSlot(targetSlot),
+        targetWasEmpty,
+        defenderName: defCard?.name ?? "Open Opening",
+        defenderRole: defRole,
+        baseAtk: attCard.atk,
+        atkModifiers: attPre.atkMods,
+        finalAtk,
+        baseDef: defCard?.def ?? 0,
+        defModifiers: defPre.defMods,
+        finalDef,
+        effectiveDef,
+        pierceIgnoredDef,
+        baseDamage,
+        bonusPlaques,
+        uncappedBonusDamage,
+        appliedBonusDamage,
+        totalBonusCap,
+        antiStalemateChipApplied,
+        totalAttackDamage,
+        defenderHpBefore: defHpBefore,
+        defenderHpAfter: defHpAfter,
+        defenderDestroyed,
+        overkillDamage: overkill,
+        overflowToMage: 0,
+        overflowToPlayerHp: 0,
+        mageHpBefore: mageHpStart[defSide],
+        mageHpAfter: mageHpStart[defSide],
+        mageDestroyed: false,
+        guardHoldTriggered,
+        duelistEdgeTriggered,
+        defDecayApplied,
+        attackerElement: attEl,
+        defenderElement: defEl,
+        elementAtkEdge: elAdvantage,
+        formulaLine
+      };
+      attacks.push(breakdown);
+      pendingOverflows.push({ breakdown, defSide, overkill });
+    }
+  };
+  executeSideFrontAttacks("PLAYER");
+  executeSideFrontAttacks("OPPONENT");
+  let totalCoreDamageToOpponent = pDirectPlayerDmgToOpp + oMythicRecoil;
+  let totalCoreDamageToPlayer = oDirectPlayerDmgToPlayer + pMythicRecoil;
+  for (const item of pendingOverflows) {
+    const { breakdown, defSide, overkill } = item;
+    const mageBefore = remMageHp[defSide];
+    breakdown.mageHpBefore = mageBefore;
+    if (overkill > 0) {
+      let remaining = overkill;
+      let toMage = 0;
+      if (mageBefore > 0 && cfg.emptyOpeningOverflow !== false) {
+        toMage = Math.min(mageBefore, remaining);
+        remMageHp[defSide] = Math.max(0, mageBefore - toMage);
+        remaining -= toMage;
+      }
+      const toPlayerHp = remaining;
+      if (toPlayerHp > 0) {
+        remPlayerHp[defSide] = Math.max(0, remPlayerHp[defSide] - toPlayerHp);
+        if (defSide === "OPPONENT") totalCoreDamageToOpponent += toPlayerHp;
+        else totalCoreDamageToPlayer += toPlayerHp;
+      }
+      breakdown.overflowToMage = toMage;
+      breakdown.overflowToPlayerHp = toPlayerHp;
+      breakdown.mageHpAfter = remMageHp[defSide];
+      breakdown.mageDestroyed = Boolean((defSide === "PLAYER" ? prePCard.MAGE : preOCard.MAGE) && mageBefore > 0 && remMageHp[defSide] <= 0);
+      overflowChains.push({
+        attackerSide: breakdown.attackerSide,
+        targetSlot: breakdown.targetSlot,
+        targetPalaceSlot: breakdown.targetPalaceSlot,
+        totalOverflow: overkill,
+        toMage,
+        toPlayerHp,
+        mageDestroyed: breakdown.mageDestroyed
       });
+    } else {
+      breakdown.mageHpAfter = mageBefore;
+      breakdown.mageDestroyed = Boolean((defSide === "PLAYER" ? prePCard.MAGE : preOCard.MAGE) && mageBefore <= 0);
     }
   }
-  const pWar = pForm.WARRIOR;
-  const oWar = oForm.WARRIOR;
-  const pSen = pForm.SENTINEL;
-  const oSen = oForm.SENTINEL;
-  const elementsOn = state.elementsEnabled !== false;
-  const pWarEl = pWar ? getCardElement(pWar) : void 0;
-  const oWarEl = oWar ? getCardElement(oWar) : void 0;
-  const pSenEl = pSen ? getCardElement(pSen) : void 0;
-  const oSenEl = oSen ? getCardElement(oSen) : void 0;
-  const pWarElEdge = elementsOn && pWarEl && oSenEl ? getElementAdvantageEdge(pWarEl, oSenEl) : 0;
-  const oSenElEdge = elementsOn && oSenEl && pWarEl ? getElementAdvantageEdge(oSenEl, pWarEl) : 0;
-  const oWarElEdge = elementsOn && oWarEl && pSenEl ? getElementAdvantageEdge(oWarEl, pSenEl) : 0;
-  const pSenElEdge = elementsOn && pSenEl && oWarEl ? getElementAdvantageEdge(pSenEl, oWarEl) : 0;
-  if (pWarElEdge > 0 && pWar && oSen) {
-    triggeredEffects.push({
-      side: "PLAYER",
-      badge: "\u25B2 ELEMENT EDGE +1",
-      text: `${pWarEl} strikes ${oSenEl} (+1 ATK)`,
-      tone: "amber"
-    });
+  if (pDirectPlayerDmgToOpp > 0) {
+    remPlayerHp.OPPONENT = Math.max(0, remPlayerHp.OPPONENT - pDirectPlayerDmgToOpp);
   }
-  if (pSenElEdge > 0 && pSen && oWar) {
-    triggeredEffects.push({
-      side: "PLAYER",
-      badge: "\u25B2 ELEMENT EDGE +1",
-      text: `${pSenEl} guards ${oWarEl} (+1 DEF)`,
-      tone: "cyan"
-    });
+  if (oDirectPlayerDmgToPlayer > 0) {
+    remPlayerHp.PLAYER = Math.max(0, remPlayerHp.PLAYER - oDirectPlayerDmgToPlayer);
   }
-  if (oWarElEdge > 0 && oWar && pSen) {
-    triggeredEffects.push({
-      side: "OPPONENT",
-      badge: "\u25B2 FOE ELEMENT +1",
-      text: `${oWarEl} strikes ${pSenEl} (+1 ATK)`,
-      tone: "amber"
-    });
-  }
-  if (oSenElEdge > 0 && oSen && pWar) {
-    triggeredEffects.push({
-      side: "OPPONENT",
-      badge: "\u25B2 FOE ELEMENT +1",
-      text: `${oSenEl} guards ${pWarEl} (+1 DEF)`,
-      tone: "amber"
-    });
-  }
-  const pfWarAtk = state.perfectFitWarriorAtk ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitWarriorAtk;
-  const pfSenDef = state.perfectFitSentinelDef ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitSentinelDef;
-  const pWarFrozenDelta = pWar?.penaltyTag ? getEffectiveCardAtk(pWar) - pWar.atk : 0;
-  const pWarRoleDelta = pWarFit.perfectFit ? pfWarAtk : 0;
-  const pWarEscDelta = pWar && escalationActive ? 2 : 0;
-  const pWarAwakeDelta = pWar && playerAwakened ? 2 : 0;
-  const pWarDoubleDelta = pWar && cardHasActiveEffect(pWar) && pWar.special === "Double Attack" ? 2 : 0;
-  const pWarEmpowerDelta = pWar && pWarriorEmpowered ? 2 : 0;
-  const pWarMods = pWar ? [
-    ...pWarFrozenDelta !== 0 ? [{ label: "Frozen", delta: pWarFrozenDelta }] : [],
-    ...pWarRoleDelta !== 0 ? [{ label: "Perfect Fit", delta: pWarRoleDelta }] : [],
-    ...pWarElEdge !== 0 ? [{ label: "Element", delta: pWarElEdge }] : [],
-    ...pWarDoubleDelta !== 0 ? [{ label: "2x Strike", delta: pWarDoubleDelta }] : [],
-    ...pWarriorBuff !== 0 ? [{ label: "Mage", delta: pWarriorBuff }] : [],
-    ...pWarEmpowerDelta !== 0 ? [{ label: "Empower", delta: pWarEmpowerDelta }] : [],
-    ...pWarEscDelta !== 0 ? [{ label: "T3 Esc", delta: pWarEscDelta }] : [],
-    ...pWarAwakeDelta !== 0 ? [{ label: "Awake", delta: pWarAwakeDelta }] : []
-  ] : [];
-  const pWarAtk = pWar ? Math.max(1, pWar.atk + pWarMods.reduce((sum, m) => sum + m.delta, 0)) : 0;
-  const oWarFrozenDelta = oWar?.penaltyTag ? getEffectiveCardAtk(oWar) - oWar.atk : 0;
-  const oWarRoleDelta = oWarFit.perfectFit ? pfWarAtk : 0;
-  const oWarEscDelta = oWar && escalationActive ? 2 : 0;
-  const oWarAwakeDelta = oWar && opponentAwakened ? 2 : 0;
-  const oWarDoubleDelta = oWar && cardHasActiveEffect(oWar) && oWar.special === "Double Attack" ? 2 : 0;
-  const oWarEmpowerDelta = oWar && oWarriorEmpowered ? 2 : 0;
-  const oWarMods = oWar ? [
-    ...oWarFrozenDelta !== 0 ? [{ label: "Frozen", delta: oWarFrozenDelta }] : [],
-    ...oWarRoleDelta !== 0 ? [{ label: "Perfect Fit", delta: oWarRoleDelta }] : [],
-    ...oWarElEdge !== 0 ? [{ label: "Element", delta: oWarElEdge }] : [],
-    ...oWarDoubleDelta !== 0 ? [{ label: "2x Strike", delta: oWarDoubleDelta }] : [],
-    ...oWarriorBuff !== 0 ? [{ label: "Mage", delta: oWarriorBuff }] : [],
-    ...oWarEmpowerDelta !== 0 ? [{ label: "Empower", delta: oWarEmpowerDelta }] : [],
-    ...oWarEscDelta !== 0 ? [{ label: "T3 Esc", delta: oWarEscDelta }] : [],
-    ...oWarAwakeDelta !== 0 ? [{ label: "Awake", delta: oWarAwakeDelta }] : []
-  ] : [];
-  const oWarAtk = oWar ? Math.max(1, oWar.atk + oWarMods.reduce((sum, m) => sum + m.delta, 0)) : 0;
-  const pSenFrozenDelta = pSen?.penaltyTag ? getEffectiveCardDef(pSen) - pSen.def : 0;
-  const pSenGuardDelta = !playerGuardStolen && pSenFit.perfectFit ? pfSenDef : 0;
-  const pSenEscDelta = pSen && escalationActive ? 2 : 0;
-  const pSenAwakeDelta = pSen && playerAwakened ? 2 : 0;
-  const pSenMods = pSen ? [
-    ...pSenFrozenDelta !== 0 ? [{ label: "Frozen", delta: pSenFrozenDelta }] : [],
-    ...pSenGuardDelta !== 0 ? [{ label: "Perfect Fit", delta: pSenGuardDelta }] : [],
-    ...pSenElEdge !== 0 ? [{ label: "Element", delta: pSenElEdge }] : [],
-    ...pSentinelBuff !== 0 ? [{ label: "Shield", delta: pSentinelBuff }] : [],
-    ...state.playerShield !== 0 ? [{ label: "Ward", delta: state.playerShield }] : [],
-    ...pSenEscDelta !== 0 ? [{ label: "T3 Esc", delta: pSenEscDelta }] : [],
-    ...pSenAwakeDelta !== 0 ? [{ label: "Awake", delta: pSenAwakeDelta }] : []
-  ] : [];
-  const pSenDef = pSen ? Math.max(1, pSen.def + pSenMods.reduce((sum, m) => sum + m.delta, 0)) : 0;
-  const oSenFrozenDelta = oSen?.penaltyTag ? getEffectiveCardDef(oSen) - oSen.def : 0;
-  const oSenGuardDelta = !enemyGuardStolen && oSenFit.perfectFit ? pfSenDef : 0;
-  const oSenEscDelta = oSen && escalationActive ? 2 : 0;
-  const oSenAwakeDelta = oSen && opponentAwakened ? 2 : 0;
-  const oSenMods = oSen ? [
-    ...oSenFrozenDelta !== 0 ? [{ label: "Frozen", delta: oSenFrozenDelta }] : [],
-    ...oSenGuardDelta !== 0 ? [{ label: "Perfect Fit", delta: oSenGuardDelta }] : [],
-    ...oSenElEdge !== 0 ? [{ label: "Element", delta: oSenElEdge }] : [],
-    ...oSentinelBuff !== 0 ? [{ label: "Shield", delta: oSentinelBuff }] : [],
-    ...state.opponentShield !== 0 ? [{ label: "Ward", delta: state.opponentShield }] : [],
-    ...oSenEscDelta !== 0 ? [{ label: "T3 Esc", delta: oSenEscDelta }] : [],
-    ...oSenAwakeDelta !== 0 ? [{ label: "Awake", delta: oSenAwakeDelta }] : []
-  ] : [];
-  const oSenDef = oSen ? Math.max(1, oSen.def + oSenMods.reduce((sum, m) => sum + m.delta, 0)) : 0;
-  const pWarPierces = Boolean(pWar && (cardHasActiveEffect(pWar) && pWar.special === "Pierce" || pCustomPiercePct !== null));
-  const oWarPierces = Boolean(oWar && (cardHasActiveEffect(oWar) && oWar.special === "Pierce" || oCustomPiercePct !== null));
-  const pPierceKeepRatio = pCustomPiercePct !== null ? Math.max(0.25, 1 - pCustomPiercePct / 100) : 0.4;
-  const oPierceKeepRatio = oCustomPiercePct !== null ? Math.max(0.25, 1 - oCustomPiercePct / 100) : 0.4;
-  const effectiveOSenDef = oSen ? pWarPierces ? Math.floor(oSenDef * pPierceKeepRatio) : oSenDef : 0;
-  const effectivePSenDef = pSen ? oWarPierces ? Math.floor(pSenDef * oPierceKeepRatio) : pSenDef : 0;
-  const pPierceIgnored = pWarPierces && oSen ? oSenDef - effectiveOSenDef : 0;
-  const oPierceIgnored = oWarPierces && pSen ? pSenDef - effectivePSenDef : 0;
-  if (pWarPierces && oSen) {
-    triggeredEffects.push({
-      side: "PLAYER",
-      badge: "PIERCE",
-      text: `Ignored ${Math.round((1 - pPierceKeepRatio) * 100)}% Guard DEF (-${pPierceIgnored} DEF)`,
-      tone: "crimson"
-    });
-  }
-  if (oWarPierces && pSen) {
-    triggeredEffects.push({
-      side: "OPPONENT",
-      badge: "FOE PIERCE",
-      text: `Ignored ${Math.round((1 - oPierceKeepRatio) * 100)}% Player DEF (-${oPierceIgnored} DEF)`,
-      tone: "amber"
-    });
-  }
-  const dmgToOppSentinelCard = pWar && oSen ? Math.max(0, pWarAtk - effectiveOSenDef) : 0;
-  const dmgToPlayerSentinelCard = oWar && pSen ? Math.max(0, oWarAtk - effectivePSenDef) : 0;
-  const oSenAfterHp = oSen ? Math.max(0, oSen.currentHp - dmgToOppSentinelCard) : 0;
-  const pSenAfterHp = pSen ? Math.max(0, pSen.currentHp - dmgToPlayerSentinelCard) : 0;
-  const oSenFell = oSen ? oSenAfterHp <= 0 : true;
-  const pSenFell = pSen ? pSenAfterHp <= 0 : true;
-  let pOnDeathCoreBonus = 0;
-  let oOnDeathCoreBonus = 0;
-  if (pSen && pSenFell && pOnDeathAtkShard > 0) {
-    pOnDeathCoreBonus = pOnDeathAtkShard;
-    triggeredEffects.push({
-      side: "PLAYER",
-      badge: "ON-DEATH SHARD",
-      text: `Shattered Sentinel released +${pOnDeathAtkShard} ATK shard counter!`,
-      tone: "crimson"
-    });
-  }
-  if (oSen && oSenFell && oOnDeathAtkShard > 0) {
-    oOnDeathCoreBonus = oOnDeathAtkShard;
-    triggeredEffects.push({
-      side: "OPPONENT",
-      badge: "FOE SHARD",
-      text: `Shattered Foe Sentinel released +${oOnDeathAtkShard} shard counter!`,
-      tone: "amber"
-    });
-  }
-  const pBreakthroughAmount = pWar && oSenFell ? Math.floor(pWarAtk / 2) : 0;
-  const oBreakthroughAmount = oWar && pSenFell ? Math.floor(oWarAtk / 2) : 0;
-  const pBreakthroughToMage = pBreakthroughAmount;
-  const oBreakthroughToMage = oBreakthroughAmount;
-  const pCoreBreakthrough = pWar ? oSenFell ? Math.max(1, Math.floor(pWarAtk / 2)) : dmgToOppSentinelCard >= 4 ? 1 : 0 : 0;
-  const oCoreBreakthrough = oWar ? pSenFell ? Math.max(1, Math.floor(oWarAtk / 2)) : dmgToPlayerSentinelCard >= 4 ? 1 : 0 : 0;
-  const pWarTakesDmg = pWar && oWar ? Math.max(1, Math.floor(oWarAtk * 0.5) - Math.floor(getEffectiveCardDef(pWar) * 0.5)) : 0;
-  const oWarTakesDmg = oWar && pWar ? Math.max(1, Math.floor(pWarAtk * 0.5) - Math.floor(getEffectiveCardDef(oWar) * 0.5)) : 0;
-  const pWarAfterHp = pWar ? Math.max(0, pWar.currentHp - pWarTakesDmg) : 0;
-  const oWarAfterHp = oWar ? Math.max(0, oWar.currentHp - oWarTakesDmg) : 0;
-  const pMageEl = pMage ? getCardElement(pMage) : void 0;
-  const oMageEl = oMage ? getCardElement(oMage) : void 0;
-  const pMageElEdge = elementsOn && pMageEl && oMageEl ? getElementAdvantageEdge(pMageEl, oMageEl) : 0;
-  const oMageElEdge = elementsOn && oMageEl && pMageEl ? getElementAdvantageEdge(oMageEl, pMageEl) : 0;
-  const pMagePower = pMage ? getEffectiveCardAtk(pMage) + getEffectiveCardDef(pMage) + pMageFitBonus + mageEscBonus + pMageElEdge : 0;
-  const oMagePower = oMage ? getEffectiveCardAtk(oMage) + getEffectiveCardDef(oMage) + oMageFitBonus + mageEscBonus + oMageElEdge : 0;
-  const dmgToOppMageCard = oMage ? (pMage ? Math.max(1, Math.floor(pMagePower * 0.35)) : 0) + pBreakthroughToMage : 0;
-  const dmgToPlayerMageCard = pMage ? (oMage ? Math.max(1, Math.floor(oMagePower * 0.35)) : 0) + oBreakthroughToMage : 0;
-  const oMageAfterHp = oMage ? Math.max(0, oMage.currentHp - dmgToOppMageCard) : 0;
-  const pMageAfterHp = pMage ? Math.max(0, pMage.currentHp - dmgToPlayerMageCard) : 0;
-  const pMageCoreDmg = pMagePower > oMagePower ? 1 : 0;
-  const oMageCoreDmg = oMagePower > pMagePower ? 1 : 0;
-  const pUnabsorbedMageOverflow = !oMage && pBreakthroughToMage > 0 ? Math.max(1, Math.floor(pBreakthroughToMage / 2)) : 0;
-  const oUnabsorbedMageOverflow = !pMage && oBreakthroughToMage > 0 ? Math.max(1, Math.floor(oBreakthroughToMage / 2)) : 0;
-  let extraPlayerOnDeathToOpp = 0;
-  let extraOppOnDeathToPlayer = 0;
   for (const d of playerOnDeathEffects) {
-    const fell = d.role === "WARRIOR" ? pWarAfterHp <= 0 : d.role === "SENTINEL" ? pSenFell : pMageAfterHp <= 0;
+    const fell = d.role === "WARRIOR" ? remFrontHp.PLAYER.WARRIOR <= 0 : d.role === "SENTINEL" ? remFrontHp.PLAYER.SENTINEL <= 0 : remMageHp.PLAYER <= 0;
     if (fell) {
-      if (d.role !== "SENTINEL") extraPlayerOnDeathToOpp += d.shard;
-      if (d.coreHeal > 0) pHeal += d.coreHeal;
-      if (d.role !== "SENTINEL" && (d.shard > 0 || d.coreHeal > 0)) {
+      if (d.shard > 0) {
+        totalCoreDamageToOpponent += d.shard;
+        remPlayerHp.OPPONENT = Math.max(0, remPlayerHp.OPPONENT - d.shard);
+      }
+      if (d.coreHeal > 0) {
+        pHeal += d.coreHeal;
+        remPlayerHp.PLAYER = Math.min(state.playerMaxHp, remPlayerHp.PLAYER + d.coreHeal);
+      }
+      if (d.shard > 0 || d.coreHeal > 0) {
         triggeredEffects.push({
           side: "PLAYER",
           badge: d.effName.toUpperCase().slice(0, 18),
@@ -3601,11 +3853,17 @@ function resolveFormationClash(state, opts) {
     }
   }
   for (const d of oppOnDeathEffects) {
-    const fell = d.role === "WARRIOR" ? oWarAfterHp <= 0 : d.role === "SENTINEL" ? oSenFell : oMageAfterHp <= 0;
+    const fell = d.role === "WARRIOR" ? remFrontHp.OPPONENT.WARRIOR <= 0 : d.role === "SENTINEL" ? remFrontHp.OPPONENT.SENTINEL <= 0 : remMageHp.OPPONENT <= 0;
     if (fell) {
-      if (d.role !== "SENTINEL") extraOppOnDeathToPlayer += d.shard;
-      if (d.coreHeal > 0) oHeal += d.coreHeal;
-      if (d.role !== "SENTINEL" && (d.shard > 0 || d.coreHeal > 0)) {
+      if (d.shard > 0) {
+        totalCoreDamageToPlayer += d.shard;
+        remPlayerHp.PLAYER = Math.max(0, remPlayerHp.PLAYER - d.shard);
+      }
+      if (d.coreHeal > 0) {
+        oHeal += d.coreHeal;
+        remPlayerHp.OPPONENT = Math.min(state.opponentMaxHp, remPlayerHp.OPPONENT + d.coreHeal);
+      }
+      if (d.shard > 0 || d.coreHeal > 0) {
         triggeredEffects.push({
           side: "OPPONENT",
           badge: d.effName.toUpperCase().slice(0, 18),
@@ -3615,51 +3873,49 @@ function resolveFormationClash(state, opts) {
       }
     }
   }
-  const totalCoreDamageToOpponent = pCoreBreakthrough + pMageCoreDmg + pUnabsorbedMageOverflow + oMythicRecoil + pOnDeathCoreBonus + extraPlayerOnDeathToOpp + pDirectPlayerDmgToOpp;
-  const totalCoreDamageToPlayer = oCoreBreakthrough + oMageCoreDmg + oUnabsorbedMageOverflow + pMythicRecoil + oOnDeathCoreBonus + extraOppOnDeathToPlayer + oDirectPlayerDmgToPlayer;
-  const playerRemainingScore = pWarAfterHp + pSenAfterHp + pMageAfterHp + totalCoreDamageToOpponent * 4;
-  const opponentRemainingScore = oWarAfterHp + oSenAfterHp + oMageAfterHp + totalCoreDamageToPlayer * 4;
-  const clashWinner = playerRemainingScore > opponentRemainingScore ? "PLAYER" : opponentRemainingScore > playerRemainingScore ? "OPPONENT" : "DRAW";
-  const pHealCardBonus = (pMage && cardHasActiveEffect(pMage) && pMage.special === "Heal" ? 2 + pMageFitBonus : 0) + pCustomCardHeal - pCustomCardDamage;
-  const oHealCardBonus = (oMage && cardHasActiveEffect(oMage) && oMage.special === "Heal" ? 2 + oMageFitBonus : 0) + oCustomCardHeal - oCustomCardDamage;
-  const buildPostClashCard = (card, role, rawAfterHp, healBonus, side, isExposed) => {
+  const buildPostClashCard = (card, afterHp, tagsInput) => {
     if (!card) return null;
-    const healedHp = rawAfterHp <= 0 ? 0 : Math.max(0, Math.min(card.maxHp, rawAfterHp + healBonus));
-    const defeated = healedHp <= 0;
-    const tags = [];
-    if (card.penaltyTag) tags.push(card.penaltyTag);
-    if (!defeated) {
-      if (healedHp <= 3) tags.push("WOUNDED");
-      if (isExposed) tags.push("EXPOSED");
-      if (role === "WARRIOR") {
-        if (side === "PLAYER" && pWarriorEmpowered || side === "OPPONENT" && oWarriorEmpowered) {
-          tags.push("EMPOWER +2");
-        }
-        if (side === "PLAYER" && pMage?.special === "Drain" || side === "OPPONENT" && oMage?.special === "Drain") {
-          tags.push("DRAIN +1");
-        }
-      }
-      if (role === "SENTINEL") {
-        if (side === "PLAYER" && pShieldGrant > 0) tags.push(`SHIELD +${pShieldGrant}`);
-        if (side === "OPPONENT" && oShieldGrant > 0) tags.push(`SHIELD +${oShieldGrant}`);
-      }
-    }
+    const clampedHp = Math.max(0, Math.min(card.maxHp, afterHp));
+    const defeated = clampedHp <= 0;
+    const tags = [...tagsInput];
+    if (card.penaltyTag && !tags.includes(card.penaltyTag)) tags.push(card.penaltyTag);
+    if (!defeated && clampedHp <= 3) tags.push("WOUNDED");
     return {
       ...card,
-      currentHp: healedHp,
+      currentHp: clampedHp,
       defeated,
       statusTags: tags
     };
   };
+  const pWarHit = attacks.filter((a) => a.attackerSide === "OPPONENT" && a.targetSlot === "WARRIOR");
+  const pSenHit = attacks.filter((a) => a.attackerSide === "OPPONENT" && a.targetSlot === "SENTINEL");
+  const oWarHit = attacks.filter((a) => a.attackerSide === "PLAYER" && a.targetSlot === "WARRIOR");
+  const oSenHit = attacks.filter((a) => a.attackerSide === "PLAYER" && a.targetSlot === "SENTINEL");
   const updatedPlayerCards = {
-    WARRIOR: buildPostClashCard(pWar, "WARRIOR", pWarAfterHp, pHealCardBonus, "PLAYER", false),
-    SENTINEL: buildPostClashCard(pSen, "SENTINEL", pSenAfterHp, pHealCardBonus, "PLAYER", false),
-    MAGE: buildPostClashCard(pMage, "MAGE", pMageAfterHp, pHealCardBonus, "PLAYER", pSenFell)
+    WARRIOR: buildPostClashCard(
+      prePCard.WARRIOR,
+      remFrontHp.PLAYER.WARRIOR,
+      pWarHit.some((a) => a.guardHoldTriggered) ? ["GUARD HOLD"] : []
+    ),
+    SENTINEL: buildPostClashCard(
+      prePCard.SENTINEL,
+      remFrontHp.PLAYER.SENTINEL,
+      pSenHit.some((a) => a.guardHoldTriggered) ? ["GUARD HOLD"] : []
+    ),
+    MAGE: buildPostClashCard(prePCard.MAGE, remMageHp.PLAYER, [])
   };
   const updatedOpponentCards = {
-    WARRIOR: buildPostClashCard(oWar, "WARRIOR", oWarAfterHp, oHealCardBonus, "OPPONENT", false),
-    SENTINEL: buildPostClashCard(oSen, "SENTINEL", oSenAfterHp, oHealCardBonus, "OPPONENT", false),
-    MAGE: buildPostClashCard(oMage, "MAGE", oMageAfterHp, oHealCardBonus, "OPPONENT", oSenFell)
+    WARRIOR: buildPostClashCard(
+      preOCard.WARRIOR,
+      remFrontHp.OPPONENT.WARRIOR,
+      oWarHit.some((a) => a.guardHoldTriggered) ? ["GUARD HOLD"] : []
+    ),
+    SENTINEL: buildPostClashCard(
+      preOCard.SENTINEL,
+      remFrontHp.OPPONENT.SENTINEL,
+      oSenHit.some((a) => a.guardHoldTriggered) ? ["GUARD HOLD"] : []
+    ),
+    MAGE: buildPostClashCard(preOCard.MAGE, remMageHp.OPPONENT, [])
   };
   const playerDefeatedIds = ROLE_SLOTS.filter((r) => Boolean(updatedPlayerCards[r]?.defeated)).map(
     (r) => updatedPlayerCards[r].id
@@ -3671,24 +3927,24 @@ function resolveFormationClash(state, opts) {
   for (const role of ROLE_SLOTS) {
     const c = updatedPlayerCards[role];
     if (!c || !c.defeated) continue;
-    const killer = role === "SENTINEL" ? `${oWar?.name ?? "Foe Vanguard"} (${dmgToPlayerSentinelCard} DMG)` : role === "WARRIOR" ? `${oWar?.name ?? "Foe Vanguard"} (${pWarTakesDmg} DMG)` : pSenFell ? `${oMage?.name ?? oWar?.name ?? "Breakthrough"} + Breakthrough (${dmgToPlayerMageCard} DMG)` : `${oMage?.name ?? "Foe Mage"} (${dmgToPlayerMageCard} DMG)`;
+    const hitNames = attacks.filter((a) => a.attackerSide === "OPPONENT" && (role === "MAGE" ? a.overflowToMage > 0 : a.targetSlot === role)).map((a) => `${a.attackerName} (${role === "MAGE" ? a.overflowToMage : a.totalAttackDamage} DMG)`);
     newPlayerGraveEntries.push({
       card: c,
       role,
       turnLost: state.turn,
-      causeOfDeath: `Shattered by ${killer}`
+      causeOfDeath: role === "MAGE" ? `Overflow breached Mage chamber${hitNames.length ? `: ${hitNames.join(" + ")}` : ""}` : `Shattered in ${getPalaceSlotLabel(role)}${hitNames.length ? ` by ${hitNames.join(" + ")}` : ""}`
     });
   }
   const newOppGraveEntries = [];
   for (const role of ROLE_SLOTS) {
     const c = updatedOpponentCards[role];
     if (!c || !c.defeated) continue;
-    const killer = role === "SENTINEL" ? `${pWar?.name ?? "Player Vanguard"} (${dmgToOppSentinelCard} DMG)` : role === "WARRIOR" ? `${pWar?.name ?? "Player Vanguard"} (${oWarTakesDmg} DMG)` : oSenFell ? `${pMage?.name ?? pWar?.name ?? "Breakthrough"} + Breakthrough (${dmgToOppMageCard} DMG)` : `${pMage?.name ?? "Player Mage"} (${dmgToOppMageCard} DMG)`;
+    const hitNames = attacks.filter((a) => a.attackerSide === "PLAYER" && (role === "MAGE" ? a.overflowToMage > 0 : a.targetSlot === role)).map((a) => `${a.attackerName} (${role === "MAGE" ? a.overflowToMage : a.totalAttackDamage} DMG)`);
     newOppGraveEntries.push({
       card: c,
       role,
       turnLost: state.turn,
-      causeOfDeath: `Shattered by ${killer}`
+      causeOfDeath: role === "MAGE" ? `Overflow breached Mage chamber${hitNames.length ? `: ${hitNames.join(" + ")}` : ""}` : `Shattered in ${getPalaceSlotLabel(role)}${hitNames.length ? ` by ${hitNames.join(" + ")}` : ""}`
     });
   }
   const nextPlayerSlots = {
@@ -3701,125 +3957,100 @@ function resolveFormationClash(state, opts) {
     SENTINEL: updatedOpponentCards.SENTINEL && !updatedOpponentCards.SENTINEL.defeated ? updatedOpponentCards.SENTINEL : null,
     MAGE: updatedOpponentCards.MAGE && !updatedOpponentCards.MAGE.defeated ? updatedOpponentCards.MAGE : null
   };
-  const nextPlayerHp = Math.min(
-    state.playerMaxHp,
-    Math.max(0, state.playerHp - totalCoreDamageToPlayer + pHeal)
-  );
-  const nextOpponentHp = Math.min(
-    state.opponentMaxHp,
-    Math.max(0, state.opponentHp - totalCoreDamageToOpponent + oHeal)
-  );
-  const pWarModStr = formatModList(pWarMods);
-  const oSenModStr = formatModList(oSenMods);
-  const pFormulaLine = pWar ? oSen ? `WARRIOR: ${pWar.atk} Base${pWarModStr ? ` (${pWarModStr})` : ""} = ${pWarAtk} ATK vs SENTINEL: ${oSen.def} Base${oSenModStr ? ` (${oSenModStr})` : ""} = ${oSenDef}${pPierceIgnored > 0 ? ` [Pierce Eff ${effectiveOSenDef}]` : ""} \u2192 ${dmgToOppSentinelCard} DMG${pCoreBreakthrough > 0 ? ` \xB7 -${pCoreBreakthrough} Core` : ""}` : `WARRIOR: ${pWarAtk} ATK vs OPEN GUARD \u2192 Direct Breakthrough -${pCoreBreakthrough} Core` : "WARRIOR: Empty Slot (0 ATK)";
-  const oWarModStr = formatModList(oWarMods);
-  const pSenModStr = formatModList(pSenMods);
-  const oFormulaLine = oWar ? pSen ? `FOE WARRIOR: ${oWar.atk} Base${oWarModStr ? ` (${oWarModStr})` : ""} = ${oWarAtk} ATK vs SENTINEL: ${pSen.def} Base${pSenModStr ? ` (${pSenModStr})` : ""} = ${pSenDef}${oPierceIgnored > 0 ? ` [Pierce Eff ${effectivePSenDef}]` : ""} \u2192 ${dmgToPlayerSentinelCard} DMG${oCoreBreakthrough > 0 ? ` \xB7 -${oCoreBreakthrough} Core` : ""}` : `FOE WARRIOR: ${oWarAtk} ATK vs OPEN GUARD \u2192 Direct Breakthrough -${oCoreBreakthrough} Core` : "FOE WARRIOR: Empty Slot (0 ATK)";
-  const playerWarriorVsOppSentinel = {
-    attackerSide: "PLAYER",
-    attackerName: pWar?.name ?? "Open Slot",
-    baseAtk: pWar?.atk ?? 0,
-    atkModifiers: pWarMods,
-    finalAtk: pWarAtk,
-    defenderName: oSen?.name ?? "Open Slot",
-    baseDef: oSen?.def ?? 0,
-    defModifiers: oSenMods,
-    finalDef: oSenDef,
-    effectiveDef: effectiveOSenDef,
-    pierceIgnoredDef: pPierceIgnored,
-    damageToSentinel: dmgToOppSentinelCard,
-    sentinelHpBefore: oSen?.currentHp ?? 0,
-    sentinelHpAfter: updatedOpponentCards.SENTINEL?.currentHp ?? 0,
-    sentinelShattered: Boolean(oSen && oSenFell),
-    breakthroughToMage: pBreakthroughToMage,
-    breakthroughToCore: pCoreBreakthrough,
-    attackerElement: pWarEl,
-    defenderElement: oSenEl,
-    elementAtkEdge: pWarElEdge,
-    elementDefEdge: oSenElEdge,
-    formulaLine: pFormulaLine
-  };
-  const oppWarriorVsPlayerSentinel = {
-    attackerSide: "OPPONENT",
-    attackerName: oWar?.name ?? "Open Slot",
-    baseAtk: oWar?.atk ?? 0,
-    atkModifiers: oWarMods,
-    finalAtk: oWarAtk,
-    defenderName: pSen?.name ?? "Open Slot",
-    baseDef: pSen?.def ?? 0,
-    defModifiers: pSenMods,
-    finalDef: pSenDef,
-    effectiveDef: effectivePSenDef,
-    pierceIgnoredDef: oPierceIgnored,
-    damageToSentinel: dmgToPlayerSentinelCard,
-    sentinelHpBefore: pSen?.currentHp ?? 0,
-    sentinelHpAfter: updatedPlayerCards.SENTINEL?.currentHp ?? 0,
-    sentinelShattered: Boolean(pSen && pSenFell),
-    breakthroughToMage: oBreakthroughToMage,
-    breakthroughToCore: oCoreBreakthrough,
-    attackerElement: oWarEl,
-    defenderElement: pSenEl,
-    elementAtkEdge: oWarElEdge,
-    elementDefEdge: pSenElEdge,
-    formulaLine: oFormulaLine
-  };
+  const nextPlayerHp = remPlayerHp.PLAYER;
+  const nextOpponentHp = remPlayerHp.OPPONENT;
+  const pTotalCardHp = remFrontHp.PLAYER.WARRIOR + remFrontHp.PLAYER.SENTINEL + remMageHp.PLAYER;
+  const oTotalCardHp = remFrontHp.OPPONENT.WARRIOR + remFrontHp.OPPONENT.SENTINEL + remMageHp.OPPONENT;
+  const playerRemainingScore = pTotalCardHp + totalCoreDamageToOpponent * 4;
+  const opponentRemainingScore = oTotalCardHp + totalCoreDamageToPlayer * 4;
+  const clashWinner = playerRemainingScore > opponentRemainingScore ? "PLAYER" : opponentRemainingScore > playerRemainingScore ? "OPPONENT" : "DRAW";
+  const primaryPlayerAttack = attacks.find((a) => a.attackerSide === "PLAYER" && a.attackerSlot === "WARRIOR") ?? attacks.find((a) => a.attackerSide === "PLAYER");
+  const primaryOppAttack = attacks.find((a) => a.attackerSide === "OPPONENT" && a.attackerSlot === "WARRIOR") ?? attacks.find((a) => a.attackerSide === "OPPONENT");
+  const pFormulaLine = attacks.filter((a) => a.attackerSide === "PLAYER").map((a) => a.formulaLine).join(" | ") || "Player Front Openings: No active attackers";
+  const oFormulaLine = attacks.filter((a) => a.attackerSide === "OPPONENT").map((a) => a.formulaLine).join(" | ") || "Opponent Front Openings: No active attackers";
+  const toLegacyBreakdown = (att, side, fallbackLine) => ({
+    attackerSide: side,
+    attackerName: att?.attackerName ?? "Open Slot",
+    baseAtk: att?.baseAtk ?? 0,
+    atkModifiers: att?.atkModifiers ?? [],
+    finalAtk: att?.finalAtk ?? 0,
+    defenderName: att?.defenderName ?? "Open Opening",
+    baseDef: att?.baseDef ?? 0,
+    defModifiers: att?.defModifiers ?? [],
+    finalDef: att?.finalDef ?? 0,
+    effectiveDef: att?.effectiveDef ?? 0,
+    pierceIgnoredDef: att?.pierceIgnoredDef ?? 0,
+    damageToSentinel: att ? att.targetWasEmpty ? att.totalAttackDamage : Math.min(att.defenderHpBefore, att.totalAttackDamage) : 0,
+    sentinelHpBefore: att?.defenderHpBefore ?? 0,
+    sentinelHpAfter: att?.defenderHpAfter ?? 0,
+    sentinelShattered: Boolean(att?.defenderDestroyed || att?.targetWasEmpty),
+    breakthroughToMage: att?.overflowToMage ?? 0,
+    breakthroughToCore: att?.overflowToPlayerHp ?? 0,
+    attackerElement: att?.attackerElement,
+    defenderElement: att?.defenderElement,
+    elementAtkEdge: att?.elementAtkEdge,
+    elementDefEdge: 0,
+    formulaLine: att?.formulaLine ?? fallbackLine
+  });
+  const playerWarriorVsOppSentinel = toLegacyBreakdown(primaryPlayerAttack, "PLAYER", pFormulaLine);
+  const oppWarriorVsPlayerSentinel = toLegacyBreakdown(primaryOppAttack, "OPPONENT", oFormulaLine);
+  const pOverflowToMageTotal = attacks.filter((a) => a.attackerSide === "PLAYER").reduce((s, a) => s + a.overflowToMage, 0);
+  const oOverflowToMageTotal = attacks.filter((a) => a.attackerSide === "OPPONENT").reduce((s, a) => s + a.overflowToMage, 0);
   const mageBreakdown = {
-    playerMageName: pMage?.name ?? "Open Slot",
+    playerMageName: pMage?.name ?? "Open Chamber",
     playerSpecial: pMage?.special ?? "Heal",
-    playerPower: pMagePower,
-    oppMageName: oMage?.name ?? "Open Slot",
+    playerPower: pMage ? pMage.atk + pMage.def : 0,
+    oppMageName: oMage?.name ?? "Open Chamber",
     oppSpecial: oMage?.special ?? "Heal",
-    oppPower: oMagePower,
-    damageToOppMage: dmgToOppMageCard,
-    damageToPlayerMage: dmgToPlayerMageCard,
-    playerElement: pMageEl,
-    oppElement: oMageEl,
-    playerElementEdge: pMageElEdge,
-    oppElementEdge: oMageElEdge,
-    summaryLine: `MAGE: ${pMage ? pMage.special.toUpperCase() : "EMPTY"} (${pMagePower} PWR) vs ${oMage ? oMage.special.toUpperCase() : "EMPTY"} (${oMagePower} PWR) \u2192 -${dmgToOppMageCard} / -${dmgToPlayerMageCard} HP`
+    oppPower: oMage ? oMage.atk + oMage.def : 0,
+    damageToOppMage: pOverflowToMageTotal,
+    damageToPlayerMage: oOverflowToMageTotal,
+    playerElement: pMage ? getCardElement(pMage) : void 0,
+    oppElement: oMage ? getCardElement(oMage) : void 0,
+    summaryLine: `MAGE OVERFLOW: Opp Mage -${pOverflowToMageTotal} HP (${remMageHp.OPPONENT} left) \xB7 Player Mage -${oOverflowToMageTotal} HP (${remMageHp.PLAYER} left)`
   };
   const roles = {
     WARRIOR: {
       role: "WARRIOR",
       playerCard: updatedPlayerCards.WARRIOR,
       opponentCard: updatedOpponentCards.WARRIOR,
-      playerPower: pWarAtk,
-      opponentPower: oWarAtk,
-      damageToOpponentCard: dmgToOppSentinelCard,
-      damageToPlayerCard: dmgToPlayerSentinelCard,
+      playerPower: pStats.WARRIOR.finalAtk,
+      opponentPower: oStats.WARRIOR.finalAtk,
+      damageToOpponentCard: oWarHit.reduce((s, a) => s + a.totalAttackDamage, 0),
+      damageToPlayerCard: pWarHit.reduce((s, a) => s + a.totalAttackDamage, 0),
       opponentCardDefeated: Boolean(updatedOpponentCards.WARRIOR?.defeated),
       playerCardDefeated: Boolean(updatedPlayerCards.WARRIOR?.defeated),
-      coreDamageToOpponent: pCoreBreakthrough,
-      coreDamageToPlayer: oCoreBreakthrough,
-      effectLabel: !pWar ? "OPEN SLOT" : pWar.special === "Pierce" ? "PIERCE STRIKE" : `${pWarAtk} ATK CLASH`
+      coreDamageToOpponent: attacks.filter((a) => a.attackerSide === "PLAYER" && a.attackerSlot === "WARRIOR").reduce((s, a) => s + a.overflowToPlayerHp, 0),
+      coreDamageToPlayer: attacks.filter((a) => a.attackerSide === "OPPONENT" && a.attackerSlot === "WARRIOR").reduce((s, a) => s + a.overflowToPlayerHp, 0),
+      effectLabel: !prePCard.WARRIOR ? "EMPTY LEFT" : `${pStats.WARRIOR.finalAtk} ATK / ${pStats.WARRIOR.finalDef} DEF`
     },
     SENTINEL: {
       role: "SENTINEL",
       playerCard: updatedPlayerCards.SENTINEL,
       opponentCard: updatedOpponentCards.SENTINEL,
-      playerPower: pSenDef,
-      opponentPower: oSenDef,
-      damageToOpponentCard: dmgToOppSentinelCard,
-      damageToPlayerCard: dmgToPlayerSentinelCard,
-      opponentCardDefeated: Boolean(oSen && oSenFell),
-      playerCardDefeated: Boolean(pSen && pSenFell),
-      coreDamageToOpponent: 0,
-      coreDamageToPlayer: 0,
-      effectLabel: !pSen ? "OPEN GUARD" : enemyGuardStolen ? "GUARD SIPHONED" : pSenFell ? "WARD SHATTERED" : `${pSenDef} GUARD`
+      playerPower: pStats.SENTINEL.finalDef,
+      opponentPower: oStats.SENTINEL.finalDef,
+      damageToOpponentCard: oSenHit.reduce((s, a) => s + a.totalAttackDamage, 0),
+      damageToPlayerCard: pSenHit.reduce((s, a) => s + a.totalAttackDamage, 0),
+      opponentCardDefeated: Boolean(updatedOpponentCards.SENTINEL?.defeated),
+      playerCardDefeated: Boolean(updatedPlayerCards.SENTINEL?.defeated),
+      coreDamageToOpponent: attacks.filter((a) => a.attackerSide === "PLAYER" && a.attackerSlot === "SENTINEL").reduce((s, a) => s + a.overflowToPlayerHp, 0),
+      coreDamageToPlayer: attacks.filter((a) => a.attackerSide === "OPPONENT" && a.attackerSlot === "SENTINEL").reduce((s, a) => s + a.overflowToPlayerHp, 0),
+      effectLabel: !prePCard.SENTINEL ? "EMPTY RIGHT" : `${pStats.SENTINEL.finalAtk} ATK / ${pStats.SENTINEL.finalDef} DEF`
     },
     MAGE: {
       role: "MAGE",
       playerCard: updatedPlayerCards.MAGE,
       opponentCard: updatedOpponentCards.MAGE,
-      playerPower: pMagePower,
-      opponentPower: oMagePower,
-      damageToOpponentCard: dmgToOppMageCard,
-      damageToPlayerCard: dmgToPlayerMageCard,
+      playerPower: pMage ? pMage.atk + pMage.def : 0,
+      opponentPower: oMage ? oMage.atk + oMage.def : 0,
+      damageToOpponentCard: pOverflowToMageTotal,
+      damageToPlayerCard: oOverflowToMageTotal,
       opponentCardDefeated: Boolean(updatedOpponentCards.MAGE?.defeated),
       playerCardDefeated: Boolean(updatedPlayerCards.MAGE?.defeated),
-      coreDamageToOpponent: pMageCoreDmg + pUnabsorbedMageOverflow,
-      coreDamageToPlayer: oMageCoreDmg + oUnabsorbedMageOverflow,
-      effectLabel: !pMage ? "OPEN SLOT" : pMage.special === "Heal" ? `+${pHeal} HEAL` : pMage.special === "Steal" ? "STEAL GUARD" : pWarriorEmpowered ? "2x EMPOWER" : `${pMage.special.toUpperCase()}`
+      coreDamageToOpponent: 0,
+      coreDamageToPlayer: 0,
+      effectLabel: !pMage ? "EMPTY MAGE" : `${pMage.special.toUpperCase()} (${remMageHp.PLAYER} HP)`
     }
   };
   const newlyLost = newPlayerGraveEntries.map((g) => g.card);
@@ -3835,47 +4066,34 @@ function resolveFormationClash(state, opts) {
     else mergedPlayed.push(card);
   }
   const nextBestDmg = totalCoreDamageToOpponent >= state.bestMatchDamage ? totalCoreDamageToOpponent : state.bestMatchDamage;
-  const nextBestCard = totalCoreDamageToOpponent >= state.bestMatchDamage && updatedPlayerCards.WARRIOR ? updatedPlayerCards.WARRIOR : state.bestMatchCard;
+  const nextBestCard = totalCoreDamageToOpponent >= state.bestMatchDamage && (updatedPlayerCards.WARRIOR ?? updatedPlayerCards.SENTINEL) ? updatedPlayerCards.WARRIOR ?? updatedPlayerCards.SENTINEL : state.bestMatchCard;
   const line1 = pFormulaLine;
-  const line2 = clashWinner === "PLAYER" ? `Survivors hold board! ${newOppGraveEntries.length > 0 ? `${state.opponentName} lost ${newOppGraveEntries.length} card(s).` : `${state.opponentName} took -${totalCoreDamageToOpponent} Player HP.`}` : clashWinner === "OPPONENT" ? `Formation battered (${newPlayerGraveEntries.length} shattered to Graveyard). Took -${totalCoreDamageToPlayer} Player HP.` : `Deadlocked Clash! Surviving cards remain on board.`;
+  const line2 = clashWinner === "PLAYER" ? `Palace Push! Dealt -${totalCoreDamageToOpponent} Player HP \xB7 Foe lost ${newOppGraveEntries.length} card(s).` : clashWinner === "OPPONENT" ? `Palace Breached! Took -${totalCoreDamageToPlayer} Player HP \xB7 Lost ${newPlayerGraveEntries.length} card(s).` : `Even Palace Clash! (${oOverflowToMageTotal} / ${pOverflowToMageTotal} Mage overflow).`;
   const prePlayerFormation = {
-    WARRIOR: pWar ? { ...pWar } : null,
-    SENTINEL: pSen ? { ...pSen } : null,
-    MAGE: pMage ? { ...pMage } : null
+    WARRIOR: pForm.WARRIOR ? { ...pForm.WARRIOR } : null,
+    SENTINEL: pForm.SENTINEL ? { ...pForm.SENTINEL } : null,
+    MAGE: pForm.MAGE ? { ...pForm.MAGE } : null
   };
   const preOpponentFormation = {
-    WARRIOR: oWar ? { ...oWar } : null,
-    SENTINEL: oSen ? { ...oSen } : null,
-    MAGE: oMage ? { ...oMage } : null
+    WARRIOR: oForm.WARRIOR ? { ...oForm.WARRIOR } : null,
+    SENTINEL: oForm.SENTINEL ? { ...oForm.SENTINEL } : null,
+    MAGE: oForm.MAGE ? { ...oForm.MAGE } : null
   };
-  const buildMageBuffAction = (side, mageCard, warBuff, senBuff, healAmt) => {
+  const buildMageBuffAction = (side, mageCard, atkMap, defMap, healAmt) => {
     if (!mageCard) {
-      return {
-        side,
-        targetRole: "WARRIOR",
-        buffKind: "EMPOWER",
-        amount: 0,
-        plaqueText: ""
-      };
+      return { side, targetRole: "WARRIOR", buffKind: "EMPOWER", amount: 0, plaqueText: "" };
     }
-    if (mageCard.special === "Shield" || mageCard.special === "Heal") {
-      const amt2 = Math.max(2, senBuff || healAmt || 2);
-      return {
-        side,
-        targetRole: "SENTINEL",
-        buffKind: "SHIELD",
-        amount: amt2,
-        plaqueText: `SHIELD +${amt2} DEF`
-      };
+    const maxDef = Math.max(defMap.WARRIOR, defMap.SENTINEL);
+    const maxAtk = Math.max(atkMap.WARRIOR, atkMap.SENTINEL);
+    if (mageCard.special === "Heal") {
+      const amt2 = Math.max(2, healAmt);
+      return { side, targetRole: "SENTINEL", buffKind: "SHIELD", amount: amt2, plaqueText: `HEAL +${amt2} HP` };
     }
-    const amt = Math.max(2, Math.abs(warBuff) || 2);
-    return {
-      side,
-      targetRole: "WARRIOR",
-      buffKind: "EMPOWER",
-      amount: amt,
-      plaqueText: `EMPOWER +${amt} ATK`
-    };
+    if (maxDef > maxAtk) {
+      return { side, targetRole: "SENTINEL", buffKind: "SHIELD", amount: maxDef, plaqueText: `WARD +${maxDef} DEF` };
+    }
+    const amt = Math.max(1, maxAtk);
+    return { side, targetRole: "WARRIOR", buffKind: "EMPOWER", amount: amt, plaqueText: `EMPOWER +${amt} ATK` };
   };
   const summary = {
     turn: state.turn,
@@ -3883,8 +4101,8 @@ function resolveFormationClash(state, opts) {
     preOpponentFormation,
     prePlayerCoreHp: state.playerHp,
     preOpponentCoreHp: state.opponentHp,
-    playerMageBuff: buildMageBuffAction("PLAYER", pMage, pWarriorBuff, pSentinelBuff, pHeal),
-    opponentMageBuff: buildMageBuffAction("OPPONENT", oMage, oWarriorBuff, oSentinelBuff, oHeal),
+    playerMageBuff: buildMageBuffAction("PLAYER", pMage, pAtkBuffSlot, pDefBuffSlot, pHeal),
+    opponentMageBuff: buildMageBuffAction("OPPONENT", oMage, oAtkBuffSlot, oDefBuffSlot, oHeal),
     playerFormation: updatedPlayerCards,
     opponentFormation: updatedOpponentCards,
     roles,
@@ -3906,7 +4124,17 @@ function resolveFormationClash(state, opts) {
     opponentAwakened,
     playerDefeatedIds,
     opponentDefeatedIds,
-    logLines: [line1, line2]
+    logLines: [line1, line2],
+    playerPairing: pPairing,
+    opponentPairing: oPairing,
+    attacks,
+    allBonusPlaques,
+    overflowChains,
+    playerMageHpBefore: mageHpStart.PLAYER,
+    playerMageHpAfter: remMageHp.PLAYER,
+    opponentMageHpBefore: mageHpStart.OPPONENT,
+    opponentMageHpAfter: remMageHp.OPPONENT,
+    nextCarryOver
   };
   return {
     ...state,
@@ -3919,6 +4147,8 @@ function resolveFormationClash(state, opts) {
     opponentShield: oShieldGrant,
     playerSlots: nextPlayerSlots,
     opponentSlots: nextOppSlots,
+    playerCarryOverMods: nextCarryOver.player,
+    opponentCarryOverMods: nextCarryOver.opponent,
     lastClash: summary,
     combatLog: [line1, line2],
     totalDamageDealt: state.totalDamageDealt + totalCoreDamageToOpponent,
@@ -3933,8 +4163,13 @@ function resolveFormationClash(state, opts) {
 }
 function advanceAfterClash(state, opts) {
   if (state.phase !== "CLASH_RESOLVE") return state;
+  const cfg = {
+    ...DEFAULT_GAME_CONFIG,
+    ...state.balanceConfigSnapshot ?? {}
+  };
   const koReached = state.playerHp <= 0 || state.opponentHp <= 0;
-  const maxTurnsReached = !state.unlimitedTurns && state.turn >= state.maxTurns;
+  const unlimited = cfg.unlimitedRounds !== false && state.unlimitedTurns !== false;
+  const maxTurnsReached = !unlimited && state.turn >= state.maxTurns;
   const playerAliveInSlots = ROLE_SLOTS.filter((r) => {
     const c = state.playerSlots[r];
     return c !== null && !c.defeated && c.currentHp > 0;
@@ -3966,24 +4201,39 @@ function advanceAfterClash(state, opts) {
     seenOppIds.add(c.id);
     return true;
   });
-  const emptySlotsNeeded = ROLE_SLOTS.filter((r) => state.playerSlots[r] === null).length;
   const totalAvailableToTeam = cleanPlayerHand.length + cleanPlayerReserve.length;
   const playerExhausted = playerAliveInSlots === 0 && totalAvailableToTeam === 0;
   const opponentExhausted = oppAliveInSlots === 0 && cleanOpponentPool.length === 0;
-  const insufficientCards = !state.unlimitedTurns && playerAliveInSlots === 0 && totalAvailableToTeam < emptySlotsNeeded;
-  if (koReached || maxTurnsReached || insufficientCards || playerExhausted || opponentExhausted) {
+  if (koReached || maxTurnsReached || playerExhausted || opponentExhausted) {
+    const bothKo = state.playerHp <= 0 && state.opponentHp <= 0;
     const bothExhausted = playerExhausted && opponentExhausted;
-    const isDraw = !insufficientCards && (state.playerHp <= 0 && state.opponentHp <= 0 || bothExhausted || !playerExhausted && !opponentExhausted && state.playerHp > 0 && state.playerHp === state.opponentHp);
-    const playerWon = !isDraw && (opponentExhausted || !playerExhausted && (state.opponentHp <= 0 || state.playerHp > 0 && !insufficientCards && state.playerHp > state.opponentHp));
-    const defeatReason = bothExhausted ? "Mutual Vessel Exhaustion" : playerExhausted ? "Vessel Exhausted \u2014 all cards destroyed" : insufficientCards ? "Vessel Exhausted \u2014 insufficient cards" : void 0;
-    const coresReward = state.isPractice ? 0 : isDraw ? 20 : playerWon ? 60 : 12;
+    let isDraw = false;
+    let playerWon = false;
+    if (bothKo || bothExhausted) {
+      if (state.playerHp === state.opponentHp) isDraw = true;
+      else playerWon = state.playerHp > state.opponentHp;
+    } else if (state.opponentHp <= 0) {
+      playerWon = true;
+    } else if (state.playerHp <= 0) {
+      playerWon = false;
+    } else if (opponentExhausted) {
+      playerWon = true;
+    } else if (playerExhausted) {
+      playerWon = false;
+    } else if (maxTurnsReached) {
+      if (state.playerHp === state.opponentHp) isDraw = true;
+      else playerWon = state.playerHp > state.opponentHp;
+    }
+    const defeatReason = bothExhausted ? "Mutual Vessel Exhaustion" : playerExhausted ? "Vessel Exhausted \u2014 no cards left in hand or slots" : opponentExhausted ? "Opponent Exhausted \u2014 no cards left in hand or slots" : bothKo ? "Simultaneous KO" : void 0;
+    const coresReward = state.isPractice ? 0 : isDraw ? 0 : playerWon ? 60 : 12;
     const mvpBonusCores = 0;
     const rpCalc = calculateRpChange({
       won: playerWon,
       isDraw,
       playerRank: state.playerRank,
       opponentRank: state.opponentRank,
-      winStreak: state.playerWinStreak
+      winStreak: state.playerWinStreak,
+      drawRpDelta: cfg.drawRpDelta ?? 0
     });
     const rpReward = state.isPractice ? 0 : rpCalc.rpDelta;
     const echoEquipped = opts?.sovereignsEchoEquipped ?? (opts?.shadowMonarchLevel ?? 0) > 0;
@@ -4069,8 +4319,8 @@ function advanceAfterClash(state, opts) {
       extractedShadow,
       damagedCards,
       combatLog: [
-        isDraw ? `DRAW \xB7 ${bothExhausted ? "Mutual Vessel Exhaustion" : `Even stalemate vs ${state.opponentName}`}. 0 RP` : playerWon ? opponentExhausted ? `VICTORY \xB7 Enemy vessels exhausted! +${rpReward} RP \xB7 +${coresReward} Cores` : `VICTORY \xB7 ${state.playerName} defeated ${state.opponentName}! +${rpReward} RP \xB7 +${coresReward} Cores` : defeatReason ? `DEFEAT \xB7 ${defeatReason} (${rpReward} RP).` : `DEFEAT \xB7 ${state.opponentName} broke the formation (${rpReward} RP).`,
-        playerWon ? extractedShadow ? `Sovereign's Echo ready: extract ${defeatedFoe.name} (-20% Frozen)` : echoEquipped ? "No unextracted enemy card destroyed this duel." : "Equip Sovereign's Echo in Passive Skills to extract defeated foes." : defeatReason ? "Repair or replace fallen cards in your deck before re-entering." : "Retreat & reinforce your Shadow Arsenal."
+        isDraw ? `DRAW \xB7 ${bothExhausted ? "Mutual Vessel Exhaustion" : `Balanced stalemate vs ${state.opponentName}`}. ${rpReward >= 0 ? `+${rpReward}` : rpReward} RP` : playerWon ? opponentExhausted ? `VICTORY \xB7 Enemy vessels exhausted! +${rpReward} RP \xB7 +${coresReward} Cores` : `VICTORY \xB7 ${state.playerName} defeated ${state.opponentName}! +${rpReward} RP \xB7 +${coresReward} Cores` : defeatReason ? `DEFEAT \xB7 ${defeatReason} (${rpReward} RP).` : `DEFEAT \xB7 ${state.opponentName} broke the palace (${rpReward} RP).`,
+        playerWon ? extractedShadow ? `Sovereign's Echo ready: extract ${defeatedFoe.name} (-20% Frozen)` : echoEquipped ? "No unextracted enemy card destroyed this duel." : "Equip Sovereign's Echo in Passive Skills to extract defeated foes." : isDraw ? "Rank, Streak, Wins & Losses unchanged on Draw." : "Retreat & reinforce your Shadow Arsenal."
       ]
     };
   }
@@ -4089,7 +4339,8 @@ function advanceAfterClash(state, opts) {
     SENTINEL: state.opponentSlots.SENTINEL !== null,
     MAGE: state.opponentSlots.MAGE !== null
   };
-  const openSlots = ROLE_SLOTS.filter((r) => state.playerSlots[r] === null);
+  const openSlots = ROLE_SLOTS.filter((r) => state.playerSlots[r] === null).map((r) => getPalaceSlotLabel(r));
+  const defaultPairing = cfg.defaultPairing === "SWAPPED" ? "SWAPPED" : "ALIGNED";
   const nextState = {
     ...state,
     turn: nextTurn,
@@ -4099,12 +4350,18 @@ function advanceAfterClash(state, opts) {
     opponentPool: cleanOpponentPool,
     playerSlotsLocked: nextPlayerLocks,
     opponentSlotsLocked: nextOppLocks,
+    playerPairing: defaultPairing,
+    opponentPairing: defaultPairing,
+    playerFrontTargets: void 0,
+    opponentFrontTargets: void 0,
+    playerRoundPenaltyHp: 0,
+    opponentRoundPenaltyHp: 0,
     selectedHandCardId: null,
     pendingPlayerFormation: null,
     pendingOpponentFormation: null,
     combatLog: [
-      nextTurn === 3 ? `TURN 3 ESCALATION \xB7 WARRIOR +2 ATK \xB7 MAGE +1 BUFF \xB7 SENTINEL +2 DEF` : openSlots.length > 0 ? `Fill destroyed slot(s): ${openSlots.join(", ")}` : `Survivors hold! Tap LOCK & CLASH or swap wounded`,
-      state.playerHp <= (state.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3) ? `AWAKENING ACTIVE! +2 ATK / +2 DEF surge on ${state.playerName}.` : state.lastClash?.logLines[0] ?? "Surviving cards stay on the board."
+      openSlots.length > 0 ? `Round ${nextTurn} Activation \xB7 Open slots: ${openSlots.join(", ")}` : `Round ${nextTurn} Activation \xB7 Swap slots/hand or tap END PHASE`,
+      state.lastClash?.logLines[0] ?? "Surviving cards hold their Palace openings."
     ]
   };
   return clearTemporaryPhaseSkillModifiers(nextState);
@@ -4566,52 +4823,79 @@ function createBattleStateFromPlayer(opts) {
   });
 }
 function scoreCardRoleFit(card, role) {
+  const palaceRole = getPalaceCardRole(card);
   if (role === "WARRIOR") {
     const bonus2 = card.special === "Double Attack" ? 2.5 : card.special === "Pierce" ? 2.2 : 0;
-    return card.atk * 2 + card.currentHp * 0.25 + bonus2;
+    const roleBoost2 = palaceRole === "ATK_MAJOR" ? 8 : palaceRole === "DEF_MAJOR" ? 1 : -5;
+    return card.atk * 2 + card.currentHp * 0.25 + bonus2 + roleBoost2;
   }
   if (role === "SENTINEL") {
     const bonus2 = card.special === "Shield" ? 2.5 : 0;
-    return card.def * 2 + card.currentHp * 0.5 + bonus2;
+    const roleBoost2 = palaceRole === "DEF_MAJOR" ? 8 : palaceRole === "ATK_MAJOR" ? 1 : -5;
+    return card.def * 2 + card.currentHp * 0.5 + bonus2 + roleBoost2;
   }
-  const bonus = card.special === "Steal" ? 2.2 : card.special === "Heal" ? 1.8 : card.special === "Drain" ? 1.8 : 0;
-  return (card.atk + card.def) * 0.8 + card.currentHp * 0.4 + bonus;
+  const bonus = card.special === "Steal" ? 2.6 : card.special === "Heal" ? 2.4 : card.special === "Drain" ? 2.2 : 0;
+  const roleBoost = palaceRole === "SUPPORT" ? 20 : -50;
+  return (card.atk + card.def) * 0.8 + card.currentHp * 0.4 + bonus + roleBoost;
 }
-function autoAssignTimeoutFormation(state, _seed, _nonce) {
+function autoAssignTimeoutFormation(state, seed, nonce) {
   if (state.phase !== "PLANNING") return state;
   let working = state;
+  const mageSupportOnly = working.balanceConfigSnapshot?.mageSupportOnly !== false;
+  const rng = createSeededRng(seed || "auto", nonce || "timeout", working.turn * 17 + 9);
   const getAvailablePool = (cur) => cur.playerHand.filter(
     (c) => !c.defeated && c.currentHp > 0 && isCardAssignedToSlot(cur.playerSlots, c.id) === null
   );
-  for (const role of ROLE_SLOTS) {
-    if (working.playerSlots[role]) continue;
-    const pool = getAvailablePool(working);
-    const exactMatches = pool.filter((c) => c.rarity !== "SHADOW" && doesCardMatchRole(c, role)).sort((a, b) => scoreCardRoleFit(b, role) - scoreCardRoleFit(a, role));
-    if (exactMatches.length > 0) {
-      working = assignCardToRole(working, exactMatches[0].id, role);
+  if (!working.playerSlots.MAGE) {
+    const supportPool = getAvailablePool(working).filter(
+      (c) => validatePalaceSlotPlacement(c, "MAGE", mageSupportOnly).ok
+    );
+    if (supportPool.length > 0) {
+      const shuffledSupport = rng.shuffle(supportPool).sort(
+        (a, b) => scoreCardRoleFit(b, "MAGE") - scoreCardRoleFit(a, "MAGE")
+      );
+      const tried = tryAssignCardToRole(working, shuffledSupport[0].id, "MAGE");
+      if (tried.ok) working = tried.state;
     }
   }
-  for (const role of ROLE_SLOTS) {
+  const frontOrder = ["WARRIOR", "SENTINEL"];
+  for (const role of frontOrder) {
     if (working.playerSlots[role]) continue;
-    const pool = getAvailablePool(working);
+    const pool = getAvailablePool(working).filter(
+      (c) => validatePalaceSlotPlacement(c, role, mageSupportOnly).ok
+    );
+    const nativeMatches = pool.filter((c) => doesCardMatchRole(c, role));
+    if (nativeMatches.length > 0) {
+      const picked = rng.shuffle(nativeMatches).sort(
+        (a, b) => scoreCardRoleFit(b, role) - scoreCardRoleFit(a, role)
+      )[0];
+      const tried = tryAssignCardToRole(working, picked.id, role);
+      if (tried.ok) working = tried.state;
+    }
+  }
+  for (const role of frontOrder) {
+    if (working.playerSlots[role]) continue;
+    const pool = getAvailablePool(working).filter(
+      (c) => validatePalaceSlotPlacement(c, role, mageSupportOnly).ok
+    );
     if (pool.length === 0) continue;
-    const ranked = [...pool].sort((a, b) => {
-      const aShadowNative = a.rarity === "SHADOW" && doesCardMatchRole(a, role) ? 3 : 0;
-      const bShadowNative = b.rarity === "SHADOW" && doesCardMatchRole(b, role) ? 3 : 0;
-      return scoreCardRoleFit(b, role) + bShadowNative - (scoreCardRoleFit(a, role) + aShadowNative);
-    });
-    working = assignCardToRole(working, ranked[0].id, role);
+    const nonSupport = pool.filter((c) => !isSupportCard(c));
+    const candidates = nonSupport.length > 0 ? nonSupport : pool;
+    const picked = rng.pick(candidates);
+    const tried = tryAssignCardToRole(working, picked.id, role);
+    if (tried.ok) working = tried.state;
   }
   return working;
 }
 function chooseSeededOpponentFormation(state, seed, nonce) {
   const rng = createSeededRng(seed, nonce, state.turn * 100 + 31);
+  const mageSupportOnly = state.balanceConfigSnapshot?.mageSupportOnly !== false;
   const lockedSurvivors = state.opponentSlots;
   const oppGraveIds = new Set(state.opponentGraveyard.map((g) => g.card.id));
   const used = /* @__PURE__ */ new Set();
   for (const role of ROLE_SLOTS) {
     const lockedCard = state.opponentSlotsLocked[role] ? lockedSurvivors[role] : null;
-    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
+    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id) && validatePalaceSlotPlacement(lockedCard, role, mageSupportOnly).ok) {
       used.add(lockedCard.id);
     }
   }
@@ -4626,7 +4910,7 @@ function chooseSeededOpponentFormation(state, seed, nonce) {
   };
   for (const role of ROLE_SLOTS) {
     const lockedCard = state.opponentSlotsLocked[role] ? lockedSurvivors[role] : null;
-    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
+    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id) && validatePalaceSlotPlacement(lockedCard, role, mageSupportOnly).ok) {
       chosen[role] = lockedCard;
     }
   }
@@ -4636,7 +4920,11 @@ function chooseSeededOpponentFormation(state, seed, nonce) {
     const targetRoles = passiveMode ? ["SENTINEL"] : ["SENTINEL", "WARRIOR"];
     for (const role of targetRoles) {
       if (chosen[role]) continue;
-      const pick = byLowestAtk.find((c) => !used.has(c.id)) ?? null;
+      const pick = byLowestAtk.find(
+        (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok && !isSupportCard(c)
+      ) ?? byLowestAtk.find(
+        (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok
+      ) ?? null;
       if (pick) {
         used.add(pick.id);
         chosen[role] = pick;
@@ -4644,17 +4932,32 @@ function chooseSeededOpponentFormation(state, seed, nonce) {
     }
     return chosen;
   }
-  for (const role of ROLE_SLOTS) {
+  if (!chosen.MAGE) {
+    const exactSupport = shuffled.find(
+      (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, "MAGE", mageSupportOnly).ok
+    );
+    if (exactSupport) {
+      used.add(exactSupport.id);
+      chosen.MAGE = exactSupport;
+    }
+  }
+  for (const role of ["WARRIOR", "SENTINEL"]) {
     if (chosen[role]) continue;
-    const exact = shuffled.find((c) => !used.has(c.id) && doesCardMatchRole(c, role));
+    const exact = shuffled.find(
+      (c) => !used.has(c.id) && doesCardMatchRole(c, role) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok
+    );
     if (exact) {
       used.add(exact.id);
       chosen[role] = exact;
     }
   }
-  for (const role of ROLE_SLOTS) {
+  for (const role of ["WARRIOR", "SENTINEL"]) {
     if (chosen[role]) continue;
-    const fallback = shuffled.find((c) => !used.has(c.id)) ?? null;
+    const fallback = shuffled.find(
+      (c) => !used.has(c.id) && !isSupportCard(c) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok
+    ) ?? shuffled.find(
+      (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok
+    ) ?? null;
     if (fallback) {
       used.add(fallback.id);
       chosen[role] = fallback;
@@ -4662,15 +4965,31 @@ function chooseSeededOpponentFormation(state, seed, nonce) {
   }
   return chosen;
 }
+function chooseSeededOpponentPairing(state, formation, seed, nonce) {
+  const defaultPairing = state.balanceConfigSnapshot?.defaultPairing === "SWAPPED" ? "SWAPPED" : "ALIGNED";
+  if (state.isPractice && (state.practiceBotDifficulty ?? "PASSIVE") !== "MEDIUM") {
+    return defaultPairing;
+  }
+  const hasLeft = Boolean(formation.WARRIOR && !formation.WARRIOR.defeated && formation.WARRIOR.currentHp > 0);
+  const hasRight = Boolean(formation.SENTINEL && !formation.SENTINEL.defeated && formation.SENTINEL.currentHp > 0);
+  if (!hasLeft && !hasRight) return defaultPairing;
+  const rng = createSeededRng(seed, nonce, state.turn * 100 + 67);
+  if (hasLeft !== hasRight) {
+    const roll = rng.next();
+    return roll < 0.5 ? "SINGLE_LEFT" : "SINGLE_RIGHT";
+  }
+  return rng.next() < 0.55 ? "ALIGNED" : "SWAPPED";
+}
 function selectAiFormationWithProfile(opts) {
   const { state, profile, metaCardWeights = {}, seed, nonce } = opts;
   const rng = createSeededRng(seed, nonce, state.turn * 100 + 53);
+  const mageSupportOnly = state.balanceConfigSnapshot?.mageSupportOnly !== false;
   const oppGraveIds = new Set(state.opponentGraveyard.map((g) => g.card.id));
   const used = /* @__PURE__ */ new Set();
   const locked = state.opponentSlots;
   for (const role of ROLE_SLOTS) {
     const lockedCard = state.opponentSlotsLocked[role] ? locked[role] : null;
-    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
+    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id) && validatePalaceSlotPlacement(lockedCard, role, mageSupportOnly).ok) {
       used.add(lockedCard.id);
     }
   }
@@ -4687,12 +5006,14 @@ function selectAiFormationWithProfile(opts) {
       const pierceBonus = card.special === "Pierce" ? 2.5 * profile.counterWeight : 0;
       const doubleBonus = card.special === "Double Attack" ? 2.2 * profile.aggression : 0;
       const counterGap = Math.max(0, card.atk - playerSenDef) * 0.8 * profile.counterWeight;
-      return card.atk * profile.aggression + roleMatchBonus + pierceBonus + doubleBonus + counterGap + metaDelta + noise;
+      const supportPenalty = isSupportCard(card) ? -8 : 0;
+      return card.atk * profile.aggression + roleMatchBonus + pierceBonus + doubleBonus + counterGap + supportPenalty + metaDelta + noise;
     }
     if (role === "SENTINEL") {
       const shieldBonus = card.special === "Shield" ? 2.4 * profile.guardPriority : 0;
       const survivalScore = Math.max(0, card.def + card.currentHp * 0.35 - playerWarAtk * 0.4) * profile.guardPriority;
-      return survivalScore + roleMatchBonus + shieldBonus + metaDelta + noise;
+      const supportPenalty = isSupportCard(card) ? -8 : 0;
+      return survivalScore + roleMatchBonus + shieldBonus + supportPenalty + metaDelta + noise;
     }
     const supportBonus = (card.special === "Heal" ? 1.8 : card.special === "Steal" ? 2.2 : 1.9) * profile.magePriority;
     const effectBonus = card.effectId ? 1.5 * profile.counterWeight : 0;
@@ -4700,14 +5021,16 @@ function selectAiFormationWithProfile(opts) {
   };
   const chosen = { WARRIOR: null, SENTINEL: null, MAGE: null };
   const breakdown = {};
-  for (const role of ROLE_SLOTS) {
+  for (const role of ["MAGE", "WARRIOR", "SENTINEL"]) {
     const lockedCard = state.opponentSlotsLocked[role] ? locked[role] : null;
-    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id)) {
+    if (lockedCard && !lockedCard.defeated && lockedCard.currentHp > 0 && !oppGraveIds.has(lockedCard.id) && validatePalaceSlotPlacement(lockedCard, role, mageSupportOnly).ok) {
       chosen[role] = lockedCard;
       breakdown[role] = { cardId: lockedCard.id, cardName: lockedCard.name, score: 999 };
       continue;
     }
-    const candidates = sourcePool.filter((c) => !used.has(c.id));
+    const candidates = sourcePool.filter(
+      (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok
+    );
     if (candidates.length === 0) continue;
     let bestCard = candidates[0];
     let bestScore = -Infinity;
@@ -4726,10 +5049,12 @@ function selectAiFormationWithProfile(opts) {
       score: Number(bestScore.toFixed(2))
     };
   }
+  const pairing = chooseSeededOpponentPairing(state, chosen, seed, nonce);
   return {
     formation: chosen,
+    pairing,
     scoreBreakdown: breakdown,
-    rationale: `${profile.rank}-Rank AI selected ${chosen.WARRIOR?.name ?? "EMPTY"} / ${chosen.SENTINEL?.name ?? "EMPTY"} / ${chosen.MAGE?.name ?? "EMPTY"} (Turn ${state.turn})`
+    rationale: `${profile.rank}-Rank AI selected L:${chosen.WARRIOR?.name ?? "EMPTY"} / R:${chosen.SENTINEL?.name ?? "EMPTY"} / M:${chosen.MAGE?.name ?? "EMPTY"} (${pairing}, Round ${state.turn})`
   };
 }
 function computePlanChecksum(params) {
@@ -4743,7 +5068,8 @@ function computePlanChecksum(params) {
       playerHp: params.playerHp,
       opponentHp: params.opponentHp,
       seed: params.seed,
-      nonce: params.nonce
+      nonce: params.nonce,
+      ...params.pairing ? { pairing: params.pairing } : {}
     })
   );
 }
@@ -4775,6 +5101,13 @@ function applyRequestedFormationSlots(state, requestedSlots) {
   if (state.phase !== "PLANNING") {
     return { nextState: state, error: "Battle is not in PLANNING phase." };
   }
+  const normalizedReq = {};
+  for (const [k, v] of Object.entries(requestedSlots)) {
+    const norm = normalizePalaceSlot(k);
+    if (norm && v !== void 0) {
+      normalizedReq[norm] = v;
+    }
+  }
   let working = {
     ...state,
     playerSlots: {
@@ -4784,7 +5117,7 @@ function applyRequestedFormationSlots(state, requestedSlots) {
     }
   };
   for (const role of ROLE_SLOTS) {
-    const requestedId = requestedSlots[role];
+    const requestedId = normalizedReq[role];
     if (requestedId === null) {
       if (working.playerSlots[role]) {
         working = unassignRoleSlot(working, role);
@@ -4795,20 +5128,21 @@ function applyRequestedFormationSlots(state, requestedSlots) {
     if (working.playerSlotsLocked[role] && working.playerSlots[role]?.id === requestedId) {
       continue;
     }
-    const availableInHand = working.playerHand.some((c) => c.id === requestedId);
-    if (!availableInHand) {
+    const availableCard = working.playerHand.find((c) => c.id === requestedId);
+    if (!availableCard) {
       return {
         nextState: state,
         error: `Card ${requestedId} is not available in your active hand.`
       };
     }
-    working = assignCardToRole(working, requestedId, role);
-    if (working.playerSlots[role]?.id !== requestedId) {
+    const tried = tryAssignCardToRole(working, requestedId, role);
+    if (!tried.ok) {
       return {
         nextState: state,
-        error: working.combatLog[0] || `Invalid assignment for ${role}.`
+        error: tried.error || `Invalid assignment for ${role}.`
       };
     }
+    working = tried.state;
   }
   return { nextState: working };
 }
@@ -4830,12 +5164,22 @@ function simulateDeterministicTurn(state, opts) {
   if (opts.allowAutoFill) {
     working = autoAssignTimeoutFormation(working, opts.seed, opts.nonce);
   }
+  if (opts.pairing) {
+    working = declarePlayerPairing(working, opts.pairing);
+  }
+  if (opts.mageTarget) {
+    working = selectMageTargetSlot(working, opts.mageTarget);
+  }
+  if (opts.frontTargets) {
+    working = { ...working, playerFrontTargets: opts.frontTargets };
+  }
   const playerFormation = {
     WARRIOR: working.playerSlots.WARRIOR,
     SENTINEL: working.playerSlots.SENTINEL,
     MAGE: working.playerSlots.MAGE
   };
   const opponentFormation = chooseSeededOpponentFormation(working, opts.seed, opts.nonce);
+  const opponentPairing = opts.opponentPairing ?? chooseSeededOpponentPairing(working, opponentFormation, opts.seed, opts.nonce);
   const newlyDeployedIds = new Set(
     ROLE_SLOTS.filter((r) => playerFormation[r] !== null && !working.playerSlotsLocked[r]).map(
       (r) => playerFormation[r].id
@@ -4855,9 +5199,11 @@ function simulateDeterministicTurn(state, opts) {
     opponentPool: nextOppPool,
     pendingPlayerFormation: playerFormation,
     pendingOpponentFormation: opponentFormation,
+    opponentPairing,
+    ...opts.opponentFrontTargets ? { opponentFrontTargets: opts.opponentFrontTargets } : {},
     combatLog: [
-      `Both commanders lock formations \u2014 REVEALING...`,
-      `WARRIOR \xB7 SENTINEL \xB7 MAGE prepare simultaneous clash!`
+      `Both commanders lock formations & pairings \u2014 REVEALING...`,
+      `Front-Left \xB7 Front-Right \xB7 Mage Chamber prepare simultaneous clash!`
     ]
   };
   const clashedState = resolveFormationClash(lockedState, {
@@ -10605,6 +10951,7 @@ function createMatchedPvpBattle(db, ownerPlayerId, opponentPlayerId, mode, fromS
   const seed = crypto6.randomBytes(16).toString("hex");
   const nonce = crypto6.randomBytes(8).toString("hex");
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const cfgSnapshot = { ...DEFAULT_GAME_CONFIG, ...db.game_config ?? {} };
   db.battles[battleId] = {
     battle_id: battleId,
     mode,
@@ -10613,6 +10960,7 @@ function createMatchedPvpBattle(db, ownerPlayerId, opponentPlayerId, mode, fromS
     player_ids: [ownerPlayerId, opponentPlayerId],
     from_scenario: fromScenario,
     is_final_trial: false,
+    balance_config_snapshot: cfgSnapshot,
     deploy_state: null,
     resolved_state: null,
     duel_state: duel,
@@ -10859,6 +11207,7 @@ function botFallbackServerMatchmaking(db, playerId, opts = {}) {
   const seed = crypto6.randomBytes(16).toString("hex");
   const nonce = crypto6.randomBytes(8).toString("hex");
   const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const cfgSnapshot = { ...DEFAULT_GAME_CONFIG, ...db.game_config ?? {} };
   db.battles[battleId] = {
     battle_id: battleId,
     mode,
@@ -10867,6 +11216,7 @@ function botFallbackServerMatchmaking(db, playerId, opts = {}) {
     player_ids: [playerId],
     from_scenario: fromScenario,
     is_final_trial: false,
+    balance_config_snapshot: cfgSnapshot,
     deploy_state: null,
     resolved_state: null,
     duel_state: duel,
@@ -11176,10 +11526,148 @@ Effect Params Override: ${JSON.stringify(c.effectParams)} (${effInfo.effectSumma
     )
   };
 }
-function formatGlobalStatsText(db) {
-  const gc = { ...DEFAULT_GAME_CONFIG, ...db.game_config ?? {} };
+var GAME_STAT_FIELDS = [
+  // 0..11 preserved at exact indices for backwards compatibility
+  { key: "baseCoreHp", label: "Player HP (Vessel)", step: 1, min: 6, max: 30, category: "cor" },
+  { key: "liquidHpScale", label: "Liquid HP", step: 0.1, min: 0.6, max: 1.5, category: "cor" },
+  { key: "perfectFitWarriorAtk", label: "PF Warrior", step: 1, min: 0, max: 5, category: "cor" },
+  { key: "perfectFitSentinelDef", label: "PF Sentinel", step: 1, min: 0, max: 5, category: "cor" },
+  { key: "perfectFitMageSpecial", label: "PF Mage", step: 1, min: 0, max: 5, category: "cor" },
+  { key: "packPrice", label: "Pack Price", step: 5, min: 10, max: 500, category: "cor" },
+  { key: "seasonTotalDays", label: "Season Days", step: 5, min: 15, max: 180, category: "cor" },
+  { key: "awakeningHpThreshold", label: "Awaken Player HP", step: 1, min: 1, max: 8, category: "cor" },
+  { key: "starScalingFactor", label: "Star Scale", step: 0.1, min: 0.5, max: 2, category: "cor" },
+  { key: "statCapMultiplier", label: "Stat Cap", step: 0.1, min: 0.7, max: 1.5, category: "cor" },
+  { key: "ascensionTopCap", label: "Ascend Cap", step: 5, min: 5, max: 200, category: "cor" },
+  { key: "seasonNewGodsCap", label: "New Gods Cap", step: 1, min: 1, max: 50, category: "cor" },
+  // 12.. Timers & Reconnect
+  { key: "activationTimerSeconds", label: "Activation Secs", step: 5, min: 10, max: 45, category: "tim" },
+  { key: "battleDeclareTimerSeconds", label: "Battle Declare Secs", step: 2, min: 5, max: 30, category: "tim" },
+  { key: "clashRevealTimerSeconds", label: "Clash Reveal Secs", step: 5, min: 5, max: 45, category: "tim" },
+  { key: "botFallbackSeconds", label: "Bot Fallback Secs", step: 2, min: 5, max: 30, category: "tim" },
+  { key: "maxReconnectRetries", label: "Reconnect Retries", step: 1, min: 2, max: 10, category: "tim" },
+  // 17.. Timeout Penalties
+  { key: "timeoutPenaltyHp", label: "Timeout HP Loss", step: 1, min: 0, max: 8, category: "pen" },
+  { key: "maxPenaltyHpPerRound", label: "Max Penalty/Rnd", step: 1, min: 0, max: 10, category: "pen" },
+  // 19.. Tactical Bonuses & Caps
+  { key: "totalTacticalBonusCap", label: "Total Bonus Cap", step: 1, min: 0, max: 8, category: "bon" },
+  { key: "breachBonusValue", label: "Breach Val", step: 1, min: 0, max: 5, category: "bon" },
+  { key: "breachBonusCap", label: "Breach Cap", step: 1, min: 0, max: 5, category: "bon" },
+  { key: "directBreachValue", label: "Direct Breach Val", step: 1, min: 0, max: 5, category: "bon" },
+  { key: "directBreachCap", label: "Direct Breach Cap", step: 1, min: 0, max: 5, category: "bon" },
+  { key: "duelistEdgeValue", label: "Duelist Edge Val", step: 1, min: 0, max: 5, category: "bon" },
+  { key: "duelistEdgeCap", label: "Duelist Edge Cap", step: 1, min: 0, max: 5, category: "bon" },
+  { key: "guardHoldDefBonus", label: "Guard Hold DEF", step: 1, min: 0, max: 5, category: "bon" },
+  { key: "guardHoldCap", label: "Guard Hold Cap", step: 1, min: 0, max: 5, category: "bon" },
+  { key: "flankBonusValue", label: "Flank Val", step: 1, min: 0, max: 5, category: "bon" },
+  { key: "flankBonusCap", label: "Flank Cap", step: 1, min: 0, max: 5, category: "bon" },
+  { key: "elementEdgeValue", label: "Element Edge Val", step: 1, min: 0, max: 3, category: "bon" },
+  { key: "elementEdgeCap", label: "Element Edge Cap", step: 1, min: 0, max: 3, category: "bon" },
+  // 32.. Draw & Anti-Stalemate
+  { key: "antiStalemateChipDamage", label: "Chip Damage", step: 1, min: 0, max: 3, category: "end" },
+  { key: "antiStalemateDefDecayValue", label: "DEF Decay", step: 1, min: 0, max: 3, category: "end" },
+  { key: "drawRpDelta", label: "Draw RP Delta", step: 1, min: -20, max: 20, category: "end" }
+];
+var GAME_BOOL_RULES = [
+  { key: "pauseTimerOnReconnect", label: "Pause Timer on Reconnect", category: "tim" },
+  { key: "exemptTimeoutPenaltyIfNoCards", label: "Exempt Penalty If No Cards", category: "pen" },
+  { key: "mageSupportOnly", label: "Mage Support Only", category: "pal" },
+  { key: "allowSlotSwaps", label: "Allow Front Swaps", category: "pal" },
+  { key: "emptyOpeningOverflow", label: "Empty Opening Overflow", category: "pal" },
+  { key: "mageBuffSurvivesClash", label: "Mage Buff Survives Clash", category: "pal" },
+  { key: "elementsEnabled", label: "Elements Enabled", category: "bon" },
+  { key: "breachBonusEnabled", label: "Breach Bonus", category: "bon" },
+  { key: "directBreachEnabled", label: "Direct Breach", category: "bon" },
+  { key: "duelistEdgeEnabled", label: "Duelist Edge", category: "bon" },
+  { key: "guardHoldEnabled", label: "Guard Hold DEF", category: "bon" },
+  { key: "flankBonusEnabled", label: "Flank Bonus", category: "bon" },
+  { key: "elementEdgeEnabled", label: "Element Edge", category: "bon" },
+  { key: "antiStalemateChipEnabled", label: "Anti-Stalemate Chip", category: "end" },
+  { key: "antiStalemateDefDecayEnabled", label: "Anti-Stalemate DEF Decay", category: "end" },
+  { key: "drawPreserveStreak", label: "Draw Preserves Streak", category: "end" },
+  { key: "unlimitedRounds", label: "Unlimited Rounds", category: "end" }
+];
+var GAME_ENUM_RULES = [
+  { key: "defaultPairing", label: "Default Pairing", options: ["ALIGNED", "SWAPPED"], category: "pal" },
+  { key: "twoVsOneAttackOrder", label: "2v1 Order", options: ["LEFT_FIRST", "RIGHT_FIRST"], category: "pal" },
+  { key: "practiceBotDifficulty", label: "Practice Bot", options: ["PASSIVE", "EASY", "MEDIUM"], category: "pal" }
+];
+var FEATURE_FLAG_KEYS = Object.keys(DEFAULT_FEATURE_FLAGS);
+function resolveMergedGameConfig(db) {
+  return {
+    ...DEFAULT_GAME_CONFIG,
+    ...db.game_config ?? {},
+    featureFlags: {
+      ...DEFAULT_FEATURE_FLAGS,
+      ...db.game_config?.featureFlags ?? {}
+    }
+  };
+}
+function formatGlobalStatsText(db, category) {
+  const gc = resolveMergedGameConfig(db);
   const pc = db.pack_config;
   const sc = ensureStoreConfig(db);
+  const onOff = (b) => b ? "ON" : "OFF";
+  const flags = gc.featureFlags ?? DEFAULT_FEATURE_FLAGS;
+  const enabledFlagsCount = FEATURE_FLAG_KEYS.filter((k) => flags[k] !== false).length;
+  if (category === "tim") {
+    return [
+      `GLOBAL RULES \xB7 TIMERS & RECONNECT`,
+      `\u2022 Activation Timer: ${gc.activationTimerSeconds}s (max 45s total/turn)`,
+      `\u2022 Battle Declare Timer: ${gc.battleDeclareTimerSeconds}s`,
+      `\u2022 Clash Reveal Window: ${gc.clashRevealTimerSeconds}s`,
+      `\u2022 1v1 Bot Fallback: ${gc.botFallbackSeconds}s`,
+      `\u2022 Pause Timer on Reconnect: ${onOff(gc.pauseTimerOnReconnect)} \xB7 Retries: ${gc.maxReconnectRetries}`,
+      `Tap a setting below to adjust or toggle:`
+    ].join("\n");
+  }
+  if (category === "pen") {
+    return [
+      `GLOBAL RULES \xB7 TIMEOUT PENALTIES`,
+      `\u2022 Timeout Penalty: -${gc.timeoutPenaltyHp} Player HP`,
+      `\u2022 Max Penalty Per Round: -${gc.maxPenaltyHpPerRound} HP`,
+      `\u2022 Exempt If No Playable Cards: ${onOff(gc.exemptTimeoutPenaltyIfNoCards)}`
+    ].join("\n");
+  }
+  if (category === "pal") {
+    return [
+      `GLOBAL RULES \xB7 PALACE-OPENINGS BOARD`,
+      `\u2022 Mage Chamber Support-Only: ${onOff(gc.mageSupportOnly)}`,
+      `\u2022 Allow Front Slot Swaps: ${onOff(gc.allowSlotSwaps)}`,
+      `\u2022 Empty Opening Overflow (Mage \u2192 Player HP): ${onOff(gc.emptyOpeningOverflow)}`,
+      `\u2022 Mage Buff Survives Clash: ${onOff(gc.mageBuffSurvivesClash)}`,
+      `\u2022 Default Pairing: ${gc.defaultPairing} \xB7 2v1 Order: ${gc.twoVsOneAttackOrder}`,
+      `\u2022 Practice Bot Difficulty: ${gc.practiceBotDifficulty}`
+    ].join("\n");
+  }
+  if (category === "bon") {
+    return [
+      `GLOBAL RULES \xB7 TACTICAL BONUSES & CAPS`,
+      `\u2022 Total Tactical Bonus Cap: +${gc.totalTacticalBonusCap} per attack`,
+      `\u2022 Elements Enabled: ${onOff(gc.elementsEnabled)}`,
+      `\u2022 Breach: ${onOff(gc.breachBonusEnabled)} (+${gc.breachBonusValue}/cap ${gc.breachBonusCap})`,
+      `\u2022 Direct Breach: ${onOff(gc.directBreachEnabled)} (+${gc.directBreachValue}/cap ${gc.directBreachCap})`,
+      `\u2022 Duelist Edge: ${onOff(gc.duelistEdgeEnabled)} (+${gc.duelistEdgeValue}/cap ${gc.duelistEdgeCap})`,
+      `\u2022 Guard Hold DEF: ${onOff(gc.guardHoldEnabled)} (+${gc.guardHoldDefBonus}/cap ${gc.guardHoldCap})`,
+      `\u2022 Flank Bonus: ${onOff(gc.flankBonusEnabled)} (+${gc.flankBonusValue}/cap ${gc.flankBonusCap})`,
+      `\u2022 Element Edge: ${onOff(gc.elementEdgeEnabled)} (+${gc.elementEdgeValue}/cap ${gc.elementEdgeCap})`
+    ].join("\n");
+  }
+  if (category === "end") {
+    return [
+      `GLOBAL RULES \xB7 ANTI-STALEMATE & DRAW / ENDLESS`,
+      `\u2022 Unlimited Rounds Until Winner/Draw: ${onOff(gc.unlimitedRounds)}`,
+      `\u2022 Anti-Stalemate Chip Damage: ${onOff(gc.antiStalemateChipEnabled)} (${gc.antiStalemateChipDamage} dmg)`,
+      `\u2022 Anti-Stalemate DEF Decay: ${onOff(gc.antiStalemateDefDecayEnabled)} (-${gc.antiStalemateDefDecayValue} DEF on hold)`,
+      `\u2022 Simultaneous 0 HP Draw RP Delta: ${gc.drawRpDelta} RP \xB7 Preserve Streak: ${onOff(gc.drawPreserveStreak)}`
+    ].join("\n");
+  }
+  if (category === "flg") {
+    return [
+      `GLOBAL RULES \xB7 FEATURE FLAGS (${enabledFlagsCount}/${FEATURE_FLAG_KEYS.length} ON)`,
+      ...FEATURE_FLAG_KEYS.map((k) => `\u2022 ${k}: ${onOff(flags[k] !== false)}`)
+    ].join("\n");
+  }
   const storeLines = STORE_CATALOG.map((it) => {
     const price = sc.priceOverrides[it.id] ?? it.defaultStars;
     return `${it.id}: ${price === 0 ? "PRICELESS (0\u2605)" : `${price}\u2605`}`;
@@ -11192,36 +11680,61 @@ function formatGlobalStatsText(db) {
     `8. Awakening Player HP Threshold: <=${gc.awakeningHpThreshold} HP`,
     `9. Star Scale: ${gc.starScalingFactor}x \xB7 10. Stat Cap Mult: ${gc.statCapMultiplier}x`,
     `11. Ascension Top Cap: Top ${gc.ascensionTopCap} \xB7 12. New Gods Cap: ${gc.seasonNewGodsCap}`,
+    `Palace Timers: Act ${gc.activationTimerSeconds}s / Decl ${gc.battleDeclareTimerSeconds}s \xB7 Timeout -${gc.timeoutPenaltyHp} HP (Cap ${gc.maxPenaltyHpPerRound}) \xB7 Bot ${gc.botFallbackSeconds}s`,
+    `Palace Rules: MageSupportOnly=${onOff(gc.mageSupportOnly)} \xB7 Default=${gc.defaultPairing} \xB7 2v1=${gc.twoVsOneAttackOrder} \xB7 BonusCap=+${gc.totalTacticalBonusCap} \xB7 Unlimited=${onOff(gc.unlimitedRounds)}`,
+    `Feature Flags Active: ${enabledFlagsCount}/${FEATURE_FLAG_KEYS.length}`,
     `Pack Odds: C ${pc.rarityWeights.COMMON}% / R ${pc.rarityWeights.RARE}% / M ${pc.rarityWeights.MYTHIC}% / S ${pc.rarityWeights.SHADOW}% / L ${pc.rarityWeights.LEGENDARY}%`,
     `Store Stars: ${storeLines}`
   ].join("\n");
 }
-var GAME_STAT_FIELDS = [
-  { key: "baseCoreHp", label: "Player HP (Vessel)", step: 1, min: 6, max: 30 },
-  { key: "liquidHpScale", label: "Liquid HP", step: 0.1, min: 0.6, max: 1.5 },
-  { key: "perfectFitWarriorAtk", label: "PF Warrior", step: 1, min: 0, max: 5 },
-  { key: "perfectFitSentinelDef", label: "PF Sentinel", step: 1, min: 0, max: 5 },
-  { key: "perfectFitMageSpecial", label: "PF Mage", step: 1, min: 0, max: 5 },
-  { key: "packPrice", label: "Pack Price", step: 5, min: 10, max: 500 },
-  { key: "seasonTotalDays", label: "Season Days", step: 5, min: 15, max: 180 },
-  { key: "awakeningHpThreshold", label: "Awaken Player HP", step: 1, min: 1, max: 8 },
-  { key: "starScalingFactor", label: "Star Scale", step: 0.1, min: 0.5, max: 2 },
-  { key: "statCapMultiplier", label: "Stat Cap", step: 0.1, min: 0.7, max: 1.5 },
-  { key: "ascensionTopCap", label: "Ascend Cap", step: 5, min: 5, max: 200 },
-  { key: "seasonNewGodsCap", label: "New Gods Cap", step: 1, min: 1, max: 50 }
-];
-function buildGlobalStatsMenu() {
+function buildGlobalStatsMenu(db, category) {
   const rows = [];
-  for (let i = 0; i < GAME_STAT_FIELDS.length; i += 3) {
+  if (!category) {
+    rows.push([btn("\u23F1 Timers & Reconnect", "gs:c:tim"), btn("\u26A0\uFE0F Timeouts & -3 HP", "gs:c:pen")]);
+    rows.push([btn("\u{1F3F0} Palace Board Rules", "gs:c:pal"), btn("\u2694\uFE0F Tactical Bonuses", "gs:c:bon")]);
+    rows.push([btn("\u267E\uFE0F Draw & Endless", "gs:c:end"), btn("\u{1F6A9} Feature Flags", "gs:c:flg")]);
+    rows.push([btn("\u{1F48E} Core Economy & Season Stats", "gs:c:cor")]);
+    rows.push([btn("\u{1F5D1}\uFE0F Reset All Stats to Defaults", "gs:rst")]);
+    return withNav(rows, { back: "menu:admin" });
+  }
+  const gc = db ? resolveMergedGameConfig(db) : DEFAULT_GAME_CONFIG;
+  if (category === "flg") {
+    const flags = gc.featureFlags ?? DEFAULT_FEATURE_FLAGS;
+    for (let i = 0; i < FEATURE_FLAG_KEYS.length; i += 2) {
+      const row = [];
+      for (let j = 0; j < 2 && i + j < FEATURE_FLAG_KEYS.length; j += 1) {
+        const fk = FEATURE_FLAG_KEYS[i + j];
+        const isOn = flags[fk] !== false;
+        row.push(btn(`${isOn ? "\u{1F7E2}" : "\u{1F534}"} ${fk}`, `gs:fl:${i + j}`));
+      }
+      rows.push(row);
+    }
+    return withNav(rows, { back: "menu:stats" });
+  }
+  const bools = GAME_BOOL_RULES.map((b, idx) => ({ ...b, idx })).filter((b) => b.category === category);
+  for (let i = 0; i < bools.length; i += 2) {
     const row = [];
-    for (let j = 0; j < 3 && i + j < GAME_STAT_FIELDS.length; j += 1) {
-      const f = GAME_STAT_FIELDS[i + j];
-      row.push(btn(f.label, `gs:f:${i + j}`));
+    for (let j = 0; j < 2 && i + j < bools.length; j += 1) {
+      const b = bools[i + j];
+      const cur = Boolean(gc[b.key]);
+      row.push(btn(`${cur ? "\u2705" : "\u274C"} ${b.label}`, `gs:tb:${b.idx}`));
     }
     rows.push(row);
   }
-  rows.push([btn("\u{1F5D1}\uFE0F Reset All Stats to Defaults", "gs:rst")]);
-  return withNav(rows, { back: "menu:admin" });
+  const enums = GAME_ENUM_RULES.map((e, idx) => ({ ...e, idx })).filter((e) => e.category === category);
+  for (const e of enums) {
+    rows.push([btn(`\u{1F501} ${e.label}: ${String(gc[e.key] ?? e.options[0])}`, `gs:ce:${e.idx}`)]);
+  }
+  const nums = GAME_STAT_FIELDS.map((f, idx) => ({ ...f, idx })).filter((f) => f.category === category);
+  for (let i = 0; i < nums.length; i += 2) {
+    const row = [];
+    for (let j = 0; j < 2 && i + j < nums.length; j += 1) {
+      const f = nums[i + j];
+      row.push(btn(`${f.label} (${String(gc[f.key] ?? "")})`, `gs:f:${f.idx}`));
+    }
+    rows.push(row);
+  }
+  return withNav(rows, { back: "menu:stats" });
 }
 function formatPlayersPage(db, page = 1) {
   const res = adminGetPlayersPage(db, page, 8);
@@ -12683,22 +13196,82 @@ Tap a preset, Clear, or send "atkBoost=3 piercePct=50" / JSON:`,
         return;
       }
       if (data === "menu:stats") {
-        setWizard("gamestats", 0, { pending: { ...DEFAULT_GAME_CONFIG, ...db.game_config ?? {} } });
-        reply(formatGlobalStatsText(db), buildGlobalStatsMenu());
+        const merged = resolveMergedGameConfig(db);
+        setWizard("gamestats", 0, { pending: merged });
+        reply(formatGlobalStatsText(db), buildGlobalStatsMenu(db));
+        return;
+      }
+      if (data.startsWith("gs:c:")) {
+        const cat = data.slice("gs:c:".length);
+        const merged = resolveMergedGameConfig(db);
+        setWizard("gamestats", 0, { pending: merged, category: cat });
+        reply(formatGlobalStatsText(db, cat), buildGlobalStatsMenu(db, cat));
+        return;
+      }
+      if (data.startsWith("gs:tb:")) {
+        const idx = Number(data.slice("gs:tb:".length));
+        const rule = GAME_BOOL_RULES[idx];
+        if (!rule) return;
+        const cur = resolveMergedGameConfig(db);
+        const nextVal = !Boolean(cur[rule.key]);
+        const res = adminUpdateGameConfig(db, actor, { [rule.key]: nextVal });
+        reply(
+          res.ok ? `${rule.label}: ${nextVal ? "ON" : "OFF"}
+
+${formatGlobalStatsText(db, rule.category)}` : `Rejected: ${res.error}`,
+          buildGlobalStatsMenu(db, rule.category)
+        );
+        return;
+      }
+      if (data.startsWith("gs:ce:")) {
+        const idx = Number(data.slice("gs:ce:".length));
+        const rule = GAME_ENUM_RULES[idx];
+        if (!rule) return;
+        const cur = resolveMergedGameConfig(db);
+        const curVal = String(cur[rule.key] ?? rule.options[0]);
+        const curPos = Math.max(0, rule.options.indexOf(curVal));
+        const nextVal = rule.options[(curPos + 1) % rule.options.length];
+        const res = adminUpdateGameConfig(db, actor, { [rule.key]: nextVal });
+        reply(
+          res.ok ? `${rule.label}: ${nextVal}
+
+${formatGlobalStatsText(db, rule.category)}` : `Rejected: ${res.error}`,
+          buildGlobalStatsMenu(db, rule.category)
+        );
+        return;
+      }
+      if (data.startsWith("gs:fl:")) {
+        const idx = Number(data.slice("gs:fl:".length));
+        const fk = FEATURE_FLAG_KEYS[idx];
+        if (!fk) return;
+        const cur = resolveMergedGameConfig(db);
+        const flags = cur.featureFlags ?? DEFAULT_FEATURE_FLAGS;
+        const nextVal = flags[fk] === false ? true : false;
+        const res = adminUpdateGameConfig(db, actor, {
+          featureFlags: { ...flags, [fk]: nextVal }
+        });
+        reply(
+          res.ok ? `Feature '${fk}': ${nextVal ? "ON" : "OFF"}
+
+${formatGlobalStatsText(db, "flg")}` : `Rejected: ${res.error}`,
+          buildGlobalStatsMenu(db, "flg")
+        );
         return;
       }
       if (data === "gs:rst") {
         reply(
-          "\u26A0\uFE0F CONFIRM RESET GLOBAL STATS\nReset all global balance values back to system defaults?",
-          withNav([[btn("\u{1F5D1}\uFE0F Confirm Reset Defaults", "gs:rsk")]], { back: "menu:gamestats" })
+          "\u26A0\uFE0F CONFIRM RESET GLOBAL STATS\nReset all global balance values, Palace rules, and feature flags back to system defaults?",
+          withNav([[btn("\u{1F5D1}\uFE0F Confirm Reset Defaults", "gs:rsk")]], { back: "menu:stats" })
         );
         return;
       }
       if (data === "gs:rsk") {
         const res = adminUpdateGameConfig(db, actor, { ...DEFAULT_GAME_CONFIG });
         reply(
-          res.ok ? "Global Stats reset to defaults (logged)." : `Reset failed: ${res.error}`,
-          buildGlobalStatsMenu()
+          res.ok ? `Global Stats reset to defaults (logged).
+
+${formatGlobalStatsText(db)}` : `Reset failed: ${res.error}`,
+          buildGlobalStatsMenu(db)
         );
         return;
       }
@@ -12706,20 +13279,20 @@ Tap a preset, Clear, or send "atkBoost=3 piercePct=50" / JSON:`,
         const idx = Number(data.slice("gs:f:".length));
         const f = GAME_STAT_FIELDS[idx];
         if (!f) return;
-        const pending = wiz2?.flow === "gamestats" && wiz2.draft.pending ? wiz2.draft.pending : { ...DEFAULT_GAME_CONFIG, ...db.game_config ?? {} };
-        setWizard("gamestats", 1, { fieldIdx: idx, pending });
+        const pending = wiz2?.flow === "gamestats" && wiz2.draft.pending ? wiz2.draft.pending : resolveMergedGameConfig(db);
+        setWizard("gamestats", 1, { fieldIdx: idx, category: f.category, pending });
         const curVal = pending[f.key];
         reply(
           `EDIT GLOBAL STAT \xB7 ${f.label}
-Current: ${curVal} (Allowed: ${f.min}..${f.max})
+Current: ${String(curVal)} (Allowed: ${f.min}..${f.max})
 Tap +/- to adjust, then Confirm:`,
           withNav(
             [
               [btn(`- ${f.step}`, `gs:d:${idx}:dec`), btn(`+ ${f.step}`, `gs:d:${idx}:inc`)],
-              [btn(`Reset Default (${DEFAULT_GAME_CONFIG[f.key]})`, `gs:d:${idx}:def`)],
+              [btn(`Reset Default (${String(DEFAULT_GAME_CONFIG[f.key])})`, `gs:d:${idx}:def`)],
               [btn("\u2705 Confirm Save Config", "gs:ok")]
             ],
-            { back: "menu:stats" }
+            { back: `gs:c:${f.category}` }
           )
         );
         return;
@@ -12729,12 +13302,12 @@ Tap +/- to adjust, then Confirm:`,
         const idx = Number(idxStr);
         const f = GAME_STAT_FIELDS[idx];
         if (!f) return;
-        const pending = wiz2?.flow === "gamestats" && wiz2.draft.pending ? { ...wiz2.draft.pending } : { ...DEFAULT_GAME_CONFIG, ...db.game_config ?? {} };
+        const pending = wiz2?.flow === "gamestats" && wiz2.draft.pending ? { ...wiz2.draft.pending } : resolveMergedGameConfig(db);
         const curVal = Number(pending[f.key] ?? DEFAULT_GAME_CONFIG[f.key]);
         const rawNext = dir === "def" ? Number(DEFAULT_GAME_CONFIG[f.key]) : dir === "inc" ? curVal + (f.step ?? 1) : curVal - (f.step ?? 1);
         const clamped = Math.max(f.min ?? 0, Math.min(f.max ?? 99999, Number(rawNext.toFixed(2))));
         pending[f.key] = clamped;
-        setWizard("gamestats", 1, { fieldIdx: idx, pending });
+        setWizard("gamestats", 1, { fieldIdx: idx, category: f.category, pending });
         reply(
           `CONFIRM GLOBAL STAT
 ${f.label}: ${clamped} (Pending Save)`,
@@ -12743,19 +13316,20 @@ ${f.label}: ${clamped} (Pending Save)`,
               [btn(`- ${f.step}`, `gs:d:${idx}:dec`), btn(`+ ${f.step}`, `gs:d:${idx}:inc`)],
               [btn("\u2705 Confirm Save Config", "gs:ok")]
             ],
-            { back: "menu:stats" }
+            { back: `gs:c:${f.category}` }
           )
         );
         return;
       }
       if (data === "gs:ok" && wiz2?.flow === "gamestats" && wiz2.draft.pending) {
+        const cat = wiz2.draft.category ?? void 0;
         const res = adminUpdateGameConfig(db, actor, wiz2.draft.pending);
         clearWizard();
         reply(
           res.ok ? `Global Stats Saved!
 
-${formatGlobalStatsText(db)}` : `Rejected: ${res.error}`,
-          buildGlobalStatsMenu()
+${formatGlobalStatsText(db, cat)}` : `Rejected: ${res.error}`,
+          buildGlobalStatsMenu(db, cat)
         );
         return;
       }
@@ -14510,34 +15084,46 @@ Total Effects: ${res.data.totalEffects}`,
           reply(
             res.ok ? `Global Stats Updated!
 ${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`,
-            buildGlobalStatsMenu()
+            buildGlobalStatsMenu(db)
           );
           return;
         }
         const kvs = parseInlineKeyValues(restTokens);
         if (Object.keys(kvs).length > 0) {
           const patch = {};
-          if (kvs.baseCoreHp) patch.baseCoreHp = Number(kvs.baseCoreHp);
-          if (kvs.packPrice) patch.packPrice = Number(kvs.packPrice);
-          if (kvs.perfectFitWarriorAtk) patch.perfectFitWarriorAtk = Number(kvs.perfectFitWarriorAtk);
-          if (kvs.perfectFitSentinelDef) patch.perfectFitSentinelDef = Number(kvs.perfectFitSentinelDef);
-          if (kvs.perfectFitMageSpecial) patch.perfectFitMageSpecial = Number(kvs.perfectFitMageSpecial);
-          if (kvs.liquidHpScale) patch.liquidHpScale = Number(kvs.liquidHpScale);
-          if (kvs.seasonTotalDays) patch.seasonTotalDays = Number(kvs.seasonTotalDays);
-          if (kvs.awakeningHpThreshold) patch.awakeningHpThreshold = Number(kvs.awakeningHpThreshold);
-          if (kvs.starScalingFactor) patch.starScalingFactor = Number(kvs.starScalingFactor);
-          if (kvs.statCapMultiplier) patch.statCapMultiplier = Number(kvs.statCapMultiplier);
-          if (kvs.ascensionTopCap) patch.ascensionTopCap = Number(kvs.ascensionTopCap);
-          if (kvs.seasonNewGodsCap) patch.seasonNewGodsCap = Number(kvs.seasonNewGodsCap);
+          const numericKeys = new Set(GAME_STAT_FIELDS.map((f) => String(f.key)));
+          const boolKeys = new Set(GAME_BOOL_RULES.map((b) => String(b.key)));
+          const enumKeys = new Set(GAME_ENUM_RULES.map((e) => String(e.key)));
+          const flagPatch = {};
+          for (const [k, rawVal] of Object.entries(kvs)) {
+            if (numericKeys.has(k)) {
+              patch[k] = Number(rawVal);
+            } else if (boolKeys.has(k)) {
+              patch[k] = ["1", "true", "yes", "on"].includes(rawVal.toLowerCase());
+            } else if (enumKeys.has(k)) {
+              patch[k] = rawVal.toUpperCase();
+            } else if (k.startsWith("flag_") || FEATURE_FLAG_KEYS.includes(k)) {
+              const fk = k.startsWith("flag_") ? k.slice("flag_".length) : k;
+              if (FEATURE_FLAG_KEYS.includes(fk)) {
+                flagPatch[fk] = ["1", "true", "yes", "on"].includes(rawVal.toLowerCase());
+              }
+            }
+          }
+          if (Object.keys(flagPatch).length > 0) {
+            patch.featureFlags = {
+              ...resolveMergedGameConfig(db).featureFlags ?? DEFAULT_FEATURE_FLAGS,
+              ...flagPatch
+            };
+          }
           const res = adminUpdateGameConfig(db, actor, patch);
           reply(
             res.ok ? `Global Stats Updated!
 ${formatGlobalStatsText(db)}` : `Stats update rejected: ${res.error}`,
-            buildGlobalStatsMenu()
+            buildGlobalStatsMenu(db)
           );
           return;
         }
-        reply(formatGlobalStatsText(db), buildGlobalStatsMenu());
+        reply(formatGlobalStatsText(db), buildGlobalStatsMenu(db));
         return;
       }
       if (cmd === "/economy") {
@@ -15808,9 +16394,11 @@ var WS_CONSTANTS = {
   CLASH_REVEAL_MS: 3e4,
   CLASH_REVEAL_SYNC_DELAY_MS: 600,
   BATTLE_START_SYNC_DELAY_MS: 350,
-  TURN_PLANNING_MS: 3e4,
-  FIRST_TURN_MS: 3e4,
-  SECOND_TURN_MS: 3e4,
+  ACTIVATION_MS: 2e4,
+  BATTLE_DECLARE_MS: 1e4,
+  TURN_PLANNING_MS: 2e4,
+  FIRST_TURN_MS: 2e4,
+  SECOND_TURN_MS: 1e4,
   CLASH_ANIM_MS: 1080,
   RECONNECT_BACKOFF_MS: [5e3, 8e3, 12e3, 15e3, 2e4],
   MAX_RECONNECT_RETRIES: 5,
@@ -15862,9 +16450,6 @@ function nextMoveSeq(meta, playerId) {
   meta.moveSeqByPlayer[playerId] = next;
   return next;
 }
-function isRoleSlot(raw) {
-  return raw === "WARRIOR" || raw === "SENTINEL" || raw === "MAGE";
-}
 function livingSlotCardsCount(duel) {
   return ROLE_SLOTS.filter((r) => {
     const c = duel.playerSlots[r];
@@ -15887,11 +16472,25 @@ function livingHandAndReserveCount(duel) {
   }
   return count;
 }
-function evaluateExplicitMatchEnd(playerAId, playerBId, duelA, duelB, canonicalAHp, canonicalBHp) {
+function evaluateExplicitMatchEnd(playerAId, playerBId, duelA, duelB, canonicalAHp, canonicalBHp, tieBreak) {
   const hpZeroA = canonicalAHp <= 0;
   const hpZeroB = canonicalBHp <= 0;
   if (hpZeroA || hpZeroB) {
     if (hpZeroA && hpZeroB) {
+      const rawA = tieBreak?.rawAHp ?? canonicalAHp;
+      const rawB = tieBreak?.rawBHp ?? canonicalBHp;
+      if (rawA !== rawB) {
+        const winnerId2 = rawA > rawB ? playerAId : playerBId;
+        const loserId2 = winnerId2 === playerAId ? playerBId : playerAId;
+        return { ended: true, winnerId: winnerId2, loserId: loserId2, isDraw: false, reason: "HP_ZERO" };
+      }
+      const preA = tieBreak?.preAHp ?? 0;
+      const preB = tieBreak?.preBHp ?? 0;
+      if (preA !== preB) {
+        const winnerId2 = preA > preB ? playerAId : playerBId;
+        const loserId2 = winnerId2 === playerAId ? playerBId : playerAId;
+        return { ended: true, winnerId: winnerId2, loserId: loserId2, isDraw: false, reason: "HP_ZERO" };
+      }
       return { ended: true, winnerId: null, loserId: null, isDraw: true, reason: "HP_ZERO" };
     }
     const winnerId = hpZeroB ? playerAId : playerBId;
@@ -15902,6 +16501,11 @@ function evaluateExplicitMatchEnd(playerAId, playerBId, duelA, duelB, canonicalA
   const exhaustedB = livingSlotCardsCount(duelB) === 0 && livingHandAndReserveCount(duelB) === 0;
   if (exhaustedA || exhaustedB) {
     if (exhaustedA && exhaustedB) {
+      if (canonicalAHp !== canonicalBHp) {
+        const winnerId2 = canonicalAHp > canonicalBHp ? playerAId : playerBId;
+        const loserId2 = winnerId2 === playerAId ? playerBId : playerAId;
+        return { ended: true, winnerId: winnerId2, loserId: loserId2, isDraw: false, reason: "EXHAUSTION" };
+      }
       return { ended: true, winnerId: null, loserId: null, isDraw: true, reason: "EXHAUSTION" };
     }
     const winnerId = exhaustedB ? playerAId : playerBId;
@@ -15972,13 +16576,43 @@ function sanitizeSlotsMap(raw) {
   const out = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   const rec = raw;
-  for (const role of ROLE_SLOTS) {
-    if (role in rec) {
-      const val = rec[role];
+  for (const [k, val] of Object.entries(rec)) {
+    const role = normalizePalaceSlot(k);
+    if (role) {
       out[role] = typeof val === "string" && val.trim().length > 0 ? val.trim() : null;
     }
   }
   return out;
+}
+function getBattleConfigSnapshot(battle, meta) {
+  return {
+    ...DEFAULT_GAME_CONFIG,
+    ...battle.balance_config_snapshot ?? {},
+    ...meta?.balanceConfigSnapshot ?? {}
+  };
+}
+function getDefaultPairing(cfg) {
+  return cfg.defaultPairing === "SWAPPED" ? "SWAPPED" : "ALIGNED";
+}
+function getLivingFrontCount(duel) {
+  const hasLeft = Boolean(
+    duel.playerSlots.WARRIOR && !duel.playerSlots.WARRIOR.defeated && duel.playerSlots.WARRIOR.currentHp > 0
+  );
+  const hasRight = Boolean(
+    duel.playerSlots.SENTINEL && !duel.playerSlots.SENTINEL.defeated && duel.playerSlots.SENTINEL.currentHp > 0
+  );
+  return {
+    hasLeft,
+    hasRight,
+    frontCount: (hasLeft ? 1 : 0) + (hasRight ? 1 : 0)
+  };
+}
+function hasPlaceableHandCards(duel, mageSupportOnly) {
+  return duel.playerHand.some((c) => {
+    if (c.defeated || c.currentHp <= 0) return false;
+    if (isCardAssignedToSlot(duel.playerSlots, c.id) !== null) return false;
+    return ROLE_SLOTS.some((role) => !duel.playerSlots[role] && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok);
+  });
 }
 function toOpponentInfo(player) {
   return {
@@ -16035,6 +16669,8 @@ function buildPhaseStartOutbound(db, battle, meta, nowMs) {
   const firstPlayer = db.players[meta.firstPlayerId];
   const hpSnapshot = buildHpSnapshot(db, meta);
   const slotStateByPlayer = buildSanitizedSlotStateMap(meta);
+  const stage = meta.turnStage;
+  const activeDeadline = stage === "BATTLE_DECLARATION" ? meta.battleDeclareDeadline : meta.activationDeadline;
   const eventBase = {
     type: "phase_start",
     battleId: battle.battle_id,
@@ -16042,22 +16678,43 @@ function buildPhaseStartOutbound(db, battle, meta, nowMs) {
     firstPlayerId: meta.firstPlayerId,
     firstPlayerName: firstPlayer?.username ?? "Commander",
     secondPlayerId: meta.secondPlayerId,
-    firstDeadline: meta.firstDeadline,
-    secondDeadline: null,
-    activationDeadline: meta.firstDeadline,
-    battleDeclareDeadline: null,
+    firstDeadline: meta.activationDeadline,
+    secondDeadline: meta.battleDeclareDeadline,
+    activationDeadline: meta.activationDeadline,
+    battleDeclareDeadline: meta.battleDeclareDeadline,
+    countdownEndsAt: activeDeadline,
     clashStartAt: meta.clashStartAt ?? null,
-    turnStage: "FIRST_PLAYER_TURN",
+    turnStage: stage,
+    simultaneous: true,
     serverNowMs: nowMs,
     hpSnapshot,
     slotStateByPlayer
   };
   return [
-    { targetPlayerId: meta.player_a_id, event: { ...eventBase, isFirstPlayer: meta.firstPlayerId === meta.player_a_id } },
-    { targetPlayerId: meta.player_b_id, event: { ...eventBase, isFirstPlayer: meta.firstPlayerId === meta.player_b_id } }
+    {
+      targetPlayerId: meta.player_a_id,
+      event: {
+        ...eventBase,
+        isFirstPlayer: meta.firstPlayerId === meta.player_a_id,
+        selfLocked: Boolean(meta.locked_by_player[meta.player_a_id]),
+        opponentLocked: Boolean(meta.locked_by_player[meta.player_b_id])
+      }
+    },
+    {
+      targetPlayerId: meta.player_b_id,
+      event: {
+        ...eventBase,
+        isFirstPlayer: meta.firstPlayerId === meta.player_b_id,
+        selfLocked: Boolean(meta.locked_by_player[meta.player_b_id]),
+        opponentLocked: Boolean(meta.locked_by_player[meta.player_a_id])
+      }
+    }
   ];
 }
 function transitionToPhaseStart(db, battle, meta, phaseNumber, deadlineBaseMs, nowMs) {
+  const cfg = getBattleConfigSnapshot(battle, meta);
+  const activationMs = Math.max(5e3, (cfg.activationTimerSeconds ?? 20) * 1e3);
+  const defaultPairing = getDefaultPairing(cfg);
   const firstPlayerId = pickRandomFirstPlayerId(
     battle.seed,
     battle.nonce,
@@ -16066,18 +16723,25 @@ function transitionToPhaseStart(db, battle, meta, phaseNumber, deadlineBaseMs, n
     meta.player_b_id
   );
   const secondPlayerId = firstPlayerId === meta.player_a_id ? meta.player_b_id : meta.player_a_id;
-  const firstDeadline = deadlineBaseMs + WS_CONSTANTS.FIRST_TURN_MS;
+  const activationDeadline = deadlineBaseMs + activationMs;
   meta.phaseNumber = phaseNumber;
-  meta.turnStage = "FIRST_PLAYER_TURN";
+  meta.turnStage = "ACTIVATION";
   meta.firstPlayerId = firstPlayerId;
   meta.secondPlayerId = secondPlayerId;
   meta.firstLockedAt = null;
-  meta.firstDeadline = firstDeadline;
+  meta.activationDeadline = activationDeadline;
+  meta.battleDeclareDeadline = null;
+  meta.firstDeadline = activationDeadline;
   meta.secondDeadline = null;
-  meta.countdown_ends_at = firstDeadline;
+  meta.countdown_ends_at = activationDeadline;
   meta.firstFormation = null;
   meta.secondFormation = null;
   meta.locked_by_player = { [meta.player_a_id]: false, [meta.player_b_id]: false };
+  meta.activationLockedByPlayer = { [meta.player_a_id]: false, [meta.player_b_id]: false };
+  meta.pairingLockedByPlayer = { [meta.player_a_id]: false, [meta.player_b_id]: false };
+  meta.pairingByPlayer = { [meta.player_a_id]: defaultPairing, [meta.player_b_id]: defaultPairing };
+  meta.frontTargetsByPlayer = { [meta.player_a_id]: {}, [meta.player_b_id]: {} };
+  meta.roundPenaltyHpByPlayer = { [meta.player_a_id]: 0, [meta.player_b_id]: 0 };
   meta.pendingSkills = { [meta.player_a_id]: [], [meta.player_b_id]: [] };
   meta.activatedSkillsThisPhase = { [meta.player_a_id]: [], [meta.player_b_id]: [] };
   meta.autoAssignedByPlayer = { [meta.player_a_id]: false, [meta.player_b_id]: false };
@@ -16103,6 +16767,7 @@ function transitionToPhaseStart(db, battle, meta, phaseNumber, deadlineBaseMs, n
     }
     meta.slots_by_player[pid] = nextSlotMap;
     meta.slotStateByPlayer[pid] = nextBackState;
+    meta.mageTargetByPlayer[pid] = duel.playerMageTarget ?? "ALL";
   }
   setPvpMeta(battle, meta);
   battle.status = "PLANNING";
@@ -16111,8 +16776,8 @@ function transitionToPhaseStart(db, battle, meta, phaseNumber, deadlineBaseMs, n
     outbound: buildPhaseStartOutbound(db, battle, meta, nowMs),
     timer: {
       battleId: battle.battle_id,
-      stage: "FIRST_PLAYER_TURN",
-      deadlineMs: firstDeadline,
+      stage: "ACTIVATION",
+      deadlineMs: activationDeadline,
       phaseNumber
     }
   };
@@ -16122,6 +16787,11 @@ function createSharedPvpBattleRecord(db, playerAId, playerBId, fromScenarioA, fr
   const pB = db.players[playerBId];
   const clientA = toClientPlayerState(db, playerAId);
   const clientB = toClientPlayerState(db, playerBId);
+  const cfgSnapshot = {
+    ...DEFAULT_GAME_CONFIG,
+    ...db.game_config
+  };
+  const defaultPairing = getDefaultPairing(cfgSnapshot);
   const scenarioA = fromScenarioA ? computeScenarioRuleModifier(getActiveScenarioForPlayer(db, pA)) : null;
   const scenarioB = fromScenarioB ? computeScenarioRuleModifier(getActiveScenarioForPlayer(db, pB)) : null;
   const duelA = createInitialColiseumState(getPlayerCombinedDeck(db, playerAId), {
@@ -16139,7 +16809,7 @@ function createSharedPvpBattleRecord(db, playerAId, playerBId, fromScenarioA, fr
     activeScenario: scenarioA,
     unlimitedTurns: true,
     maxTurns: 999,
-    balanceConfig: db.game_config,
+    balanceConfig: cfgSnapshot,
     playerLivingArt: Boolean(clientA.livingCardArt),
     opponentLivingArt: isLivingCardArtActive({
       livingCardArt: Boolean(pB.living_card_art || pB.unlocked_living_art),
@@ -16162,7 +16832,7 @@ function createSharedPvpBattleRecord(db, playerAId, playerBId, fromScenarioA, fr
     activeScenario: scenarioB,
     unlimitedTurns: true,
     maxTurns: 999,
-    balanceConfig: db.game_config,
+    balanceConfig: cfgSnapshot,
     playerLivingArt: Boolean(clientB.livingCardArt),
     opponentLivingArt: isLivingCardArtActive({
       livingCardArt: Boolean(pA.living_card_art || pA.unlocked_living_art),
@@ -16174,13 +16844,15 @@ function createSharedPvpBattleRecord(db, playerAId, playerBId, fromScenarioA, fr
   const seed = crypto7.randomBytes(16).toString("hex");
   const nonce = crypto7.randomBytes(8).toString("hex");
   const nowIso = new Date(nowMs).toISOString();
-  const countdownEndsAt = nowMs + WS_CONSTANTS.CLASH_REVEAL_MS;
+  const revealMs = Math.max(5e3, (cfgSnapshot.clashRevealTimerSeconds ?? 30) * 1e3);
+  const countdownEndsAt = nowMs + revealMs;
   const firstPlayerId = pickRandomFirstPlayerId(seed, nonce, 1, playerAId, playerBId);
   const secondPlayerId = firstPlayerId === playerAId ? playerBId : playerAId;
   const meta = {
     is_pvp: true,
     player_a_id: playerAId,
     player_b_id: playerBId,
+    balanceConfigSnapshot: cfgSnapshot,
     duels_by_player: {
       [playerAId]: duelA,
       [playerBId]: duelB
@@ -16192,6 +16864,30 @@ function createSharedPvpBattleRecord(db, playerAId, playerBId, fromScenarioA, fr
     locked_by_player: {
       [playerAId]: false,
       [playerBId]: false
+    },
+    activationLockedByPlayer: {
+      [playerAId]: false,
+      [playerBId]: false
+    },
+    pairingLockedByPlayer: {
+      [playerAId]: false,
+      [playerBId]: false
+    },
+    pairingByPlayer: {
+      [playerAId]: defaultPairing,
+      [playerBId]: defaultPairing
+    },
+    frontTargetsByPlayer: {
+      [playerAId]: {},
+      [playerBId]: {}
+    },
+    mageTargetByPlayer: {
+      [playerAId]: "ALL",
+      [playerBId]: "ALL"
+    },
+    roundPenaltyHpByPlayer: {
+      [playerAId]: 0,
+      [playerBId]: 0
     },
     ready_by_player: {
       [playerAId]: false,
@@ -16210,6 +16906,8 @@ function createSharedPvpBattleRecord(db, playerAId, playerBId, fromScenarioA, fr
     firstPlayerId,
     secondPlayerId,
     firstLockedAt: null,
+    activationDeadline: null,
+    battleDeclareDeadline: null,
     firstDeadline: null,
     secondDeadline: null,
     clashStartAt: null,
@@ -16240,6 +16938,7 @@ function createSharedPvpBattleRecord(db, playerAId, playerBId, fromScenarioA, fr
     player_ids: [playerAId, playerBId],
     from_scenario: fromScenarioA || fromScenarioB,
     is_final_trial: false,
+    balance_config_snapshot: cfgSnapshot,
     deploy_state: { pvp: meta },
     resolved_state: null,
     duel_state: duelA,
@@ -16262,33 +16961,47 @@ function verifySlotsOwnership(db, playerId, duel, requestedSlots) {
   }
   return { ok: true };
 }
-function assertTurnWindowForPlayer(meta, playerId) {
-  if (meta.turnStage === "FIRST_PLAYER_TURN") {
-    if (playerId === meta.firstPlayerId && !meta.locked_by_player[playerId]) {
-      return { ok: true, role: "FIRST" };
-    }
-    return {
-      ok: false,
-      code: "NOT_YOUR_TURN",
-      message: meta.locked_by_player[playerId] ? "You already locked your formation for this phase." : "Waiting for first player to finish their turn."
-    };
-  }
-  if (meta.turnStage === "SECOND_PLAYER_TURN") {
-    if (playerId === meta.secondPlayerId && !meta.locked_by_player[playerId]) {
-      return { ok: true, role: "SECOND" };
-    }
-    return {
-      ok: false,
-      code: "NOT_YOUR_TURN",
-      message: meta.locked_by_player[playerId] ? "Formation already locked \u2014 waiting for clash." : "Waiting for opponent to finish their turn."
-    };
-  }
+function assertTurnWindowForPlayer(meta, playerId, intent = "ACTIVATION") {
   if (meta.turnStage === "CLASH_REVEAL") {
     return {
       ok: false,
       code: "NOT_YOUR_TURN",
-      message: "Clash Reveal in progress \u2014 Phase 1 will begin shortly."
+      message: "Clash Reveal in progress \u2014 Activation will begin shortly."
     };
+  }
+  if (meta.turnStage === "ACTIVATION" || meta.turnStage === "FIRST_PLAYER_TURN") {
+    if (meta.activationLockedByPlayer?.[playerId] || meta.locked_by_player[playerId]) {
+      return {
+        ok: false,
+        code: "ALREADY_LOCKED",
+        message: "Activation already locked \u2014 waiting for opponent."
+      };
+    }
+    if (intent === "BATTLE_DECLARATION") {
+      return {
+        ok: false,
+        code: "WRONG_STAGE",
+        message: "Battle Declaration starts after both commanders lock Activation."
+      };
+    }
+    return { ok: true, stage: "ACTIVATION" };
+  }
+  if (meta.turnStage === "BATTLE_DECLARATION" || meta.turnStage === "SECOND_PLAYER_TURN") {
+    if (meta.pairingLockedByPlayer?.[playerId] || meta.locked_by_player[playerId]) {
+      return {
+        ok: false,
+        code: "ALREADY_LOCKED",
+        message: "Pairing already locked \u2014 waiting for clash."
+      };
+    }
+    if (intent === "ACTIVATION") {
+      return {
+        ok: false,
+        code: "WRONG_STAGE",
+        message: "Card placement is locked during Battle Declaration."
+      };
+    }
+    return { ok: true, stage: "BATTLE_DECLARATION" };
   }
   return {
     ok: false,
@@ -16399,11 +17112,15 @@ function buildFormationFromSlots(duel, requestedSlots, seed, nonce, allowAutoFil
     }
   };
 }
-function swapFormationPerspectives(duel, oppFormation, effectRegistry) {
+function swapFormationPerspectives(duel, oppFormation, oppOpts, effectRegistry) {
   const revealState = {
     ...duel,
     phase: "REVEAL",
     unlimitedTurns: true,
+    opponentPairing: oppOpts.pairing ?? duel.opponentPairing ?? "ALIGNED",
+    ...oppOpts.frontTargets ? { opponentFrontTargets: oppOpts.frontTargets } : {},
+    opponentMageTarget: oppOpts.mageTarget ?? duel.opponentMageTarget ?? "ALL",
+    opponentRoundPenaltyHp: oppOpts.roundPenaltyHp ?? duel.opponentRoundPenaltyHp ?? 0,
     pendingPlayerFormation: {
       WARRIOR: duel.playerSlots.WARRIOR,
       SENTINEL: duel.playerSlots.SENTINEL,
@@ -16420,8 +17137,8 @@ function swapFormationPerspectives(duel, oppFormation, effectRegistry) {
 function persistEndOfDuelForPlayer(db, playerId, battleId, duel, won, isDraw, nowIso) {
   const rec = db.players[playerId];
   const beforeClient = toClientPlayerState(db, playerId);
-  const totalCores = won ? duel.coresReward + duel.mvpBonusCores : 0;
-  const rawRpDelta = isDraw ? 0 : duel.rpReward;
+  const totalCores = isDraw ? 0 : won ? duel.coresReward + duel.mvpBonusCores : 0;
+  const rawRpDelta = isDraw ? duel.balanceConfigSnapshot?.drawRpDelta ?? duel.rpReward ?? 0 : duel.rpReward;
   const nextClient = applyColiseumOutcome(beforeClient, {
     won,
     isDraw,
@@ -16518,7 +17235,105 @@ function persistEndOfDuelForPlayer(db, playerId, battleId, duel, won, isDraw, no
     rpDelta
   };
 }
+function settlePenaltyHpZeroEnd(db, battle, meta, nowMs) {
+  const pAId = meta.player_a_id;
+  const pBId = meta.player_b_id;
+  const dA = meta.duels_by_player[pAId];
+  const dB = meta.duels_by_player[pBId];
+  const endCheck = evaluateExplicitMatchEnd(pAId, pBId, dA, dB, dA.playerHp, dB.playerHp);
+  const nowIso = new Date(nowMs).toISOString();
+  const wonA = endCheck.winnerId === pAId;
+  const wonB = endCheck.winnerId === pBId;
+  const nextA = {
+    ...dA,
+    phase: "DUEL_END",
+    winner: endCheck.isDraw ? "DRAW" : wonA ? "PLAYER" : "OPPONENT",
+    defeatReason: endCheck.isDraw ? "Double KO from stage timeout penalty." : wonA ? "Opponent fell to stage timeout penalty!" : "Defeat \u2014 Vessel HP reached 0 from stage timeout penalty."
+  };
+  const nextB = {
+    ...dB,
+    phase: "DUEL_END",
+    winner: endCheck.isDraw ? "DRAW" : wonB ? "PLAYER" : "OPPONENT",
+    defeatReason: endCheck.isDraw ? "Double KO from stage timeout penalty." : wonB ? "Opponent fell to stage timeout penalty!" : "Defeat \u2014 Vessel HP reached 0 from stage timeout penalty."
+  };
+  meta.duels_by_player[pAId] = nextA;
+  meta.duels_by_player[pBId] = nextB;
+  meta.turnStage = "FINISHED";
+  meta.endReason = "HP_ZERO";
+  meta.activationDeadline = null;
+  meta.battleDeclareDeadline = null;
+  meta.firstDeadline = null;
+  meta.secondDeadline = null;
+  const outcomeHash = computeOutcomeHash(nextA, battle.seed, battle.nonce);
+  battle.status = "FINISHED";
+  battle.duel_state = nextA;
+  battle.outcome_hash = outcomeHash;
+  battle.used_outcome_hashes.push(outcomeHash);
+  battle.updated_at = nowIso;
+  setPvpMeta(battle, meta);
+  const settleA = persistEndOfDuelForPlayer(db, pAId, battle.battle_id, nextA, wonA, endCheck.isDraw, nowIso);
+  const settleB = persistEndOfDuelForPlayer(db, pBId, battle.battle_id, nextB, wonB, endCheck.isDraw, nowIso);
+  const supplyUpdates = buildSupplyUpdatesForPlayers(db, [pAId, pBId]);
+  const finalStats = {
+    phaseNumber: meta.phaseNumber,
+    playerHpById: { [pAId]: nextA.playerHp, [pBId]: nextB.playerHp },
+    graveyardCountById: {
+      [pAId]: nextA.playerGraveyard.length,
+      [pBId]: nextB.playerGraveyard.length
+    }
+  };
+  return [
+    {
+      targetPlayerId: pAId,
+      event: {
+        type: "battle_end",
+        battleId: battle.battle_id,
+        reason: "HP_ZERO",
+        winnerId: endCheck.winnerId,
+        loserId: endCheck.loserId,
+        winner: endCheck.isDraw ? "DRAW" : wonA ? "PLAYER" : "OPPONENT",
+        isDraw: endCheck.isDraw,
+        phaseNumber: meta.phaseNumber,
+        finalStats,
+        rpDelta: settleA.rpDelta,
+        coresDelta: settleA.coresDelta,
+        supplyUpdates,
+        graveyardPlayer: nextA.playerGraveyard,
+        graveyardOpponent: nextB.playerGraveyard,
+        outcomeHash,
+        nextDuel: nextA,
+        player: settleA.updatedPlayer,
+        serverNowMs: nowMs
+      }
+    },
+    {
+      targetPlayerId: pBId,
+      event: {
+        type: "battle_end",
+        battleId: battle.battle_id,
+        reason: "HP_ZERO",
+        winnerId: endCheck.winnerId,
+        loserId: endCheck.loserId,
+        winner: endCheck.isDraw ? "DRAW" : wonB ? "PLAYER" : "OPPONENT",
+        isDraw: endCheck.isDraw,
+        phaseNumber: meta.phaseNumber,
+        finalStats,
+        rpDelta: settleB.rpDelta,
+        coresDelta: settleB.coresDelta,
+        supplyUpdates,
+        graveyardPlayer: nextB.playerGraveyard,
+        graveyardOpponent: nextA.playerGraveyard,
+        outcomeHash,
+        nextDuel: nextB,
+        player: settleB.updatedPlayer,
+        serverNowMs: nowMs
+      }
+    }
+  ];
+}
 function resolveSharedPvpClash(db, battle, meta, nowMs) {
+  const cfg = getBattleConfigSnapshot(battle, meta);
+  const defaultPairing = getDefaultPairing(cfg);
   const pAId = meta.player_a_id;
   const pBId = meta.player_b_id;
   const clientA = toClientPlayerState(db, pAId);
@@ -16538,9 +17353,21 @@ function resolveSharedPvpClash(db, battle, meta, nowMs) {
     `${battle.nonce}:B:${currentPhase}`,
     Boolean(meta.autoAssignedByPlayer[pBId])
   );
+  const pairingA = meta.pairingByPlayer?.[pAId] ?? builtA.duel.playerPairing ?? defaultPairing;
+  const pairingB = meta.pairingByPlayer?.[pBId] ?? builtB.duel.playerPairing ?? defaultPairing;
+  const frontTargetsA = meta.frontTargetsByPlayer?.[pAId] ?? builtA.duel.playerFrontTargets ?? {};
+  const frontTargetsB = meta.frontTargetsByPlayer?.[pBId] ?? builtB.duel.playerFrontTargets ?? {};
+  const mageTargetA = meta.mageTargetByPlayer?.[pAId] ?? builtA.duel.playerMageTarget ?? "ALL";
+  const mageTargetB = meta.mageTargetByPlayer?.[pBId] ?? builtB.duel.playerMageTarget ?? "ALL";
+  const penaltyA = meta.roundPenaltyHpByPlayer?.[pAId] ?? 0;
+  const penaltyB = meta.roundPenaltyHpByPlayer?.[pBId] ?? 0;
   const syncA = {
     ...builtA.duel,
     unlimitedTurns: true,
+    playerPairing: pairingA,
+    playerFrontTargets: frontTargetsA,
+    playerMageTarget: mageTargetA,
+    playerRoundPenaltyHp: penaltyA,
     opponentHp: builtB.duel.playerHp,
     opponentMaxHp: builtB.duel.playerMaxHp,
     opponentShield: builtB.duel.playerShield
@@ -16548,24 +17375,46 @@ function resolveSharedPvpClash(db, battle, meta, nowMs) {
   const syncB = {
     ...builtB.duel,
     unlimitedTurns: true,
+    playerPairing: pairingB,
+    playerFrontTargets: frontTargetsB,
+    playerMageTarget: mageTargetB,
+    playerRoundPenaltyHp: penaltyB,
     opponentHp: builtA.duel.playerHp,
     opponentMaxHp: builtA.duel.playerMaxHp,
     opponentShield: builtA.duel.playerShield
   };
-  const resA = swapFormationPerspectives(syncA, builtB.formation, clientA.dynamicEffects);
-  const resB = swapFormationPerspectives(syncB, builtA.formation, clientB.dynamicEffects);
+  const resA = swapFormationPerspectives(
+    syncA,
+    builtB.formation,
+    { pairing: pairingB, frontTargets: frontTargetsB, mageTarget: mageTargetB, roundPenaltyHp: penaltyB },
+    clientA.dynamicEffects
+  );
+  const resB = swapFormationPerspectives(
+    syncB,
+    builtA.formation,
+    { pairing: pairingA, frontTargets: frontTargetsA, mageTarget: mageTargetA, roundPenaltyHp: penaltyA },
+    clientB.dynamicEffects
+  );
   const canonicalAHp = resA.nextDuel.playerHp;
   const canonicalBHp = resA.nextDuel.opponentHp;
+  const rawAHp = syncA.playerHp - (resA.clashedDuel.lastClash?.totalCoreDamageToPlayer ?? 0);
+  const rawBHp = syncB.playerHp - (resA.clashedDuel.lastClash?.totalCoreDamageToOpponent ?? 0);
   const endCheck = evaluateExplicitMatchEnd(
     pAId,
     pBId,
     resA.nextDuel,
     resB.nextDuel,
     canonicalAHp,
-    canonicalBHp
+    canonicalBHp,
+    {
+      rawAHp,
+      rawBHp,
+      preAHp: syncA.playerHp,
+      preBHp: syncB.playerHp
+    }
   );
-  const endReasonTextA = endCheck.reason === "EXHAUSTION" ? endCheck.isDraw ? "Mutual Vessel Exhaustion \u2014 both sides have no cards remaining." : endCheck.winnerId === pAId ? "Opponent exhausted all Vessel cards!" : "Vessel Exhausted \u2014 no cards left in hand or slots." : endCheck.reason === "HP_ZERO" ? endCheck.isDraw ? "Double KO \u2014 both Vessel HPs reached 0." : endCheck.winnerId === pAId ? "Opponent Vessel HP reached 0!" : "Vessel HP reached 0." : void 0;
-  const endReasonTextB = endCheck.reason === "EXHAUSTION" ? endCheck.isDraw ? "Mutual Vessel Exhaustion \u2014 both sides have no cards remaining." : endCheck.winnerId === pBId ? "Opponent exhausted all Vessel cards!" : "Vessel Exhausted \u2014 no cards left in hand or slots." : endCheck.reason === "HP_ZERO" ? endCheck.isDraw ? "Double KO \u2014 both Vessel HPs reached 0." : endCheck.winnerId === pBId ? "Opponent Vessel HP reached 0!" : "Vessel HP reached 0." : void 0;
+  const endReasonTextA = endCheck.reason === "EXHAUSTION" ? endCheck.isDraw ? "Mutual Vessel Exhaustion \u2014 equal HP stalemate." : endCheck.winnerId === pAId ? "Victory \u2014 enemy vessels exhausted or lower HP tiebreak!" : "Vessel Exhausted \u2014 no cards left in hand or slots." : endCheck.reason === "HP_ZERO" ? endCheck.isDraw ? "Draw \u2014 Double KO with equal Palace HP." : endCheck.winnerId === pAId ? "Opponent Palace HP reached 0!" : "Palace HP reached 0." : void 0;
+  const endReasonTextB = endCheck.reason === "EXHAUSTION" ? endCheck.isDraw ? "Mutual Vessel Exhaustion \u2014 equal HP stalemate." : endCheck.winnerId === pBId ? "Victory \u2014 enemy vessels exhausted or lower HP tiebreak!" : "Vessel Exhausted \u2014 no cards left in hand or slots." : endCheck.reason === "HP_ZERO" ? endCheck.isDraw ? "Draw \u2014 Double KO with equal Palace HP." : endCheck.winnerId === pBId ? "Opponent Palace HP reached 0!" : "Palace HP reached 0." : void 0;
   resA.nextDuel = {
     ...resA.nextDuel,
     unlimitedTurns: true,
@@ -16573,6 +17422,7 @@ function resolveSharedPvpClash(db, battle, meta, nowMs) {
     opponentHp: canonicalBHp,
     phase: endCheck.ended ? "DUEL_END" : "PLANNING",
     winner: endCheck.ended ? endCheck.winnerId === pAId ? "PLAYER" : endCheck.winnerId === pBId ? "OPPONENT" : "DRAW" : null,
+    ...endCheck.isDraw ? { coresReward: 0, rpReward: cfg.drawRpDelta ?? 0 } : {},
     ...endReasonTextA ? { defeatReason: endReasonTextA } : {}
   };
   resB.nextDuel = {
@@ -16582,6 +17432,7 @@ function resolveSharedPvpClash(db, battle, meta, nowMs) {
     opponentHp: canonicalAHp,
     phase: endCheck.ended ? "DUEL_END" : "PLANNING",
     winner: endCheck.ended ? endCheck.winnerId === pBId ? "PLAYER" : endCheck.winnerId === pAId ? "OPPONENT" : "DRAW" : null,
+    ...endCheck.isDraw ? { coresReward: 0, rpReward: cfg.drawRpDelta ?? 0 } : {},
     ...endReasonTextB ? { defeatReason: endReasonTextB } : {}
   };
   const nowIso = new Date(nowMs).toISOString();
@@ -16612,6 +17463,8 @@ function resolveSharedPvpClash(db, battle, meta, nowMs) {
   if (endCheck.ended) {
     meta.turnStage = "FINISHED";
     meta.endReason = endCheck.reason;
+    meta.activationDeadline = null;
+    meta.battleDeclareDeadline = null;
     meta.firstDeadline = null;
     meta.secondDeadline = null;
     battle.status = "FINISHED";
@@ -16638,7 +17491,8 @@ function resolveSharedPvpClash(db, battle, meta, nowMs) {
   }
   setPvpMeta(battle, meta);
   const supplyUpdates = buildSupplyUpdatesForPlayers(db, [pAId, pBId]);
-  const nextCountdown = endCheck.ended ? nowMs : clashStartAt + WS_CONSTANTS.CLASH_ANIM_MS + WS_CONSTANTS.FIRST_TURN_MS;
+  const activationMs = Math.max(5e3, (cfg.activationTimerSeconds ?? 20) * 1e3);
+  const nextCountdown = endCheck.ended ? nowMs : clashStartAt + WS_CONSTANTS.CLASH_ANIM_MS + activationMs;
   const outbound = [
     {
       targetPlayerId: pAId,
@@ -16652,6 +17506,10 @@ function resolveSharedPvpClash(db, battle, meta, nowMs) {
         nextDuel: sanitizeDuelForClient(resA.nextDuel),
         revealedPlayerFormation: resA.clashedDuel.lastClash?.playerFormation ?? null,
         revealedOpponentFormation: resA.clashedDuel.lastClash?.opponentFormation ?? null,
+        revealedPlayerPairing: pairingA,
+        revealedOpponentPairing: pairingB,
+        playerRoundPenaltyHp: penaltyA,
+        opponentRoundPenaltyHp: penaltyB,
         activatedSkillsPlayer: activatedA,
         activatedSkillsOpponent: activatedB,
         damageMath: resA.clashedDuel.lastClash ?? null,
@@ -16677,6 +17535,10 @@ function resolveSharedPvpClash(db, battle, meta, nowMs) {
         nextDuel: sanitizeDuelForClient(resB.nextDuel),
         revealedPlayerFormation: resB.clashedDuel.lastClash?.playerFormation ?? null,
         revealedOpponentFormation: resB.clashedDuel.lastClash?.opponentFormation ?? null,
+        revealedPlayerPairing: pairingB,
+        revealedOpponentPairing: pairingA,
+        playerRoundPenaltyHp: penaltyB,
+        opponentRoundPenaltyHp: penaltyA,
         activatedSkillsPlayer: activatedB,
         activatedSkillsOpponent: activatedA,
         damageMath: resB.clashedDuel.lastClash ?? null,
@@ -16777,48 +17639,108 @@ function resolveSharedPvpClash(db, battle, meta, nowMs) {
   outbound.push(...nextPhase.outbound);
   return { outbound, nextTimer: nextPhase.timer, clearTimer: false };
 }
-function lockFirstPlayerAndStartSecond(db, battle, meta, firstPlayerId, mergedSlots, nowMs) {
-  const secondPlayerId = getOpponentId(meta, firstPlayerId);
-  const firstPlayer = db.players[firstPlayerId];
-  const secondDeadline = nowMs + WS_CONSTANTS.SECOND_TURN_MS;
-  meta.slots_by_player[firstPlayerId] = mergedSlots;
-  meta.firstFormation = { ...mergedSlots };
-  meta.locked_by_player[firstPlayerId] = true;
+function transitionActivationToBattleDeclaration(db, battle, meta, nowMs) {
+  const cfg = getBattleConfigSnapshot(battle, meta);
+  const defaultPairing = getDefaultPairing(cfg);
+  const pAId = meta.player_a_id;
+  const pBId = meta.player_b_id;
+  const duelA = meta.duels_by_player[pAId];
+  const duelB = meta.duels_by_player[pBId];
+  const frontA = getLivingFrontCount(duelA);
+  const frontB = getLivingFrontCount(duelB);
+  meta.firstFormation = { ...meta.slots_by_player[pAId] ?? {} };
   meta.firstLockedAt = nowMs;
-  meta.turnStage = "SECOND_PLAYER_TURN";
-  meta.secondDeadline = secondDeadline;
-  meta.countdown_ends_at = secondDeadline;
+  if (frontA.frontCount === 0 && frontB.frontCount === 0) {
+    meta.pairingByPlayer[pAId] = defaultPairing;
+    meta.pairingByPlayer[pBId] = defaultPairing;
+    meta.pairingLockedByPlayer[pAId] = true;
+    meta.pairingLockedByPlayer[pBId] = true;
+    meta.locked_by_player = { [pAId]: true, [pBId]: true };
+    return resolveSharedPvpClash(db, battle, meta, nowMs);
+  }
+  const declareMs = Math.max(4e3, (cfg.battleDeclareTimerSeconds ?? 10) * 1e3);
+  const battleDeclareDeadline = nowMs + declareMs;
+  meta.turnStage = "BATTLE_DECLARATION";
+  meta.battleDeclareDeadline = battleDeclareDeadline;
+  meta.secondDeadline = battleDeclareDeadline;
+  meta.countdown_ends_at = battleDeclareDeadline;
+  const autoLockA = frontA.frontCount === 0;
+  const autoLockB = frontB.frontCount === 0;
+  meta.pairingByPlayer[pAId] = meta.pairingByPlayer[pAId] ?? defaultPairing;
+  meta.pairingByPlayer[pBId] = meta.pairingByPlayer[pBId] ?? defaultPairing;
+  meta.pairingLockedByPlayer = {
+    [pAId]: autoLockA,
+    [pBId]: autoLockB
+  };
+  meta.locked_by_player = {
+    [pAId]: autoLockA,
+    [pBId]: autoLockB
+  };
   setPvpMeta(battle, meta);
   battle.updated_at = new Date(nowMs).toISOString();
-  const summary = getAssignedRoleSummary(mergedSlots);
-  const baseEvent = {
-    type: "first_player_locked",
+  const basePayload = {
     battleId: battle.battle_id,
     phaseNumber: meta.phaseNumber,
-    firstPlayerId,
-    firstPlayerName: firstPlayer?.username ?? "Commander",
+    turnStage: "BATTLE_DECLARATION",
     firstLockedAt: nowMs,
-    secondPlayerId,
-    secondDeadline,
-    activationDeadline: secondDeadline,
-    battleDeclareDeadline: secondDeadline,
+    activationDeadline: meta.activationDeadline,
+    battleDeclareDeadline,
+    firstDeadline: meta.activationDeadline,
+    secondDeadline: battleDeclareDeadline,
+    countdownEndsAt: battleDeclareDeadline,
     clashStartAt: meta.clashStartAt ?? null,
-    turnStage: "SECOND_PLAYER_TURN",
-    assignedCount: summary.opponentAssignedCount,
-    assignedRoles: summary.opponentAssignedRoles,
+    simultaneous: true,
     serverNowMs: nowMs
   };
-  return {
-    outbound: [
-      { targetPlayerId: firstPlayerId, event: { ...baseEvent, isSelfFirst: true } },
-      { targetPlayerId: secondPlayerId, event: { ...baseEvent, isSelfFirst: false } }
-    ],
-    timer: {
-      battleId: battle.battle_id,
-      stage: "SECOND_PLAYER_TURN",
-      deadlineMs: secondDeadline,
-      phaseNumber: meta.phaseNumber
+  const outbound = [
+    {
+      targetPlayerId: pAId,
+      event: {
+        type: "phase_start",
+        ...basePayload,
+        selfLocked: autoLockA,
+        opponentLocked: autoLockB,
+        frontCount: frontA.frontCount
+      }
+    },
+    {
+      targetPlayerId: pBId,
+      event: {
+        type: "phase_start",
+        ...basePayload,
+        selfLocked: autoLockB,
+        opponentLocked: autoLockA,
+        frontCount: frontB.frontCount
+      }
+    },
+    {
+      targetPlayerId: pAId,
+      event: {
+        type: "stage_change",
+        ...basePayload,
+        selfLocked: autoLockA,
+        opponentLocked: autoLockB
+      }
+    },
+    {
+      targetPlayerId: pBId,
+      event: {
+        type: "stage_change",
+        ...basePayload,
+        selfLocked: autoLockB,
+        opponentLocked: autoLockA
+      }
     }
+  ];
+  return {
+    outbound,
+    nextTimer: {
+      battleId: battle.battle_id,
+      stage: "BATTLE_DECLARATION",
+      deadlineMs: battleDeclareDeadline,
+      phaseNumber: meta.phaseNumber
+    },
+    clearTimer: false
   };
 }
 function buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs = Date.now()) {
@@ -16829,10 +17751,11 @@ function buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs = Date.now()
     const oppSlots = meta.slots_by_player[oppId];
     const oppSummary = getAssignedRoleSummary(oppSlots);
     const slotStateByPlayer = buildSanitizedSlotStateMap(meta);
-    const activeDeadline = meta.turnStage === "FIRST_PLAYER_TURN" ? meta.firstDeadline : meta.turnStage === "SECOND_PLAYER_TURN" ? meta.secondDeadline : meta.turnStage === "CLASH_REVEAL" ? meta.clash_reveal_ends_at : meta.countdown_ends_at;
+    const activeDeadline = meta.turnStage === "ACTIVATION" || meta.turnStage === "FIRST_PLAYER_TURN" ? meta.activationDeadline ?? meta.firstDeadline : meta.turnStage === "BATTLE_DECLARATION" || meta.turnStage === "SECOND_PLAYER_TURN" ? meta.battleDeclareDeadline ?? meta.secondDeadline : meta.turnStage === "CLASH_REVEAL" ? meta.clash_reveal_ends_at : meta.countdown_ends_at;
     const oppDisconnected = Boolean(meta.disconnected_at[oppId]);
     const oppRetryAttempt = meta.reconnect_attempt?.[oppId] ?? 0;
     const isPaused = Boolean(meta.paused_by_player);
+    const revealOppPairing = battle.status === "FINISHED" || meta.turnStage === "CLASH_ANIM" || meta.turnStage === "FINISHED";
     return {
       type: "state_update",
       battleId: battle.battle_id,
@@ -16840,14 +17763,15 @@ function buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs = Date.now()
       phaseNumber: meta.phaseNumber,
       turn: myDuel.turn,
       turnStage: battle.status === "FINISHED" ? "FINISHED" : meta.turnStage,
+      simultaneous: true,
       firstPlayerId: meta.firstPlayerId,
       firstPlayerName: db.players[meta.firstPlayerId]?.username ?? "Commander",
       secondPlayerId: meta.secondPlayerId,
       firstLockedAt: meta.firstLockedAt,
-      firstDeadline: meta.firstDeadline,
-      secondDeadline: meta.secondDeadline,
-      activationDeadline: meta.firstDeadline ?? activeDeadline ?? null,
-      battleDeclareDeadline: meta.secondDeadline ?? activeDeadline ?? null,
+      firstDeadline: meta.activationDeadline ?? meta.firstDeadline,
+      secondDeadline: meta.battleDeclareDeadline ?? meta.secondDeadline,
+      activationDeadline: meta.activationDeadline ?? meta.firstDeadline ?? null,
+      battleDeclareDeadline: meta.battleDeclareDeadline ?? meta.secondDeadline ?? null,
       clashStartAt: meta.clashStartAt ?? null,
       clashRevealStartAt: meta.clash_reveal_start_at ?? null,
       clashRevealDeadline: meta.clash_reveal_ends_at,
@@ -16857,6 +17781,16 @@ function buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs = Date.now()
       opponentAssignedRoles: oppSummary.opponentAssignedRoles,
       opponentLocked: Boolean(meta.locked_by_player[oppId]),
       selfLocked: Boolean(meta.locked_by_player[playerId]),
+      selfActivationLocked: Boolean(meta.activationLockedByPlayer?.[playerId]),
+      opponentActivationLocked: Boolean(meta.activationLockedByPlayer?.[oppId]),
+      selfPairingLocked: Boolean(meta.pairingLockedByPlayer?.[playerId]),
+      opponentPairingLocked: Boolean(meta.pairingLockedByPlayer?.[oppId]),
+      selfPairing: meta.pairingByPlayer?.[playerId] ?? myDuel.playerPairing ?? "ALIGNED",
+      ...revealOppPairing ? { opponentPairing: meta.pairingByPlayer?.[oppId] ?? "ALIGNED" } : {},
+      selfMageTarget: meta.mageTargetByPlayer?.[playerId] ?? myDuel.playerMageTarget ?? "ALL",
+      selfFrontTargets: meta.frontTargetsByPlayer?.[playerId] ?? myDuel.playerFrontTargets ?? {},
+      roundPenaltyHpByPlayer: { ...meta.roundPenaltyHpByPlayer ?? {} },
+      balanceConfigSnapshot: meta.balanceConfigSnapshot,
       opponentDisconnected: oppDisconnected,
       paused: isPaused,
       pausedRemainingMs: meta.paused_remaining_ms ?? null,
@@ -16874,14 +17808,20 @@ function buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs = Date.now()
       updatedAt: battle.updated_at
     };
   }
+  const cfg = getBattleConfigSnapshot(battle);
   return {
     type: "state_update",
     battleId: battle.battle_id,
     phase: battle.status === "FINISHED" ? "DUEL_END" : battle.duel_state.phase,
     phaseNumber: battle.duel_state.turn,
     turn: battle.duel_state.turn,
-    turnStage: battle.status === "FINISHED" ? "FINISHED" : "FIRST_PLAYER_TURN",
-    countdownEndsAt: nowMs + WS_CONSTANTS.TURN_PLANNING_MS,
+    turnStage: battle.status === "FINISHED" ? "FINISHED" : "ACTIVATION",
+    simultaneous: false,
+    activationDeadline: nowMs + Math.max(5e3, (cfg.activationTimerSeconds ?? 20) * 1e3),
+    countdownEndsAt: nowMs + Math.max(5e3, (cfg.activationTimerSeconds ?? 20) * 1e3),
+    selfPairing: battle.duel_state.playerPairing ?? "ALIGNED",
+    selfMageTarget: battle.duel_state.playerMageTarget ?? "ALL",
+    balanceConfigSnapshot: cfg,
     opponentAssignedCount: 0,
     opponentAssignedRoles: [],
     opponentLocked: false,
@@ -16910,91 +17850,194 @@ function handleWsTurnTimeout(db, battleId, expectedStage, expectedPhase, nowMs =
       scheduleTurnTimer: started.timer
     };
   }
-  if (meta.phaseNumber !== expectedPhase || meta.turnStage !== expectedStage) {
+  const stageMatches = meta.turnStage === expectedStage || expectedStage === "FIRST_PLAYER_TURN" && meta.turnStage === "ACTIVATION" || expectedStage === "SECOND_PLAYER_TURN" && meta.turnStage === "BATTLE_DECLARATION";
+  if (meta.phaseNumber !== expectedPhase || !stageMatches) {
     return { ok: true, outbound: [] };
   }
-  if (expectedStage === "FIRST_PLAYER_TURN") {
-    const pid = meta.firstPlayerId;
-    const prevSlots = { ...meta.slots_by_player[pid] ?? {} };
-    const duel = meta.duels_by_player[pid];
-    const applied = applyRequestedFormationSlots(duel, prevSlots);
-    const autoFilled = autoAssignTimeoutFormation(
-      applied.nextState,
-      battle.seed,
-      `${battle.nonce}:auto1:${meta.phaseNumber}`
-    );
-    const nextSlots = {
-      WARRIOR: autoFilled.playerSlots.WARRIOR?.id ?? null,
-      SENTINEL: autoFilled.playerSlots.SENTINEL?.id ?? null,
-      MAGE: autoFilled.playerSlots.MAGE?.id ?? null
-    };
-    meta.duels_by_player[pid] = autoFilled;
-    meta.autoAssignedByPlayer[pid] = true;
-    const moveEvents = emitSlotDiffMoves(battle, meta, pid, prevSlots, nextSlots);
-    const lockRes = lockFirstPlayerAndStartSecond(db, battle, meta, pid, nextSlots, nowMs);
-    const oppId = getOpponentId(meta, pid);
-    const noticeEvent = {
-      type: "turn_timeout_autoassigned",
-      battleId,
-      phaseNumber: meta.phaseNumber,
-      playerId: pid,
-      role: "FIRST",
-      assignedCount: getAssignedRoleSummary(nextSlots).opponentAssignedCount,
-      serverNowMs: nowMs
-    };
+  const cfg = getBattleConfigSnapshot(battle, meta);
+  const mageSupportOnly = cfg.mageSupportOnly !== false;
+  const maxPenaltyCap = Math.max(0, cfg.maxPenaltyHpPerRound ?? 3);
+  const stagePenalty = Math.max(0, cfg.timeoutPenaltyHp ?? 3);
+  const exemptNoCards = cfg.exemptTimeoutPenaltyIfNoCards !== false;
+  if (meta.turnStage === "ACTIVATION" || meta.turnStage === "FIRST_PLAYER_TURN") {
+    const outbound = [];
+    for (const pid of [meta.player_a_id, meta.player_b_id]) {
+      if (meta.activationLockedByPlayer?.[pid]) continue;
+      const oppId = getOpponentId(meta, pid);
+      const prevSlots = { ...meta.slots_by_player[pid] ?? {} };
+      const duel = meta.duels_by_player[pid];
+      const applied = applyRequestedFormationSlots(duel, prevSlots);
+      const hadPlaceable = hasPlaceableHandCards(applied.nextState, mageSupportOnly);
+      if (hadPlaceable) {
+        const autoFilled = autoAssignTimeoutFormation(
+          applied.nextState,
+          battle.seed,
+          `${battle.nonce}:auto1:${pid}:${meta.phaseNumber}`
+        );
+        const nextSlots = {
+          WARRIOR: autoFilled.playerSlots.WARRIOR?.id ?? null,
+          SENTINEL: autoFilled.playerSlots.SENTINEL?.id ?? null,
+          MAGE: autoFilled.playerSlots.MAGE?.id ?? null
+        };
+        const moveEvents = emitSlotDiffMoves(battle, meta, pid, prevSlots, nextSlots);
+        meta.slots_by_player[pid] = nextSlots;
+        meta.autoAssignedByPlayer[pid] = true;
+        const usedPenalty = meta.roundPenaltyHpByPlayer?.[pid] ?? 0;
+        const penaltyAmt = Math.min(stagePenalty, Math.max(0, maxPenaltyCap - usedPenalty));
+        const nextHp = Math.max(0, autoFilled.playerHp - penaltyAmt);
+        meta.duels_by_player[pid] = {
+          ...autoFilled,
+          playerHp: nextHp,
+          playerRoundPenaltyHp: (meta.roundPenaltyHpByPlayer[pid] ?? 0) + penaltyAmt
+        };
+        meta.duels_by_player[oppId] = {
+          ...meta.duels_by_player[oppId],
+          opponentHp: nextHp,
+          opponentRoundPenaltyHp: (meta.roundPenaltyHpByPlayer[pid] ?? 0) + penaltyAmt
+        };
+        meta.roundPenaltyHpByPlayer[pid] = usedPenalty + penaltyAmt;
+        outbound.push(...moveEvents);
+        const autoEv = {
+          type: "turn_timeout_autoassigned",
+          battleId,
+          phaseNumber: meta.phaseNumber,
+          playerId: pid,
+          stage: "ACTIVATION",
+          assignedCount: getAssignedRoleSummary(nextSlots).opponentAssignedCount,
+          penaltyApplied: penaltyAmt,
+          serverNowMs: nowMs
+        };
+        outbound.push({ targetPlayerId: pid, event: autoEv }, { targetPlayerId: oppId, event: autoEv });
+        if (penaltyAmt > 0) {
+          const penEv = {
+            type: "penalty_applied",
+            battleId,
+            phaseNumber: meta.phaseNumber,
+            stage: "ACTIVATION",
+            victimId: pid,
+            amount: penaltyAmt,
+            reason: "Activation stage timeout",
+            publicNotice: "Opponent missed stage \u22123 HP",
+            selfNotice: `Stage timeout: \u2212${penaltyAmt} Player HP`,
+            hpAfter: nextHp,
+            serverNowMs: nowMs
+          };
+          outbound.push({ targetPlayerId: pid, event: penEv }, { targetPlayerId: oppId, event: penEv });
+        }
+      } else {
+        meta.duels_by_player[pid] = applied.nextState;
+        if (!exemptNoCards && stagePenalty > 0) {
+          const usedPenalty = meta.roundPenaltyHpByPlayer?.[pid] ?? 0;
+          const penaltyAmt = Math.min(stagePenalty, Math.max(0, maxPenaltyCap - usedPenalty));
+          if (penaltyAmt > 0) {
+            const nextHp = Math.max(0, applied.nextState.playerHp - penaltyAmt);
+            meta.duels_by_player[pid] = {
+              ...applied.nextState,
+              playerHp: nextHp,
+              playerRoundPenaltyHp: usedPenalty + penaltyAmt
+            };
+            meta.duels_by_player[oppId] = {
+              ...meta.duels_by_player[oppId],
+              opponentHp: nextHp,
+              opponentRoundPenaltyHp: usedPenalty + penaltyAmt
+            };
+            meta.roundPenaltyHpByPlayer[pid] = usedPenalty + penaltyAmt;
+            const penEv = {
+              type: "penalty_applied",
+              battleId,
+              phaseNumber: meta.phaseNumber,
+              stage: "ACTIVATION",
+              victimId: pid,
+              amount: penaltyAmt,
+              reason: "Activation stage timeout",
+              publicNotice: "Opponent missed stage \u22123 HP",
+              selfNotice: `Stage timeout: \u2212${penaltyAmt} Player HP`,
+              hpAfter: nextHp,
+              serverNowMs: nowMs
+            };
+            outbound.push({ targetPlayerId: pid, event: penEv }, { targetPlayerId: oppId, event: penEv });
+          }
+        }
+      }
+      meta.activationLockedByPlayer[pid] = true;
+      meta.locked_by_player[pid] = true;
+    }
+    if (meta.duels_by_player[meta.player_a_id].playerHp <= 0 || meta.duels_by_player[meta.player_b_id].playerHp <= 0) {
+      const endEvents = settlePenaltyHpZeroEnd(db, battle, meta, nowMs);
+      return {
+        ok: true,
+        battleId,
+        outbound: [...outbound, ...endEvents],
+        clearTurnTimerBattleId: battleId
+      };
+    }
+    const stage2 = transitionActivationToBattleDeclaration(db, battle, meta, nowMs);
     return {
       ok: true,
       battleId,
-      outbound: [
-        ...moveEvents,
-        { targetPlayerId: pid, event: noticeEvent },
-        { targetPlayerId: oppId, event: noticeEvent },
-        ...lockRes.outbound
-      ],
-      scheduleTurnTimer: lockRes.timer
+      outbound: [...outbound, ...stage2.outbound],
+      scheduleTurnTimer: stage2.nextTimer,
+      clearTurnTimerBattleId: stage2.clearTimer ? battleId : void 0
     };
   }
-  if (expectedStage === "SECOND_PLAYER_TURN") {
-    const pid = meta.secondPlayerId;
-    const prevSlots = { ...meta.slots_by_player[pid] ?? {} };
-    const duel = meta.duels_by_player[pid];
-    const applied = applyRequestedFormationSlots(duel, prevSlots);
-    const autoFilled = autoAssignTimeoutFormation(
-      applied.nextState,
-      battle.seed,
-      `${battle.nonce}:auto2:${meta.phaseNumber}`
-    );
-    const nextSlots = {
-      WARRIOR: autoFilled.playerSlots.WARRIOR?.id ?? null,
-      SENTINEL: autoFilled.playerSlots.SENTINEL?.id ?? null,
-      MAGE: autoFilled.playerSlots.MAGE?.id ?? null
-    };
-    meta.duels_by_player[pid] = autoFilled;
-    meta.slots_by_player[pid] = nextSlots;
-    meta.secondFormation = { ...nextSlots };
-    meta.locked_by_player[pid] = true;
-    meta.autoAssignedByPlayer[pid] = true;
-    const moveEvents = emitSlotDiffMoves(battle, meta, pid, prevSlots, nextSlots);
-    const oppId = getOpponentId(meta, pid);
-    const noticeEvent = {
-      type: "turn_timeout_autoassigned",
-      battleId,
-      phaseNumber: meta.phaseNumber,
-      playerId: pid,
-      role: "SECOND",
-      assignedCount: getAssignedRoleSummary(nextSlots).opponentAssignedCount,
-      serverNowMs: nowMs
-    };
+  if (meta.turnStage === "BATTLE_DECLARATION" || meta.turnStage === "SECOND_PLAYER_TURN") {
+    const outbound = [];
+    const defaultPairing = getDefaultPairing(cfg);
+    for (const pid of [meta.player_a_id, meta.player_b_id]) {
+      if (meta.pairingLockedByPlayer?.[pid]) continue;
+      const oppId = getOpponentId(meta, pid);
+      const duel = meta.duels_by_player[pid];
+      const front = getLivingFrontCount(duel);
+      meta.pairingByPlayer[pid] = meta.pairingByPlayer[pid] ?? defaultPairing;
+      if (front.frontCount > 0) {
+        const usedPenalty = meta.roundPenaltyHpByPlayer?.[pid] ?? 0;
+        const penaltyAmt = Math.min(stagePenalty, Math.max(0, maxPenaltyCap - usedPenalty));
+        if (penaltyAmt > 0) {
+          const nextHp = Math.max(0, duel.playerHp - penaltyAmt);
+          meta.duels_by_player[pid] = {
+            ...duel,
+            playerHp: nextHp,
+            playerRoundPenaltyHp: usedPenalty + penaltyAmt
+          };
+          meta.duels_by_player[oppId] = {
+            ...meta.duels_by_player[oppId],
+            opponentHp: nextHp,
+            opponentRoundPenaltyHp: usedPenalty + penaltyAmt
+          };
+          meta.roundPenaltyHpByPlayer[pid] = usedPenalty + penaltyAmt;
+          const penEv = {
+            type: "penalty_applied",
+            battleId,
+            phaseNumber: meta.phaseNumber,
+            stage: "BATTLE_DECLARATION",
+            victimId: pid,
+            amount: penaltyAmt,
+            reason: "Battle Declaration stage timeout",
+            publicNotice: "Opponent missed stage \u22123 HP",
+            selfNotice: `Stage timeout: \u2212${penaltyAmt} Player HP`,
+            hpAfter: nextHp,
+            serverNowMs: nowMs
+          };
+          outbound.push({ targetPlayerId: pid, event: penEv }, { targetPlayerId: oppId, event: penEv });
+        }
+      }
+      meta.pairingLockedByPlayer[pid] = true;
+      meta.locked_by_player[pid] = true;
+    }
+    if (meta.duels_by_player[meta.player_a_id].playerHp <= 0 || meta.duels_by_player[meta.player_b_id].playerHp <= 0) {
+      const endEvents = settlePenaltyHpZeroEnd(db, battle, meta, nowMs);
+      return {
+        ok: true,
+        battleId,
+        outbound: [...outbound, ...endEvents],
+        clearTurnTimerBattleId: battleId
+      };
+    }
     const resolved = resolveSharedPvpClash(db, battle, meta, nowMs);
     return {
       ok: true,
       battleId,
-      outbound: [
-        ...moveEvents,
-        { targetPlayerId: pid, event: noticeEvent },
-        { targetPlayerId: oppId, event: noticeEvent },
-        ...resolved.outbound
-      ],
+      outbound: [...outbound, ...resolved.outbound],
       scheduleTurnTimer: resolved.nextTimer,
       clearTurnTimerBattleId: resolved.clearTimer ? battleId : void 0
     };
@@ -17112,10 +18155,12 @@ function handleWsDisconnectForPlayer(db, playerId, nowMs = Date.now()) {
     const meta = getPvpMeta(battle);
     if (!meta || meta.player_a_id !== playerId && meta.player_b_id !== playerId) continue;
     const oppId = getOpponentId(meta, playerId);
-    if (!meta.paused_by_player && (meta.turnStage === "CLASH_REVEAL" || meta.turnStage === "FIRST_PLAYER_TURN" || meta.turnStage === "SECOND_PLAYER_TURN")) {
-      const currentDeadline = meta.turnStage === "CLASH_REVEAL" ? meta.clash_reveal_ends_at : meta.turnStage === "FIRST_PLAYER_TURN" ? meta.firstDeadline : meta.secondDeadline;
+    const cfg = getBattleConfigSnapshot(battle, meta);
+    if (cfg.pauseTimerOnReconnect !== false && !meta.paused_by_player && (meta.turnStage === "CLASH_REVEAL" || meta.turnStage === "ACTIVATION" || meta.turnStage === "BATTLE_DECLARATION" || meta.turnStage === "FIRST_PLAYER_TURN" || meta.turnStage === "SECOND_PLAYER_TURN")) {
+      const currentDeadline = meta.turnStage === "CLASH_REVEAL" ? meta.clash_reveal_ends_at : meta.turnStage === "ACTIVATION" || meta.turnStage === "FIRST_PLAYER_TURN" ? meta.activationDeadline ?? meta.firstDeadline : meta.battleDeclareDeadline ?? meta.secondDeadline;
+      const fallbackRemaining = meta.turnStage === "BATTLE_DECLARATION" || meta.turnStage === "SECOND_PLAYER_TURN" ? Math.max(4e3, (cfg.battleDeclareTimerSeconds ?? 10) * 1e3) : Math.max(5e3, (cfg.activationTimerSeconds ?? 20) * 1e3);
       meta.paused_stage = meta.turnStage;
-      meta.paused_remaining_ms = currentDeadline ? Math.max(1e3, currentDeadline - nowMs) : WS_CONSTANTS.TURN_PLANNING_MS;
+      meta.paused_remaining_ms = currentDeadline ? Math.max(1e3, currentDeadline - nowMs) : fallbackRemaining;
       meta.paused_by_player = playerId;
       clearTurnTimerBattleIds.push(battle.battle_id);
     }
@@ -17252,10 +18297,12 @@ function handleWsReconnectForPlayer(db, playerId, battleId, nowMs = Date.now()) 
           if (meta.paused_stage === "CLASH_REVEAL") {
             meta.clash_reveal_ends_at = resumedDeadline;
             meta.countdown_ends_at = resumedDeadline;
-          } else if (meta.paused_stage === "FIRST_PLAYER_TURN") {
+          } else if (meta.paused_stage === "ACTIVATION" || meta.paused_stage === "FIRST_PLAYER_TURN") {
+            meta.activationDeadline = resumedDeadline;
             meta.firstDeadline = resumedDeadline;
             meta.countdown_ends_at = resumedDeadline;
-          } else if (meta.paused_stage === "SECOND_PLAYER_TURN") {
+          } else if (meta.paused_stage === "BATTLE_DECLARATION" || meta.paused_stage === "SECOND_PLAYER_TURN") {
+            meta.battleDeclareDeadline = resumedDeadline;
             meta.secondDeadline = resumedDeadline;
             meta.countdown_ends_at = resumedDeadline;
           }
@@ -17640,11 +18687,12 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       playerLivingArt: Boolean(clientPlayer.livingCardArt),
       opponentLivingArt: false
     });
+    const cfgSnapshot = { ...DEFAULT_GAME_CONFIG, ...db.game_config ?? {} };
     const battleId2 = `btl-bot-${crypto7.randomBytes(8).toString("hex")}`;
     const seed = crypto7.randomBytes(16).toString("hex");
     const nonce = crypto7.randomBytes(8).toString("hex");
     const nowIso = new Date(nowMs).toISOString();
-    const countdownEndsAt = nowMs + WS_CONSTANTS.CLASH_REVEAL_MS;
+    const countdownEndsAt = nowMs + Math.max(5e3, (cfgSnapshot.activationTimerSeconds ?? 20) * 1e3);
     db.battles[battleId2] = {
       battle_id: battleId2,
       mode: "1v1",
@@ -17653,7 +18701,8 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       player_ids: [playerId],
       from_scenario: fromScenario,
       is_final_trial: false,
-      deploy_state: { countdownEndsAt },
+      balance_config_snapshot: cfgSnapshot,
+      deploy_state: { countdownEndsAt, activationDeadline: countdownEndsAt },
       resolved_state: null,
       duel_state: duel,
       outcome_hash: null,
@@ -17684,7 +18733,9 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
             seed,
             nonce,
             duel: sanitizeDuelForClient(duel),
+            balanceConfigSnapshot: cfgSnapshot,
             opponent: opponentInfo,
+            activationDeadline: countdownEndsAt,
             countdownEndsAt,
             serverNowMs: nowMs,
             isPvp: false,
@@ -17864,11 +18915,13 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       if (meta.turnStage === "CLASH_REVEAL" && meta.clash_reveal_ends_at && nowMs >= meta.clash_reveal_ends_at) {
         return handleWsTurnTimeout(db, battleId, "CLASH_REVEAL", meta.phaseNumber, nowMs);
       }
-      if (meta.turnStage === "FIRST_PLAYER_TURN" && meta.firstDeadline && nowMs >= meta.firstDeadline) {
-        return handleWsTurnTimeout(db, battleId, "FIRST_PLAYER_TURN", meta.phaseNumber, nowMs);
+      const actDeadline = meta.activationDeadline ?? meta.firstDeadline;
+      if ((meta.turnStage === "ACTIVATION" || meta.turnStage === "FIRST_PLAYER_TURN") && actDeadline && nowMs >= actDeadline) {
+        return handleWsTurnTimeout(db, battleId, "ACTIVATION", meta.phaseNumber, nowMs);
       }
-      if (meta.turnStage === "SECOND_PLAYER_TURN" && meta.secondDeadline && nowMs >= meta.secondDeadline) {
-        return handleWsTurnTimeout(db, battleId, "SECOND_PLAYER_TURN", meta.phaseNumber, nowMs);
+      const declDeadline = meta.battleDeclareDeadline ?? meta.secondDeadline;
+      if ((meta.turnStage === "BATTLE_DECLARATION" || meta.turnStage === "SECOND_PLAYER_TURN") && declDeadline && nowMs >= declDeadline) {
+        return handleWsTurnTimeout(db, battleId, "BATTLE_DECLARATION", meta.phaseNumber, nowMs);
       }
     }
     return {
@@ -17974,9 +19027,9 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       ]
     };
   }
-  if (action === "assign_slots" || action === "assign_slot" || action === "move_slot" || action === "swap_slot" || action === "remove_slot" || action === "declare_pairing") {
+  if (action === "assign_slots" || action === "assign_slot" || action === "move_slot" || action === "swap_slot" || action === "remove_slot" || action === "select_mage_target") {
     if (meta) {
-      const turnGate = assertTurnWindowForPlayer(meta, playerId);
+      const turnGate = assertTurnWindowForPlayer(meta, playerId, "ACTIVATION");
       if (!turnGate.ok) {
         return {
           ok: false,
@@ -17991,91 +19044,248 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       SENTINEL: activeDuel.playerSlots.SENTINEL?.id ?? null,
       MAGE: activeDuel.playerSlots.MAGE?.id ?? null
     };
+    if (action === "select_mage_target") {
+      const rawTarget = String(msg.mageTarget ?? msg.target ?? "ALL").trim().toUpperCase();
+      const target = rawTarget === "FRONT_LEFT" || rawTarget === "WARRIOR" || rawTarget === "LEFT" ? "FRONT_LEFT" : rawTarget === "FRONT_RIGHT" || rawTarget === "SENTINEL" || rawTarget === "RIGHT" ? "FRONT_RIGHT" : "ALL";
+      const nextDuel2 = selectMageTargetSlot(activeDuel, target);
+      if (meta) {
+        meta.mageTargetByPlayer[playerId] = target;
+        meta.duels_by_player[playerId] = nextDuel2;
+        setPvpMeta(battle, meta);
+      } else {
+        battle.duel_state = nextDuel2;
+      }
+      battle.updated_at = new Date(nowMs).toISOString();
+      return {
+        ok: true,
+        battleId,
+        outbound: [
+          { targetPlayerId: playerId, event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs) }
+        ]
+      };
+    }
+    let nextDuel = activeDuel;
     let mergedSlots = { ...prevSlots };
     if (action === "assign_slot") {
-      if (!isRoleSlot(msg.slot)) {
+      const normSlot = normalizePalaceSlot(msg.slot);
+      if (!normSlot) {
         return {
           ok: false,
-          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "INVALID_SLOT", message: "Valid slot is required." } }],
+          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "INVALID_SLOT", message: "Valid Palace slot (FRONT_LEFT, FRONT_RIGHT, or MAGE) is required." } }],
           error: { code: "INVALID_SLOT", message: "Invalid slot." }
         };
       }
-      mergedSlots[msg.slot] = typeof msg.cardId === "string" && msg.cardId.length > 0 ? msg.cardId : null;
+      const nextCardId = typeof msg.cardId === "string" && msg.cardId.trim().length > 0 ? msg.cardId.trim() : null;
+      mergedSlots[normSlot] = nextCardId;
+      const ownership = verifySlotsOwnership(db, playerId, activeDuel, mergedSlots);
+      if (!ownership.ok) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "ILLEGAL_CARD", message: ownership.error } }],
+          error: { code: "ILLEGAL_CARD", message: ownership.error }
+        };
+      }
+      if (nextCardId) {
+        const tried = tryAssignCardToRole(activeDuel, nextCardId, normSlot);
+        if (!tried.ok) {
+          db.anticheat_logs.push(
+            createAntiCheatLog({
+              player_id: playerId,
+              telegram_id: player.telegram_id,
+              ip: "ws",
+              device_fingerprint: "ws",
+              event_type: "ANTI_CHEAT_ILLEGAL_PALACE_SLOT",
+              severity: "MEDIUM",
+              details: `${normSlot} rejected ${nextCardId} in ${battleId}: ${tried.error ?? "illegal slot"}`
+            })
+          );
+          const code = tried.error === "Mage chamber: Support only" ? "ILLEGAL_SLOT" : "ILLEGAL_CARD";
+          return {
+            ok: false,
+            outbound: [{ targetPlayerId: playerId, event: { type: "error", code, message: tried.error ?? "Illegal placement." } }],
+            error: { code, message: tried.error ?? "Illegal placement." }
+          };
+        }
+        nextDuel = tried.state;
+        mergedSlots = {
+          WARRIOR: nextDuel.playerSlots.WARRIOR?.id ?? null,
+          SENTINEL: nextDuel.playerSlots.SENTINEL?.id ?? null,
+          MAGE: nextDuel.playerSlots.MAGE?.id ?? null
+        };
+      } else {
+        const applied = applyRequestedFormationSlots(activeDuel, mergedSlots);
+        nextDuel = applied.nextState;
+      }
     } else if (action === "move_slot" || action === "swap_slot") {
-      if (!isRoleSlot(msg.fromSlot) || !isRoleSlot(msg.toSlot) || msg.fromSlot === msg.toSlot) {
-        return {
-          ok: false,
-          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "INVALID_SLOT", message: "Valid fromSlot and toSlot are required." } }],
-          error: { code: "INVALID_SLOT", message: "Invalid move slots." }
+      const swapTargetRole = normalizePalaceSlot(msg.slot);
+      const handSwapId = typeof msg.handCardId === "string" && msg.handCardId.trim().length > 0 ? msg.handCardId.trim() : null;
+      if (action === "swap_slot" && swapTargetRole && handSwapId) {
+        const ownership = verifySlotsOwnership(db, playerId, activeDuel, { [swapTargetRole]: handSwapId });
+        if (!ownership.ok) {
+          return {
+            ok: false,
+            outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "ILLEGAL_CARD", message: ownership.error } }],
+            error: { code: "ILLEGAL_CARD", message: ownership.error }
+          };
+        }
+        const tried = tryAssignCardToRole(activeDuel, handSwapId, swapTargetRole);
+        if (!tried.ok) {
+          db.anticheat_logs.push(
+            createAntiCheatLog({
+              player_id: playerId,
+              telegram_id: player.telegram_id,
+              ip: "ws",
+              device_fingerprint: "ws",
+              event_type: "ANTI_CHEAT_ILLEGAL_PALACE_SLOT",
+              severity: "MEDIUM",
+              details: `swap_slot ${swapTargetRole} rejected ${handSwapId} in ${battleId}: ${tried.error ?? "illegal slot"}`
+            })
+          );
+          const code = tried.error === "Mage chamber: Support only" ? "ILLEGAL_SLOT" : "ILLEGAL_CARD";
+          return {
+            ok: false,
+            outbound: [{ targetPlayerId: playerId, event: { type: "error", code, message: tried.error ?? "Illegal swap." } }],
+            error: { code, message: tried.error ?? "Illegal swap." }
+          };
+        }
+        nextDuel = tried.state;
+        mergedSlots = {
+          WARRIOR: nextDuel.playerSlots.WARRIOR?.id ?? null,
+          SENTINEL: nextDuel.playerSlots.SENTINEL?.id ?? null,
+          MAGE: nextDuel.playerSlots.MAGE?.id ?? null
+        };
+      } else {
+        const fromSlot = normalizePalaceSlot(msg.fromSlot);
+        const toSlot = normalizePalaceSlot(msg.toSlot);
+        if (!fromSlot || !toSlot || fromSlot === toSlot) {
+          return {
+            ok: false,
+            outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "INVALID_SLOT", message: "Valid fromSlot and toSlot are required." } }],
+            error: { code: "INVALID_SLOT", message: "Invalid move slots." }
+          };
+        }
+        if (action === "move_slot" && !prevSlots[fromSlot]) {
+          return {
+            ok: false,
+            outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "EMPTY_SLOT", message: "No card in source slot to move." } }],
+            error: { code: "EMPTY_SLOT", message: "Empty source slot." }
+          };
+        }
+        const swapped = swapBoardSlots(activeDuel, fromSlot, toSlot);
+        if (!swapped.ok) {
+          db.anticheat_logs.push(
+            createAntiCheatLog({
+              player_id: playerId,
+              telegram_id: player.telegram_id,
+              ip: "ws",
+              device_fingerprint: "ws",
+              event_type: "ANTI_CHEAT_ILLEGAL_PALACE_SLOT",
+              severity: "MEDIUM",
+              details: `swap ${fromSlot}<->${toSlot} rejected in ${battleId}: ${swapped.error ?? "illegal"}`
+            })
+          );
+          const code = swapped.error === "Mage chamber: Support only" ? "ILLEGAL_SLOT" : "INVALID_SLOT";
+          return {
+            ok: false,
+            outbound: [{ targetPlayerId: playerId, event: { type: "error", code, message: swapped.error ?? "Illegal slot swap." } }],
+            error: { code, message: swapped.error ?? "Illegal slot swap." }
+          };
+        }
+        nextDuel = swapped.state;
+        mergedSlots = {
+          WARRIOR: nextDuel.playerSlots.WARRIOR?.id ?? null,
+          SENTINEL: nextDuel.playerSlots.SENTINEL?.id ?? null,
+          MAGE: nextDuel.playerSlots.MAGE?.id ?? null
         };
       }
-      const movingId = prevSlots[msg.fromSlot] ?? null;
-      if (!movingId && action === "move_slot") {
-        return {
-          ok: false,
-          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "EMPTY_SLOT", message: "No card in source slot to move." } }],
-          error: { code: "EMPTY_SLOT", message: "Empty source slot." }
-        };
-      }
-      const existingTarget = prevSlots[msg.toSlot] ?? null;
-      mergedSlots[msg.toSlot] = movingId;
-      mergedSlots[msg.fromSlot] = existingTarget;
     } else if (action === "remove_slot") {
-      if (!isRoleSlot(msg.slot)) {
+      const normSlot = normalizePalaceSlot(msg.slot);
+      if (!normSlot) {
         return {
           ok: false,
           outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "INVALID_SLOT", message: "Valid slot is required." } }],
           error: { code: "INVALID_SLOT", message: "Invalid slot." }
         };
       }
-      mergedSlots[msg.slot] = null;
-    } else if (action === "declare_pairing" && isRoleSlot(msg.slot)) {
-      mergedSlots[msg.slot] = typeof msg.cardId === "string" && msg.cardId.length > 0 ? msg.cardId : null;
+      mergedSlots[normSlot] = null;
+      const applied = applyRequestedFormationSlots(activeDuel, mergedSlots);
+      if (applied.error) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "ILLEGAL_SLOT", message: applied.error } }],
+          error: { code: "ILLEGAL_SLOT", message: applied.error }
+        };
+      }
+      nextDuel = applied.nextState;
     } else {
       const requestedSlots = sanitizeSlotsMap(msg.slots);
       mergedSlots = { ...prevSlots, ...requestedSlots };
-    }
-    const ownership = verifySlotsOwnership(db, playerId, activeDuel, mergedSlots);
-    if (!ownership.ok) {
-      return {
-        ok: false,
-        outbound: [
-          { targetPlayerId: playerId, event: { type: "error", code: "ILLEGAL_CARD", message: ownership.error } }
-        ],
-        error: { code: "ILLEGAL_CARD", message: ownership.error }
-      };
+      const ownership = verifySlotsOwnership(db, playerId, activeDuel, mergedSlots);
+      if (!ownership.ok) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "ILLEGAL_CARD", message: ownership.error } }],
+          error: { code: "ILLEGAL_CARD", message: ownership.error }
+        };
+      }
+      const applied = applyRequestedFormationSlots(activeDuel, mergedSlots);
+      if (applied.error) {
+        db.anticheat_logs.push(
+          createAntiCheatLog({
+            player_id: playerId,
+            telegram_id: player.telegram_id,
+            ip: "ws",
+            device_fingerprint: "ws",
+            event_type: "ANTI_CHEAT_ILLEGAL_PALACE_SLOT",
+            severity: "MEDIUM",
+            details: `assign_slots rejected in ${battleId}: ${applied.error}`
+          })
+        );
+        const code = applied.error === "Mage chamber: Support only" ? "ILLEGAL_SLOT" : "ILLEGAL_CARD";
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: "error", code, message: applied.error } }],
+          error: { code, message: applied.error }
+        };
+      }
+      nextDuel = applied.nextState;
     }
     if (meta) {
       meta.slots_by_player[playerId] = mergedSlots;
-      const applied2 = applyRequestedFormationSlots(activeDuel, mergedSlots);
-      meta.duels_by_player[playerId] = applied2.nextState;
+      meta.duels_by_player[playerId] = nextDuel;
       const moveEvents = emitSlotDiffMoves(battle, meta, playerId, prevSlots, mergedSlots);
       setPvpMeta(battle, meta);
       battle.updated_at = new Date(nowMs).toISOString();
       const oppId = getOpponentId(meta, playerId);
       const mySummary = getAssignedRoleSummary(mergedSlots);
+      const actDeadline = meta.activationDeadline ?? meta.firstDeadline;
       return {
         ok: true,
         battleId,
         outbound: [
           ...moveEvents,
           {
+            targetPlayerId: playerId,
+            event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs)
+          },
+          {
             targetPlayerId: oppId,
             event: {
               type: "state_update",
               battleId,
               phaseNumber: meta.phaseNumber,
-              phase: applied2.nextState.phase,
-              turn: applied2.nextState.turn,
+              phase: nextDuel.phase,
+              turn: nextDuel.turn,
               turnStage: meta.turnStage,
-              activationDeadline: meta.firstDeadline,
-              battleDeclareDeadline: meta.secondDeadline,
+              activationDeadline: actDeadline,
+              battleDeclareDeadline: meta.battleDeclareDeadline ?? meta.secondDeadline,
               clashStartAt: meta.clashStartAt ?? null,
-              countdownEndsAt: meta.turnStage === "FIRST_PLAYER_TURN" ? meta.firstDeadline : meta.secondDeadline,
+              countdownEndsAt: actDeadline,
               opponentAssignedCount: mySummary.opponentAssignedCount,
               opponentAssignedRoles: mySummary.opponentAssignedRoles,
               opponentSlotState: meta.slotStateByPlayer[playerId],
               opponentLocked: Boolean(meta.locked_by_player[playerId]),
+              opponentActivationLocked: Boolean(meta.activationLockedByPlayer?.[playerId]),
               serverNowMs: nowMs,
               updatedAt: battle.updated_at
             }
@@ -18083,8 +19293,7 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
         ]
       };
     }
-    const applied = applyRequestedFormationSlots(battle.duel_state, mergedSlots);
-    battle.duel_state = applied.nextState;
+    battle.duel_state = nextDuel;
     battle.updated_at = new Date(nowMs).toISOString();
     return {
       ok: true,
@@ -18097,9 +19306,118 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       ]
     };
   }
+  if (action === "declare_pairing") {
+    const rawPairing = String(msg.pairing ?? "ALIGNED").trim().toUpperCase();
+    const validPairings = /* @__PURE__ */ new Set(["ALIGNED", "SWAPPED", "SINGLE_LEFT", "SINGLE_RIGHT"]);
+    if (!validPairings.has(rawPairing)) {
+      return {
+        ok: false,
+        outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "INVALID_PAIRING", message: "Invalid Palace pairing declaration." } }],
+        error: { code: "INVALID_PAIRING", message: "Invalid pairing declaration." }
+      };
+    }
+    const pairing = rawPairing;
+    const normFrontTargets = {};
+    if (msg.frontTargets && typeof msg.frontTargets === "object") {
+      for (const [k, v] of Object.entries(msg.frontTargets)) {
+        const nk = normalizePalaceSlot(k);
+        const nv = normalizePalaceSlot(v);
+        if ((nk === "WARRIOR" || nk === "SENTINEL") && (nv === "WARRIOR" || nv === "SENTINEL")) {
+          normFrontTargets[nk] = nv;
+        }
+      }
+    }
+    if (meta) {
+      const turnGate = assertTurnWindowForPlayer(meta, playerId, "BATTLE_DECLARATION");
+      if (!turnGate.ok) {
+        return {
+          ok: false,
+          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: turnGate.code, message: turnGate.message } }],
+          error: { code: turnGate.code, message: turnGate.message }
+        };
+      }
+      const myDuel = meta.duels_by_player[playerId];
+      const updatedDuel = declarePlayerPairing(
+        {
+          ...myDuel,
+          ...Object.keys(normFrontTargets).length > 0 ? { playerFrontTargets: normFrontTargets } : {}
+        },
+        pairing
+      );
+      meta.pairingByPlayer[playerId] = pairing;
+      if (Object.keys(normFrontTargets).length > 0) {
+        meta.frontTargetsByPlayer[playerId] = normFrontTargets;
+      }
+      meta.duels_by_player[playerId] = updatedDuel;
+      if (msg.lock === true) {
+        meta.pairingLockedByPlayer[playerId] = true;
+        meta.locked_by_player[playerId] = true;
+        const bothLocked = Boolean(meta.pairingLockedByPlayer[meta.player_a_id]) && Boolean(meta.pairingLockedByPlayer[meta.player_b_id]);
+        if (bothLocked) {
+          const resolved = resolveSharedPvpClash(db, battle, meta, nowMs);
+          return {
+            ok: true,
+            battleId,
+            outbound: resolved.outbound,
+            scheduleTurnTimer: resolved.nextTimer,
+            clearTurnTimerBattleId: resolved.clearTimer ? battleId : void 0
+          };
+        }
+      }
+      setPvpMeta(battle, meta);
+      battle.updated_at = new Date(nowMs).toISOString();
+      const oppId = getOpponentId(meta, playerId);
+      const outbound = [
+        { targetPlayerId: playerId, event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs) }
+      ];
+      if (msg.lock === true) {
+        outbound.push(
+          {
+            targetPlayerId: playerId,
+            event: {
+              type: "pairing_locked",
+              battleId,
+              phaseNumber: meta.phaseNumber,
+              playerId,
+              selfPairingLocked: true,
+              opponentPairingLocked: Boolean(meta.pairingLockedByPlayer[oppId]),
+              serverNowMs: nowMs
+            }
+          },
+          {
+            targetPlayerId: oppId,
+            event: {
+              type: "pairing_locked",
+              battleId,
+              phaseNumber: meta.phaseNumber,
+              playerId,
+              selfPairingLocked: Boolean(meta.pairingLockedByPlayer[oppId]),
+              opponentPairingLocked: true,
+              publicNotice: "Opponent locked pairing",
+              serverNowMs: nowMs
+            }
+          }
+        );
+      }
+      return { ok: true, battleId, outbound };
+    }
+    battle.duel_state = declarePlayerPairing(
+      {
+        ...battle.duel_state,
+        ...Object.keys(normFrontTargets).length > 0 ? { playerFrontTargets: normFrontTargets } : {}
+      },
+      pairing
+    );
+    battle.updated_at = new Date(nowMs).toISOString();
+    return {
+      ok: true,
+      battleId,
+      outbound: [{ targetPlayerId: playerId, event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs) }]
+    };
+  }
   if (action === "select_skill") {
     if (meta) {
-      const turnGate = assertTurnWindowForPlayer(meta, playerId);
+      const turnGate = assertTurnWindowForPlayer(meta, playerId, "ACTIVATION");
       if (!turnGate.ok) {
         return {
           ok: false,
@@ -18117,7 +19435,7 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
         };
       }
       const seq = nextMoveSeq(meta, playerId);
-      const target = isRoleSlot(msg.target) ? msg.target : void 0;
+      const normTarget = normalizePalaceSlot(msg.target);
       const oppId = getOpponentId(meta, playerId);
       setPvpMeta(battle, meta);
       return {
@@ -18131,11 +19449,11 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
               battleId,
               playerId,
               action: "skill_select",
-              slot: target ?? null,
+              slot: normTarget ?? null,
               cardInstanceIdHidden: true,
               cardBackId: null,
               skillId: "hidden",
-              target: target ?? null,
+              target: normTarget ?? null,
               seq,
               occupiedCount: countOccupiedSlots(meta.slotStateByPlayer[playerId])
             }
@@ -18147,7 +19465,7 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
   }
   if (action === "phase2_swap" || action === "phase2_tribute" || action === "phase2_hold") {
     if (meta) {
-      const turnGate = assertTurnWindowForPlayer(meta, playerId);
+      const turnGate = assertTurnWindowForPlayer(meta, playerId, "ACTIVATION");
       if (!turnGate.ok) {
         return {
           ok: false,
@@ -18202,7 +19520,7 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
   }
   if (action === "use_skill" || action === "activate_skill") {
     if (meta) {
-      const turnGate = assertTurnWindowForPlayer(meta, playerId);
+      const turnGate = assertTurnWindowForPlayer(meta, playerId, "ACTIVATION");
       if (!turnGate.ok) {
         return {
           ok: false,
@@ -18221,12 +19539,14 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
         error: { code: "SKILL_INVALID", message: "Skill not equipped." }
       };
     }
+    const normPlayerSlot = normalizePalaceSlot(msg.playerSlotRole) ?? void 0;
+    const normEnemySlot = normalizePalaceSlot(msg.enemySlotRole) ?? void 0;
     const activeDuel = meta ? meta.duels_by_player[playerId] : battle.duel_state;
     const activated = activateSkillInDuel(activeDuel, {
       skill,
       friendlyCardIds: Array.isArray(msg.friendlyCardIds) ? msg.friendlyCardIds : void 0,
-      playerSlotRole: isRoleSlot(msg.playerSlotRole) ? msg.playerSlotRole : void 0,
-      enemySlotRole: isRoleSlot(msg.enemySlotRole) ? msg.enemySlotRole : void 0,
+      playerSlotRole: normPlayerSlot,
+      enemySlotRole: normEnemySlot,
       enemyCardId: typeof msg.enemyCardId === "string" ? msg.enemyCardId : void 0,
       nerfStat: msg.nerfStat,
       nowMs,
@@ -18251,9 +19571,9 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       }
       (meta.pendingSkills[playerId] ??= []).push({
         skillId,
-        target: msg.playerSlotRole ?? msg.enemySlotRole ?? void 0,
-        playerSlotRole: isRoleSlot(msg.playerSlotRole) ? msg.playerSlotRole : void 0,
-        enemySlotRole: isRoleSlot(msg.enemySlotRole) ? msg.enemySlotRole : void 0,
+        target: normPlayerSlot ?? normEnemySlot ?? void 0,
+        playerSlotRole: normPlayerSlot,
+        enemySlotRole: normEnemySlot,
         friendlyCardIds: Array.isArray(msg.friendlyCardIds) ? msg.friendlyCardIds : void 0,
         enemyCardId: typeof msg.enemyCardId === "string" ? msg.enemyCardId : void 0,
         nerfStat: msg.nerfStat,
@@ -18261,7 +19581,7 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       });
       const seq = nextMoveSeq(meta, playerId);
       const oppId = getOpponentId(meta, playerId);
-      const targetSlot = isRoleSlot(msg.playerSlotRole) ? msg.playerSlotRole : isRoleSlot(msg.enemySlotRole) ? msg.enemySlotRole : null;
+      const targetSlot = normPlayerSlot ?? normEnemySlot ?? null;
       outbound.push({
         targetPlayerId: oppId,
         event: {
@@ -18307,50 +19627,216 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       };
     }
     if (meta) {
-      const turnGate = assertTurnWindowForPlayer(meta, playerId);
-      if (!turnGate.ok) {
+      const isActivationStage = meta.turnStage === "ACTIVATION" || meta.turnStage === "FIRST_PLAYER_TURN";
+      const isBattleDeclStage = meta.turnStage === "BATTLE_DECLARATION" || meta.turnStage === "SECOND_PLAYER_TURN";
+      if (action === "end_phase_activation" && isBattleDeclStage) {
         return {
           ok: false,
-          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: turnGate.code, message: turnGate.message } }],
-          error: { code: turnGate.code, message: turnGate.message }
+          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "WRONG_STAGE", message: "Activation already ended \u2014 currently in Battle Declaration." } }],
+          error: { code: "WRONG_STAGE", message: "Wrong stage." }
         };
       }
-      const prevSlots = { ...meta.slots_by_player[playerId] ?? {} };
-      const requestedSlots2 = sanitizeSlotsMap(msg.slots);
-      const mergedSlots = {
-        ...prevSlots,
-        ...requestedSlots2
-      };
-      const activeDuel = meta.duels_by_player[playerId];
-      const ownership2 = verifySlotsOwnership(db, playerId, activeDuel, mergedSlots);
-      if (!ownership2.ok) {
+      if (action === "end_phase_battle" && isActivationStage) {
         return {
           ok: false,
-          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "ILLEGAL_CARD", message: ownership2.error } }],
-          error: { code: "ILLEGAL_CARD", message: ownership2.error }
+          outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "WRONG_STAGE", message: "Lock Activation first before locking Battle Declaration." } }],
+          error: { code: "WRONG_STAGE", message: "Wrong stage." }
         };
       }
-      const moveEvents = emitSlotDiffMoves(battle, meta, playerId, prevSlots, mergedSlots);
-      meta.slots_by_player[playerId] = mergedSlots;
-      meta.duels_by_player[playerId] = applyRequestedFormationSlots(activeDuel, mergedSlots).nextState;
-      if (turnGate.role === "FIRST") {
-        const lockRes = lockFirstPlayerAndStartSecond(db, battle, meta, playerId, mergedSlots, nowMs);
+      if (isActivationStage) {
+        if (meta.activationLockedByPlayer?.[playerId]) {
+          return {
+            ok: true,
+            battleId,
+            outbound: [{ targetPlayerId: playerId, event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs) }]
+          };
+        }
+        const turnGate = assertTurnWindowForPlayer(meta, playerId, "ACTIVATION");
+        if (!turnGate.ok) {
+          return {
+            ok: false,
+            outbound: [{ targetPlayerId: playerId, event: { type: "error", code: turnGate.code, message: turnGate.message } }],
+            error: { code: turnGate.code, message: turnGate.message }
+          };
+        }
+        const prevSlots = { ...meta.slots_by_player[playerId] ?? {} };
+        const requestedSlots2 = sanitizeSlotsMap(msg.slots);
+        const mergedSlots = {
+          ...prevSlots,
+          ...requestedSlots2
+        };
+        const activeDuel = meta.duels_by_player[playerId];
+        const ownership2 = verifySlotsOwnership(db, playerId, activeDuel, mergedSlots);
+        if (!ownership2.ok) {
+          return {
+            ok: false,
+            outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "ILLEGAL_CARD", message: ownership2.error } }],
+            error: { code: "ILLEGAL_CARD", message: ownership2.error }
+          };
+        }
+        const applied = applyRequestedFormationSlots(activeDuel, mergedSlots);
+        if (applied.error) {
+          const code = applied.error === "Mage chamber: Support only" ? "ILLEGAL_SLOT" : "ILLEGAL_CARD";
+          return {
+            ok: false,
+            outbound: [{ targetPlayerId: playerId, event: { type: "error", code, message: applied.error } }],
+            error: { code, message: applied.error }
+          };
+        }
+        const moveEvents = emitSlotDiffMoves(battle, meta, playerId, prevSlots, mergedSlots);
+        meta.slots_by_player[playerId] = mergedSlots;
+        let nextDuel = applied.nextState;
+        if (msg.mageTarget === "FRONT_LEFT" || msg.mageTarget === "FRONT_RIGHT" || msg.mageTarget === "ALL") {
+          meta.mageTargetByPlayer[playerId] = msg.mageTarget;
+          nextDuel = selectMageTargetSlot(nextDuel, msg.mageTarget);
+        }
+        meta.duels_by_player[playerId] = nextDuel;
+        meta.activationLockedByPlayer[playerId] = true;
+        meta.locked_by_player[playerId] = true;
+        const bothLocked = Boolean(meta.activationLockedByPlayer[meta.player_a_id]) && Boolean(meta.activationLockedByPlayer[meta.player_b_id]);
+        if (bothLocked) {
+          const stage2 = transitionActivationToBattleDeclaration(db, battle, meta, nowMs);
+          return {
+            ok: true,
+            battleId,
+            outbound: [...moveEvents, ...stage2.outbound],
+            scheduleTurnTimer: stage2.nextTimer,
+            clearTurnTimerBattleId: stage2.clearTimer ? battleId : void 0
+          };
+        }
+        setPvpMeta(battle, meta);
+        battle.updated_at = new Date(nowMs).toISOString();
+        const oppId = getOpponentId(meta, playerId);
         return {
           ok: true,
           battleId,
-          outbound: [...moveEvents, ...lockRes.outbound],
-          scheduleTurnTimer: lockRes.timer
+          outbound: [
+            ...moveEvents,
+            {
+              targetPlayerId: playerId,
+              event: {
+                type: "activation_locked",
+                battleId,
+                phaseNumber: meta.phaseNumber,
+                playerId,
+                selfActivationLocked: true,
+                opponentActivationLocked: Boolean(meta.activationLockedByPlayer[oppId]),
+                serverNowMs: nowMs
+              }
+            },
+            {
+              targetPlayerId: oppId,
+              event: {
+                type: "activation_locked",
+                battleId,
+                phaseNumber: meta.phaseNumber,
+                playerId,
+                selfActivationLocked: Boolean(meta.activationLockedByPlayer[oppId]),
+                opponentActivationLocked: true,
+                publicNotice: "Opponent locked Activation",
+                serverNowMs: nowMs
+              }
+            },
+            { targetPlayerId: playerId, event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs) },
+            { targetPlayerId: oppId, event: buildWsBattleSnapshotForPlayer(db, battle, oppId, nowMs) }
+          ]
         };
       }
-      meta.secondFormation = { ...mergedSlots };
-      meta.locked_by_player[playerId] = true;
-      const resolved = resolveSharedPvpClash(db, battle, meta, nowMs);
+      if (isBattleDeclStage) {
+        if (meta.pairingLockedByPlayer?.[playerId]) {
+          return {
+            ok: true,
+            battleId,
+            outbound: [{ targetPlayerId: playerId, event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs) }]
+          };
+        }
+        const turnGate = assertTurnWindowForPlayer(meta, playerId, "BATTLE_DECLARATION");
+        if (!turnGate.ok) {
+          return {
+            ok: false,
+            outbound: [{ targetPlayerId: playerId, event: { type: "error", code: turnGate.code, message: turnGate.message } }],
+            error: { code: turnGate.code, message: turnGate.message }
+          };
+        }
+        if (typeof msg.pairing === "string" && msg.pairing.trim()) {
+          const rawP = msg.pairing.trim().toUpperCase();
+          if (rawP === "ALIGNED" || rawP === "SWAPPED" || rawP === "SINGLE_LEFT" || rawP === "SINGLE_RIGHT") {
+            meta.pairingByPlayer[playerId] = rawP;
+            meta.duels_by_player[playerId] = declarePlayerPairing(meta.duels_by_player[playerId], rawP);
+          }
+        }
+        if (msg.frontTargets && typeof msg.frontTargets === "object") {
+          const normTargets2 = {};
+          for (const [k, v] of Object.entries(msg.frontTargets)) {
+            const nk = normalizePalaceSlot(k);
+            const nv = normalizePalaceSlot(v);
+            if ((nk === "WARRIOR" || nk === "SENTINEL") && (nv === "WARRIOR" || nv === "SENTINEL")) {
+              normTargets2[nk] = nv;
+            }
+          }
+          if (Object.keys(normTargets2).length > 0) {
+            meta.frontTargetsByPlayer[playerId] = normTargets2;
+            meta.duels_by_player[playerId] = {
+              ...meta.duels_by_player[playerId],
+              playerFrontTargets: normTargets2
+            };
+          }
+        }
+        meta.pairingLockedByPlayer[playerId] = true;
+        meta.locked_by_player[playerId] = true;
+        meta.secondFormation = { ...meta.slots_by_player[playerId] ?? {} };
+        const bothLocked = Boolean(meta.pairingLockedByPlayer[meta.player_a_id]) && Boolean(meta.pairingLockedByPlayer[meta.player_b_id]);
+        if (bothLocked) {
+          const resolved = resolveSharedPvpClash(db, battle, meta, nowMs);
+          return {
+            ok: true,
+            battleId,
+            outbound: resolved.outbound,
+            scheduleTurnTimer: resolved.nextTimer,
+            clearTurnTimerBattleId: resolved.clearTimer ? battleId : void 0
+          };
+        }
+        setPvpMeta(battle, meta);
+        battle.updated_at = new Date(nowMs).toISOString();
+        const oppId = getOpponentId(meta, playerId);
+        return {
+          ok: true,
+          battleId,
+          outbound: [
+            {
+              targetPlayerId: playerId,
+              event: {
+                type: "pairing_locked",
+                battleId,
+                phaseNumber: meta.phaseNumber,
+                playerId,
+                selfPairingLocked: true,
+                opponentPairingLocked: Boolean(meta.pairingLockedByPlayer[oppId]),
+                serverNowMs: nowMs
+              }
+            },
+            {
+              targetPlayerId: oppId,
+              event: {
+                type: "pairing_locked",
+                battleId,
+                phaseNumber: meta.phaseNumber,
+                playerId,
+                selfPairingLocked: Boolean(meta.pairingLockedByPlayer[oppId]),
+                opponentPairingLocked: true,
+                publicNotice: "Opponent locked pairing",
+                serverNowMs: nowMs
+              }
+            },
+            { targetPlayerId: playerId, event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs) },
+            { targetPlayerId: oppId, event: buildWsBattleSnapshotForPlayer(db, battle, oppId, nowMs) }
+          ]
+        };
+      }
       return {
-        ok: true,
-        battleId,
-        outbound: [...moveEvents, ...resolved.outbound],
-        scheduleTurnTimer: resolved.nextTimer,
-        clearTurnTimerBattleId: resolved.clearTimer ? battleId : void 0
+        ok: false,
+        outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "BATTLE_NOT_ACCEPTING_MOVES", message: "Battle stage is not currently open." } }],
+        error: { code: "BATTLE_NOT_ACCEPTING_MOVES", message: "Invalid battle stage." }
       };
     }
     const requestedSlots = sanitizeSlotsMap(msg.slots);
@@ -18362,6 +19848,18 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
         error: { code: "ILLEGAL_CARD", message: ownership.error }
       };
     }
+    const rawPairing = typeof msg.pairing === "string" ? msg.pairing.trim().toUpperCase() : void 0;
+    const pairing = rawPairing === "ALIGNED" || rawPairing === "SWAPPED" || rawPairing === "SINGLE_LEFT" || rawPairing === "SINGLE_RIGHT" ? rawPairing : void 0;
+    const normTargets = {};
+    if (msg.frontTargets && typeof msg.frontTargets === "object") {
+      for (const [k, v] of Object.entries(msg.frontTargets)) {
+        const nk = normalizePalaceSlot(k);
+        const nv = normalizePalaceSlot(v);
+        if ((nk === "WARRIOR" || nk === "SENTINEL") && (nv === "WARRIOR" || nv === "SENTINEL")) {
+          normTargets[nk] = nv;
+        }
+      }
+    }
     const clientPlayer = toClientPlayerState(db, playerId);
     const sim = simulateDeterministicTurn(
       { ...battle.duel_state, unlimitedTurns: true },
@@ -18369,6 +19867,9 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
         seed: battle.seed,
         nonce: battle.nonce,
         slots: requestedSlots,
+        pairing,
+        mageTarget: msg.mageTarget,
+        frontTargets: Object.keys(normTargets).length > 0 ? normTargets : void 0,
         allowAutoFill: Boolean(msg.timeoutAutoAssign),
         shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
         sovereignsEchoEquipped: hasSovereignsEchoEquipped(clientPlayer),
@@ -18376,10 +19877,11 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       }
     );
     if (sim.error) {
+      const code = sim.error === "Mage chamber: Support only" ? "ILLEGAL_SLOT" : "TURN_ERROR";
       return {
         ok: false,
-        outbound: [{ targetPlayerId: playerId, event: { type: "error", code: "TURN_ERROR", message: sim.error } }],
-        error: { code: "TURN_ERROR", message: sim.error }
+        outbound: [{ targetPlayerId: playerId, event: { type: "error", code, message: sim.error } }],
+        error: { code, message: sim.error }
       };
     }
     const nowIso = new Date(nowMs).toISOString();
@@ -18403,7 +19905,9 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
       rpDelta = settled.rpDelta;
       coresDelta = settled.coresDelta;
     }
-    const nextCountdown = ended ? nowMs : nowMs + WS_CONSTANTS.CLASH_ANIM_MS + WS_CONSTANTS.TURN_PLANNING_MS;
+    const cfg = getBattleConfigSnapshot(battle);
+    const actMs = Math.max(5e3, (cfg.activationTimerSeconds ?? 20) * 1e3);
+    const nextCountdown = ended ? nowMs : nowMs + WS_CONSTANTS.CLASH_ANIM_MS + actMs;
     const supplyUpdates = buildSupplyUpdatesForPlayers(db, [playerId]);
     const outbound = [
       {
@@ -18416,7 +19920,10 @@ function processWsAction(db, playerId, msg, nowMs = Date.now()) {
           clashStartAt: nowMs,
           clashedDuel: sim.clashedState,
           nextDuel: sanitizeDuelForClient(sim.finalState),
+          revealedPlayerPairing: sim.clashedState.playerPairing ?? "ALIGNED",
+          revealedOpponentPairing: sim.clashedState.opponentPairing ?? "ALIGNED",
           player: updatedPlayer,
+          activationDeadline: ended ? null : nextCountdown,
           countdownEndsAt: nextCountdown,
           rewardsBlocked: false,
           supplyUpdates,
@@ -18463,6 +19970,7 @@ export {
   ACTIVE_HAND_LIMIT,
   AI_RANK_PROFILES,
   DEFAULT_DYNAMIC_SKILLS,
+  DEFAULT_FEATURE_FLAGS,
   DEFAULT_GAME_CONFIG,
   DEFAULT_PACK_CONFIG,
   EFFECT_TEMPLATES,
@@ -18562,6 +20070,7 @@ export {
   createInitialPlayerInDb,
   createSeededRng,
   createSharedPvpBattleRecord,
+  declarePlayerPairing,
   doesCardMatchRole,
   emitGlobalLiveFeed,
   ensureStoreConfig,
@@ -18594,6 +20103,7 @@ export {
   isCardPackEligible,
   issueSessionToken,
   joinServerMatchmaking,
+  normalizePalaceSlot,
   packPrngUnit,
   persistBattleCardStates,
   pickRankMatchedBot,
@@ -18607,16 +20117,21 @@ export {
   sacrificeDeckCard,
   sanitizeDuelForClient,
   selectAiFormationWithProfile,
+  selectMageTargetSlot,
   selectStarterCardsFromRegistry,
   simulateDeterministicTurn,
+  swapBoardSlots,
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
   toggleDeckCardSlot,
+  tryAssignCardToRole,
   unequipPassiveSkill,
   unsealObsidianPack,
   upgradePassiveSkill,
   upsertPlayerLeaderboardEntry,
+  validateGameConfig,
   validatePackConfig,
+  validatePalaceSlotPlacement,
   validateTelegramInitData,
   verifyBattleCardOwnership,
   verifySessionToken,

@@ -460,6 +460,99 @@ export interface EndBattlePhaseResponse {
   rewardsBlocked?: boolean;
 }
 
+export async function swapServerBattleSlot(params: {
+  battleId: string;
+  fromSlot: RoleSlot | 'FRONT_LEFT' | 'FRONT_RIGHT';
+  toSlot: RoleSlot | 'FRONT_LEFT' | 'FRONT_RIGHT';
+}): Promise<{ battleId: string; duel: ColiseumDuelState }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetchLocalWithAuth('/api/battle/swap-slot', {
+      method: 'POST',
+      body: {
+        battleId: params.battleId,
+        fromSlot: params.fromSlot,
+        toSlot: params.toSlot,
+      },
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      battleId?: string;
+      duel?: ColiseumDuelState;
+      error?: string;
+    };
+    if (!res.ok || !json.duel) {
+      throw new Error(json?.error || `Slot swap failed (${res.status}).`);
+    }
+    return { battleId: json.battleId ?? params.battleId, duel: json.duel };
+  }
+  return apiRequest('/battle-engine', {
+    method: 'POST',
+    body: {
+      action: 'swap-slot',
+      battleId: params.battleId,
+      fromSlot: params.fromSlot,
+      toSlot: params.toSlot,
+    },
+  });
+}
+
+export async function declareServerPairing(params: {
+  battleId: string;
+  pairing: 'ALIGNED' | 'SWAPPED' | 'SINGLE_LEFT' | 'SINGLE_RIGHT';
+  frontTargets?: Partial<Record<'WARRIOR' | 'SENTINEL', 'WARRIOR' | 'SENTINEL'>>;
+  lock?: boolean;
+}): Promise<{ battleId: string; duel: ColiseumDuelState }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetchLocalWithAuth('/api/battle/declare-pairing', {
+      method: 'POST',
+      body: params,
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      battleId?: string;
+      duel?: ColiseumDuelState;
+      error?: string;
+    };
+    if (!res.ok || !json.duel) {
+      throw new Error(json?.error || `Pairing declaration failed (${res.status}).`);
+    }
+    return { battleId: json.battleId ?? params.battleId, duel: json.duel };
+  }
+  return apiRequest('/battle-engine', {
+    method: 'POST',
+    body: {
+      action: 'declare-pairing',
+      ...params,
+    },
+  });
+}
+
+export async function selectServerMageTarget(params: {
+  battleId: string;
+  mageTarget: 'FRONT_LEFT' | 'FRONT_RIGHT' | 'ALL';
+}): Promise<{ battleId: string; duel: ColiseumDuelState }> {
+  if (!isAwsBackendConfigured() && typeof window !== 'undefined' && typeof fetch === 'function') {
+    const res = await fetchLocalWithAuth('/api/battle/select-mage-target', {
+      method: 'POST',
+      body: params,
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      battleId?: string;
+      duel?: ColiseumDuelState;
+      error?: string;
+    };
+    if (!res.ok || !json.duel) {
+      throw new Error(json?.error || `Mage target selection failed (${res.status}).`);
+    }
+    return { battleId: json.battleId ?? params.battleId, duel: json.duel };
+  }
+  return apiRequest('/battle-engine', {
+    method: 'POST',
+    body: {
+      action: 'select-mage-target',
+      ...params,
+    },
+  });
+}
+
 export async function endServerBattlePhase(params: {
   battleId: string;
   turn: number;
@@ -469,6 +562,11 @@ export async function endServerBattlePhase(params: {
   seed: string;
   nonce: string;
   timeoutAutoAssign?: boolean;
+  pairing?: 'ALIGNED' | 'SWAPPED' | 'SINGLE_LEFT' | 'SINGLE_RIGHT';
+  frontTargets?: Partial<Record<'WARRIOR' | 'SENTINEL', 'WARRIOR' | 'SENTINEL'>>;
+  mageTarget?: 'FRONT_LEFT' | 'FRONT_RIGHT' | 'ALL';
+  activationTimedOut?: boolean;
+  battleDeclareTimedOut?: boolean;
 }): Promise<EndBattlePhaseResponse> {
   const clientChecksum = params.timeoutAutoAssign
     ? undefined
@@ -489,6 +587,11 @@ export async function endServerBattlePhase(params: {
         battleId: params.battleId,
         slots: params.slots,
         timeoutAutoAssign: Boolean(params.timeoutAutoAssign),
+        pairing: params.pairing,
+        frontTargets: params.frontTargets,
+        mageTarget: params.mageTarget,
+        activationTimedOut: Boolean(params.activationTimedOut),
+        battleDeclareTimedOut: Boolean(params.battleDeclareTimedOut),
         clientChecksum,
       },
     });
@@ -508,6 +611,11 @@ export async function endServerBattlePhase(params: {
       battleId: params.battleId,
       slots: params.slots,
       timeoutAutoAssign: Boolean(params.timeoutAutoAssign),
+      pairing: params.pairing,
+      frontTargets: params.frontTargets,
+      mageTarget: params.mageTarget,
+      activationTimedOut: Boolean(params.activationTimedOut),
+      battleDeclareTimedOut: Boolean(params.battleDeclareTimedOut),
       clientChecksum,
     },
   });

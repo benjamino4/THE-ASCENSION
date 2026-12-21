@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  DEFAULT_GAME_CONFIG,
   INITIAL_DECK,
   ROLE_SLOTS,
   activateSkillInDuel,
@@ -20,6 +21,7 @@ import {
   createAntiCheatLog,
   createBattleStateFromPlayer,
   createInitialPlayerInDb,
+  declarePlayerPairing,
   equipPassiveSkill,
   extractAndEquipShadow,
   getActiveScenarioForPlayer,
@@ -32,6 +34,7 @@ import {
   hasSovereignsEchoEquipped,
   hydrateDbDefaults,
   joinServerMatchmaking,
+  normalizePalaceSlot,
   persistBattleCardStates,
   pickRankMatchedBot,
   pollServerMatchmaking,
@@ -41,10 +44,13 @@ import {
   runAnomalyScan,
   sacrificeDeckCard,
   sanitizeDuelForClient,
+  selectMageTargetSlot,
   simulateDeterministicTurn,
+  swapBoardSlots,
   syncPlayerFromClientDeckMutation,
   toClientPlayerState,
   toggleDeckCardSlot,
+  tryAssignCardToRole,
   unequipPassiveSkill,
   upgradePassiveSkill,
   upsertPlayerLeaderboardEntry,
@@ -511,6 +517,7 @@ export function createBattleEngineHandler(store = createLambdaStore(), wsRepo = 
           player_ids: [playerId],
           from_scenario: fromScenario,
           is_final_trial: isFinalTrial,
+          balance_config_snapshot: { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) },
           deploy_state: null,
           resolved_state: null,
           duel_state: duel,
@@ -532,10 +539,15 @@ export function createBattleEngineHandler(store = createLambdaStore(), wsRepo = 
       if (typeof battleId !== 'string' || !slots || typeof slots !== 'object') {
         return jsonResponse(400, { error: 'battleId and slots object are required.' });
       }
+      const normSlots = {};
+      for (const [k, v] of Object.entries(slots)) {
+        const role = normalizePalaceSlot(k);
+        if (role) normSlots[role] = typeof v === 'string' && v.trim() ? v.trim() : null;
+      }
       const res = await store.runTransaction((db) => {
         const battle = db.battles[battleId];
         if (!battle || !battle.player_ids.includes(playerId)) return { status: 404, error: 'Battle not found.' };
-        const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, slots);
+        const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, normSlots);
         if (!ownCheck.ok) {
           db.anticheat_logs.push(
             createAntiCheatLog({
@@ -550,12 +562,99 @@ export function createBattleEngineHandler(store = createLambdaStore(), wsRepo = 
           );
           return { status: 400, error: ownCheck.error };
         }
-        const applied = applyRequestedFormationSlots(battle.duel_state, slots);
+        const applied = applyRequestedFormationSlots(battle.duel_state, normSlots);
         if (applied.error) return { status: 400, error: applied.error };
-        battle.deploy_state = slots;
+        battle.deploy_state = normSlots;
         battle.duel_state = applied.nextState;
         battle.updated_at = new Date().toISOString();
         return { status: 200, battleId, duel: sanitizeDuelForClient(applied.nextState) };
+      });
+      return jsonResponse(res.status, res.error ? { error: res.error } : res);
+    }
+
+    if (action === 'swap-slot') {
+      const { battleId, fromSlot, toSlot, slot, handCardId } = body;
+      if (typeof battleId !== 'string') return jsonResponse(400, { error: 'battleId is required.' });
+      const res = await store.runTransaction((db) => {
+        const battle = db.battles[battleId];
+        if (!battle || !battle.player_ids.includes(playerId)) return { status: 404, error: 'Battle not found.' };
+        if (battle.status === 'FINISHED' || battle.duel_state.phase !== 'PLANNING') {
+          return { status: 409, error: 'Cannot swap slots outside Activation phase.' };
+        }
+        if (slot && typeof handCardId === 'string' && handCardId.trim()) {
+          const normSlot = normalizePalaceSlot(String(slot));
+          if (!normSlot) return { status: 400, error: 'Invalid Palace slot.' };
+          const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, { [normSlot]: handCardId.trim() });
+          if (!ownCheck.ok) return { status: 400, error: ownCheck.error };
+          const tried = tryAssignCardToRole(battle.duel_state, handCardId.trim(), normSlot);
+          if (!tried.ok) return { status: 400, error: tried.error ?? 'Illegal slot swap.' };
+          battle.duel_state = tried.state;
+        } else {
+          const normA = normalizePalaceSlot(String(fromSlot ?? ''));
+          const normB = normalizePalaceSlot(String(toSlot ?? ''));
+          if (!normA || !normB) return { status: 400, error: 'Valid fromSlot and toSlot are required.' };
+          const swapped = swapBoardSlots(battle.duel_state, normA, normB);
+          if (!swapped.ok) return { status: 400, error: swapped.error ?? 'Illegal slot swap.' };
+          battle.duel_state = swapped.state;
+        }
+        battle.deploy_state = {
+          WARRIOR: battle.duel_state.playerSlots.WARRIOR?.id ?? null,
+          SENTINEL: battle.duel_state.playerSlots.SENTINEL?.id ?? null,
+          MAGE: battle.duel_state.playerSlots.MAGE?.id ?? null,
+        };
+        battle.updated_at = new Date().toISOString();
+        return { status: 200, battleId, duel: sanitizeDuelForClient(battle.duel_state) };
+      });
+      return jsonResponse(res.status, res.error ? { error: res.error } : res);
+    }
+
+    if (action === 'declare-pairing') {
+      const { battleId, pairing, frontTargets } = body;
+      if (typeof battleId !== 'string') return jsonResponse(400, { error: 'battleId is required.' });
+      const rawP = String(pairing ?? 'ALIGNED').trim().toUpperCase();
+      if (rawP !== 'ALIGNED' && rawP !== 'SWAPPED' && rawP !== 'SINGLE_LEFT' && rawP !== 'SINGLE_RIGHT') {
+        return jsonResponse(400, { error: 'Invalid pairing declaration.' });
+      }
+      const res = await store.runTransaction((db) => {
+        const battle = db.battles[battleId];
+        if (!battle || !battle.player_ids.includes(playerId)) return { status: 404, error: 'Battle not found.' };
+        const normTargets = {};
+        if (frontTargets && typeof frontTargets === 'object') {
+          for (const [k, v] of Object.entries(frontTargets)) {
+            const nk = normalizePalaceSlot(k);
+            const nv = normalizePalaceSlot(String(v ?? ''));
+            if ((nk === 'WARRIOR' || nk === 'SENTINEL') && (nv === 'WARRIOR' || nv === 'SENTINEL')) normTargets[nk] = nv;
+          }
+        }
+        battle.duel_state = declarePlayerPairing(
+          {
+            ...battle.duel_state,
+            ...(Object.keys(normTargets).length > 0 ? { playerFrontTargets: normTargets } : {}),
+          },
+          rawP,
+        );
+        battle.updated_at = new Date().toISOString();
+        return { status: 200, battleId, duel: sanitizeDuelForClient(battle.duel_state) };
+      });
+      return jsonResponse(res.status, res.error ? { error: res.error } : res);
+    }
+
+    if (action === 'select-mage-target') {
+      const { battleId, target } = body;
+      if (typeof battleId !== 'string') return jsonResponse(400, { error: 'battleId is required.' });
+      const rawT = String(target ?? 'ALL').trim().toUpperCase();
+      const normTarget =
+        rawT === 'FRONT_LEFT' || rawT === 'WARRIOR' || rawT === 'LEFT'
+          ? 'FRONT_LEFT'
+          : rawT === 'FRONT_RIGHT' || rawT === 'SENTINEL' || rawT === 'RIGHT'
+            ? 'FRONT_RIGHT'
+            : 'ALL';
+      const res = await store.runTransaction((db) => {
+        const battle = db.battles[battleId];
+        if (!battle || !battle.player_ids.includes(playerId)) return { status: 404, error: 'Battle not found.' };
+        battle.duel_state = selectMageTargetSlot(battle.duel_state, normTarget);
+        battle.updated_at = new Date().toISOString();
+        return { status: 200, battleId, duel: sanitizeDuelForClient(battle.duel_state) };
       });
       return jsonResponse(res.status, res.error ? { error: res.error } : res);
     }
@@ -609,10 +708,37 @@ export function createBattleEngineHandler(store = createLambdaStore(), wsRepo = 
     }
 
     if (action === 'end-phase') {
-      const { battleId, slots, timeoutAutoAssign, clientChecksum } = body;
+      const { battleId, slots, pairing, mageTarget, frontTargets, timeoutAutoAssign, clientChecksum } = body;
       if (typeof battleId !== 'string') {
         return jsonResponse(400, { error: 'battleId is required.' });
       }
+      const normSlots = slots && typeof slots === 'object'
+        ? (() => {
+            const out = {};
+            for (const [k, v] of Object.entries(slots)) {
+              const role = normalizePalaceSlot(k);
+              if (role) out[role] = typeof v === 'string' && v.trim() ? v.trim() : null;
+            }
+            return out;
+          })()
+        : undefined;
+      const rawP = typeof pairing === 'string' ? pairing.trim().toUpperCase() : undefined;
+      const cleanPairing =
+        rawP === 'ALIGNED' || rawP === 'SWAPPED' || rawP === 'SINGLE_LEFT' || rawP === 'SINGLE_RIGHT' ? rawP : undefined;
+      const rawMT = typeof mageTarget === 'string' ? mageTarget.trim().toUpperCase() : undefined;
+      const cleanMageTarget =
+        rawMT === 'FRONT_LEFT' || rawMT === 'FRONT_RIGHT' || rawMT === 'ALL' ? rawMT : undefined;
+      const cleanFrontTargets = {};
+      if (frontTargets && typeof frontTargets === 'object') {
+        for (const [k, v] of Object.entries(frontTargets)) {
+          const nk = normalizePalaceSlot(k);
+          const nv = normalizePalaceSlot(String(v ?? ''));
+          if ((nk === 'WARRIOR' || nk === 'SENTINEL') && (nv === 'WARRIOR' || nv === 'SENTINEL')) {
+            cleanFrontTargets[nk] = nv;
+          }
+        }
+      }
+
       const res = await store.runTransaction((db) => {
         const player = db.players[playerId];
         const battle = db.battles[battleId];
@@ -622,7 +748,7 @@ export function createBattleEngineHandler(store = createLambdaStore(), wsRepo = 
         if (battle.status === 'FINISHED' || battle.duel_state.phase !== 'PLANNING') {
           return { status: 409, error: 'Battle phase is already locked or finished.' };
         }
-        const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, slots);
+        const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, normSlots);
         if (!ownCheck.ok) {
           db.anticheat_logs.push(
             createAntiCheatLog({
@@ -638,7 +764,7 @@ export function createBattleEngineHandler(store = createLambdaStore(), wsRepo = 
           return { status: 400, error: ownCheck.error };
         }
         if (typeof clientChecksum === 'string' && clientChecksum.length > 0 && !timeoutAutoAssign) {
-          const slotsForCheck = slots ?? {
+          const slotsForCheck = normSlots ?? {
             WARRIOR: battle.duel_state.playerSlots.WARRIOR?.id ?? null,
             SENTINEL: battle.duel_state.playerSlots.SENTINEL?.id ?? null,
             MAGE: battle.duel_state.playerSlots.MAGE?.id ?? null,
@@ -676,7 +802,10 @@ export function createBattleEngineHandler(store = createLambdaStore(), wsRepo = 
         const sim = simulateDeterministicTurn(battle.duel_state, {
           seed: battle.seed,
           nonce: battle.nonce,
-          slots,
+          slots: normSlots,
+          pairing: cleanPairing,
+          mageTarget: cleanMageTarget,
+          frontTargets: Object.keys(cleanFrontTargets).length > 0 ? cleanFrontTargets : undefined,
           allowAutoFill: Boolean(timeoutAutoAssign),
           shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
           sovereignsEchoEquipped: hasSovereignsEchoEquipped(clientPlayer),

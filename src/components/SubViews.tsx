@@ -678,7 +678,12 @@ const DeckScreenView: React.FC<{
               const slotRole = slottedCard ? ROLE_BODY_THEME[getCardRole(slottedCard.special)] : null;
               const isCoreSlot = slotIdx < 3;
               const isPerfectFit = isCoreSlot && coreMatchFlags[slotIdx];
-              const coreLabel = slotIdx === 0 ? 'WAR' : slotIdx === 1 ? 'SEN' : slotIdx === 2 ? 'MAG' : 'FLX';
+              const coreLabel = slotIdx === 0 ? 'FRT-L' : slotIdx === 1 ? 'FRT-R' : slotIdx === 2 ? 'MAGE' : 'FLX';
+              const mageInvalid =
+                slotIdx === 2 &&
+                Boolean(slottedCard) &&
+                getCardRole(slottedCard!.special) !== 'CHANNEL' &&
+                slottedCard!.rarity !== 'SHADOW';
               const isActiveCardInSlot = slottedCard?.id === activeCard.id;
               const isPreferredTarget = preferredSlot === slotIdx && !slottedCard;
               const isPulsing = pulsedSlot?.idx === slotIdx;
@@ -769,11 +774,11 @@ const DeckScreenView: React.FC<{
                   {slottedCard ? (
                     <>
                       <div className="relative z-10 w-full flex items-center justify-between px-0.5 leading-none">
-                        <span className={`text-[6.8px] font-black uppercase ${isPerfectFit ? 'text-[#FFD479]' : 'text-[#FFF6E9]/85'}`}>
+                        <span className={`text-[6.6px] font-black uppercase ${mageInvalid ? 'text-[#FF8FA3]' : isPerfectFit ? 'text-[#FFD479]' : 'text-[#FFF6E9]/85'}`}>
                           S{slotIdx + 1}·{coreLabel}
                         </span>
                         <span className="text-[9px] font-black text-[#FFF6E9] tabular-nums">
-                          {slottedCard.atk}
+                          {mageInvalid ? 'SUP!' : slottedCard.atk}
                         </span>
                       </div>
                       {isCoreSlot ? (
@@ -811,8 +816,8 @@ const DeckScreenView: React.FC<{
                           <span className="relative z-10 text-xs font-black text-[#E9D5FF]/75 leading-none">+</span>
                         </div>
                       )}
-                      <span className="relative z-10 text-[6.5px] font-bold text-[#B8A9C9]/65 uppercase leading-none">
-                        {isCoreSlot ? (slotIdx === 0 ? 'Warrior' : slotIdx === 1 ? 'Sentinel' : 'Mage') : 'Flex'}
+                      <span className="relative z-10 text-[6.2px] font-bold text-[#B8A9C9]/65 uppercase leading-none">
+                        {isCoreSlot ? (slotIdx === 0 ? 'Front-L' : slotIdx === 1 ? 'Front-R' : 'Support') : 'Flex'}
                       </span>
                     </>
                   )}

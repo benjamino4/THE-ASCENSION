@@ -262,7 +262,7 @@ function createWsClientHelper(url: string) {
   };
 }
 
-test('Real-time WebSocket sequential turn model: clash_reveal_start -> phase_start -> live face-down opponent_move (place/move/remove) -> NOT_YOUR_TURN enforcement -> first_player_locked -> instant clash_resolved + Phase 2 -> disconnect grace & reconnect snapshot', async () => {
+test('Real-time WebSocket 3-stage Palace protocol: clash_reveal_start -> ACTIVATION (20s) -> live face-down opponent_move (place/move/remove) -> Mage Support-only check -> BATTLE_DECLARATION (10s) -> clash_resolved + Round 2 -> disconnect grace & reconnect snapshot', async () => {
   const store = new ServerStore(null);
   const { pA, pB, tokA, tokB } = await store.runTransaction((db) => {
     hydrateDbDefaults(db);
@@ -328,7 +328,7 @@ test('Real-time WebSocket sequential turn model: clash_reveal_start -> phase_sta
     assert.equal(rA.countdownEndsAt, rB.countdownEndsAt);
     const battleId = String(mA.battleId);
 
-    // Both enter Arena -> server transitions CLASH_REVEAL -> phase_start with random firstPlayerId
+    // Both enter Arena -> server transitions CLASH_REVEAL -> phase_start (Stage 1: ACTIVATION)
     clientA.send({ action: 'sendAction', type: 'join_battle', battleId, enterArena: true });
     clientB.send({ action: 'sendAction', type: 'join_battle', battleId, enterArena: true });
 
@@ -337,71 +337,84 @@ test('Real-time WebSocket sequential turn model: clash_reveal_start -> phase_sta
       clientB.waitFor((m) => m.type === 'phase_start'),
     ]);
     assert.equal(psA.phaseNumber, 1);
-    assert.equal(psA.firstPlayerId, psB.firstPlayerId);
-    assert.equal(psA.firstDeadline, psB.firstDeadline);
+    assert.equal(psA.turnStage, 'ACTIVATION');
+    assert.equal(psA.simultaneous, true);
+    assert.equal(psA.activationDeadline, psB.activationDeadline);
 
-    const aIsFirst = psA.firstPlayerId === pA.player_id;
-    const first = aIsFirst ? clientA : clientB;
-    const second = aIsFirst ? clientB : clientA;
-    const firstDuel = (aIsFirst ? mA.duel : mB.duel) as { playerHand: Array<{ id: string }> };
-    const secondDuel = (aIsFirst ? mB.duel : mA.duel) as { playerHand: Array<{ id: string }> };
-    const firstCard = firstDuel.playerHand[0]!.id;
-    const secondCard = secondDuel.playerHand[0]!.id;
+    const duelA = mA.duel as { playerHand: Array<{ id: string; special: string }> };
+    const duelB = mB.duel as { playerHand: Array<{ id: string; special: string }> };
+    const frontCardA = duelA.playerHand.find((c) => c.special === 'Double Attack' || c.special === 'Pierce' || c.special === 'Shield') ?? duelA.playerHand[0]!;
+    const frontCardB = duelB.playerHand.find((c) => c.special === 'Double Attack' || c.special === 'Pierce' || c.special === 'Shield') ?? duelB.playerHand[0]!;
 
-    // Second player attempting to act during first player's turn -> NOT_YOUR_TURN
-    second.send({ action: 'sendAction', type: 'assign_slots', battleId, slots: { WARRIOR: secondCard } });
-    const turnErr = await second.waitFor((m) => m.type === 'error');
-    assert.equal(turnErr.code, 'NOT_YOUR_TURN');
+    // Non-Support card into MAGE chamber -> server rejects with ILLEGAL_SLOT ("Mage chamber: Support only")
+    clientA.send({ action: 'sendAction', type: 'assign_slot', battleId, slot: 'MAGE', cardId: frontCardA.id });
+    const mageErr = await clientA.waitFor((m) => m.type === 'error');
+    assert.equal(mageErr.code, 'ILLEGAL_SLOT');
+    assert.equal(mageErr.message, 'Mage chamber: Support only');
 
-    // First player submitting illegal card -> ILLEGAL_CARD
-    first.send({ action: 'sendAction', type: 'assign_slots', battleId, slots: { WARRIOR: 'fake-phantom-card-id' } });
-    const illegalErr = await first.waitFor((m) => m.type === 'error');
+    // Fake/unowned card -> ILLEGAL_CARD
+    clientA.send({ action: 'sendAction', type: 'assign_slots', battleId, slots: { WARRIOR: 'fake-phantom-card-id' } });
+    const illegalErr = await clientA.waitFor((m) => m.type === 'error');
     assert.equal(illegalErr.code, 'ILLEGAL_CARD');
 
-    // First player places card -> second player sees LIVE face-down opponent_move (action: 'place', hidden id)
-    first.send({ action: 'sendAction', type: 'assign_slots', battleId, slots: { WARRIOR: firstCard } });
-    const mvPlace = await second.waitFor((m) => m.type === 'opponent_move' && m.action === 'place');
+    // Player A places Front-Left card -> Player B sees LIVE face-down opponent_move (action: 'place', hidden id)
+    clientA.send({ action: 'sendAction', type: 'assign_slots', battleId, slots: { WARRIOR: frontCardA.id } });
+    const mvPlace = await clientB.waitFor((m) => m.type === 'opponent_move' && m.action === 'place');
     assert.equal(mvPlace.slot, 'WARRIOR');
     assert.equal(mvPlace.cardInstanceIdHidden, true);
     assert.equal(typeof mvPlace.cardBackId, 'string');
-    assert.equal(JSON.stringify(mvPlace).includes(firstCard), false);
+    assert.equal(JSON.stringify(mvPlace).includes(frontCardA.id), false);
 
-    // First player moves card WARRIOR -> MAGE -> second player sees live move event with higher seq
-    first.send({ action: 'sendAction', type: 'move_slot', battleId, fromSlot: 'WARRIOR', toSlot: 'MAGE' });
-    const mvMove = await second.waitFor((m) => m.type === 'opponent_move' && m.action === 'move');
+    // Player A moves card Front-Left -> Front-Right -> Player B sees live move event with higher seq
+    clientA.send({ action: 'sendAction', type: 'move_slot', battleId, fromSlot: 'WARRIOR', toSlot: 'SENTINEL' });
+    const mvMove = await clientB.waitFor((m) => m.type === 'opponent_move' && m.action === 'move');
     assert.equal(mvMove.fromSlot, 'WARRIOR');
-    assert.equal(mvMove.slot, 'MAGE');
+    assert.equal(mvMove.slot, 'SENTINEL');
     assert.ok(Number(mvMove.seq) > Number(mvPlace.seq));
     assert.equal(mvMove.cardBackId, mvPlace.cardBackId);
 
-    // First player removes MAGE -> second sees live remove event
-    first.send({ action: 'sendAction', type: 'remove_slot', battleId, slot: 'MAGE' });
-    const mvRem = await second.waitFor((m) => m.type === 'opponent_move' && m.action === 'remove');
-    assert.equal(mvRem.slot, 'MAGE');
+    // Player A removes SENTINEL -> Player B sees live remove event
+    clientA.send({ action: 'sendAction', type: 'remove_slot', battleId, slot: 'SENTINEL' });
+    const mvRem = await clientB.waitFor((m) => m.type === 'opponent_move' && m.action === 'remove');
+    assert.equal(mvRem.slot, 'SENTINEL');
     assert.ok(Number(mvRem.seq) > Number(mvMove.seq));
 
-    // First player re-places into WARRIOR and locks END PHASE
-    first.send({ action: 'sendAction', type: 'assign_slots', battleId, slots: { WARRIOR: firstCard } });
-    await second.waitFor((m) => m.type === 'opponent_move' && m.action === 'place' && Number(m.seq) > Number(mvRem.seq));
+    // Player B SIMULTANEOUSLY places card in SENTINEL and locks Stage 1 ACTIVATION!
+    clientB.send({ action: 'sendAction', type: 'assign_slots', battleId, slots: { SENTINEL: frontCardB.id } });
+    const oppMvForA = await clientA.waitFor((m) => m.type === 'opponent_move' && m.action === 'place');
+    assert.equal(oppMvForA.slot, 'SENTINEL');
+    assert.equal(oppMvForA.cardInstanceIdHidden, true);
+    assert.equal(JSON.stringify(oppMvForA).includes(frontCardB.id), false);
 
-    first.send({ action: 'sendAction', type: 'end_phase', battleId, slots: { WARRIOR: firstCard } });
-    const [flFirst, flSecond] = await Promise.all([
-      first.waitFor((m) => m.type === 'first_player_locked'),
-      second.waitFor((m) => m.type === 'first_player_locked'),
+    clientB.send({ action: 'sendAction', type: 'end_phase_activation', battleId });
+    const [actLockA, actLockB] = await Promise.all([
+      clientA.waitFor((m) => m.type === 'activation_locked'),
+      clientB.waitFor((m) => m.type === 'activation_locked'),
     ]);
-    assert.equal(flFirst.secondDeadline, flSecond.secondDeadline);
-    assert.equal(flFirst.isSelfFirst, true);
-    assert.equal(flSecond.isSelfFirst, false);
+    assert.equal(actLockA.opponentActivationLocked, true);
+    assert.equal(actLockB.selfActivationLocked, true);
 
-    // Second player places card -> first player watches live face-down opponent_move!
-    second.send({ action: 'sendAction', type: 'assign_slots', battleId, slots: { SENTINEL: secondCard } });
-    const oppMvForFirst = await first.waitFor((m) => m.type === 'opponent_move' && m.action === 'place');
-    assert.equal(oppMvForFirst.slot, 'SENTINEL');
-    assert.equal(oppMvForFirst.cardInstanceIdHidden, true);
-    assert.equal(JSON.stringify(oppMvForFirst).includes(secondCard), false);
+    // Player A re-places into WARRIOR and locks Activation -> BOTH enter Stage 2 (BATTLE_DECLARATION)
+    clientA.send({ action: 'sendAction', type: 'end_phase_activation', battleId, slots: { WARRIOR: frontCardA.id } });
+    const [stgA, stgB] = await Promise.all([
+      clientA.waitFor((m) => m.type === 'stage_change' && m.turnStage === 'BATTLE_DECLARATION'),
+      clientB.waitFor((m) => m.type === 'stage_change' && m.turnStage === 'BATTLE_DECLARATION'),
+    ]);
+    assert.equal(stgA.battleDeclareDeadline, stgB.battleDeclareDeadline);
 
-    // Second player locks END PHASE -> INSTANT clash_resolved with identical outcomeHash & clashStartAt + Phase 2 phase_start
-    second.send({ action: 'sendAction', type: 'end_phase', battleId, slots: { SENTINEL: secondCard } });
+    // Attempting slot assignment during BATTLE_DECLARATION -> WRONG_STAGE
+    clientA.send({ action: 'sendAction', type: 'remove_slot', battleId, slot: 'WARRIOR' });
+    const stageErr = await clientA.waitFor((m) => m.type === 'error');
+    assert.equal(stageErr.code, 'WRONG_STAGE');
+
+    // Player A locks pairing -> pairing_locked, Player B locks -> INSTANT clash_resolved + Round 2 ACTIVATION
+    clientA.send({ action: 'sendAction', type: 'declare_pairing', battleId, pairing: 'SWAPPED', lock: true });
+    await Promise.all([
+      clientA.waitFor((m) => m.type === 'pairing_locked'),
+      clientB.waitFor((m) => m.type === 'pairing_locked'),
+    ]);
+    clientB.send({ action: 'sendAction', type: 'end_phase_battle', battleId, pairing: 'SINGLE_RIGHT' });
+
     const [cA, cB] = await Promise.all([
       clientA.waitFor((m) => m.type === 'clash_resolved'),
       clientB.waitFor((m) => m.type === 'clash_resolved'),
@@ -409,13 +422,15 @@ test('Real-time WebSocket sequential turn model: clash_reveal_start -> phase_sta
     assert.equal(cA.outcomeHash, cB.outcomeHash);
     assert.equal(cA.clashStartAt, cB.clashStartAt);
     assert.equal(cA.phaseNumber, 1);
-    assert.equal(cB.phaseNumber, 1);
+    assert.equal(cA.revealedPlayerPairing, 'SWAPPED');
+    assert.equal(cA.revealedOpponentPairing, 'SINGLE_RIGHT');
 
     const [p2A, p2B] = await Promise.all([
       clientA.waitFor((m) => m.type === 'phase_start' && m.phaseNumber === 2),
       clientB.waitFor((m) => m.type === 'phase_start' && m.phaseNumber === 2),
     ]);
-    assert.equal(p2A.firstPlayerId, p2B.firstPlayerId);
+    assert.equal(p2A.turnStage, 'ACTIVATION');
+    assert.equal(p2A.activationDeadline, p2B.activationDeadline);
 
     // Disconnect grace: Player A drops -> Player B notified immediately with 5-retry pauseable backoff
     clientA.close();
@@ -438,7 +453,7 @@ test('Real-time WebSocket sequential turn model: clash_reveal_start -> phase_sta
     ]);
     assert.equal(recB.reconnectedPlayerId, pA.player_id);
     assert.equal(snapA.phaseNumber, 2);
-    assert.equal(snapA.turnStage, 'FIRST_PLAYER_TURN');
+    assert.equal(snapA.turnStage, 'ACTIVATION');
     assert.equal(typeof snapA.opponentSlotState, 'object');
     clientA2.close();
     void pB;
@@ -450,7 +465,7 @@ test('Real-time WebSocket sequential turn model: clash_reveal_start -> phase_sta
   }
 });
 
-test('Server timeout auto-assigns best-fit formations for both first and second player and resolves clash immediately', async () => {
+test('Server timeout auto-assigns best-fit formations, enforces -3 HP penalty (cap 3/round), transitions ACTIVATION -> BATTLE_DECLARATION -> clash_resolved', async () => {
   const store = new ServerStore(null);
   await store.runTransaction((db) => {
     hydrateDbDefaults(db);
@@ -473,21 +488,22 @@ test('Server timeout auto-assigns best-fit formations for both first and second 
     const matchRes = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
     const battleId = matchRes.battleId!;
 
-    // Advance CLASH_REVEAL -> Phase 1
+    // Advance CLASH_REVEAL -> Round 1 ACTIVATION
     const started = handleWsTurnTimeout(db, battleId, 'CLASH_REVEAL', 1, 31000);
-    assert.ok(started.outbound.some((e) => e.event.type === 'phase_start'));
+    assert.ok(started.outbound.some((e) => e.event.type === 'phase_start' && e.event.turnStage === 'ACTIVATION'));
 
-    // First player times out -> auto-assigned + first_player_locked + second timer scheduled
-    const firstTimeout = handleWsTurnTimeout(db, battleId, 'FIRST_PLAYER_TURN', 1, 61000);
-    assert.ok(firstTimeout.outbound.some((e) => e.event.type === 'turn_timeout_autoassigned' && e.event.role === 'FIRST'));
-    assert.ok(firstTimeout.outbound.some((e) => e.event.type === 'opponent_move' && e.event.action === 'place'));
-    assert.ok(firstTimeout.outbound.some((e) => e.event.type === 'first_player_locked'));
-    assert.equal(firstTimeout.scheduleTurnTimer?.stage, 'SECOND_PLAYER_TURN');
+    // Stage 1 ACTIVATION timeout -> auto-assigned + -3 HP penalty + moves to BATTLE_DECLARATION
+    const actTimeout = handleWsTurnTimeout(db, battleId, 'ACTIVATION', 1, 51000);
+    assert.ok(actTimeout.outbound.some((e) => e.event.type === 'turn_timeout_autoassigned' && e.event.stage === 'ACTIVATION'));
+    assert.ok(actTimeout.outbound.some((e) => e.event.type === 'opponent_move' && e.event.action === 'place'));
+    assert.ok(actTimeout.outbound.some((e) => e.event.type === 'penalty_applied' && e.event.amount === 3));
+    assert.ok(actTimeout.outbound.some((e) => e.event.type === 'stage_change' && e.event.turnStage === 'BATTLE_DECLARATION'));
+    assert.equal(actTimeout.scheduleTurnTimer?.stage, 'BATTLE_DECLARATION');
 
-    // Second player times out -> auto-assigned + immediate clash_resolved
-    const secondTimeout = handleWsTurnTimeout(db, battleId, 'SECOND_PLAYER_TURN', 1, 91000);
-    assert.ok(secondTimeout.outbound.some((e) => e.event.type === 'turn_timeout_autoassigned' && e.event.role === 'SECOND'));
-    assert.ok(secondTimeout.outbound.some((e) => e.event.type === 'clash_resolved'));
+    // Stage 2 BATTLE_DECLARATION timeout -> cap at 3/round (no extra -3 HP penalty) + immediate clash_resolved
+    const declTimeout = handleWsTurnTimeout(db, battleId, 'BATTLE_DECLARATION', 1, 61000);
+    assert.equal(declTimeout.outbound.some((e) => e.event.type === 'penalty_applied'), false);
+    assert.ok(declTimeout.outbound.some((e) => e.event.type === 'clash_resolved'));
   });
 });
 
@@ -596,17 +612,17 @@ test('Pauseable 5-retry disconnect backoff: pauses deadline, resumes on reconnec
     const battleId = m.battleId!;
     handleWsTurnTimeout(db, battleId, 'CLASH_REVEAL', 1, 31000);
 
-    // First disconnect pauses deadline (remaining = 20_000ms) and schedules retry 1 (5s)
+    // First disconnect pauses 20s ACTIVATION deadline (51000 - 41000 = 10_000ms) and schedules retry 1 (5s)
     const d1 = handleWsDisconnectForPlayer(db, pA.player_id, 41000);
     assert.equal(d1.scheduleReconnectRetries.length, 1);
     assert.equal(d1.scheduleReconnectRetries[0]!.delayMs, 5000);
     assert.equal(d1.outbound[0]!.event.paused, true);
-    assert.equal(d1.outbound[0]!.event.pausedRemainingMs, 20000);
+    assert.equal(d1.outbound[0]!.event.pausedRemainingMs, 10000);
 
-    // Reconnect restores paused deadline fairly
+    // Reconnect restores paused deadline fairly (48000 + 10000 = 58000)
     const r1 = handleWsReconnectForPlayer(db, pA.player_id, battleId, 48000);
     assert.equal(r1.cancelReconnectRetryBattleIds[0], battleId);
-    assert.equal(r1.scheduleTurnTimer?.deadlineMs, 68000);
+    assert.equal(r1.scheduleTurnTimer?.deadlineMs, 58000);
     assert.ok(r1.outbound.some((e) => e.event.type === 'opponent_reconnected' && e.event.paused === false));
 
     // Disconnect again and fail all 5 retries -> OPPONENT_DISCONNECTED forfeit win with zero supply loss for winner
@@ -774,17 +790,61 @@ test('Serverless turn_timeout_check and reconnect_check respect server deadlines
     assert.ok(retryEv);
     assert.equal(retryEv.reconnectAttempt, 2);
 
-    // Reconnect Player A, then elapse first & second turn deadlines via turn_timeout_check
+    // Reconnect Player A, then elapse ACTIVATION & BATTLE_DECLARATION deadlines via turn_timeout_check
     const r = handleWsReconnectForPlayer(db, pA.player_id, battleId, nextRetryAt + 500);
     const resumedDeadline = Number(r.scheduleTurnTimer!.deadlineMs);
-    const firstElapsed = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'turn_timeout_check', battleId }, resumedDeadline + 100);
-    const locked = firstElapsed.outbound.find((e) => e.event.type === 'first_player_locked')?.event;
-    assert.ok(locked);
-    const secondDeadline = Number(locked.secondDeadline);
+    const actElapsed = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'turn_timeout_check', battleId }, resumedDeadline + 100);
+    const declStage = actElapsed.outbound.find((e) => e.event.type === 'stage_change' && e.event.turnStage === 'BATTLE_DECLARATION')?.event;
+    assert.ok(declStage);
+    const battleDeclareDeadline = Number(declStage.battleDeclareDeadline);
 
-    const secondElapsed = processWsAction(db, pA.player_id, { action: 'sendAction', type: 'turn_timeout_check', battleId }, secondDeadline + 100);
-    assert.ok(secondElapsed.outbound.some((e) => e.event.type === 'clash_resolved'));
+    const declElapsed = processWsAction(db, pA.player_id, { action: 'sendAction', type: 'turn_timeout_check', battleId }, battleDeclareDeadline + 100);
+    assert.ok(declElapsed.outbound.some((e) => e.event.type === 'clash_resolved'));
   });
 });
+
+test('Palace WS battle snapshots GlobalGameConfig per battle, exempts timeout penalty when no placeable hand cards exist, and swaps hand<->board cards', async () => {
+  const store = new ServerStore(null);
+  await store.runTransaction((db) => {
+    hydrateDbDefaults(db);
+    db.game_config!.timeoutPenaltyHp = 4;
+    db.game_config!.maxPenaltyHpPerRound = 4;
+    const pA = createInitialPlayerInDb(db, {
+      telegramId: '810001',
+      username: '@CfgA',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'ca1',
+      accountAgeDaysEstimate: 200,
+    });
+    const pB = createInitialPlayerInDb(db, {
+      telegramId: '810002',
+      username: '@CfgB',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'cb1',
+      accountAgeDaysEstimate: 200,
+    });
+
+    processWsAction(db, pA.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
+    const m = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
+    const battleId = m.battleId!;
+
+    // Mid-battle admin config change must NOT retroactively alter in-progress battle's snapshot!
+    db.game_config!.timeoutPenaltyHp = 1;
+    assert.equal(db.battles[battleId]!.balance_config_snapshot!.timeoutPenaltyHp, 4);
+
+    // Move past CLASH_REVEAL -> ACTIVATION
+    handleWsTurnTimeout(db, battleId, 'CLASH_REVEAL', 1, 31000);
+
+    // Clear pA's placeable hand cards -> timeout penalty exempt!
+    const pvp = (db.battles[battleId]!.deploy_state as { pvp: { duels_by_player: Record<string, { playerHand: unknown[] }> } }).pvp;
+    pvp.duels_by_player[pA.player_id]!.playerHand = [];
+
+    const actOut = handleWsTurnTimeout(db, battleId, 'ACTIVATION', 1, 55000);
+    // pA should have ZERO penalty_applied; pB should receive -4 HP from battle snapshot (not 1)
+    assert.equal(actOut.outbound.some((e) => e.event.type === 'penalty_applied' && e.event.victimId === pA.player_id), false);
+    assert.ok(actOut.outbound.some((e) => e.event.type === 'penalty_applied' && e.event.victimId === pB.player_id && e.event.amount === 4));
+  });
+});
+
 
 

@@ -414,13 +414,42 @@ export const ImpactIndicatorOverlay: React.FC<{
   subPhase: ClashSubPhase;
   fadeMathPlaque: boolean;
 }> = ({ clash, subPhase, fadeMathPlaque }) => {
+  const playerAttack = clash.attacks?.find((a) => a.attackerSide === 'PLAYER');
+  const oppAttack = clash.attacks?.find((a) => a.attackerSide === 'OPPONENT');
   const pStrike = clash.playerWarriorVsOppSentinel;
-  const oStrike = clash.oppWarriorVsPlayerSentinel;
-  const pDmg = pStrike.damageToSentinel;
-  const oDmg = oStrike.damageToSentinel;
+  const pDmg = playerAttack?.totalAttackDamage ?? pStrike.damageToSentinel;
+  const oDmg = oppAttack?.totalAttackDamage ?? clash.oppWarriorVsPlayerSentinel.damageToSentinel;
   const showImpactRing = subPhase === 'IMPACT';
-  const hasPlayerElementEdge = (pStrike.elementAtkEdge ?? 0) > 0 || (clash.mageBreakdown.playerElementEdge ?? 0) > 0;
-  const hasOppElementEdge = (oStrike.elementAtkEdge ?? 0) > 0 || (clash.mageBreakdown.oppElementEdge ?? 0) > 0;
+  const showPairingVectors = subPhase === 'LUNGE' || subPhase === 'IMPACT';
+  const hasPlayerElementEdge =
+    (playerAttack?.elementAtkEdge ?? pStrike.elementAtkEdge ?? 0) > 0 ||
+    (clash.mageBreakdown.playerElementEdge ?? 0) > 0;
+  const hasOppElementEdge =
+    (oppAttack?.elementAtkEdge ?? clash.oppWarriorVsPlayerSentinel.elementAtkEdge ?? 0) > 0 ||
+    (clash.mageBreakdown.oppElementEdge ?? 0) > 0;
+
+  const pPairing = clash.playerPairing ?? 'ALIGNED';
+  const playerBadges = (clash.allBonusPlaques ?? [])
+    .filter((b) => b.side === 'PLAYER')
+    .slice(0, 3);
+  const hasOverflow = (clash.overflowChains ?? []).some(
+    (c) => c.toMage > 0 || c.toPlayerHp > 0,
+  );
+
+  const playerVectors: Array<{ x1: number; y1: number; x2: number; y2: number }> =
+    pPairing === 'SWAPPED'
+      ? [
+          { x1: 78, y1: 292, x2: 312, y2: 148 },
+          { x1: 312, y1: 292, x2: 78, y2: 148 },
+        ]
+      : pPairing === 'SINGLE_LEFT'
+        ? [{ x1: 78, y1: 292, x2: 78, y2: 148 }]
+        : pPairing === 'SINGLE_RIGHT'
+          ? [{ x1: 312, y1: 292, x2: 312, y2: 148 }]
+          : [
+              { x1: 78, y1: 292, x2: 78, y2: 148 },
+              { x1: 312, y1: 292, x2: 312, y2: 148 },
+            ];
 
   return (
     <div
@@ -428,6 +457,30 @@ export const ImpactIndicatorOverlay: React.FC<{
       data-testid="clash-impact-fx"
       className="pointer-events-none absolute inset-0 z-35 overflow-hidden"
     >
+      {/* Pure 2D SVG Pairing Target Vectors on Lunge / Impact (Zero Blur, Non-Looping) */}
+      {showPairingVectors && (
+        <svg
+          viewBox="0 0 390 440"
+          fill="none"
+          preserveAspectRatio="none"
+          className="absolute inset-0 w-full h-full opacity-75"
+        >
+          {playerVectors.map((v, idx) => (
+            <line
+              key={idx}
+              x1={v.x1}
+              y1={v.y1}
+              x2={v.x2}
+              y2={v.y2}
+              stroke="#FFD479"
+              strokeWidth="2.2"
+              strokeDasharray="6 4"
+              strokeLinecap="round"
+            />
+          ))}
+        </svg>
+      )}
+
       {/* Floating -Z DMG Rising from Center Clash Seam */}
       {showImpactRing && (
         <div className="animate-float-dmg absolute inset-x-0 top-[44%] flex items-center justify-center gap-10">
@@ -456,30 +509,51 @@ export const ImpactIndicatorOverlay: React.FC<{
         </div>
       )}
 
-      {/* Clean Floating Math Plaque + Optional Element Edge +1 Badge */}
+      {/* Clean Floating Math Plaque + Tactical Bonus Plaques */}
       <div
         data-testid="clash-calculation-plaque"
-        className="absolute top-[29%] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 transition-opacity duration-200"
+        className="absolute top-[28%] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 transition-opacity duration-200"
         style={{ opacity: fadeMathPlaque ? 0 : 1 }}
       >
         <div
           className="rounded-full px-3 py-[3px] bg-[#231C2A]/95 border border-[#F5B94A]/75 text-[9.5px] font-black text-[#FFF6E9] whitespace-nowrap tabular-nums"
           style={{ boxShadow: '0 3px 0 #100C14' }}
         >
-          <span className="text-[#FFD479]">ATK {pStrike.finalAtk}</span>{' '}
+          <span className="text-[#FFD479]">ATK {playerAttack?.finalAtk ?? pStrike.finalAtk}</span>{' '}
           <span className="text-[#B8A9C9]">vs</span>{' '}
-          <span className="text-[#6BCBEF]">DEF {pStrike.effectiveDef}</span> →{' '}
+          <span className="text-[#6BCBEF]">DEF {playerAttack?.effectiveDef ?? pStrike.effectiveDef}</span> →{' '}
           <span className={pDmg > 0 ? 'text-[#FF8FA3]' : 'text-[#FFF6E9]'}>-{pDmg} DMG</span>
         </div>
 
-        {(hasPlayerElementEdge || hasOppElementEdge) && (
-          <span
-            data-testid="element-edge-plaque"
-            className="rounded-full px-2.5 py-[1.5px] bg-[#1D2D28] border border-[#3DDC97]/80 text-[8px] font-black tracking-wide text-[#A7F3D0] uppercase whitespace-nowrap"
-            style={{ boxShadow: '0 2px 0 #100C14' }}
-          >
-            ▲ Element Edge +1
-          </span>
+        {(playerBadges.length > 0 || hasPlayerElementEdge || hasOppElementEdge || hasOverflow) && (
+          <div className="flex flex-wrap items-center justify-center gap-1 max-w-[330px]">
+            {playerBadges.map((b, idx) => (
+              <span
+                key={`${b.code}-${idx}`}
+                className="rounded-full px-2 py-[1px] bg-[#2B1F34] border border-[#FFD479]/70 text-[7.5px] font-black tracking-wide text-[#FFE9B8] uppercase whitespace-nowrap"
+                style={{ boxShadow: '0 2px 0 #100C14' }}
+              >
+                {b.label}
+              </span>
+            ))}
+            {hasOverflow && (
+              <span
+                className="rounded-full px-2 py-[1px] bg-[#461A26] border border-[#FF8FA3]/75 text-[7.5px] font-black tracking-wide text-[#FFE0E6] uppercase whitespace-nowrap"
+                style={{ boxShadow: '0 2px 0 #100C14' }}
+              >
+                OVERFLOW → MAGE/HP
+              </span>
+            )}
+            {playerBadges.length === 0 && (hasPlayerElementEdge || hasOppElementEdge) && (
+              <span
+                data-testid="element-edge-plaque"
+                className="rounded-full px-2.5 py-[1.5px] bg-[#1D2D28] border border-[#3DDC97]/80 text-[8px] font-black tracking-wide text-[#A7F3D0] uppercase whitespace-nowrap"
+                style={{ boxShadow: '0 2px 0 #100C14' }}
+              >
+                ▲ Element Edge +1
+              </span>
+            )}
+          </div>
         )}
       </div>
     </div>
@@ -487,6 +561,12 @@ export const ImpactIndicatorOverlay: React.FC<{
 };
 
 export const TornEmptySocket: React.FC<{ roleLabel?: string }> = ({ roleLabel }) => {
+  const displayLabel =
+    roleLabel === 'WARRIOR'
+      ? 'FRONT-L'
+      : roleLabel === 'SENTINEL'
+        ? 'FRONT-R'
+        : roleLabel ?? 'SLOT';
   const rimGrad =
     roleLabel === 'WARRIOR'
       ? 'linear-gradient(145deg, #FF8FA3 0%, #8C273A 48%, #2D1822 100%)'
@@ -533,7 +613,7 @@ export const TornEmptySocket: React.FC<{ roleLabel?: string }> = ({ roleLabel })
         </svg>
 
         <span className="relative z-10 text-[6px] font-black tracking-[0.12em] text-[#B8A9C9] uppercase">
-          SOCKET
+          OPENING
         </span>
         <span className="relative z-10 rounded-md px-2 py-[2px] bg-[#141117]/95 text-[6.5px] font-black tracking-widest text-[#FFF6E9] uppercase leading-none">
           EMPTY
@@ -545,7 +625,7 @@ export const TornEmptySocket: React.FC<{ roleLabel?: string }> = ({ roleLabel })
             boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.28), 0 1.5px 0 #100C14',
           }}
         >
-          {roleLabel ?? 'SLOT'}
+          {displayLabel}
         </span>
       </div>
     </div>

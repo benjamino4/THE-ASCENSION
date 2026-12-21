@@ -1749,6 +1749,92 @@ test('Admin Pack Config percentage/relative modes return oddsSummary & server pa
   });
 });
 
+test('Admin Global Rules panel: Palace categories, bool toggles, enum cyclers, feature flags, and /stats CLI rules update', async () => {
+  await withAdminEnv(async () => {
+    const { store, baseUrl, close } = await startTestServer();
+    try {
+      let seq = 1;
+      const sendWebhook = async (payload: Record<string, unknown>) => {
+        seq += 1;
+        const res = await fetch(`${baseUrl}/api/telegram/webhook`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Telegram-Bot-Api-Secret-Token': WEBHOOK_SECRET,
+          },
+          body: JSON.stringify({ update_id: seq, ...payload }),
+        });
+        assert.equal(res.status, 200);
+        return (await res.json()) as {
+          replies?: Array<{ text: string; replyMarkup?: { inline_keyboard: Array<Array<{ callback_data?: string }>> } }>;
+        };
+      };
+
+      const menuRes = await sendWebhook({
+        callback_query: {
+          id: 'cb-stats-hub',
+          from: { id: ADMIN_TG_ID, username: 'admin_boss' },
+          message: { message_id: 1, chat: { id: ADMIN_TG_ID, type: 'private' } },
+          data: 'menu:stats',
+        },
+      });
+      assert.match(menuRes.replies?.[0]?.text ?? '', /GLOBAL GAME STATS/);
+
+      const palRes = await sendWebhook({
+        callback_query: {
+          id: 'cb-stats-pal',
+          from: { id: ADMIN_TG_ID, username: 'admin_boss' },
+          message: { message_id: 1, chat: { id: ADMIN_TG_ID, type: 'private' } },
+          data: 'gs:c:pal',
+        },
+      });
+      assert.match(palRes.replies?.[0]?.text ?? '', /PALACE-OPENINGS BOARD/);
+
+      // Toggle boolean (idx 2 = mageSupportOnly) & enum (idx 1 = twoVsOneAttackOrder)
+      await sendWebhook({
+        callback_query: {
+          id: 'cb-stats-tb2',
+          from: { id: ADMIN_TG_ID, username: 'admin_boss' },
+          message: { message_id: 1, chat: { id: ADMIN_TG_ID, type: 'private' } },
+          data: 'gs:tb:2',
+        },
+      });
+      await sendWebhook({
+        callback_query: {
+          id: 'cb-stats-ce1',
+          from: { id: ADMIN_TG_ID, username: 'admin_boss' },
+          message: { message_id: 1, chat: { id: ADMIN_TG_ID, type: 'private' } },
+          data: 'gs:ce:1',
+        },
+      });
+
+      await store.readOnly((db) => {
+        assert.equal(db.game_config!.mageSupportOnly, false);
+        assert.equal(db.game_config!.twoVsOneAttackOrder, 'RIGHT_FIRST');
+      });
+
+      // CLI /stats updates Palace numeric & boolean config cleanly
+      const cliRes = await sendWebhook({
+        message: {
+          message_id: 200,
+          from: { id: ADMIN_TG_ID, username: 'admin_boss' },
+          chat: { id: ADMIN_TG_ID, type: 'private' },
+          text: '/stats timeoutPenaltyHp=4 mageSupportOnly=true twoVsOneAttackOrder=LEFT_FIRST',
+        },
+      });
+      assert.match(cliRes.replies?.[0]?.text ?? '', /Updated/);
+      await store.readOnly((db) => {
+        assert.equal(db.game_config!.timeoutPenaltyHp, 4);
+        assert.equal(db.game_config!.mageSupportOnly, true);
+        assert.equal(db.game_config!.twoVsOneAttackOrder, 'LEFT_FIRST');
+      });
+    } finally {
+      await close();
+    }
+  });
+});
+
+
 
 
 

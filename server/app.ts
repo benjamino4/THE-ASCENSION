@@ -4,12 +4,18 @@ import {
   activateSkillInDuel,
   applyFlexCardSwap,
   applyFlexCardTribute,
+  declarePlayerPairing,
   getNativeRoleSlot,
   getPlayerSkillMonarchLevel,
   hasSovereignsEchoEquipped,
+  normalizePalaceSlot,
   ROLE_SLOTS,
+  selectMageTargetSlot,
+  swapBoardSlots,
+  tryAssignCardToRole,
   type ArenaCard,
   type ColiseumDuelState,
+  type PairingDeclaration,
   type RoleSlot,
 } from '../src/arenaEngine.ts';
 import {
@@ -20,6 +26,7 @@ import {
   simulateDeterministicTurn,
 } from '../src/gameCore.ts';
 import {
+  DEFAULT_GAME_CONFIG,
   acceptAscension,
   advanceScenarioDay,
   applyColiseumOutcome,
@@ -1047,6 +1054,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
         from_scenario: isPractice ? false : fromScenario,
         is_final_trial: requestedFinalTrial,
         is_practice: isPractice,
+        balance_config_snapshot: { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) },
         deploy_state: null,
         resolved_state: null,
         duel_state: duel,
@@ -1086,8 +1094,9 @@ export function createServerApp(store = new ServerStore()): express.Express {
     }
 
     const cleanSlots: Partial<Record<RoleSlot, string | null>> = {};
-    for (const role of ROLE_SLOTS) {
-      const val = (slots as Record<string, unknown>)[role];
+    for (const [rawKey, val] of Object.entries(slots as Record<string, unknown>)) {
+      const role = normalizePalaceSlot(rawKey);
+      if (!role) continue;
       if (val === null || val === undefined) {
         cleanSlots[role] = null;
       } else if (isValidIdString(val)) {
@@ -1128,6 +1137,19 @@ export function createServerApp(store = new ServerStore()): express.Express {
 
       const applied = applyRequestedFormationSlots(battle.duel_state, cleanSlots);
       if (applied.error) {
+        if (applied.error === 'Mage chamber: Support only') {
+          db.anticheat_logs.push(
+            createAntiCheatLog({
+              player_id: playerId,
+              telegram_id: telegramId,
+              ip,
+              device_fingerprint: deviceFingerprint,
+              event_type: 'ANTI_CHEAT_ILLEGAL_PALACE_SLOT',
+              severity: 'MEDIUM',
+              details: `Rejected illegal Mage chamber drop on /api/battle/assign in battle ${battleId}`,
+            }),
+          );
+        }
         return { status: 400 as const, error: applied.error };
       }
 
@@ -1142,6 +1164,168 @@ export function createServerApp(store = new ServerStore()): express.Express {
       };
     });
 
+    if (result.status !== 200) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/battle/swap-slot', requireAuth, enforceRateLimit('battle-assign'), async (req: AuthedRequest, res: Response) => {
+    const { playerId, telegramId, ip, deviceFingerprint } = req.authCtx!;
+    const { battleId, fromSlot, toSlot, slot, handCardId } = req.body ?? {};
+    if (!isValidIdString(battleId)) {
+      res.status(400).json({ error: 'Invalid battleId.' });
+      return;
+    }
+
+    const result = await store.runTransaction((db) => {
+      const battle = db.battles[battleId];
+      if (!battle || !battle.player_ids.includes(playerId)) {
+        return { status: 404 as const, error: 'Battle not found.' };
+      }
+      if (battle.status === 'FINISHED' || battle.duel_state.phase !== 'PLANNING') {
+        return { status: 409 as const, error: 'Cannot swap slots outside Activation phase.' };
+      }
+      const isPracticeBattle = Boolean(battle.is_practice || battle.duel_state.isPractice);
+
+      if (slot && isValidIdString(handCardId)) {
+        const normSlot = normalizePalaceSlot(String(slot));
+        if (!normSlot) return { status: 400 as const, error: 'Invalid target Palace slot.' };
+        const ownCheck = verifySubmittedSlotOwnership(db, playerId, battle.duel_state, { [normSlot]: handCardId }, {
+          allowUnequipped: isPracticeBattle,
+        });
+        if (!ownCheck.ok) return { status: 400 as const, error: ownCheck.error };
+        const tried = tryAssignCardToRole(battle.duel_state, handCardId, normSlot);
+        if (!tried.ok) {
+          if (tried.error === 'Mage chamber: Support only') {
+            db.anticheat_logs.push(
+              createAntiCheatLog({
+                player_id: playerId,
+                telegram_id: telegramId,
+                ip,
+                device_fingerprint: deviceFingerprint,
+                event_type: 'ANTI_CHEAT_ILLEGAL_PALACE_SLOT',
+                severity: 'MEDIUM',
+                details: `Rejected illegal swap into Mage chamber in battle ${battleId}`,
+              }),
+            );
+          }
+          return { status: 400 as const, error: tried.error ?? 'Illegal slot swap.' };
+        }
+        battle.duel_state = tried.state;
+      } else {
+        const normA = normalizePalaceSlot(typeof fromSlot === 'string' ? fromSlot : '');
+        const normB = normalizePalaceSlot(typeof toSlot === 'string' ? toSlot : '');
+        if (!normA || !normB) {
+          return { status: 400 as const, error: 'Valid fromSlot and toSlot are required.' };
+        }
+        const swapped = swapBoardSlots(battle.duel_state, normA, normB);
+        if (!swapped.ok) {
+          if (swapped.error === 'Mage chamber: Support only') {
+            db.anticheat_logs.push(
+              createAntiCheatLog({
+                player_id: playerId,
+                telegram_id: telegramId,
+                ip,
+                device_fingerprint: deviceFingerprint,
+                event_type: 'ANTI_CHEAT_ILLEGAL_PALACE_SLOT',
+                severity: 'MEDIUM',
+                details: `Rejected illegal board swap ${normA}<->${normB} in battle ${battleId}`,
+              }),
+            );
+          }
+          return { status: 400 as const, error: swapped.error ?? 'Illegal slot swap.' };
+        }
+        battle.duel_state = swapped.state;
+      }
+
+      battle.deploy_state = {
+        WARRIOR: battle.duel_state.playerSlots.WARRIOR?.id ?? null,
+        SENTINEL: battle.duel_state.playerSlots.SENTINEL?.id ?? null,
+        MAGE: battle.duel_state.playerSlots.MAGE?.id ?? null,
+      };
+      battle.updated_at = new Date().toISOString();
+      return { status: 200 as const, battleId, duel: sanitizeDuelForClient(battle.duel_state) };
+    });
+
+    if (result.status !== 200) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/battle/declare-pairing', requireAuth, enforceRateLimit('battle-assign'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const { battleId, pairing, frontTargets } = req.body ?? {};
+    if (!isValidIdString(battleId)) {
+      res.status(400).json({ error: 'Invalid battleId.' });
+      return;
+    }
+    const rawPairing = String(pairing ?? 'ALIGNED').trim().toUpperCase();
+    if (rawPairing !== 'ALIGNED' && rawPairing !== 'SWAPPED' && rawPairing !== 'SINGLE_LEFT' && rawPairing !== 'SINGLE_RIGHT') {
+      res.status(400).json({ error: 'Invalid pairing declaration.' });
+      return;
+    }
+    const result = await store.runTransaction((db) => {
+      const battle = db.battles[battleId];
+      if (!battle || !battle.player_ids.includes(playerId)) {
+        return { status: 404 as const, error: 'Battle not found.' };
+      }
+      if (battle.status === 'FINISHED') {
+        return { status: 409 as const, error: 'Battle already finished.' };
+      }
+      const normTargets: Partial<Record<'WARRIOR' | 'SENTINEL', 'WARRIOR' | 'SENTINEL'>> = {};
+      if (frontTargets && typeof frontTargets === 'object') {
+        for (const [k, v] of Object.entries(frontTargets as Record<string, unknown>)) {
+          const nk = normalizePalaceSlot(k);
+          const nv = normalizePalaceSlot(typeof v === 'string' ? v : '');
+          if ((nk === 'WARRIOR' || nk === 'SENTINEL') && (nv === 'WARRIOR' || nv === 'SENTINEL')) {
+            normTargets[nk] = nv;
+          }
+        }
+      }
+      battle.duel_state = declarePlayerPairing(
+        {
+          ...battle.duel_state,
+          ...(Object.keys(normTargets).length > 0 ? { playerFrontTargets: normTargets } : {}),
+        },
+        rawPairing as PairingDeclaration,
+      );
+      battle.updated_at = new Date().toISOString();
+      return { status: 200 as const, battleId, duel: sanitizeDuelForClient(battle.duel_state) };
+    });
+    if (result.status !== 200) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/battle/select-mage-target', requireAuth, enforceRateLimit('battle-assign'), async (req: AuthedRequest, res: Response) => {
+    const { playerId } = req.authCtx!;
+    const { battleId, target } = req.body ?? {};
+    if (!isValidIdString(battleId)) {
+      res.status(400).json({ error: 'Invalid battleId.' });
+      return;
+    }
+    const rawT = String(target ?? 'ALL').trim().toUpperCase();
+    const normTarget: 'FRONT_LEFT' | 'FRONT_RIGHT' | 'ALL' =
+      rawT === 'FRONT_LEFT' || rawT === 'WARRIOR' || rawT === 'LEFT'
+        ? 'FRONT_LEFT'
+        : rawT === 'FRONT_RIGHT' || rawT === 'SENTINEL' || rawT === 'RIGHT'
+          ? 'FRONT_RIGHT'
+          : 'ALL';
+    const result = await store.runTransaction((db) => {
+      const battle = db.battles[battleId];
+      if (!battle || !battle.player_ids.includes(playerId)) {
+        return { status: 404 as const, error: 'Battle not found.' };
+      }
+      battle.duel_state = selectMageTargetSlot(battle.duel_state, normTarget);
+      battle.updated_at = new Date().toISOString();
+      return { status: 200 as const, battleId, duel: sanitizeDuelForClient(battle.duel_state) };
+    });
     if (result.status !== 200) {
       res.status(result.status).json({ error: result.error });
       return;
@@ -1235,7 +1419,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
 
   app.post('/api/battle/end-phase', requireAuth, enforceRateLimit('battle-end'), async (req: AuthedRequest, res: Response) => {
     const { playerId, telegramId, ip, deviceFingerprint } = req.authCtx!;
-    const { battleId, slots, timeoutAutoAssign, clientChecksum, reportedOutcome } = req.body ?? {};
+    const { battleId, slots, pairing, mageTarget, frontTargets, timeoutAutoAssign, clientChecksum, reportedOutcome } = req.body ?? {};
     if (!isValidIdString(battleId)) {
       res.status(400).json({ error: 'Invalid battleId.' });
       return;
@@ -1243,12 +1427,40 @@ export function createServerApp(store = new ServerStore()): express.Express {
 
     const cleanSlots: Partial<Record<RoleSlot, string | null>> | undefined =
       slots && typeof slots === 'object'
-        ? {
-            WARRIOR: isValidIdString(slots.WARRIOR) ? slots.WARRIOR : null,
-            SENTINEL: isValidIdString(slots.SENTINEL) ? slots.SENTINEL : null,
-            MAGE: isValidIdString(slots.MAGE) ? slots.MAGE : null,
-          }
+        ? (() => {
+            const out: Partial<Record<RoleSlot, string | null>> = {};
+            for (const [k, v] of Object.entries(slots as Record<string, unknown>)) {
+              const role = normalizePalaceSlot(k);
+              if (role) {
+                out[role] = isValidIdString(v) ? v : null;
+              }
+            }
+            return out;
+          })()
         : undefined;
+
+    const rawPairing = typeof pairing === 'string' ? pairing.trim().toUpperCase() : undefined;
+    const cleanPairing: PairingDeclaration | undefined =
+      rawPairing === 'ALIGNED' || rawPairing === 'SWAPPED' || rawPairing === 'SINGLE_LEFT' || rawPairing === 'SINGLE_RIGHT'
+        ? rawPairing
+        : undefined;
+
+    const rawMageT = typeof mageTarget === 'string' ? mageTarget.trim().toUpperCase() : undefined;
+    const cleanMageTarget: 'FRONT_LEFT' | 'FRONT_RIGHT' | 'ALL' | undefined =
+      rawMageT === 'FRONT_LEFT' || rawMageT === 'FRONT_RIGHT' || rawMageT === 'ALL'
+        ? rawMageT
+        : undefined;
+
+    const cleanFrontTargets: Partial<Record<'WARRIOR' | 'SENTINEL', 'WARRIOR' | 'SENTINEL'>> = {};
+    if (frontTargets && typeof frontTargets === 'object') {
+      for (const [k, v] of Object.entries(frontTargets as Record<string, unknown>)) {
+        const nk = normalizePalaceSlot(k);
+        const nv = normalizePalaceSlot(typeof v === 'string' ? v : '');
+        if ((nk === 'WARRIOR' || nk === 'SENTINEL') && (nv === 'WARRIOR' || nv === 'SENTINEL')) {
+          cleanFrontTargets[nk] = nv;
+        }
+      }
+    }
 
     const outcome = await store.runTransaction((db) => {
       const player = db.players[playerId];
@@ -1320,6 +1532,9 @@ export function createServerApp(store = new ServerStore()): express.Express {
         seed: battle.seed,
         nonce: battle.nonce,
         slots: cleanSlots,
+        pairing: cleanPairing,
+        mageTarget: cleanMageTarget,
+        frontTargets: Object.keys(cleanFrontTargets).length > 0 ? cleanFrontTargets : undefined,
         allowAutoFill: Boolean(timeoutAutoAssign),
         shadowMonarchLevel: getPlayerSkillMonarchLevel(clientPlayer),
         sovereignsEchoEquipped: hasSovereignsEchoEquipped(clientPlayer),
@@ -1329,6 +1544,19 @@ export function createServerApp(store = new ServerStore()): express.Express {
       });
 
       if (sim.error) {
+        if (sim.error === 'Mage chamber: Support only') {
+          db.anticheat_logs.push(
+            createAntiCheatLog({
+              player_id: playerId,
+              telegram_id: telegramId,
+              ip,
+              device_fingerprint: deviceFingerprint,
+              event_type: 'ANTI_CHEAT_ILLEGAL_PALACE_SLOT',
+              severity: 'MEDIUM',
+              details: `Rejected illegal Mage chamber drop on /api/battle/end-phase in battle ${battleId}`,
+            }),
+          );
+        }
         return { status: 400 as const, error: sim.error };
       }
 
@@ -1585,6 +1813,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
         playerLivingArt: Boolean(clientPlayer.livingCardArt),
         opponentLivingArt: false,
       });
+      battle.balance_config_snapshot = { ...DEFAULT_GAME_CONFIG, ...(db.game_config ?? {}) };
       battle.duel_state = duel;
       battle.resolved_state = null;
       battle.deploy_state = null;

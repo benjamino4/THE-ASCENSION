@@ -345,15 +345,21 @@ class AscendedWsClient {
     mode?: string;
     fromScenario?: boolean;
     turn?: number;
-    slots?: Partial<Record<RoleSlot, string | null>>;
-    slot?: RoleSlot;
+    slots?: Partial<Record<RoleSlot | 'FRONT_LEFT' | 'FRONT_RIGHT', string | null>>;
+    slot?: RoleSlot | 'FRONT_LEFT' | 'FRONT_RIGHT';
     cardId?: string | null;
-    fromSlot?: RoleSlot;
-    toSlot?: RoleSlot;
+    fromSlot?: RoleSlot | 'FRONT_LEFT' | 'FRONT_RIGHT';
+    toSlot?: RoleSlot | 'FRONT_LEFT' | 'FRONT_RIGHT';
     reserveCardId?: string;
     handCardId?: string | null;
     skillId?: string;
     target?: string | null;
+    pairing?: 'ALIGNED' | 'SWAPPED' | 'SINGLE_LEFT' | 'SINGLE_RIGHT';
+    frontTargets?: Partial<
+      Record<'WARRIOR' | 'SENTINEL' | 'FRONT_LEFT' | 'FRONT_RIGHT', 'WARRIOR' | 'SENTINEL' | 'FRONT_LEFT' | 'FRONT_RIGHT'>
+    >;
+    mageTarget?: 'FRONT_LEFT' | 'FRONT_RIGHT' | 'ALL';
+    lock?: boolean;
     friendlyCardIds?: string[];
     playerSlotRole?: RoleSlot;
     enemySlotRole?: RoleSlot;

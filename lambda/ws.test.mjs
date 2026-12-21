@@ -122,39 +122,48 @@ test('AWS WebSocket Lambdas: $connect, sendAction (ping, join_queue, match_found
   const battleId = matchA.payload.battleId;
   assert.ok(wsRepo.queue.size === 0 || true); // A removed upon match
 
-  // Transition to Phase 1
+  // Transition to Round 1 ACTIVATION (simultaneous)
   await sendHandler({ requestContext: rcA, body: JSON.stringify({ action: 'sendAction', type: 'start_phase', battleId }) });
   const phaseStartA = wsRepo.sent.find((s) => s.connectionId === 'conn-a' && s.payload.type === 'phase_start');
   assert.ok(phaseStartA);
-  const firstIsA = phaseStartA.payload.firstPlayerId === pA.player_id;
-  const firstRc = firstIsA ? rcA : rcB;
-  const secondRc = firstIsA ? rcB : rcA;
-  const secondConnId = firstIsA ? 'conn-b' : 'conn-a';
-  const firstDuel = firstIsA ? matchA.payload.duel : matchB.payload.duel;
-  const secondDuel = firstIsA ? matchB.payload.duel : matchA.payload.duel;
-  const firstCard = firstDuel.playerHand[0].id;
-  const secondCard = secondDuel.playerHand[0].id;
+  assert.equal(phaseStartA.payload.turnStage, 'ACTIVATION');
+  const duelA = matchA.payload.duel;
+  const duelB = matchB.payload.duel;
+  const cardA = (duelA.playerHand.find((c) => c.special === 'Double Attack' || c.special === 'Pierce' || c.special === 'Shield') ?? duelA.playerHand[0]).id;
+  const cardB = (duelB.playerHand.find((c) => c.special === 'Double Attack' || c.special === 'Pierce' || c.special === 'Shield') ?? duelB.playerHand[0]).id;
 
-  // First player places -> second receives sanitized face-down opponent_move
+  // Player A places Front-Left -> Player B receives sanitized face-down opponent_move
   await sendHandler({
-    requestContext: firstRc,
-    body: JSON.stringify({ action: 'sendAction', type: 'assign_slots', battleId, slots: { WARRIOR: firstCard } }),
+    requestContext: rcA,
+    body: JSON.stringify({ action: 'sendAction', type: 'assign_slots', battleId, slots: { WARRIOR: cardA } }),
   });
-  const mv = wsRepo.sent.find((s) => s.connectionId === secondConnId && s.payload.type === 'opponent_move');
+  const mv = wsRepo.sent.find((s) => s.connectionId === 'conn-b' && s.payload.type === 'opponent_move');
   assert.ok(mv);
   assert.equal(mv.payload.cardInstanceIdHidden, true);
   assert.equal(mv.payload.action, 'place');
-  assert.equal(JSON.stringify(mv.payload).includes(firstCard), false);
+  assert.equal(JSON.stringify(mv.payload).includes(cardA), false);
 
-  // First locks -> second locks -> clash resolves immediately
+  // Player A locks Stage 1 ACTIVATION -> Player B locks -> BOTH enter Stage 2 BATTLE_DECLARATION
   await sendHandler({
-    requestContext: firstRc,
-    body: JSON.stringify({ action: 'sendAction', type: 'end_phase', battleId, slots: { WARRIOR: firstCard } }),
+    requestContext: rcA,
+    body: JSON.stringify({ action: 'sendAction', type: 'end_phase_activation', battleId, slots: { WARRIOR: cardA } }),
   });
-  assert.ok(wsRepo.sent.some((s) => s.payload.type === 'first_player_locked'));
+  assert.ok(wsRepo.sent.some((s) => s.payload.type === 'activation_locked'));
   await sendHandler({
-    requestContext: secondRc,
-    body: JSON.stringify({ action: 'sendAction', type: 'end_phase', battleId, slots: { MAGE: secondCard } }),
+    requestContext: rcB,
+    body: JSON.stringify({ action: 'sendAction', type: 'end_phase_activation', battleId, slots: { SENTINEL: cardB } }),
+  });
+  assert.ok(wsRepo.sent.some((s) => s.payload.type === 'stage_change' && s.payload.turnStage === 'BATTLE_DECLARATION'));
+
+  // Both declare pairing & lock Stage 2 -> clash_resolved!
+  await sendHandler({
+    requestContext: rcA,
+    body: JSON.stringify({ action: 'sendAction', type: 'declare_pairing', battleId, pairing: 'ALIGNED', lock: true }),
+  });
+  assert.ok(wsRepo.sent.some((s) => s.payload.type === 'pairing_locked'));
+  await sendHandler({
+    requestContext: rcB,
+    body: JSON.stringify({ action: 'sendAction', type: 'end_phase_battle', battleId, pairing: 'SWAPPED' }),
   });
   assert.ok(wsRepo.sent.some((s) => s.payload.type === 'clash_resolved'));
 
