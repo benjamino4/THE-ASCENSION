@@ -2,9 +2,28 @@
 
 @layer base {
   :root {
-    --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
-    --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
-    --font-mono: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+    --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-mono: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", system-ui, sans-serif;
+
+    /* True OLED Black & Elevated Graphite Surfaces */
+    --bg-oled: #000000;
+    --surface-card: #141416;
+    --surface-elevated: #1c1c1f;
+    --surface-pill: #242428;
+
+    /* Apple-style Specular Hairline Borders */
+    --border-hairline: rgba(255, 255, 255, 0.08);
+    --border-specular-top: rgba(255, 255, 255, 0.16);
+
+    /* Champagne Gold & High-Contrast Accents */
+    --gold-champagne: #f5c451;
+    --gold-subtle: rgba(245, 196, 81, 0.14);
+    --crimson-accent: #ef4444;
+
+    /* Crisp iOS Typography Colors */
+    --text-primary: #ffffff;
+    --text-secondary: #8e8e93;
   }
 
   html,
@@ -15,12 +34,13 @@
     width: 100%;
     overflow: hidden;
     overscroll-behavior: none;
-    background-color: #141117;
-    color: #FFF6E9;
+    background-color: var(--bg-oled);
+    color: var(--text-primary);
     font-family: var(--font-sans);
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     user-select: none;
+    -webkit-font-smoothing: antialiased;
   }
 }
 
@@ -1299,6 +1319,318 @@
     box-shadow:
       inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
       2px 3px 0 rgba(10, 6, 14, 0.78);
+  }
+
+  /* Flagship Squircle Card (Zero Blur / 0ms GPU Overhead) */
+  .apple-squircle {
+    background:
+      radial-gradient(circle at 85% 25%, rgba(245, 196, 81, 0.12), transparent 60%),
+      linear-gradient(180deg, #18181b 0%, #121214 100%);
+    border: 1px solid var(--border-hairline);
+    border-top-color: var(--border-specular-top);
+    border-radius: 22px;
+  }
+
+  /* Secondary Feature Row Squircle Card */
+  .apple-feature-card {
+    background: linear-gradient(180deg, #17171a 0%, #121214 100%);
+    border: 1px solid var(--border-hairline);
+    border-top-color: var(--border-specular-top);
+    border-radius: 20px;
+    transition: transform 0.08s ease-out, opacity 0.08s ease-out;
+  }
+
+  .apple-feature-card:active:not(:disabled) {
+    transform: scale(0.97);
+    opacity: 0.92;
+  }
+
+  /* Primary Pure-White Pill CTA */
+  .btn-apple-primary {
+    background-color: #ffffff;
+    color: #000000;
+    font-weight: 700;
+    border-radius: 9999px;
+    transition: transform 0.08s ease-out, opacity 0.08s ease-out;
+  }
+
+  .btn-apple-primary:active:not(:disabled) {
+    transform: scale(0.97);
+    opacity: 0.9;
+  }
+
+  /* Secondary Graphite Pill Button */
+  .btn-apple-secondary {
+    background-color: var(--surface-elevated);
+    border: 1px solid rgba(245, 196, 81, 0.35);
+    color: var(--gold-champagne);
+    font-weight: 600;
+    border-radius: 9999px;
+    transition: transform 0.08s ease-out, opacity 0.08s ease-out;
+  }
+
+  .btn-apple-secondary:active:not(:disabled) {
+    transform: scale(0.97);
+    opacity: 0.9;
+  }
+
+  /* Compact Quick-Action Squircle Tile */
+  .apple-action-tile {
+    background: linear-gradient(180deg, #18181b 0%, #141416 100%);
+    border: 1px solid var(--border-hairline);
+    border-top-color: rgba(255, 255, 255, 0.15);
+    border-radius: 16px;
+    transition: transform 0.08s ease-out, opacity 0.08s ease-out;
+  }
+
+  .apple-action-tile:active:not(:disabled) {
+    transform: scale(0.95);
+    opacity: 0.88;
+  }
+
+  /* Sleek Header Graphite Pill */
+  .apple-pill-surface {
+    background-color: var(--surface-elevated);
+    border: 1px solid var(--border-hairline);
+    border-top-color: var(--border-specular-top);
+    border-radius: 9999px;
+    transition: transform 0.08s ease-out, opacity 0.08s ease-out;
+  }
+
+  .apple-pill-surface:active:not(:disabled) {
+    transform: scale(0.96);
+    opacity: 0.88;
+  }
+
+  /* Zero-Blur Optical Liquid Glass (60fps on 2GB RAM devices) */
+  .liquid-glass {
+    /* Translucent curved glass body */
+    background:
+      radial-gradient(120% 80% at 15% 0%, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 45%, transparent 70%),
+      linear-gradient(180deg, rgba(32, 33, 40, 0.88) 0%, rgba(16, 17, 21, 0.94) 100%);
+    /* Refractive double-edge rim (bright top meniscus, soft bottom catchlight) */
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-top-color: rgba(255, 255, 255, 0.32);
+    border-bottom-color: rgba(255, 255, 255, 0.06);
+    /* Inner liquid thickness & subtle specular highlight (no outer blur spread) */
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.25),
+      inset 0 -8px 16px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Interactive Liquid Glass Pill / Button */
+  .liquid-glass-pill {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(255, 255, 255, 0.09) 100%),
+      rgba(24, 25, 30, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-top-color: rgba(255, 255, 255, 0.42);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    transition: transform 0.08s ease-out;
+  }
+
+  .liquid-glass-pill:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  /* Champagne-gold rim variant for secondary glass CTAs */
+  .liquid-glass-pill-gold {
+    background:
+      linear-gradient(180deg, rgba(245, 196, 81, 0.18) 0%, rgba(255, 255, 255, 0.04) 52%, rgba(245, 196, 81, 0.08) 100%),
+      rgba(24, 25, 30, 0.85);
+    border: 1px solid rgba(245, 196, 81, 0.34);
+    border-top-color: rgba(255, 244, 214, 0.52);
+    box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.34);
+    color: var(--gold-champagne);
+    transition: transform 0.08s ease-out;
+  }
+
+  .liquid-glass-pill-gold:active:not(:disabled) {
+    transform: scale(0.95);
+  }
+
+  /* ===================================================================== */
+  /* 2GB-RAM GPU-SAFE MICRO-ANIMATIONS (transform & opacity ONLY)          */
+  /* ===================================================================== */
+  .animate-dash-levitate {
+    will-change: transform;
+    animation: dashLevitate 4s ease-in-out infinite alternate;
+  }
+
+  .animate-dash-portal {
+    will-change: opacity;
+    animation: dashPortalBreathe 3.2s ease-in-out infinite alternate;
+  }
+
+  .animate-dash-ember {
+    will-change: transform, opacity;
+    animation: dashEmberRise 3.6s ease-out infinite;
+  }
+
+  .animate-dash-dot-pulse {
+    will-change: transform, opacity;
+    animation: dashEmeraldPulse 2s ease-in-out infinite alternate;
+  }
+
+  .animate-radar-cw {
+    will-change: transform;
+    animation: sigilSpin 14s linear infinite;
+  }
+
+  .animate-radar-ccw {
+    will-change: transform;
+    animation: sigilSpinReverse 10s linear infinite;
+  }
+
+  .animate-radar-cw-fast {
+    will-change: transform;
+    animation: sigilSpin 8s linear infinite;
+  }
+
+  .animate-scan-sweep {
+    will-change: transform;
+    animation: scanBarSweep 1.8s ease-in-out infinite;
+  }
+
+  .animate-rival-card-shimmer {
+    will-change: transform;
+    animation: rivalCardShimmer 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .animate-vs-lock-pulse {
+    will-change: transform;
+    animation: vsLockPulse 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .btn-play-shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-play-shimmer::after {
+    content: '';
+    position: absolute;
+    top: -30%;
+    bottom: -30%;
+    left: 0;
+    width: 38%;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(255, 255, 255, 0.72) 48%,
+      rgba(245, 196, 81, 0.28) 65%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    transform: translate3d(-160%, 0, 0) skewX(-22deg);
+    will-change: transform;
+    animation: dashCtaShimmer 3.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+}
+
+@keyframes dashLevitate {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+@keyframes dashCtaShimmer {
+  0% {
+    transform: translate3d(-160%, 0, 0) skewX(-22deg);
+  }
+  34%,
+  100% {
+    transform: translate3d(340%, 0, 0) skewX(-22deg);
+  }
+}
+
+@keyframes dashPortalBreathe {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dashEmberRise {
+  0% {
+    transform: translate3d(0, 4px, 0) scale(0.8);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(var(--ex, 0px), -22px, 0) scale(0.55);
+    opacity: 0;
+  }
+}
+
+@keyframes dashEmeraldPulse {
+  from {
+    opacity: 0.55;
+    transform: scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes scanBarSweep {
+  0% {
+    transform: translate3d(-105%, 0, 0);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0);
+  }
+}
+
+@keyframes rivalCardShimmer {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-20deg);
+  }
+  58%,
+  100% {
+    transform: translate3d(320%, 0, 0) skewX(-20deg);
+  }
+}
+
+@keyframes vsLockPulse {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.15);
+  }
+  68% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-dash-levitate,
+  .animate-dash-portal,
+  .animate-dash-ember,
+  .animate-dash-dot-pulse,
+  .animate-radar-cw,
+  .animate-radar-ccw,
+  .animate-radar-cw-fast,
+  .animate-scan-sweep,
+  .animate-rival-card-shimmer,
+  .animate-vs-lock-pulse,
+  .animate-summon-shockwave,
+  .animate-summon-ring-spin,
+  .animate-circuit-pulse,
+  .btn-play-shimmer::after {
+    animation: none;
   }
 }
 
@@ -4187,9 +4519,13 @@
   100% { transform: translate(0, 0) rotate(0deg); }
 }
 @keyframes cardPlaceDrop {
-  0% { transform: translateY(-10px) scale(1.08); opacity: 0.85; }
-  60% { transform: translateY(2px) scale(0.97); opacity: 1; }
-  100% { transform: translateY(0) scale(1); opacity: 1; }
+  0% { transform: translate3d(0, -16px, 0) scale(1.32); opacity: 0.72; }
+  62% { transform: translate3d(0, 2px, 0) scale(0.96); opacity: 1; }
+  100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+}
+@keyframes summonShockwave {
+  0% { transform: scale(0.7); opacity: 0.85; }
+  100% { transform: scale(1.55); opacity: 0; }
 }
 @keyframes cardRevealFlip {
   0% { transform: perspective(520px) rotateY(180deg) scale(0.92); opacity: 0.9; }
@@ -4216,6 +4552,18 @@
 .animate-card-place-drop {
   will-change: transform, opacity;
   animation: cardPlaceDrop 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.animate-summon-shockwave {
+  will-change: transform, opacity;
+  animation: summonShockwave 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.animate-summon-ring-spin {
+  will-change: transform;
+  animation: sigilSpin 18s linear infinite;
+}
+.animate-circuit-pulse {
+  will-change: opacity;
+  animation: dashPortalBreathe 2.4s ease-in-out infinite alternate;
 }
 .animate-card-reveal-flip {
   will-change: transform, opacity;

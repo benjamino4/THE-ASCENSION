@@ -1256,6 +1256,10 @@ export interface TelegramWebApp {
   disableVerticalSwipes?: () => void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
+  HapticFeedback?: {
+    impactOccurred?: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => void;
+    notificationOccurred?: (type: 'error' | 'success' | 'warning') => void;
+  };
   openInvoice?: (
     url: string,
     callback?: (status: 'paid' | 'cancelled' | 'failed' | 'pending') => void,
@@ -1267,6 +1271,26 @@ export interface TelegramWebApp {
       photo_url?: string;
     };
   };
+}
+
+export function triggerHaptic(style: 'light' | 'medium' | 'heavy' | 'soft'): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const tg = (window as { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp;
+    tg?.HapticFeedback?.impactOccurred?.(style);
+  } catch {
+    // Ignore unsupported WebView haptic environments
+  }
+}
+
+export function triggerNotificationHaptic(type: 'error' | 'success' | 'warning'): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const tg = (window as { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp;
+    tg?.HapticFeedback?.notificationOccurred?.(type);
+  } catch {
+    // Ignore unsupported WebView haptic environments
+  }
 }
 
 export function getCardRole(special: CardSpecial): CardRole {

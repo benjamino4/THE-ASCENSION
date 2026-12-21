@@ -40,6 +40,7 @@ import {
   getRankTierInfo,
   getTelegramPhotoUrl,
   sanitizeTelegramPhotoUrl,
+  triggerHaptic,
   type ArenaMode,
   type DynamicSkillDef,
   type MatchmakingOpponentInfo,
@@ -76,6 +77,7 @@ import {
   CenterClashMedallion,
   ImpactIndicatorOverlay,
   MageBuffChannelOverlay,
+  SlotSummonRingSvg,
   TornEmptySocket,
   type ClashSubPhase,
 } from './ArenaBoardSvg';
@@ -458,6 +460,7 @@ const PlayerRoleSocket: React.FC<{
   clashFx?: SocketClashVisualProps;
   livingArt?: boolean;
   elementsEnabled?: boolean;
+  summonShockwaveKey?: number;
   onTap: () => void;
 }> = ({
   role,
@@ -473,6 +476,7 @@ const PlayerRoleSocket: React.FC<{
   clashFx,
   livingArt = false,
   elementsEnabled = true,
+  summonShockwaveKey = 0,
   onTap,
 }) => {
   if (phase === 'REVEAL' || phase === 'CLASH_RESOLVE') {
@@ -482,7 +486,10 @@ const PlayerRoleSocket: React.FC<{
           data-testid={`player-slot-${role}`}
           className="relative flex flex-col items-center"
         >
-          <TornEmptySocket roleLabel={role} />
+          <SlotSummonRingSvg side="player" role={role} active={false} />
+          <div className="relative z-10">
+            <TornEmptySocket roleLabel={role} />
+          </div>
         </div>
       );
     }
@@ -493,7 +500,10 @@ const PlayerRoleSocket: React.FC<{
           data-testid={`player-slot-${role}`}
           className="relative flex flex-col items-center"
         >
-          <CarvedEmptySocketWell role={role} highlighted={false} />
+          <SlotSummonRingSvg side="player" role={role} active={false} />
+          <div className="relative z-10">
+            <CarvedEmptySocketWell role={role} highlighted={false} />
+          </div>
         </div>
       );
     }
@@ -505,20 +515,28 @@ const PlayerRoleSocket: React.FC<{
         data-testid={`player-slot-${role}`}
         className="relative flex flex-col items-center"
       >
-        {revealed ? (
-          <LivingBoardCardDisplay
-            side="PLAYER"
-            role={role}
-            card={resolvedCard}
-            clashFx={clashFx}
-            livingArt={livingArt}
-            elementsEnabled={elementsEnabled}
-          />
-        ) : (
-          <div className="flex flex-col items-center">
-            <ArenaHiddenCardBackSvg side="player" className="w-[72px] h-[94px]" />
-          </div>
-        )}
+        <SlotSummonRingSvg
+          side="player"
+          role={role}
+          active
+          shockwaveKey={phase === 'REVEAL' && flipReady && !lockedSurvivor ? 1 : summonShockwaveKey}
+        />
+        <div className="relative z-10">
+          {revealed ? (
+            <LivingBoardCardDisplay
+              side="PLAYER"
+              role={role}
+              card={resolvedCard}
+              clashFx={clashFx}
+              livingArt={livingArt}
+              elementsEnabled={elementsEnabled}
+            />
+          ) : (
+            <div className="flex flex-col items-center">
+              <ArenaHiddenCardBackSvg side="player" className="w-[72px] h-[94px]" />
+            </div>
+          )}
+        </div>
       </div>
     );
   }
@@ -534,25 +552,35 @@ const PlayerRoleSocket: React.FC<{
           highlighted && !invalidReason ? 'scale-[1.05]' : invalidReason ? 'opacity-70' : ''
         }`}
       >
-        <LivingBoardCardDisplay
-          side="PLAYER"
+        <SlotSummonRingSvg
+          side="player"
           role={role}
-          card={card}
-          livingArt={livingArt}
-          elementsEnabled={elementsEnabled}
-          subLabel={
-            invalidReason
-              ? 'SUPPORT ONLY'
-              : highlighted && canReplaceSurvivor
-                ? highlightLabel === 'PERFECT FIT'
-                  ? 'PERFECT REPLACE'
-                  : 'TAP REPLACE'
-                : undefined
-          }
+          active
+          shockwaveKey={summonShockwaveKey}
         />
+        <div className="relative z-10">
+          <LivingBoardCardDisplay
+            side="PLAYER"
+            role={role}
+            card={card}
+            livingArt={livingArt}
+            elementsEnabled={elementsEnabled}
+            subLabel={
+              invalidReason
+                ? 'SUPPORT ONLY'
+                : highlighted && canReplaceSurvivor
+                  ? highlightLabel === 'PERFECT FIT'
+                    ? 'PERFECT REPLACE'
+                    : 'TAP REPLACE'
+                  : undefined
+            }
+          />
+        </div>
       </button>
     );
   }
+
+  const ringActive = Boolean(card) || (highlighted && !invalidReason);
 
   return (
     <button
@@ -571,42 +599,47 @@ const PlayerRoleSocket: React.FC<{
         highlighted && !invalidReason ? 'scale-[1.04]' : ''
       }`}
     >
-      {card ? (
-        (() => {
-          const isPerfect = card.rarity === 'SHADOW' || getNativeRoleSlot(card) === role;
-          return (
-            <div key={card.id} className="relative flex flex-col items-center animate-card-place-drop">
-              <div
-                className="rounded-[14px] p-[2px]"
-                style={{
-                  background: isPerfect
-                    ? 'linear-gradient(145deg, #FFF6E9 0%, #F5B94A 55%, #8B511D 100%)'
-                    : 'linear-gradient(145deg, #FFF6E9 0%, #6BCBEF 50%, #3E2D4C 100%)',
-                  boxShadow: isPerfect
-                    ? '0 0 0 1px rgba(255,212,121,0.55), 0 4px 0 #100C14'
-                    : '0 4px 0 #100C14',
-                }}
-              >
-                <LivingBoardCardDisplay
-                  side="PLAYER"
-                  role={role}
-                  card={card}
-                  livingArt={livingArt}
-                  elementsEnabled={elementsEnabled}
-                  subLabel={invalidReason ? 'SUPPORT ONLY' : isPerfect ? 'PERFECT FIT' : ROLE_META[role].title}
-                />
+      <SlotSummonRingSvg
+        side="player"
+        role={role}
+        active={ringActive}
+        shockwaveKey={summonShockwaveKey}
+      />
+      <div className="relative z-10">
+        {card ? (
+          (() => {
+            const isPerfect = card.rarity === 'SHADOW' || getNativeRoleSlot(card) === role;
+            return (
+              <div key={card.id} className="relative flex flex-col items-center animate-card-place-drop">
+                <div
+                  className="rounded-[14px] p-[2px]"
+                  style={{
+                    background: isPerfect
+                      ? 'linear-gradient(145deg, #FFF6E9 0%, #f5c451 55%, #10b981 100%)'
+                      : 'linear-gradient(145deg, #FFF6E9 0%, #38bdf8 50%, #1c1f29 100%)',
+                  }}
+                >
+                  <LivingBoardCardDisplay
+                    side="PLAYER"
+                    role={role}
+                    card={card}
+                    livingArt={livingArt}
+                    elementsEnabled={elementsEnabled}
+                    subLabel={invalidReason ? 'SUPPORT ONLY' : isPerfect ? 'PERFECT FIT' : ROLE_META[role].title}
+                  />
+                </div>
               </div>
-            </div>
-          );
-        })()
-      ) : (
-        <CarvedEmptySocketWell
-          role={role}
-          highlighted={highlighted}
-          highlightLabel={highlightLabel}
-          invalidReason={invalidReason}
-        />
-      )}
+            );
+          })()
+        ) : (
+          <CarvedEmptySocketWell
+            role={role}
+            highlighted={highlighted}
+            highlightLabel={highlightLabel}
+            invalidReason={invalidReason}
+          />
+        )}
+      </div>
     </button>
   );
 };
@@ -643,7 +676,10 @@ const OpponentRoleSocket: React.FC<{
     if (clashFx?.showCrackedEmpty) {
       return (
         <div data-testid={`opp-slot-${role}`} className="relative flex flex-col items-center">
-          <TornEmptySocket roleLabel={role} />
+          <SlotSummonRingSvg side="opponent" role={role} active={false} />
+          <div className="relative z-10">
+            <TornEmptySocket roleLabel={role} />
+          </div>
         </div>
       );
     }
@@ -651,7 +687,10 @@ const OpponentRoleSocket: React.FC<{
     if (!revealedCard) {
       return (
         <div data-testid={`opp-slot-${role}`} className="relative flex flex-col items-center">
-          <CarvedEmptySocketWell role={role} highlighted={false} />
+          <SlotSummonRingSvg side="opponent" role={role} active={false} />
+          <div className="relative z-10">
+            <CarvedEmptySocketWell role={role} highlighted={false} />
+          </div>
         </div>
       );
     }
@@ -660,22 +699,30 @@ const OpponentRoleSocket: React.FC<{
 
     return (
       <div data-testid={`opp-slot-${role}`} className="relative flex flex-col items-center">
-        {revealed ? (
-          <div className={phase === 'REVEAL' && !lockedSurvivor ? 'animate-card-reveal-flip' : ''}>
-            <LivingBoardCardDisplay
-              side="OPPONENT"
-              role={role}
-              card={revealedCard}
-              clashFx={clashFx}
-              livingArt={livingArt}
-              elementsEnabled={elementsEnabled}
-            />
-          </div>
-        ) : (
-          <div className="flex flex-col items-center">
-            <ArenaHiddenCardBackSvg side="opponent" className="w-[72px] h-[94px]" />
-          </div>
-        )}
+        <SlotSummonRingSvg
+          side="opponent"
+          role={role}
+          active
+          shockwaveKey={phase === 'REVEAL' && flipReady && !lockedSurvivor ? 1 : liveSlot?.animKey}
+        />
+        <div className="relative z-10">
+          {revealed ? (
+            <div className={phase === 'REVEAL' && !lockedSurvivor ? 'animate-card-reveal-flip' : ''}>
+              <LivingBoardCardDisplay
+                side="OPPONENT"
+                role={role}
+                card={revealedCard}
+                clashFx={clashFx}
+                livingArt={livingArt}
+                elementsEnabled={elementsEnabled}
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col items-center">
+              <ArenaHiddenCardBackSvg side="opponent" className="w-[72px] h-[94px]" />
+            </div>
+          )}
+        </div>
       </div>
     );
   }
@@ -683,20 +730,28 @@ const OpponentRoleSocket: React.FC<{
   if (lockedSurvivor && lockedSurvivorCard) {
     return (
       <div data-testid={`opp-slot-${role}`} className="relative flex flex-col items-center">
+        <SlotSummonRingSvg
+          side="opponent"
+          role={role}
+          active
+          shockwaveKey={liveSlot?.skillFlashKey}
+        />
         {(liveSlot?.skillFlashKey ?? 0) > 0 && (
           <span
             key={`sk-${liveSlot?.skillFlashKey}`}
             aria-hidden="true"
-            className="animate-opp-skill-target pointer-events-none absolute -inset-1.5 rounded-[16px] border-2 border-[#FFD479]"
+            className="animate-opp-skill-target pointer-events-none absolute -inset-1.5 rounded-[16px] border-2 border-[#FFD479] z-20"
           />
         )}
-        <LivingBoardCardDisplay
-          side="OPPONENT"
-          role={role}
-          card={lockedSurvivorCard}
-          livingArt={livingArt}
-          elementsEnabled={elementsEnabled}
-        />
+        <div className="relative z-10">
+          <LivingBoardCardDisplay
+            side="OPPONENT"
+            role={role}
+            card={lockedSurvivorCard}
+            livingArt={livingArt}
+            elementsEnabled={elementsEnabled}
+          />
+        </div>
       </div>
     );
   }
@@ -705,14 +760,22 @@ const OpponentRoleSocket: React.FC<{
   if (isLivePvp && !liveSlot?.occupied) {
     return (
       <div data-testid={`opp-slot-${role}`} data-opp-occupied="false" className="relative flex flex-col items-center">
+        <SlotSummonRingSvg
+          side="opponent"
+          role={role}
+          active={false}
+          shockwaveKey={liveSlot?.skillFlashKey}
+        />
         {(liveSlot?.skillFlashKey ?? 0) > 0 && (
           <span
             key={`sk-${liveSlot?.skillFlashKey}`}
             aria-hidden="true"
-            className="animate-opp-skill-target pointer-events-none absolute -inset-1.5 rounded-[16px] border-2 border-[#FFD479]"
+            className="animate-opp-skill-target pointer-events-none absolute -inset-1.5 rounded-[16px] border-2 border-[#FFD479] z-20"
           />
         )}
-        <CarvedEmptySocketWell role={role} highlighted={false} />
+        <div className="relative z-10">
+          <CarvedEmptySocketWell role={role} highlighted={false} />
+        </div>
       </div>
     );
   }
@@ -724,35 +787,43 @@ const OpponentRoleSocket: React.FC<{
       data-card-back-id={liveSlot?.cardBackId ?? undefined}
       className="relative flex flex-col items-center"
     >
-      {isLivePvp ? (
-        <div
-          key={`${liveSlot?.cardBackId ?? 'back'}-${liveSlot?.animKey ?? 0}`}
-          className={`relative flex flex-col items-center ${liveSlot?.animKey ? 'animate-opp-card-slide-in' : ''}`}
-        >
-          {(liveSlot?.animKey ?? 0) > 0 && (
-            <span
-              aria-hidden="true"
-              className="animate-opp-place-flash pointer-events-none absolute -inset-1 rounded-[16px] border-2 border-[#FFD479]"
-            />
-          )}
-          {(liveSlot?.skillFlashKey ?? 0) > 0 && (
-            <span
-              key={`sk-${liveSlot?.skillFlashKey}`}
-              aria-hidden="true"
-              className="animate-opp-skill-target pointer-events-none absolute -inset-2 rounded-[18px] border-2 border-[#F5B94A]"
-            />
-          )}
-          <ArenaHiddenCardBackSvg side="opponent" className="w-[72px] h-[94px]" />
-          <span
-            className="mt-0.5 rounded-full px-1.5 py-[1px] border text-[5.2px] font-black tracking-wider text-[#FFF6E9] uppercase leading-none"
-            style={{ background: meta.plaqueBg, borderColor: meta.plaqueBorder }}
+      <SlotSummonRingSvg
+        side="opponent"
+        role={role}
+        active={isLivePvp && Boolean(liveSlot?.occupied)}
+        shockwaveKey={isLivePvp ? liveSlot?.animKey : 0}
+      />
+      <div className="relative z-10">
+        {isLivePvp ? (
+          <div
+            key={`${liveSlot?.cardBackId ?? 'back'}-${liveSlot?.animKey ?? 0}`}
+            className={`relative flex flex-col items-center ${liveSlot?.animKey ? 'animate-opp-card-slide-in' : ''}`}
           >
-            {meta.title}
-          </span>
-        </div>
-      ) : (
-        <CarvedEmptySocketWell role={role} highlighted={false} />
-      )}
+            {(liveSlot?.animKey ?? 0) > 0 && (
+              <span
+                aria-hidden="true"
+                className="animate-opp-place-flash pointer-events-none absolute -inset-1 rounded-[16px] border-2 border-[#FFD479]"
+              />
+            )}
+            {(liveSlot?.skillFlashKey ?? 0) > 0 && (
+              <span
+                key={`sk-${liveSlot?.skillFlashKey}`}
+                aria-hidden="true"
+                className="animate-opp-skill-target pointer-events-none absolute -inset-2 rounded-[18px] border-2 border-[#F5B94A]"
+              />
+            )}
+            <ArenaHiddenCardBackSvg side="opponent" className="w-[72px] h-[94px]" />
+            <span
+              className="mt-0.5 rounded-full px-1.5 py-[1px] border text-[5.2px] font-black tracking-wider text-[#FFF6E9] uppercase leading-none"
+              style={{ background: meta.plaqueBg, borderColor: meta.plaqueBorder }}
+            >
+              {meta.title}
+            </span>
+          </div>
+        ) : (
+          <CarvedEmptySocketWell role={role} highlighted={false} />
+        )}
+      </div>
     </div>
   );
 };
@@ -1136,6 +1207,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const [wsPhaseBanner, setWsPhaseBanner] = useState<string | null>(null);
   const [wsOppSkillPulse, setWsOppSkillPulse] = useState<number>(0);
   const [wsOppSlotState, setWsOppSlotState] = useState<Record<RoleSlot, LiveOppSlotVisual>>(DEFAULT_OPP_SLOT_VISUALS);
+  const [slotSummonKeys, setSlotSummonKeys] = useState<Record<RoleSlot, number>>({
+    WARRIOR: 0,
+    SENTINEL: 0,
+    MAGE: 0,
+  });
   const isLivePvp = !isPractice && opponent?.type === 'PLAYER' && Boolean(matchedBattle?.battleId);
   const activationSecondsCap = duel.balanceConfigSnapshot?.activationTimerSeconds ?? DEFAULT_ACTIVATION_SECONDS;
   const battleDeclareSecondsCap = duel.balanceConfigSnapshot?.battleDeclareTimerSeconds ?? DEFAULT_BATTLE_DECLARE_SECONDS;
@@ -2334,6 +2410,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     }
     const assignedSlot = isCardAssignedToSlot(duel.playerSlots, cardId);
     if (assignedSlot && isMyPvpTurn) {
+      triggerHaptic('light');
       setDuel((cur) => {
         const next = unassignRoleSlot(cur, assignedSlot);
         enqueueSlotsSync({
@@ -2345,6 +2422,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       });
       return;
     }
+    triggerHaptic('light');
     setDuel((cur) => ({
       ...cur,
       selectedHandCardId: cur.selectedHandCardId === cardId ? null : cardId,
@@ -2366,6 +2444,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
     if (selectedId) {
       if (existing && existing.id === selectedId) {
+        triggerHaptic('light');
         setDuel((cur) => {
           const next = unassignRoleSlot(cur, role);
           enqueueSlotsSync({
@@ -2391,13 +2470,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         }
       }
 
-      let blockedMsg: string | null = null;
+      const preCheck = tryAssignCardToRole(duel, selectedId, role);
+      if (preCheck.error) {
+        onNotice(preCheck.error);
+        return;
+      }
+      triggerHaptic('medium');
+      setSlotSummonKeys((k) => ({ ...k, [role]: k[role] + 1 }));
       setDuel((cur) => {
         const res = tryAssignCardToRole(cur, selectedId, role);
-        if (res.error) {
-          blockedMsg = res.error;
-          return cur;
-        }
+        if (res.error) return cur;
         enqueueSlotsSync({
           WARRIOR: res.state.playerSlots.WARRIOR?.id ?? null,
           SENTINEL: res.state.playerSlots.SENTINEL?.id ?? null,
@@ -2405,11 +2487,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         });
         return res.state;
       });
-      if (blockedMsg) onNotice(blockedMsg);
       return;
     }
 
     if (existing) {
+      triggerHaptic('light');
       setDuel((cur) => {
         const next = unassignRoleSlot(cur, role);
         enqueueSlotsSync({
@@ -2442,6 +2524,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       }
       return;
     }
+    const autoCheck = tryAssignCardToRole(duel, matching.id, role);
+    if (!autoCheck.error) {
+      triggerHaptic('medium');
+      setSlotSummonKeys((k) => ({ ...k, [role]: k[role] + 1 }));
+    }
     setDuel((cur) => {
       const res = tryAssignCardToRole(cur, matching.id, role);
       if (res.error) return cur;
@@ -2460,13 +2547,20 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       onNotice('Place a card on Front-L or Front-R to swap.');
       return;
     }
-    let swapErr: string | null = null;
+    const preSwap = swapBoardSlots(duel, 'WARRIOR', 'SENTINEL');
+    if (preSwap.error) {
+      onNotice(preSwap.error);
+      return;
+    }
+    triggerHaptic('light');
+    setSlotSummonKeys((k) => ({
+      ...k,
+      WARRIOR: k.WARRIOR + 1,
+      SENTINEL: k.SENTINEL + 1,
+    }));
     setDuel((cur) => {
       const res = swapBoardSlots(cur, 'WARRIOR', 'SENTINEL');
-      if (res.error) {
-        swapErr = res.error;
-        return cur;
-      }
+      if (res.error) return cur;
       prevSyncedSlotsRef.current = {
         WARRIOR: res.state.playerSlots.WARRIOR?.id ?? null,
         SENTINEL: res.state.playerSlots.SENTINEL?.id ?? null,
@@ -2489,12 +2583,12 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       }
       return res.state;
     });
-    if (swapErr) onNotice(swapErr);
-    else onNotice('Swapped Front-Left ↔ Front-Right openings!');
+    onNotice('Swapped Front-Left ↔ Front-Right openings!');
   };
 
   const handleSelectMageTarget = (target: 'FRONT_LEFT' | 'FRONT_RIGHT' | 'ALL') => {
     if (!isActivationStage || initializingBattle || (isLivePvp && !isMyPvpTurn)) return;
+    triggerHaptic('light');
     setDuel((cur) => selectMageTargetSlot(cur, target));
     const liveBattleId = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
     if (isLivePvp && liveBattleId) {
@@ -2513,6 +2607,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
   const handleSelectPairing = (pairing: PairingDeclaration) => {
     if (!isDeclareStage || initializingBattle || (isLivePvp && !isMyPvpTurn)) return;
+    triggerHaptic('light');
     setDuel((cur) => declarePlayerPairing(cur, pairing));
     const liveBattleId = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
     if (isLivePvp && liveBattleId) {
@@ -2532,6 +2627,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const handleEndPhase = () => {
     if (duel.phase !== 'PLANNING' || initializingBattle || !canEndPhase(duel)) return;
     if (isLivePvp && !isMyPvpTurn) return;
+    triggerHaptic('medium');
 
     const session = serverSessionRef.current;
     const liveBattleId = matchedBattle?.battleId ?? session?.battleId;
@@ -2936,8 +3032,17 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
         />
       )}
 
-      {/* FULL-SCREEN 100dvh CONCEPT 3+4 LIQUID GLASS DUEL STAGE (ZERO SCROLL, ZERO OVERLAP) */}
-      <div className="relative w-full h-full">
+      {/* FULL-SCREEN 100dvh HOLOGRAPHIC DUEL BOARD × APPLE LIQUID GLASS HUD (ZERO SCROLL, ZERO BLUR) */}
+      <div
+        className="relative w-full h-full"
+        onPointerDown={(e) => {
+          if (!duel.selectedHandCardId || !isActivationStage) return;
+          const target = e.target as HTMLElement | null;
+          if (!target || !target.closest('button')) {
+            setDuel((cur) => (cur.selectedHandCardId ? { ...cur, selectedHandCardId: null } : cur));
+          }
+        }}
+      >
         <ArenaBoard25D
           turn={duel.turn}
           maxTurns={duel.maxTurns}
@@ -2949,6 +3054,50 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           shattering={duel.phase === 'ARISE_SHATTER'}
           revealing={isRevealing}
           resolving={isResolving}
+          activePlayerSlots={{
+            WARRIOR: Boolean(
+              duel.playerSlots.WARRIOR ||
+                (isActivationStage && selectedHandCard !== null),
+            ),
+            SENTINEL: Boolean(
+              duel.playerSlots.SENTINEL ||
+                (isActivationStage && selectedHandCard !== null),
+            ),
+            MAGE: Boolean(
+              duel.playerSlots.MAGE ||
+                (isActivationStage &&
+                  selectedHandCard !== null &&
+                  validatePalaceSlotPlacement(
+                    selectedHandCard,
+                    'MAGE',
+                    duel.balanceConfigSnapshot?.mageSupportOnly !== false,
+                  ).ok),
+            ),
+          }}
+          activeOppSlots={{
+            WARRIOR: Boolean(
+              duel.opponentSlots.WARRIOR ||
+                getDisplayedRoleCard('OPPONENT', 'WARRIOR') ||
+                wsOppSlotState.WARRIOR.occupied,
+            ),
+            SENTINEL: Boolean(
+              duel.opponentSlots.SENTINEL ||
+                getDisplayedRoleCard('OPPONENT', 'SENTINEL') ||
+                wsOppSlotState.SENTINEL.occupied,
+            ),
+            MAGE: Boolean(
+              duel.opponentSlots.MAGE ||
+                getDisplayedRoleCard('OPPONENT', 'MAGE') ||
+                wsOppSlotState.MAGE.occupied,
+            ),
+          }}
+          prioritySide={
+            isRevealing || isResolving
+              ? 'CLASH'
+              : isLivePvp && wsSelfLocked
+                ? 'OPPONENT'
+                : 'PLAYER'
+          }
           contentClassName="px-2 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] flex flex-col justify-between gap-1"
         >
           {/* 1. TOP OPPONENT HUD STRIP (~54px SLIM) */}
@@ -2972,13 +3121,12 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               />
 
               <div className="flex flex-col gap-0.5 min-w-0">
-                <div className="arena-capsule-opp relative overflow-hidden rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[9.5px] leading-none whitespace-nowrap">
-                  <LiquidGlassOverlay tone="crimson" compact showCaustic={false} roundedClass="rounded-[14px]" />
-                  <span className="relative z-10 font-extrabold text-[#FFF6E9] max-w-[82px] truncate">{duel.opponentName}</span>
-                  <span className="relative z-10 text-[#FFF6E9]/35" aria-hidden="true">·</span>
-                  <span className="relative z-10 font-bold text-[#FFD479]">{oppRankTitle}</span>
+                <div className="relative overflow-hidden rounded-[14px] px-2.5 py-1 flex items-center gap-1.5 text-[9.5px] leading-none whitespace-nowrap bg-[#141416]/95 border border-white/10 border-t-rose-400/40">
+                  <span className="relative z-10 font-extrabold text-white max-w-[82px] truncate">{duel.opponentName}</span>
+                  <span className="relative z-10 text-white/30" aria-hidden="true">·</span>
+                  <span className="relative z-10 font-bold text-[#f5c451]">{oppRankTitle}</span>
                   {(Boolean(botId) || opponent?.type === 'BOT' || duel.isPractice || isPractice) && (
-                    <span className="relative z-10 rounded-full px-1.5 py-[1px] bg-[#6E2233] border border-[#FF8FA3]/65 text-[6.5px] font-black text-[#FFF6E9] uppercase">
+                    <span className="relative z-10 rounded-full px-1.5 py-[1px] bg-rose-500/20 border border-rose-400/50 text-[6.5px] font-black text-rose-200 uppercase">
                       {duel.isPractice || isPractice ? 'PRACTICE' : 'BOT'}
                     </span>
                   )}
@@ -2995,7 +3143,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               {wsOppDisconnected && (
                 <div
                   data-testid="opp-disconnect-banner"
-                  className="rounded-full px-2 py-1 bg-[#2D2016]/95 border border-[#F5B94A]/75 flex items-center gap-1 text-[8px] font-extrabold text-[#FFE9B8]"
+                  className="rounded-full px-2 py-1 bg-[#141416]/95 border border-[#f5c451]/60 flex items-center gap-1 text-[8px] font-extrabold text-[#FFE9B8]"
                 >
                   <span>Reconn {wsOppRetryInfo?.attempt ?? 1}/{wsOppRetryInfo?.maxRetries ?? 5}</span>
                   {wsGraceEndsAt !== null && Date.now() >= wsGraceEndsAt && (
@@ -3006,7 +3154,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                         const bid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
                         if (bid) wsClient.send({ type: 'claim_forfeit', battleId: bid });
                       }}
-                      className="rounded-full px-1.5 py-0.5 bg-[#3DDC97] text-[#11151B] font-black text-[7.5px] cursor-pointer"
+                      className="rounded-full px-1.5 py-0.5 bg-[#10b981] text-[#050608] font-black text-[7.5px] cursor-pointer"
                     >
                       CLAIM
                     </button>
@@ -3018,27 +3166,22 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 type="button"
                 data-testid="opp-graveyard-btn"
                 onClick={() => {
-                  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                    navigator.vibrate(12);
-                  }
+                  triggerHaptic('light');
                   setGraveyardModalSide('OPPONENT');
                 }}
                 aria-label={`Opponent Graveyard ${duel.opponentGraveyard.length} lost cards`}
-                className={`apple-btn-press lg-surface relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer ${
+                className={`apple-btn-press relative w-9 h-9 rounded-full bg-[#141416]/95 border border-white/10 border-t-white/25 flex items-center justify-center cursor-pointer ${
                   oppGraveBounce ? 'animate-grave-bounce' : ''
                 }`}
               >
                 {oppGraveBounce && (
                   <span
                     aria-hidden="true"
-                    className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#FF5C7A]"
+                    className="animate-grave-shockwave pointer-events-none absolute inset-0 rounded-full border-2 border-[#f43f5e]"
                   />
                 )}
                 <GraveyardSkullIcon className="w-5.5 h-5.5" activeGlow={oppGraveBounce} />
-                <span
-                  className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#5A1E2B] border border-[#FF5C7A] flex items-center justify-center text-[8px] font-black text-[#FFF6E9] tabular-nums leading-none"
-                  style={{ boxShadow: '0 2px 0 #100C14' }}
-                >
+                <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#3f141e] border border-[#f43f5e] flex items-center justify-center text-[8px] font-black text-white tabular-nums leading-none">
                   {duel.opponentGraveyard.length}
                 </span>
               </button>
@@ -3046,32 +3189,33 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                    navigator.vibrate(10);
-                  }
+                  triggerHaptic('light');
                   (onBase ?? onClose)();
                 }}
                 aria-label="Exit arena"
-                className="apple-btn-press df-mini-well btn-close-rune w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center cursor-pointer"
+                className="apple-btn-press w-10 h-10 min-w-[40px] min-h-[40px] rounded-full bg-[#141416]/95 border border-white/10 border-t-white/25 flex items-center justify-center cursor-pointer"
               >
                 <CloseRuneIcon className="w-5 h-5" />
               </button>
             </div>
           </div>
 
-          {/* 2. OPPONENT FORMATION TRAY (Liquid Glass coral/warm rim tint + peeking non-interactive hand fan) */}
+          {/* 2. OPPONENT FORMATION TRAY (Translucent Holographic Mat letting SVG rune circuits shine through) */}
           <div
             data-clash-subphase={isResolving ? clashSubPhase : undefined}
-            className="relative w-full max-w-[376px] mx-auto shrink-0 rounded-[20px] px-2 pt-3 pb-1.5"
+            className="relative w-full max-w-[376px] mx-auto shrink-0 rounded-[22px] px-2 pt-3 pb-1.5"
             style={{
-              background: 'linear-gradient(170deg, rgba(46, 26, 36, 0.84) 0%, rgba(28, 18, 28, 0.92) 100%)',
-              border: isWaitFirstPlayer || isWaitSecondPlayer
-                ? '1.5px solid rgba(245, 185, 74, 0.82)'
-                : '1px solid rgba(242, 107, 122, 0.28)',
-              boxShadow: isWaitFirstPlayer || isWaitSecondPlayer
-                ? 'inset 0 1px 0 rgba(255, 212, 121, 0.28), 0 0 0 1px rgba(245, 185, 74, 0.3), 0 6px 0 #100C14'
-                : 'inset 0 1px 0 rgba(255, 246, 233, 0.14), 0 4px 0 #100C14',
-              opacity: isLivePvp && isMyPvpTurn && wsSelfLocked === false ? 0.88 : 1,
+              background:
+                'linear-gradient(180deg, rgba(244, 63, 94, 0.06) 0%, rgba(10, 10, 14, 0.28) 100%)',
+              border:
+                isWaitFirstPlayer || isWaitSecondPlayer
+                  ? '1.5px solid rgba(245, 196, 81, 0.78)'
+                  : '1px solid rgba(244, 63, 94, 0.22)',
+              borderTopColor:
+                isWaitFirstPlayer || isWaitSecondPlayer
+                  ? 'rgba(245, 196, 81, 0.95)'
+                  : 'rgba(244, 63, 94, 0.42)',
+              opacity: isLivePvp && isMyPvpTurn && wsSelfLocked === false ? 0.9 : 1,
             }}
           >
             {/* Non-interactive peeking opponent hand fan at top edge */}
@@ -3269,17 +3413,18 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             })()}
           </div>
 
-          {/* 4. PLAYER FORMATION TRAY (Mirrored 3 Palace Openings + Swap/Mage Target + CTA) */}
+          {/* 4. PLAYER FORMATION TRAY (Translucent Holographic Mat letting SVG emerald-gold circuits shine through) */}
           <div
-            className="relative w-full max-w-[376px] mx-auto shrink-0 rounded-[20px] px-2 pt-1.5 pb-1.5 flex flex-col gap-1"
+            className="relative w-full max-w-[376px] mx-auto shrink-0 rounded-[22px] px-2 pt-1.5 pb-1.5 flex flex-col gap-1"
             style={{
-              background: 'linear-gradient(170deg, rgba(20, 42, 36, 0.88) 0%, rgba(18, 22, 32, 0.94) 100%)',
+              background:
+                'linear-gradient(180deg, rgba(10, 10, 14, 0.28) 0%, rgba(16, 185, 129, 0.06) 100%)',
               border: readyToEndPhase
-                ? '1.5px solid rgba(61, 220, 151, 0.65)'
-                : '1px solid rgba(255, 246, 233, 0.16)',
-              boxShadow: readyToEndPhase
-                ? 'inset 0 1px 0 rgba(167, 243, 208, 0.24), 0 5px 0 #100C14'
-                : 'inset 0 1px 0 rgba(255, 246, 233, 0.12), 0 4px 0 #100C14',
+                ? '1.5px solid rgba(16, 185, 129, 0.55)'
+                : '1px solid rgba(255, 255, 255, 0.12)',
+              borderTopColor: readyToEndPhase
+                ? 'rgba(245, 196, 81, 0.72)'
+                : 'rgba(16, 185, 129, 0.34)',
             }}
           >
             {/* Mirrored 3 Player Palace Openings */}
@@ -3317,6 +3462,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                         resolvedCard={getDisplayedRoleCard('PLAYER', 'WARRIOR')}
                         livingArt={Boolean(duel.playerLivingArt ?? player.livingCardArt)}
                         elementsEnabled={elementsEnabled}
+                        summonShockwaveKey={slotSummonKeys.WARRIOR}
                         clashFx={
                           activeClash
                             ? buildSocketClashVisuals('PLAYER', 'WARRIOR', activeClash, clashSubPhase, lungePulse)
@@ -3335,7 +3481,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                           onClick={handleSwapFrontSlots}
                           disabled={(!duel.playerSlots.WARRIOR && !duel.playerSlots.SENTINEL) || (isLivePvp && !isMyPvpTurn)}
                           aria-label="Swap Front-Left and Front-Right openings"
-                          className="apple-btn-press rounded-full px-2 py-0.5 bg-[#1B2230] border border-[#6BCBEF]/55 text-[7px] font-black text-[#CFF2FF] uppercase cursor-pointer disabled:opacity-40"
+                          className="apple-btn-press rounded-full px-2.5 py-0.5 bg-[#141416]/95 border border-white/15 border-t-[#f5c451]/55 text-[7px] font-black text-white uppercase cursor-pointer disabled:opacity-40"
                         >
                           ⇄ Swap L/R
                         </button>
@@ -3355,6 +3501,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                         resolvedCard={getDisplayedRoleCard('PLAYER', 'SENTINEL')}
                         livingArt={Boolean(duel.playerLivingArt ?? player.livingCardArt)}
                         elementsEnabled={elementsEnabled}
+                        summonShockwaveKey={slotSummonKeys.SENTINEL}
                         clashFx={
                           activeClash
                             ? buildSocketClashVisuals('PLAYER', 'SENTINEL', activeClash, clashSubPhase, lungePulse)
@@ -3378,6 +3525,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                         resolvedCard={getDisplayedRoleCard('PLAYER', 'MAGE')}
                         livingArt={Boolean(duel.playerLivingArt ?? player.livingCardArt)}
                         elementsEnabled={elementsEnabled}
+                        summonShockwaveKey={slotSummonKeys.MAGE}
                         clashFx={
                           activeClash
                             ? buildSocketClashVisuals('PLAYER', 'MAGE', activeClash, clashSubPhase, lungePulse)
@@ -3452,12 +3600,11 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
                   <div className="flex flex-col gap-0.5 min-w-0">
                     <div className="flex items-center gap-1">
-                      <div className="arena-capsule-player relative overflow-hidden rounded-[12px] px-2 py-0.5 flex items-center gap-1 text-[8.5px] leading-none whitespace-nowrap">
-                        <LiquidGlassOverlay tone="emerald" compact showCaustic={false} roundedClass="rounded-[12px]" />
-                        <span className="relative z-10 font-extrabold text-[#FFF6E9] max-w-[56px] truncate">
+                      <div className="relative overflow-hidden rounded-[12px] px-2 py-0.5 flex items-center gap-1 text-[8.5px] leading-none whitespace-nowrap bg-[#141416]/95 border border-white/10 border-t-emerald-400/45">
+                        <span className="relative z-10 font-extrabold text-white max-w-[56px] truncate">
                           {player.username}
                         </span>
-                        <span className="relative z-10 font-black text-[#2BE07A] tabular-nums">
+                        <span className="relative z-10 font-black text-[#10b981] tabular-nums">
                           {assignedCount}/3
                         </span>
                       </div>
@@ -3469,20 +3616,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                         type="button"
                         data-testid="player-graveyard-btn"
                         onClick={() => {
-                          if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                            navigator.vibrate(12);
-                          }
+                          triggerHaptic('light');
                           setGraveyardModalSide('PLAYER');
                         }}
                         aria-label={`Player Graveyard ${duel.playerGraveyard.length} lost cards`}
-                        className={`apple-btn-press lg-surface relative w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${
+                        className={`apple-btn-press relative w-7 h-7 rounded-full bg-[#141416]/95 border border-white/10 border-t-white/25 flex items-center justify-center cursor-pointer ${
                           playerGraveBounce ? 'animate-grave-bounce' : ''
                         }`}
                       >
                         <GraveyardSkullIcon className="w-4.5 h-4.5" activeGlow={playerGraveBounce} />
-                        <span
-                          className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[13px] h-[13px] px-0.5 rounded-full bg-[#134E34] border border-[#2BE07A] flex items-center justify-center text-[7px] font-black text-[#FFF6E9] tabular-nums leading-none"
-                        >
+                        <span className="pointer-events-none absolute -bottom-0.5 -right-0.5 min-w-[13px] h-[13px] px-0.5 rounded-full bg-[#0d3827] border border-[#10b981] flex items-center justify-center text-[7px] font-black text-white tabular-nums leading-none">
                           {duel.playerGraveyard.length}
                         </span>
                       </button>
@@ -3490,19 +3633,21 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                       <button
                         type="button"
                         data-testid="flex-drawer-btn"
-                        onClick={() => setFlexDrawerOpen((cur) => !cur)}
+                        onClick={() => {
+                          triggerHaptic('light');
+                          setFlexDrawerOpen((cur) => !cur);
+                        }}
                         aria-label={`Tactical Flex Reserve ${activeReserveCount} cards`}
-                        className="apple-btn-press lg-surface relative overflow-hidden h-7 px-2 rounded-full border border-[#F5B94A]/55 flex items-center cursor-pointer"
+                        className="apple-btn-press relative overflow-hidden h-7 px-2 rounded-full bg-[#141416]/95 border border-white/10 border-t-[#f5c451]/55 flex items-center cursor-pointer"
                       >
-                        <LiquidGlassOverlay tone="gold" compact showCaustic={false} showGlints={false} roundedClass="rounded-full" />
-                        <span className="relative z-10 text-[7.5px] font-extrabold text-[#FFD479] uppercase tabular-nums">
+                        <span className="relative z-10 text-[7.5px] font-extrabold text-[#f5c451] uppercase tabular-nums">
                           FLEX·{activeReserveCount}
                         </span>
                       </button>
 
                       <span
                         data-testid="phase-status-pill"
-                        className="hidden sm:inline-flex items-center rounded-full px-1.5 py-0.5 bg-[#16202C] border border-[#6BCBEF]/35 text-[7px] font-bold text-[#CFF2FF] whitespace-nowrap"
+                        className="hidden sm:inline-flex items-center rounded-full px-1.5 py-0.5 bg-[#141416]/95 border border-white/10 text-[7px] font-bold text-[#cffafe] whitespace-nowrap"
                       >
                         R{duel.turn} · {playerRankTitle.slice(0, 5)}
                       </span>
@@ -3511,16 +3656,21 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 </div>
               </div>
 
-              {/* Right: Stage 1 (END ACTIVATION) -> Stage 2 (LOCK PAIRING) CTA */}
+              {/* Right: Stage 1 (END ACTIVATION) -> Stage 2 (LOCK PAIRING) Thumb-Friendly Emerald-Gold Liquid Glass Pill */}
               <div data-testid="player-floating-actions" className="flex items-center shrink-0">
                 {isResolving ? (
                   <button
                     type="button"
                     data-testid="clash-continue-btn"
-                    onClick={handleContinueAfterClash}
-                    className="apple-cta-green apple-cta-sheen apple-btn-press relative overflow-hidden h-9 px-3.5 rounded-full text-[9.5px] font-extrabold tracking-[0.06em] uppercase cursor-pointer"
+                    onClick={() => {
+                      triggerHaptic('medium');
+                      handleContinueAfterClash();
+                    }}
+                    className="btn-play-shimmer apple-btn-press relative overflow-hidden h-10 px-5 rounded-full text-[9.5px] font-extrabold tracking-[0.06em] uppercase cursor-pointer text-[#060708] border border-white/45 border-t-white/80"
+                    style={{
+                      background: 'linear-gradient(135deg, #f5c451 0%, #10b981 100%)',
+                    }}
                   >
-                    <LiquidGlassOverlay tone="emerald" compact showCaustic={false} showGlints={false} roundedClass="rounded-full" />
                     <span className="relative z-10">Continue</span>
                   </button>
                 ) : (
@@ -3529,15 +3679,19 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     data-testid="end-phase-btn"
                     disabled={!readyToEndPhase}
                     onClick={handleEndPhase}
-                    className={`relative overflow-hidden h-9 px-3 rounded-full font-extrabold text-[9px] tracking-[0.05em] uppercase whitespace-nowrap ${
+                    className={`relative overflow-hidden h-10 px-5 rounded-full font-extrabold text-[9.5px] tracking-[0.05em] uppercase whitespace-nowrap ${
                       readyToEndPhase
-                        ? 'cursor-pointer apple-cta-green apple-cta-sheen apple-btn-press border border-[#FFD479]/65'
-                        : 'cursor-not-allowed arena-lock-cta-disabled opacity-60'
+                        ? 'cursor-pointer btn-play-shimmer apple-btn-press text-[#060708] border border-[#f5c451]/75 border-t-white/80'
+                        : 'cursor-not-allowed bg-[#141416]/90 border border-white/12 border-t-white/25 text-white/45'
                     }`}
+                    style={
+                      readyToEndPhase
+                        ? {
+                            background: 'linear-gradient(135deg, #10b981 0%, #f5c451 100%)',
+                          }
+                        : undefined
+                    }
                   >
-                    {readyToEndPhase && (
-                      <LiquidGlassOverlay tone="emerald" compact showCaustic={false} showGlints={false} roundedClass="rounded-full" />
-                    )}
                     <span className="relative z-10">
                       {!readyToEndPhase
                         ? isLivePvp && !isMyPvpTurn
@@ -3562,8 +3716,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             {isDeclareStage ? (
               <div
                 data-testid="battle-declare-pairing-strip"
-                className="animate-flex-tray-rise w-full rounded-[14px] px-2.5 py-1.5 bg-[#2A1D28]/95 border border-[#F5B94A]/75 flex flex-col gap-1"
-                style={{ boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.16), 0 3px 0 #100C14' }}
+                className="animate-flex-tray-rise w-full rounded-[16px] px-2.5 py-1.5 bg-[#141416]/95 border border-white/12 border-t-[#f5c451]/55 flex flex-col gap-1"
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-[7.5px] font-black text-[#FFD479] uppercase">
@@ -3633,8 +3786,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               isActivationStage && (
                 <div
                   data-testid="phase2-flex-strip"
-                  className="animate-flex-tray-rise w-full rounded-[14px] px-2.5 py-1 bg-[#22192A]/95 border border-[#FFD479]/45 flex items-center justify-between gap-1.5"
-                  style={{ boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.14), 0 3px 0 #100C14' }}
+                  className="animate-flex-tray-rise w-full rounded-[16px] px-2.5 py-1 bg-[#141416]/95 border border-white/12 border-t-[#f5c451]/45 flex items-center justify-between gap-1.5"
                 >
                   <div className="flex items-center gap-1 min-w-0 overflow-x-auto scrollbar-none">
                     <span className="text-[7.5px] font-black text-[#FFD479] uppercase shrink-0">
@@ -3688,16 +3840,31 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               )
             )}
 
-            <div className="flex items-end justify-center -space-x-3 px-2 overflow-visible pt-1">
+            <div className="flex items-end justify-center -space-x-2.5 px-2 overflow-visible pt-2 pb-1">
               {visibleHandCards.map((card, idx, arr) => {
                 const assignedRole = isCardAssignedToSlot(duel.playerSlots, card.id);
                 const isSelected = isActivationStage && duel.selectedHandCardId === card.id && !assignedRole;
+                const selectedIdx = isActivationStage
+                  ? arr.findIndex((c) => c.id === duel.selectedHandCardId && !isCardAssignedToSlot(duel.playerSlots, c.id))
+                  : -1;
                 const isOpponentWaitingTurn = (isLivePvp && !isMyPvpTurn) || isDeclareStage;
                 const center = (arr.length - 1) / 2;
                 const delta = idx - center;
-                const rotDeg = isSelected ? 0 : Math.round(delta * 4);
-                const dropPx = isSelected ? 0 : Math.round(Math.abs(delta) * 4);
+                const rotDeg = isSelected ? 0 : Math.round(delta * 6);
+                const dropPx = isSelected ? 0 : Math.round(Math.abs(delta) * 5);
+                const nudgeX =
+                  selectedIdx !== -1 && idx !== selectedIdx
+                    ? idx < selectedIdx
+                      ? -10
+                      : 10
+                    : 0;
                 const palaceRoleTag = getPalaceCardRole(card);
+
+                const cardTransform = assignedRole
+                  ? `translateX(${nudgeX}px) translateY(6px) scale(0.88)`
+                  : isSelected
+                    ? 'translateY(-28px) scale(1.22) rotate(0deg)'
+                    : `translateX(${nudgeX}px) rotate(${rotDeg}deg) translateY(${dropPx}px)`;
 
                 return (
                   <button
@@ -3708,16 +3875,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     aria-label={`${card.name} ${palaceRoleTag} ATK ${card.atk} DEF ${card.def} HP ${card.currentHp}`}
                     aria-pressed={isSelected}
                     onClick={() => handleCardTap(card.id)}
-                    className={`pointer-events-auto relative cursor-pointer text-left transition-transform duration-150 ${
-                      isSelected ? 'z-30' : ''
-                    } ${assignedRole ? 'opacity-45 translate-y-[6px]' : isOpponentWaitingTurn ? 'opacity-60' : ''}`}
+                    className={`pointer-events-auto relative cursor-pointer text-left origin-bottom will-change-transform ${
+                      assignedRole ? 'opacity-45' : isOpponentWaitingTurn ? 'opacity-60' : ''
+                    } ${isSelected ? 'rounded-[13px] ring-2 ring-[#f5c451]' : ''}`}
                     style={{
-                      zIndex: isSelected ? 35 : 10 + idx,
-                      transform: assignedRole
-                        ? 'translateY(6px) scale(0.88)'
-                        : isSelected
-                          ? undefined
-                          : `rotate(${rotDeg}deg) translateY(${dropPx}px)`,
+                      zIndex: isSelected ? 30 : 10 + idx,
+                      transform: cardTransform,
+                      transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
                     }}
                   >
                     <RpgCard
@@ -3744,7 +3908,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                       selected={isSelected}
                     />
                     {assignedRole && (
-                      <span className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2 z-30 rounded-full bg-[#231C2A] border border-[#3DDC97]/85 py-[2px] text-center text-[6px] font-black tracking-wider text-[#FFF6E9] uppercase">
+                      <span className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2 z-30 rounded-full bg-[#141416] border border-[#10b981]/85 py-[2px] text-center text-[6px] font-black tracking-wider text-white uppercase">
                         {assignedRole}
                       </span>
                     )}

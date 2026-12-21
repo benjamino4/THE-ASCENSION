@@ -4,23 +4,27 @@ import {
   computeClashAdvantage,
   getCardCurrentHp,
   getCardMaxHp,
+  getCardRole,
   getNormalizedDeckSlots,
   getRankTierInfo,
   getTelegramPhotoUrl,
   sanitizeTelegramPhotoUrl,
+  triggerHaptic,
+  triggerNotificationHaptic,
   type ActiveWindow,
   type ArenaMode,
   type MatchmakingOpponentInfo,
   type PlayerRank,
   type PlayerState,
+  type ShadowCard,
 } from '../gameState';
 import {
   acceptMatchmakingBotFallback,
   updateServerDeckSlot,
   type SuggestedBotPreview,
 } from '../apiClient';
+import { Shield, Sparkles, Sword, X } from 'lucide-react';
 import {
-  CloseRuneIcon,
   PlayerMascotPortraitSvg,
   RankCrestShield,
   VexBossCrestSvg,
@@ -28,18 +32,26 @@ import {
 import { wsClient } from '../wsClient';
 import { CardVectorIllustration } from './CardIllustrations';
 import { CircularPlayerHpRing } from './CircularPlayerHpRing';
+import { SculptedRankCrestSvg } from './DashboardArtwork';
 import { LatencyPill } from './LatencyPill';
 import { LiquidGlassOverlay, LiquidMeniscusTip, useEdgeSwipeBack } from './LiquidGlassSurface';
+import {
+  CelestialRadarEmblem,
+  HoodedRivalSilhouetteSvg,
+  SculptedVsClashCrest,
+} from './MatchmakingArtwork';
 
 interface MatchmakingScreenProps {
   player: PlayerState;
   setPlayer?: React.Dispatch<React.SetStateAction<PlayerState>>;
   initialMode?: ArenaMode;
   fromScenario?: boolean;
+  isPractice?: boolean;
   botFallbackTimeoutMs?: number;
   countdownSeconds?: number;
   onOpenWindow: (win: ActiveWindow) => void;
   onClose: () => void;
+  onClashRevealChange?: (active: boolean) => void;
 }
 
 interface ResolvedMatchPayload {
@@ -68,6 +80,20 @@ function formatSearchClock(elapsedMs: number): string {
   const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
   const secs = String(totalSec % 60).padStart(2, '0');
   return `${mins}:${secs}`;
+}
+
+function getMatchTierPair(rank: PlayerRank): string {
+  const order: PlayerRank[] = ['E', 'D', 'C', 'B', 'A', 'S', 'ASCENDED'];
+  const idx = order.indexOf(rank);
+  if (idx < 0) return 'Tier E–D';
+  if (rank === 'ASCENDED') return 'Tier S–S+';
+  const next = order[Math.min(order.length - 1, idx + 1)];
+  const nextLabel = next === 'ASCENDED' ? 'S+' : next;
+  return `Tier ${rank}–${nextLabel}`;
+}
+
+function getMatchTierRange(rank: PlayerRank): string {
+  return `${getMatchTierPair(rank)} • ±80 RP`;
 }
 
 function buildAutoFallbackNotice(botName: string): string {
@@ -332,7 +358,8 @@ const SimpleMatchmakingEmblem: React.FC<{
 });
 
 /**
- * Clean Rounded Glass Profile Panel for Clash Reveal (zero weird polygons, zero clipped text).
+ * Sleek OLED Dark-Graphite Liquid Glass Profile Card for Clash Reveal.
+ * Zero backdrop-filter: blur() — differentiated via subtle emerald-gold / crimson-ruby rim accents & backlights.
  */
 const ClashRevealProfileCard: React.FC<{
   side: 'player' | 'opponent';
@@ -364,21 +391,27 @@ const ClashRevealProfileCard: React.FC<{
 
   return (
     <div
-      className="apple-card relative w-full rounded-[22px] px-3 py-2.5 flex items-center justify-between gap-2.5 overflow-hidden"
+      className={`liquid-glass relative w-full rounded-[22px] px-3.5 py-3 flex items-center justify-between gap-2.5 overflow-hidden ${
+        isPlayer ? 'border-emerald-400/35' : 'border-rose-500/35'
+      }`}
       style={{
-        borderColor: isPlayer ? 'rgba(61, 220, 151, 0.42)' : isBot ? 'rgba(245, 185, 74, 0.48)' : 'rgba(242, 107, 122, 0.42)',
-        background: isPlayer
-          ? 'linear-gradient(155deg, rgba(32, 54, 48, 0.92) 0%, rgba(24, 19, 30, 0.96) 100%)'
-          : 'linear-gradient(155deg, rgba(56, 30, 38, 0.92) 0%, rgba(24, 19, 30, 0.96) 100%)',
+        borderTopColor: isPlayer
+          ? 'rgba(110, 231, 183, 0.56)'
+          : 'rgba(253, 164, 175, 0.56)',
       }}
     >
-      <LiquidGlassOverlay
-        tone={isPlayer ? 'emerald' : isBot ? 'gold' : 'crimson'}
-        compact
-        roundedClass="rounded-[22px]"
+      {/* Subtle radial role backlight (zero filter blur) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background: isPlayer
+            ? 'radial-gradient(ellipse 72% 96% at 10% 35%, rgba(16, 185, 129, 0.22) 0%, transparent 66%), radial-gradient(ellipse 52% 80% at 94% 12%, rgba(245, 196, 81, 0.14) 0%, transparent 68%)'
+            : 'radial-gradient(ellipse 72% 96% at 10% 35%, rgba(244, 63, 94, 0.24) 0%, transparent 66%), radial-gradient(ellipse 48% 72% at 94% 88%, rgba(245, 196, 81, 0.08) 0%, transparent 68%)',
+        }}
       />
 
-      <div className="relative z-10 flex items-center gap-2.5 min-w-0 flex-1">
+      <div className="relative z-10 flex items-center gap-3 min-w-0 flex-1">
         <div className="relative shrink-0">
           {advantaged && (
             <svg
@@ -386,8 +419,8 @@ const ClashRevealProfileCard: React.FC<{
               aria-hidden="true"
               className="pointer-events-none absolute -top-2.5 left-1/2 -translate-x-1/2 w-5 h-3 z-20"
             >
-              <polygon points="2,14 4,4 9,9 12,2 15,9 20,4 22,14" fill="#FFD479" stroke="#8B511D" strokeWidth="1.4" />
-              <circle cx="12" cy="4" r="1.4" fill="#FFF6E9" />
+              <polygon points="2,14 4,4 9,9 12,2 15,9 20,4 22,14" fill="#f5c451" stroke="#5c3d0c" strokeWidth="1.2" />
+              <circle cx="12" cy="4" r="1.3" fill="#fffbeb" />
             </svg>
           )}
           <CircularPlayerHpRing
@@ -402,30 +435,30 @@ const ClashRevealProfileCard: React.FC<{
           />
         </div>
 
-        <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+        <div className="min-w-0 flex-1 flex flex-col gap-1">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[13.5px] font-extrabold text-[#FFF6E9] truncate leading-tight">
+            <span className="text-[14.5px] font-bold tracking-[-0.01em] text-white truncate leading-tight">
               {name}
             </span>
             {isBot && (
-              <span className="shrink-0 rounded-md px-1.5 py-[1px] bg-[#5A3A12] border border-[#F5B94A]/80 text-[8px] font-black text-[#FFD479] uppercase">
+              <span className="shrink-0 rounded-full px-1.5 py-[1px] bg-[#f5c451]/15 border border-[#f5c451]/40 text-[8.5px] font-bold text-[#fde68a] uppercase tracking-[0.06em]">
                 BOT
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-            <span className="inline-flex items-center gap-1 rounded-full px-2 py-[2px] bg-[#16121A]/90 border border-white/12 text-[9.5px] font-bold text-[#FFD479] whitespace-nowrap">
+          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+            <span className="inline-flex items-center gap-1 rounded-full px-2 py-[2px] bg-white/[0.06] border border-white/[0.1] text-[10px] font-semibold text-[#e5e5ea] whitespace-nowrap">
               <RankCrestShield rank={rank} className="w-3.5 h-3.5 shrink-0" />
               <span>{rankTitle}</span>
-              <span className="text-white/40">•</span>
-              <span className="text-[#2BE0C8] tabular-nums">{rp} RP</span>
+              <span className="text-white/30">•</span>
+              <span className="text-[#f5c451] tabular-nums">{rp} RP</span>
             </span>
             <span
-              className="text-[10px] font-extrabold tabular-nums whitespace-nowrap"
-              style={{ color: isPlayer ? '#3DDC97' : '#FF8FA3' }}
+              className="text-[10.5px] font-semibold tabular-nums whitespace-nowrap"
+              style={{ color: isPlayer ? '#34d399' : '#fda4af' }}
             >
-              {wins}W • {losses}L{isBot && difficulty ? ` · ${difficulty}` : ''}
+              {wins}W · {losses}L{isBot && difficulty ? ` · ${difficulty}` : ''}
             </span>
           </div>
         </div>
@@ -510,82 +543,64 @@ const ClashVsEmblem: React.FC<{ className?: string }> = ({ className = 'w-[84px]
 };
 
 /**
- * Carved Bronze-Gold 30s Countdown Medallion with Amber -> Gold -> Coral liquid draining arc.
+ * Hero 72px Liquid Glass Deploy Countdown Badge with smooth champagne-gold SVG strokeDashoffset ring.
  */
 const SculptedCountdownMedallion: React.FC<{
   secondsLeft: number;
   totalSeconds: number;
 }> = ({ secondsLeft, totalSeconds }) => {
   const frac = Math.max(0, Math.min(1, secondsLeft / Math.max(1, totalSeconds)));
-  const deg = frac * 360;
-  const rightDeg = Math.min(180, deg);
-  const leftDeg = Math.max(0, deg - 180);
-  const color = secondsLeft <= 6 ? '#F26B7A' : secondsLeft <= 14 ? '#FFD479' : '#F5B94A';
+  const radius = 31;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - frac);
+  const color = secondsLeft <= 6 ? '#fb7185' : secondsLeft <= 14 ? '#fde68a' : '#f5c451';
 
   return (
-    <div
-      className="relative w-[72px] h-[72px] rounded-full flex items-center justify-center shrink-0"
-      style={{
-        background: 'radial-gradient(circle at 34% 28%, #3A2C44 0%, #231C2A 70%, #141117 100%)',
-        border: '2px solid rgba(255, 212, 121, 0.56)',
-        boxShadow: 'inset 0 2px 0 rgba(255,246,233,0.28), 0 5px 0 #100C14',
-      }}
-    >
-      {/* Recessed track + rune ticks */}
-      <div className="pointer-events-none absolute inset-[5px] rounded-full border-[5px] border-[#120E16]" />
-
-      {/* Draining right half */}
-      <div
+    <div className="liquid-glass relative w-[72px] h-[72px] rounded-full flex items-center justify-center shrink-0">
+      <svg
+        viewBox="0 0 72 72"
         aria-hidden="true"
-        className="pointer-events-none absolute inset-[5px] overflow-hidden"
-        style={{ clipPath: 'inset(0 0 0 50%)' }}
+        className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
       >
-        <div
-          className="w-full h-full rounded-full border-[5px]"
-          style={{
-            borderColor: `${color} ${color} transparent transparent`,
-            transform: `rotate(${rightDeg - 135}deg)`,
-            transition: 'transform 0.3s linear',
-          }}
+        <defs>
+          <linearGradient id="cr-timer-ring" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#fff8dc" />
+            <stop offset="50%" stopColor="#f5c451" />
+            <stop offset="100%" stopColor="#b47b1e" />
+          </linearGradient>
+        </defs>
+        <circle
+          cx="36"
+          cy="36"
+          r={radius}
+          fill="none"
+          stroke="rgba(255, 255, 255, 0.1)"
+          strokeWidth="3.5"
         />
-      </div>
-
-      {/* Draining left half */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-[5px] overflow-hidden"
-        style={{ clipPath: 'inset(0 50% 0 0)' }}
-      >
-        <div
-          className="w-full h-full rounded-full border-[5px]"
-          style={{
-            borderColor: `transparent transparent ${color} ${color}`,
-            transform: `rotate(${leftDeg - 135}deg)`,
-            transition: 'transform 0.3s linear',
-          }}
+        <circle
+          cx="36"
+          cy="36"
+          r={radius}
+          fill="none"
+          stroke={secondsLeft <= 6 ? '#fb7185' : 'url(#cr-timer-ring)'}
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          style={{ transition: 'stroke-dashoffset 0.35s linear' }}
         />
-      </div>
-
-      {/* Rune tick notches */}
-      <svg viewBox="0 0 72 72" aria-hidden="true" className="pointer-events-none absolute inset-0 w-full h-full">
-        {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
-          <g key={a} transform={`rotate(${a} 36 36)`}>
-            <rect x="35.2" y="3.5" width="1.6" height="5.5" rx="0.8" fill="#141117" />
-          </g>
-        ))}
-        <path d="M18 18 A24 24 0 0 1 54 18" stroke="#FFF6E9" strokeOpacity="0.48" strokeWidth="1.4" strokeLinecap="round" fill="none" />
       </svg>
 
       {/* Crisp tabular text */}
       <div className="relative z-10 flex flex-col items-center justify-center leading-none">
         <span
           data-testid="clash-countdown-value"
-          className="text-[20px] font-black tabular-nums"
+          className="text-[20px] font-bold tracking-[-0.02em] tabular-nums"
           style={{ color }}
         >
           {secondsLeft}s
         </span>
-        <span className="text-[6.5px] font-black uppercase tracking-[0.14em] text-[#FFF6E9]/75 mt-0.5">
+        <span className="text-[7px] font-bold uppercase tracking-[0.14em] text-[#a1a1aa] mt-0.5">
           DEPLOY
         </span>
       </div>
@@ -597,10 +612,12 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   player,
   setPlayer,
   fromScenario,
+  isPractice = false,
   botFallbackTimeoutMs = AUTO_BOT_FALLBACK_DEFAULT_MS,
   countdownSeconds = CLASH_COUNTDOWN_DEFAULT,
   onOpenWindow,
   onClose,
+  onClashRevealChange,
 }) => {
   const [stage, setStage] = useState<MatchmakingStage>('searching');
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -617,6 +634,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   const [deckNotice, setDeckNotice] = useState<string | null>(null);
   const [dotStep, setDotStep] = useState<number>(3);
   const [practiceDifficulty, setPracticeDifficulty] = useState<'PASSIVE' | 'EASY' | 'MEDIUM'>('PASSIVE');
+  const [practicePanelOpen, setPracticePanelOpen] = useState<boolean>(isPractice);
   const [shockwaveKey, setShockwaveKey] = useState<number>(0);
   const [selfReady, setSelfReady] = useState<boolean>(false);
   const [oppReady, setOppReady] = useState<boolean>(false);
@@ -686,6 +704,30 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
   const normalizedDeckSlots = getNormalizedDeckSlots(player);
   const equippedIdsSet = new Set(normalizedDeckSlots.filter((id): id is string => Boolean(id)));
   const cardById = useMemo(() => new Map(player.deck.map((c) => [c.id, c])), [player.deck]);
+  const lineupPreview = useMemo(() => {
+    const equippedCards = normalizedDeckSlots
+      .map((id) => (id ? cardById.get(id) : undefined))
+      .filter((c): c is ShadowCard => Boolean(c));
+    const usedIds = new Set<string>();
+    const pickForRole = (targetRole: 'STRIKE' | 'CHANNEL' | 'GUARD'): ShadowCard | null => {
+      const exact = equippedCards.find((c) => !usedIds.has(c.id) && getCardRole(c.special) === targetRole);
+      if (exact) {
+        usedIds.add(exact.id);
+        return exact;
+      }
+      const fallback = equippedCards.find((c) => !usedIds.has(c.id));
+      if (fallback) {
+        usedIds.add(fallback.id);
+        return fallback;
+      }
+      return null;
+    };
+    return [
+      { key: 'attack' as const, label: 'Attack', shortTag: 'ATK', accent: '#f5c451', border: 'rgba(245, 196, 81, 0.34)', card: pickForRole('STRIKE') },
+      { key: 'mage' as const, label: 'Mage', shortTag: 'MAG', accent: '#38bdf8', border: 'rgba(56, 189, 248, 0.34)', card: pickForRole('CHANNEL') },
+      { key: 'defense' as const, label: 'Defense', shortTag: 'DEF', accent: '#34d399', border: 'rgba(52, 211, 153, 0.34)', card: pickForRole('GUARD') },
+    ];
+  }, [normalizedDeckSlots, cardById]);
 
   const clearTransitionTimers = () => {
     transitionTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -784,12 +826,13 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     setDeckEditedDuringCountdown(false);
     setShockwaveKey((k) => k + 1);
     setStage('ripple_burst');
+    triggerNotificationHaptic('success');
 
     // Both clients enter Clash Reveal together at the shared clashRevealStartAt server timestamp
     const revealAt =
       typeof payload.clashRevealStartAt === 'number' && Number.isFinite(payload.clashRevealStartAt)
         ? payload.clashRevealStartAt
-        : Date.now() + serverClockOffsetRef.current + 600;
+        : Date.now() + serverClockOffsetRef.current + 950;
     const revealWait = Math.max(120, revealAt - (Date.now() + serverClockOffsetRef.current));
 
     revealSyncTimerRef.current = window.setTimeout(() => {
@@ -1053,6 +1096,18 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, oppDisconnectedInfo?.paused]);
 
+  // Notify parent shell so floating bottom nav hides during immersive Clash Reveal
+  useEffect(() => {
+    const active = stage === 'vs_reveal' || stage === 'entering';
+    onClashRevealChange?.(active);
+  }, [stage, onClashRevealChange]);
+
+  useEffect(() => {
+    return () => {
+      onClashRevealChange?.(false);
+    };
+  }, [onClashRevealChange]);
+
   // Serverless WS reconnect retry driver during Clash Reveal
   useEffect(() => {
     if (stage !== 'vs_reveal' || !oppDisconnectedInfo) return;
@@ -1179,14 +1234,22 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
 
   const matchPhaseAttr =
     stage === 'vs_reveal' || stage === 'entering' ? 'found' : 'searching';
-  const fallbackRemainingSec = Math.max(0, Math.ceil((botFallbackTimeoutMs - elapsedMs) / 1000));
+  const isClashReveal = matchPhaseAttr === 'found';
   const timerColor =
-    clashSecondsLeft <= 6 ? '#F26B7A' : clashSecondsLeft <= 14 ? '#FFD479' : '#F5B94A';
+    clashSecondsLeft <= 6 ? '#fb7185' : clashSecondsLeft <= 14 ? '#fde68a' : '#f5c451';
 
   const seasonNumber = player.seasonNumber ?? 1;
   const seasonDay = player.seasonDay ?? 1;
   const seasonTotalDays = player.seasonTotalDays ?? 90;
   const playerRankTitle = getRankTierInfo(player.rank).title;
+  const matchTierPair = getMatchTierPair(player.rank);
+  const matchTierRangeLabel = getMatchTierRange(player.rank);
+  const searchingStatusLabels = [
+    `Scanning ${matchTierPair} arena...`,
+    'Matching RP & latency...',
+    'Expanding search range...',
+  ];
+  const activeSearchSubtitle = searchingStatusLabels[Math.floor(elapsedMs / 3000) % 3];
   const swipeHandlers = useEdgeSwipeBack(handleCancelAll, stage === 'searching' && !deckEditorOpen);
 
   return (
@@ -1198,65 +1261,81 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       data-match-phase={matchPhaseAttr}
       data-match-stage={stage}
       {...swipeHandlers}
-      className="rpg-contain absolute inset-0 bottom-[58px] z-40 h-[calc(100dvh-58px)] flex flex-col justify-between overflow-hidden select-none px-3.5 pt-2.5 pb-2.5"
-      style={{
-        backgroundColor: '#16111B',
-        backgroundImage:
-          matchPhaseAttr === 'found'
-            ? [
-                'radial-gradient(ellipse 75% 42% at 15% 46%, rgba(61, 220, 151, 0.16), transparent 68%)',
-                'radial-gradient(ellipse 75% 42% at 85% 58%, rgba(242, 107, 122, 0.16), transparent 68%)',
-                'radial-gradient(ellipse 68% 40% at 50% 48%, rgba(245, 185, 74, 0.16), transparent 72%)',
-                'linear-gradient(180deg, #211828 0%, #16111B 64%, #120E16 100%)',
-              ].join(', ')
-            : [
-                'radial-gradient(ellipse 84% 40% at 50% 10%, rgba(245, 185, 74, 0.16), transparent 68%)',
-                'radial-gradient(ellipse 70% 48% at 50% 52%, rgba(242, 107, 122, 0.1), transparent 72%)',
-                'linear-gradient(180deg, #22192A 0%, #18121E 62%, #130F17 100%)',
-              ].join(', '),
-      }}
+      className={`rpg-contain absolute inset-x-0 top-0 z-40 flex flex-col justify-between overflow-hidden select-none px-4 pt-3 bg-[#000000] ${
+        isClashReveal
+          ? 'bottom-0 h-[100dvh] pb-[max(14px,env(safe-area-inset-bottom))]'
+          : 'bottom-[74px] h-[calc(100dvh-74px)] pb-2'
+      }`}
     >
-      {/* TOP HEADER PLATE */}
-      <div className="apple-card relative z-20 flex items-center justify-between gap-2 rounded-[26px] px-4 py-2 shrink-0 overflow-hidden">
-        <LiquidGlassOverlay tone={matchPhaseAttr === 'found' ? 'gold' : 'warm'} compact roundedClass="rounded-[26px]" />
-        <div className="relative z-10 flex flex-col min-w-0">
-          <span className="text-[16px] font-extrabold tracking-tight text-[#FFF6E9] leading-none">
-            {matchPhaseAttr === 'found' ? 'CLASH REVEAL' : 'Matchmaking'}
+      {/* Subtle Center Ambient Champagne-Gold & Electric-Emerald Orb (zero filter blur) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden z-0"
+      >
+        <div
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[360px] h-[360px] rounded-full"
+          style={{
+            background:
+              matchPhaseAttr === 'found'
+                ? 'radial-gradient(circle, rgba(245, 196, 81, 0.28) 0%, rgba(16, 185, 129, 0.16) 40%, transparent 72%)'
+                : 'radial-gradient(circle, rgba(245, 196, 81, 0.22) 0%, rgba(16, 185, 129, 0.15) 42%, transparent 72%)',
+          }}
+        />
+        <div
+          className="absolute top-[70px] -right-[70px] w-[220px] h-[220px] rounded-full"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(16, 185, 129, 0.18) 0%, transparent 70%)',
+          }}
+        />
+        <div
+          className="absolute bottom-[90px] -left-[70px] w-[230px] h-[230px] rounded-full"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(245, 196, 81, 0.16) 0%, transparent 72%)',
+          }}
+        />
+      </div>
+
+      {/* CLEAN MINIMAL HEADER DIRECTLY ON OLED BLACK */}
+      <header className="relative z-20 flex items-center justify-between gap-2 shrink-0 pb-1">
+        <div className="flex flex-col min-w-0">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#f5c451] leading-none">
+            {isPractice || practicePanelOpen ? 'Practice Room' : '1v1 Ranked Duel'}
           </span>
-          <span className="text-[10.5px] font-semibold text-white/65 mt-1 tabular-nums truncate">
-            {matchPhaseAttr === 'found'
-              ? `1v1 Arena • S${seasonNumber} · Day ${seasonDay}/${seasonTotalDays}`
-              : `1v1 Arena • S${seasonNumber} · Day ${seasonDay}/${seasonTotalDays} · ${formatSearchClock(elapsedMs)}`}
+          <h1 className="text-[20px] font-bold tracking-[-0.02em] text-white leading-tight mt-0.5 truncate">
+            {matchPhaseAttr === 'found' ? 'Clash Reveal' : 'Matchmaking'}
+          </h1>
+          <span className="text-[11px] font-medium text-[#8e8e93] tabular-nums truncate">
+            S{seasonNumber} · Day {seasonDay}/{seasonTotalDays}
           </span>
         </div>
 
-        <div className="relative z-10 flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <LatencyPill />
           {stage === 'searching' && (
             <button
               type="button"
-              onClick={handleCancelAll}
+              onClick={() => {
+                triggerHaptic('light');
+                handleCancelAll();
+              }}
               aria-label="Close Matchmaking"
-              className="apple-btn-press df-mini-well relative w-11 h-11 min-w-[44px] min-h-[44px] -my-1 -mr-1.5 rounded-full border border-[#F5B94A]/55 flex items-center justify-center cursor-pointer btn-close-rune shrink-0"
+              className="liquid-glass-pill rounded-full w-9 h-9 inline-flex items-center justify-center text-[#e2e8f0] cursor-pointer transition-transform duration-100 active:scale-95 shrink-0"
             >
-              <CloseRuneIcon className="relative z-10 w-5 h-5" />
+              <X className="w-4 h-4" strokeWidth={2} />
             </button>
           )}
         </div>
-      </div>
+      </header>
 
       {/* OPPONENT RECONNECTING PAUSE BANNER */}
       {oppDisconnectedInfo && (
         <div
           data-testid="clash-opp-reconnecting"
-          className="apple-card relative z-20 mt-1.5 rounded-full px-3 py-1.5 flex items-center justify-center gap-2 text-[10px] font-extrabold text-[#FFE9B8] shrink-0 overflow-hidden"
-          style={{
-            borderColor: 'rgba(245, 185, 74, 0.72)',
-            background: 'linear-gradient(180deg, rgba(64, 42, 18, 0.94) 0%, rgba(30, 21, 16, 0.96) 100%)',
-          }}
+          className="liquid-glass relative z-20 mt-1 rounded-full px-3.5 py-1.5 flex items-center justify-center gap-2 text-[10.5px] font-semibold text-[#fde68a] shrink-0 border-[#f5c451]/45"
         >
-          <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-full" />
-          <span className="relative z-10">
+          <span>
             Opponent reconnecting… ({oppDisconnectedInfo.attempt}/{oppDisconnectedInfo.maxRetries}) • Timer Paused
           </span>
         </div>
@@ -1266,106 +1345,254 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       {(autoBotNotice || (matchPhaseAttr === 'found' && activeOpp.type === 'BOT')) && (
         <div
           data-testid="auto-bot-notice"
-          className="apple-card relative z-20 mt-1.5 rounded-full px-3 py-1.5 flex items-center justify-center gap-2 text-[10px] font-extrabold text-[#FFF6E9] leading-snug text-center shrink-0 overflow-hidden"
-          style={{
-            borderColor: 'rgba(245, 185, 74, 0.72)',
-            background: 'linear-gradient(180deg, rgba(64, 42, 18, 0.92) 0%, rgba(30, 21, 16, 0.95) 100%)',
-          }}
+          className="liquid-glass relative z-20 mt-1 rounded-full px-3.5 py-1.5 flex items-center justify-center gap-2 text-[10.5px] font-semibold text-[#fde68a] leading-snug text-center shrink-0"
         >
-          <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-full" />
-          <VexBossCrestSvg className="relative z-10 w-4 h-4 shrink-0" />
-          <span className="relative z-10 truncate">{autoBotNotice ?? buildAutoFallbackNotice(activeOpp.name)}</span>
+          <VexBossCrestSvg className="w-4 h-4 shrink-0" />
+          <span className="truncate">{autoBotNotice ?? buildAutoFallbackNotice(activeOpp.name)}</span>
         </div>
       )}
 
-      {/* SIMPLE ARTISTIC MATCHMAKING (<= 4 ANIMATED ELEMENTS) */}
+      {/* 1V1 VERSUS DUEL LAYOUT (Top Rival -> Center Celestial Radar -> Bottom Player) */}
       {(stage === 'searching' || stage === 'ripple_burst') && (
-        <div className="relative z-10 flex-1 flex flex-col items-center justify-center gap-4 min-h-0 py-2">
-          {/* Player Mini Pill (or Slide-in VS Line on Match Found) */}
-          {stage === 'searching' ? (
-            <div className="apple-card relative overflow-hidden rounded-full pl-1.5 pr-3.5 py-1.5 flex items-center gap-2 max-w-[330px]">
-              <LiquidGlassOverlay tone="emerald" compact showCaustic={false} roundedClass="rounded-full" />
-              <AvatarFrame side="player" photoUrl={playerPhotoUrl} sizeClass="w-8 h-8 relative z-10" />
-              <span className="relative z-10 text-[12.5px] font-extrabold text-[#FFF6E9] truncate max-w-[120px]">
-                {player.username}
-              </span>
-              <span className="relative z-10 inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-[#141117]/90 border border-white/12 text-[10px] font-bold text-[#FFD479] shrink-0">
-                <RankCrestShield rank={player.rank} className="w-3.5 h-3.5" />
-                <span>{playerRankTitle}</span>
-              </span>
-              <span className="relative z-10 text-[10.5px] font-extrabold text-[#2BE0C8] tabular-nums shrink-0">
-                {player.rp} RP
-              </span>
-            </div>
-          ) : (
-            <div className="w-full max-w-[348px] flex items-center justify-between gap-2 px-1">
-              <div className="apple-card relative overflow-hidden animate-clash-arc-left rounded-full pl-1.5 pr-2.5 py-1 flex items-center gap-1.5 min-w-0 flex-1 border border-[#3DDC97]/55">
-                <LiquidGlassOverlay tone="emerald" compact showCaustic={false} roundedClass="rounded-full" />
-                <AvatarFrame side="player" photoUrl={playerPhotoUrl} sizeClass="w-7 h-7 relative z-10" />
-                <span className="relative z-10 text-[11px] font-extrabold text-[#FFF6E9] truncate">
-                  {player.username}
-                </span>
-              </div>
-              <span className="text-[11px] font-black text-[#FFD479] uppercase tracking-widest shrink-0">
-                VS
-              </span>
-              <div className="apple-card relative overflow-hidden animate-clash-arc-right rounded-full pl-2.5 pr-1.5 py-1 flex items-center justify-end gap-1.5 min-w-0 flex-1 border border-[#F26B7A]/55">
-                <LiquidGlassOverlay tone="crimson" compact showCaustic={false} roundedClass="rounded-full" />
-                <span className="relative z-10 text-[11px] font-extrabold text-[#FFF6E9] truncate">
-                  {activeOpp.name}
-                </span>
-                <AvatarFrame side="opponent" isBot={activeOpp.type === 'BOT'} sizeClass="w-7 h-7 relative z-10" />
-              </div>
-            </div>
-          )}
-
-          {/* Center Emblem + Crisp Thin Liquid Ripple on Match Found */}
-          <div className="relative flex items-center justify-center">
-            {stage === 'ripple_burst' && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
-                <div
-                  key={`opp-erupt-${shockwaveKey}`}
-                  className="w-[180px] h-[180px] rounded-full border-2 animate-ping"
-                  style={{
-                    borderColor: activeOpp.type === 'BOT' ? 'rgba(61, 220, 151, 0.7)' : 'rgba(255, 212, 121, 0.75)',
-                  }}
-                />
-              </div>
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-between gap-2 min-h-0 py-2">
+          {/* TOP RIVAL SLOT (.liquid-glass squircle card) */}
+          <div
+            data-testid="matchmaking-rival-card"
+            className="liquid-glass relative rounded-[22px] w-full p-3.5 flex items-center gap-3.5 shrink-0 overflow-hidden"
+            style={
+              stage === 'ripple_burst'
+                ? {
+                    borderColor: 'rgba(16, 185, 129, 0.5)',
+                    borderTopColor: 'rgba(167, 243, 208, 0.65)',
+                  }
+                : undefined
+            }
+          >
+            {/* GPU translateX emerald scan shimmer while searching */}
+            {stage === 'searching' && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-[44%] animate-rival-card-shimmer"
+                style={{
+                  background:
+                    'linear-gradient(90deg, rgba(16, 185, 129, 0) 0%, rgba(16, 185, 129, 0.16) 46%, rgba(167, 243, 208, 0.22) 56%, rgba(16, 185, 129, 0) 100%)',
+                }}
+              />
             )}
-            <SimpleMatchmakingEmblem
-              elapsedMs={elapsedMs}
-              totalMs={botFallbackTimeoutMs}
-              matched={stage === 'ripple_burst'}
-            />
+
+            <div className="relative z-10 shrink-0">
+              {stage === 'ripple_burst' ? (
+                <div className="w-14 h-14 flex items-center justify-center">
+                  <SculptedRankCrestSvg rank={activeOpp.rank} className="w-11 h-[50px] shrink-0" />
+                </div>
+              ) : (
+                <HoodedRivalSilhouetteSvg matched={false} className="w-14 h-14 shrink-0" />
+              )}
+            </div>
+
+            <div className="relative z-10 min-w-0 flex-1 flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-bold tracking-[0.06em] uppercase text-white truncate">
+                  {stage === 'ripple_burst'
+                    ? activeOpp.name
+                    : `SEARCHING RIVAL${'.'.repeat(dotStep)}`}
+                </span>
+                {stage === 'ripple_burst' ? (
+                  <span className="shrink-0 rounded-full px-2 py-[2px] bg-[#10b981]/20 border border-[#10b981]/55 text-[9px] font-bold uppercase tracking-[0.08em] text-[#6ee7b7]">
+                    Locked
+                  </span>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="w-2 h-2 rounded-full shrink-0 bg-[#10b981] animate-dash-dot-pulse"
+                  />
+                )}
+              </div>
+
+              {/* Subtle GPU-composited emerald scan bar */}
+              <div className="relative h-[4px] w-full rounded-full bg-white/[0.08] overflow-hidden">
+                {stage === 'ripple_burst' ? (
+                  <div
+                    className="h-full w-full rounded-full"
+                    style={{
+                      background: 'linear-gradient(90deg, #10b981 0%, #f5c451 100%)',
+                    }}
+                  />
+                ) : (
+                  <div
+                    className="h-full w-[42%] rounded-full animate-scan-sweep"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, transparent 0%, #10b981 50%, #a7f3d0 80%, transparent 100%)',
+                    }}
+                  />
+                )}
+              </div>
+
+              <span className="text-[11px] font-medium text-[#a1a1aa] tabular-nums truncate">
+                {stage === 'ripple_burst'
+                  ? `${getRankTierInfo(activeOpp.rank).title} • ${activeOpp.rp} RP`
+                  : matchTierRangeLabel}
+              </span>
+            </div>
           </div>
 
-          {/* Clean Status Capsule */}
-          <div className="apple-card relative overflow-hidden rounded-[22px] px-4 py-2.5 flex flex-col items-center text-center gap-1 max-w-[336px] w-full">
-            <LiquidGlassOverlay tone="gold" compact roundedClass="rounded-[22px]" />
-            <p className="relative z-10 text-[13px] font-extrabold text-[#FFF6E9] tracking-tight">
+          {/* CENTER LAYERED PURE-SVG CELESTIAL RADAR & VS CREST + TIMER */}
+          <div className="relative flex-1 min-h-0 flex flex-col items-center justify-center gap-1.5">
+            <div className="relative flex items-center justify-center">
+              {stage === 'ripple_burst' && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
+                  <div
+                    key={`opp-erupt-${shockwaveKey}`}
+                    className="w-[180px] h-[180px] rounded-full border-2 animate-ping"
+                    style={{
+                      borderColor:
+                        activeOpp.type === 'BOT'
+                          ? 'rgba(16, 185, 129, 0.72)'
+                          : 'rgba(245, 196, 81, 0.78)',
+                    }}
+                  />
+                </div>
+              )}
+              <div className={stage === 'ripple_burst' ? 'animate-vs-lock-pulse' : ''}>
+                <CelestialRadarEmblem
+                  matched={stage === 'ripple_burst'}
+                  className="w-[172px] h-[172px]"
+                />
+              </div>
+            </div>
+
+            <span
+              data-testid="matchmaking-search-timer"
+              className="text-[28px] font-bold tracking-[-0.02em] text-white tabular-nums leading-none"
+            >
+              {formatSearchClock(elapsedMs)}
+            </span>
+            <p
+              data-testid="matchmaking-status-subtitle"
+              className="text-[12.5px] font-medium text-[#a1a1aa] tracking-[-0.01em] text-center"
+            >
               {stage === 'ripple_burst'
                 ? activeOpp.type === 'BOT'
                   ? `Gate Bot Matched — ${activeOpp.name}`
                   : `Opponent Found — ${activeOpp.name}`
-                : `Searching for an opponent${'.'.repeat(dotStep)}`}
+                : activeSearchSubtitle}
             </p>
-            <p className="relative z-10 text-[10.5px] font-semibold text-[#B8A9C9] tabular-nums">
-              {stage === 'ripple_burst'
-                ? 'Entering Clash Reveal...'
-                : fallbackRemainingSec > 0
-                  ? `Real players preferred • Equal-rank Bot fallback in ${fallbackRemainingSec}s`
-                  : `Matching equal-rank Gate Bot (${suggestedBot.name})...`}
-            </p>
+          </div>
+
+          {/* BOTTOM PLAYER SLOT (.liquid-glass squircle card + equipped lineup chips) */}
+          <div className="liquid-glass rounded-[22px] w-full p-3.5 flex flex-col gap-2.5 shrink-0 overflow-hidden">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <SculptedRankCrestSvg rank={player.rank} className="w-11 h-[50px] shrink-0" />
+                <div className="min-w-0 flex flex-col gap-0.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[15px] font-bold text-white truncate leading-tight">
+                      {player.username}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="w-1.5 h-1.5 rounded-full bg-[#10b981] shrink-0 animate-dash-dot-pulse"
+                    />
+                  </div>
+                  <span className="text-[12px] font-medium text-[#a1a1aa] tabular-nums truncate">
+                    {playerRankTitle} <span className="text-white/30">•</span>{' '}
+                    <span className="text-[#f5c451]">{player.rp} RP</span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="shrink-0 flex flex-col items-end gap-0.5 rounded-[12px] px-2.5 py-1.5 bg-white/[0.04] border border-white/[0.08] tabular-nums leading-tight">
+                <span className="text-[10.5px] font-semibold text-[#34d399]">
+                  Win +{winPreview} RP
+                </span>
+                <span className="text-[10.5px] font-semibold text-[#fda4af]">
+                  Loss {lossPreview} RP
+                </span>
+              </div>
+            </div>
+
+            {/* Compact Equipped Lineup Mini-Preview (Attack · Mage · Defense) */}
+            <div
+              data-testid="matchmaking-lineup-preview"
+              className="grid grid-cols-3 gap-1.5 pt-2 border-t border-white/[0.07]"
+            >
+              {lineupPreview.map(({ key, label, shortTag, accent, border, card }) => (
+                <div
+                  key={key}
+                  className="min-w-0 rounded-[12px] px-1.5 py-1.5 bg-white/[0.035] border flex items-center gap-1.5"
+                  style={{ borderColor: card ? border : 'rgba(255, 255, 255, 0.08)' }}
+                >
+                  <div
+                    className="w-6 h-6 rounded-[7px] overflow-hidden shrink-0 bg-[#0d0e13] border flex items-center justify-center"
+                    style={{ borderColor: card ? border : 'rgba(255, 255, 255, 0.1)' }}
+                  >
+                    {card ? (
+                      <CardVectorIllustration
+                        name={card.artSourceName ?? card.name}
+                        special={card.special}
+                        rarity={card.rarity}
+                        artMotifKey={card.artMotifKey}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : key === 'attack' ? (
+                      <Sword className="w-3 h-3 text-[#71717a]" strokeWidth={2} />
+                    ) : key === 'mage' ? (
+                      <Sparkles className="w-3 h-3 text-[#71717a]" strokeWidth={2} />
+                    ) : (
+                      <Shield className="w-3 h-3 text-[#71717a]" strokeWidth={2} />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 flex flex-col leading-tight">
+                    <div className="flex items-center gap-1 min-w-0">
+                      <span
+                        className="text-[8.5px] font-bold uppercase tracking-[0.06em] shrink-0"
+                        style={{ color: accent }}
+                      >
+                        {shortTag}
+                      </span>
+                      {card && (
+                        <span className="text-[8.5px] font-semibold text-[#a1a1aa] tabular-nums truncate">
+                          {key === 'defense' ? `${card.def}` : `${card.atk}`}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[9.5px] font-semibold text-white/90 truncate">
+                      {card ? card.name : `Empty ${label}`}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
 
-      {/* DRAMATIC CLASH REVEAL (vs_reveal / entering) */}
+      {/* APPLE LIQUID GLASS CLASH REVEAL (vs_reveal / entering) */}
       {(stage === 'vs_reveal' || stage === 'entering') && (
-        <div className="relative z-10 flex-1 flex flex-col items-center justify-center gap-2 min-h-0 py-1">
-          <CarvedTempleFloorRings className="absolute w-[368px] h-[264px] top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-80" />
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-center gap-3 min-h-0 py-1">
+          {/* Subtle OLED radial gold & crimson clash aura (zero blur filter) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <div
+              className="absolute top-[30%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[240px] rounded-full"
+              style={{
+                background:
+                  'radial-gradient(ellipse, rgba(16, 185, 129, 0.16) 0%, transparent 68%)',
+              }}
+            />
+            <div
+              className="absolute top-[70%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[240px] rounded-full"
+              style={{
+                background:
+                  'radial-gradient(ellipse, rgba(244, 63, 94, 0.18) 0%, transparent 68%)',
+              }}
+            />
+          </div>
 
-          {/* Countdown Medallion */}
+          {/* Hero 72px Liquid Glass SVG Deploy Countdown Ring */}
           <div className="relative z-10 flex items-center justify-center shrink-0">
             <SculptedCountdownMedallion
               secondsLeft={clashSecondsLeft}
@@ -1373,77 +1600,61 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             />
           </div>
 
-          {/* Thick Liquid-Glass Advantage Pressure Bar */}
-          <div className="relative z-10 w-full max-w-[356px] flex flex-col gap-1 shrink-0">
-            <div className="flex items-center justify-between text-[8.5px] font-black uppercase tracking-wider px-0.5">
-              <span className="text-[#3DDC97] tabular-nums truncate max-w-[96px]">
-                {player.username} {advantage.playerPct}%
-              </span>
-              <span
-                data-testid="clash-advantage-badge"
-                className={`rounded-full px-2.5 py-[2px] border text-[7.5px] font-black tracking-[0.09em] ${
-                  advantage.side === 'player'
-                    ? 'bg-[#1A4D39] border-[#3DDC97] text-[#FFF6E9]'
+          {/* Sleek Win-Odds Split Bar + Liquid Glass Profile Cards + Sculpted Center VS Crest */}
+          <div className="relative z-10 w-full flex flex-col items-center gap-2.5 shrink-0">
+            {/* Slim Two-Tone Horizontal Odds Bar directly above @SungJin's card */}
+            <div className="w-full flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2 px-0.5 tabular-nums">
+                <span className="text-[11px] font-semibold text-[#34d399] truncate max-w-[120px]">
+                  {player.username} {advantage.playerPct}%
+                </span>
+                <span
+                  data-testid="clash-advantage-badge"
+                  className={`rounded-full px-2.5 py-[2px] border text-[9px] font-bold uppercase tracking-[0.08em] whitespace-nowrap ${
+                    advantage.side === 'player'
+                      ? 'bg-emerald-500/15 border-emerald-400/40 text-[#6ee7b7]'
+                      : advantage.side === 'opponent'
+                        ? 'bg-rose-500/15 border-rose-500/40 text-[#fda4af]'
+                        : 'bg-white/[0.06] border-[#f5c451]/40 text-[#fde68a]'
+                  }`}
+                >
+                  {advantage.side === 'player'
+                    ? `${advantage.reason}`
                     : advantage.side === 'opponent'
-                      ? 'bg-[#5A202D] border-[#F26B7A] text-[#FFF6E9]'
-                      : 'bg-[#231C2A] border-[#FFD479] text-[#FFF6E9]'
-                }`}
-              >
-                {advantage.side === 'player'
-                  ? `← ADVANTAGE (${advantage.reason})`
-                  : advantage.side === 'opponent'
-                    ? `ADVANTAGE → (${advantage.reason})`
-                    : 'EVEN MATCHUP'}
-              </span>
-              <span className="text-[#FF8FA3] tabular-nums">{advantage.opponentPct}%</span>
-            </div>
+                      ? `${advantage.reason}`
+                      : 'Even Matchup'}
+                </span>
+                <span className="text-[11px] font-semibold text-[#fda4af]">
+                  {advantage.opponentPct}%
+                </span>
+              </div>
 
-            <div className="lg-well relative w-full h-5 rounded-full overflow-hidden flex p-[2px] border border-[#FFD479]/55">
-              <div className="relative w-full h-full rounded-full overflow-hidden flex">
+              <div className="relative w-full h-[7px] rounded-full bg-white/[0.06] border border-white/[0.08] overflow-hidden flex">
                 <div
                   data-testid="advantage-bar-player"
-                  className="relative h-full overflow-hidden"
+                  className="h-full"
                   style={{
                     width: `${advantage.playerPct}%`,
                     background:
-                      'linear-gradient(180deg, #A9F5D6 0%, #3DDC97 32%, #229265 78%, #16543D 100%)',
+                      'linear-gradient(90deg, #10b981 0%, #34d399 58%, #f5c451 100%)',
                   }}
+                />
+                <span
+                  aria-hidden="true"
+                  className="w-[1.5px] h-full bg-[#000000] shrink-0"
                 />
                 <div
                   data-testid="advantage-bar-opponent"
-                  className="relative h-full overflow-hidden"
+                  className="h-full flex-1"
                   style={{
-                    width: `${advantage.opponentPct}%`,
                     background:
-                      'linear-gradient(180deg, #FFD479 0%, #F5B94A 26%, #F26B7A 64%, #9E2E42 100%)',
+                      'linear-gradient(90deg, #fb7185 0%, #f43f5e 52%, #be123c 100%)',
                   }}
                 />
-                <div className="pointer-events-none absolute inset-0 flex justify-evenly">
-                  {Array.from({ length: 10 }).map((_, i) => (
-                    <span key={`tick-${i}`} className="w-[1px] h-full bg-[#141117]/45" />
-                  ))}
-                </div>
-                <LiquidMeniscusTip
-                  pct={advantage.playerPct}
-                  tone={advantage.side === 'opponent' ? 'crimson' : advantage.side === 'player' ? 'emerald' : 'gold'}
-                />
               </div>
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-[2px] left-2 right-2 h-[3.5px] rounded-full bg-[#FFF6E9]/28"
-              />
-            </div>
-          </div>
-
-          {/* Clean Rounded Glass Profile Panels + Center Crossed Greatswords Emblem */}
-          <div className="relative z-10 w-full max-w-[356px] flex flex-col items-center gap-0.5 shrink-0">
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-0">
-              <div
-                key={`vs-seam-${shockwaveKey}`}
-                className="w-[170px] h-[110px] rounded-full border border-[#FFD479]/35"
-              />
             </div>
 
+            {/* Player .liquid-glass Card (emerald-gold rim accent) */}
             <div className="relative z-10 w-full animate-clash-arc-left">
               <ClashRevealProfileCard
                 side="player"
@@ -1459,21 +1670,25 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                     <button
                       type="button"
                       data-testid="quick-edit-deck-btn"
-                      onClick={openQuickDeckEditor}
-                      className="apple-btn-press relative overflow-hidden rounded-xl px-2.5 h-8 bg-[#241C2B] border border-[#F5B94A]/70 text-[9px] font-black uppercase tracking-[0.09em] text-[#FFD479] cursor-pointer whitespace-nowrap"
+                      onClick={() => {
+                        triggerHaptic('light');
+                        openQuickDeckEditor();
+                      }}
+                      className="liquid-glass-pill-gold rounded-full px-3 h-8 text-[10px] font-bold uppercase tracking-[0.06em] cursor-pointer whitespace-nowrap transition-transform duration-100 active:scale-95"
                     >
-                      <LiquidGlassOverlay tone="gold" compact showCaustic={false} showGlints={false} roundedClass="rounded-xl" />
-                      <span className="relative z-10">EDIT DECK ({equippedIdsSet.size}/5)</span>
+                      Edit ({equippedIdsSet.size}/5)
                     </button>
                   ) : undefined
                 }
               />
             </div>
 
-            <div className="relative z-20 -my-3">
-              <ClashVsEmblem className="w-[82px] h-[68px]" />
+            {/* Sculpted 2.5D Metallic Crossed-Blades & Shield VS Crest */}
+            <div className="relative z-20 -my-2 flex items-center justify-center">
+              <SculptedVsClashCrest className="w-[100px] h-[80px]" />
             </div>
 
+            {/* Opponent .liquid-glass Card (crimson-ruby rim accent) */}
             <div className="relative z-10 w-full animate-clash-arc-right">
               <ClashRevealProfileCard
                 side="opponent"
@@ -1489,18 +1704,16 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             </div>
           </div>
 
-          {/* Stakes Capsule */}
-          <div className="apple-card relative overflow-hidden z-10 rounded-full px-4 py-1 text-[10px] font-extrabold text-[#FFF6E9] tabular-nums shrink-0">
-            <LiquidGlassOverlay tone="warm" compact showCaustic={false} roundedClass="rounded-full" />
-            <span className="relative z-10">
-              1v1 Arena •{' '}
-              <span className="text-[#3DDC97]">Win +{winPreview} RP</span> •{' '}
-              <span className="text-[#FF8FA3]">Loss {lossPreview} RP</span>
-            </span>
+          {/* Sleek Liquid Glass Stakes Pill */}
+          <div className="liquid-glass-pill relative z-10 rounded-full px-4 py-1.5 text-[11px] font-semibold text-[#e5e5ea] tabular-nums shrink-0">
+            1v1 Arena <span className="text-white/30">•</span>{' '}
+            <span className="text-[#34d399]">Win +{winPreview} RP</span>{' '}
+            <span className="text-white/30">•</span>{' '}
+            <span className="text-[#fda4af]">Loss {lossPreview} RP</span>
           </div>
 
           {deckEditedDuringCountdown && (
-            <p className="relative z-10 text-[9px] font-extrabold text-[#6BCBEF] shrink-0">
+            <p className="relative z-10 text-[10.5px] font-medium text-[#38bdf8] shrink-0">
               Deck updated — new loadout will deploy when Clash begins.
             </p>
           )}
@@ -1508,52 +1721,64 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       )}
 
       {/* BOTTOM CONTROLS */}
-      <div className="relative z-20 flex flex-col gap-1.5 shrink-0">
+      <div className="relative z-20 flex flex-col gap-2 shrink-0 pt-1">
         {matchPhaseAttr === 'searching' ? (
           <>
-            <div className="apple-card relative overflow-hidden rounded-2xl px-2.5 py-2 flex items-center justify-between gap-2">
-              <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-2xl" />
-              <div className="relative z-10 flex items-center gap-1">
-                {(['PASSIVE', 'EASY', 'MEDIUM'] as const).map((diff) => {
-                  const selected = practiceDifficulty === diff;
-                  return (
-                    <button
-                      key={diff}
-                      type="button"
-                      data-testid={`practice-diff-${diff.toLowerCase()}`}
-                      onClick={() => setPracticeDifficulty(diff)}
-                      className={`px-2 py-1 rounded-full text-[9px] font-black uppercase tracking-wider cursor-pointer transition-colors ${
-                        selected
-                          ? 'bg-[#FFD479] text-[#1A1104]'
-                          : 'bg-[#141117]/80 text-[#B8A9C9] border border-[#FFF6E9]/15'
-                      }`}
-                    >
-                      {diff}
-                    </button>
-                  );
-                })}
+            {(isPractice || practicePanelOpen) && (
+              <div className="liquid-glass rounded-[18px] px-2.5 py-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
+                  {(['PASSIVE', 'EASY', 'MEDIUM'] as const).map((diff) => {
+                    const selected = practiceDifficulty === diff;
+                    return (
+                      <button
+                        key={diff}
+                        type="button"
+                        data-testid={`practice-diff-${diff.toLowerCase()}`}
+                        onClick={() => {
+                          triggerHaptic('light');
+                          setPracticeDifficulty(diff);
+                        }}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-[0.06em] cursor-pointer transition-transform duration-100 active:scale-95 ${
+                          selected
+                            ? 'bg-[#f5c451] text-[#000000]'
+                            : 'bg-white/[0.06] text-[#a1a1aa] border border-white/[0.12]'
+                        }`}
+                      >
+                        {diff}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  data-testid="practice-room-btn"
+                  onClick={() => {
+                    triggerHaptic('medium');
+                    handleEnterPracticeRoom();
+                  }}
+                  className="liquid-glass-pill rounded-full px-3 py-1.5 border-[#10b981]/45 text-[10.5px] font-semibold text-[#6ee7b7] cursor-pointer whitespace-nowrap transition-transform duration-100 active:scale-95"
+                >
+                  Enter Practice
+                </button>
               </div>
-              <button
-                type="button"
-                data-testid="practice-room-btn"
-                onClick={handleEnterPracticeRoom}
-                className="relative z-10 apple-btn-press px-3 py-1.5 rounded-full bg-gradient-to-r from-[#3DDC97]/25 to-[#6BCBEF]/25 border border-[#3DDC97]/65 text-[10px] font-black uppercase tracking-wider text-[#FFF6E9] cursor-pointer whitespace-nowrap"
-              >
-                Practice Room
-              </button>
-            </div>
+            )}
+
             <button
               type="button"
               data-testid="cancel-matchmaking-btn"
-              onClick={handleCancelAll}
-              className="apple-btn-press btn-cancel-crimson relative overflow-hidden h-11 rounded-full text-[11.5px] font-black uppercase tracking-[0.18em] text-[#FFF6E9] cursor-pointer"
+              onClick={() => {
+                triggerHaptic('light');
+                handleCancelAll();
+              }}
+              className="liquid-glass-pill rounded-full h-[48px] w-full border-rose-500/40 text-[13px] font-semibold tracking-[0.06em] text-[#fda4af] inline-flex items-center justify-center cursor-pointer transition-transform duration-100 active:scale-95"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(244, 63, 94, 0.22) 0%, rgba(190, 18, 60, 0.14) 52%, rgba(24, 25, 30, 0.88) 100%)',
+                borderTopColor: 'rgba(253, 164, 175, 0.45)',
+              }}
             >
-              <LiquidGlassOverlay tone="crimson" compact showCaustic={false} roundedClass="rounded-full" />
-              <span className="relative z-10">CANCEL</span>
+              Cancel Search
             </button>
-            <p className="text-center text-[10px] font-semibold text-white/55 tabular-nums">
-              1v1 Arena • Win +{winPreview} RP • Loss {lossPreview} RP
-            </p>
           </>
         ) : (
           <div className="flex flex-col gap-1">
@@ -1561,22 +1786,22 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
               type="button"
               data-testid="enter-clash-btn"
               disabled={selfReady || stage === 'entering'}
-              onClick={handleReadyPress}
-              className="apple-cta-sheen apple-btn-press relative overflow-hidden w-full h-12 sculpted-gold-ingot rounded-full text-[12.5px] font-extrabold uppercase tracking-[0.12em] cursor-pointer disabled:opacity-75"
+              onClick={() => {
+                triggerHaptic('medium');
+                handleReadyPress();
+              }}
+              className="btn-apple-primary btn-play-shimmer w-full h-[48px] rounded-full text-[13px] font-bold uppercase tracking-[0.1em] cursor-pointer disabled:opacity-65 transition-transform duration-100 active:scale-95"
             >
-              <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-full" />
-              <span className="relative z-10">
-                {selfReady
-                  ? oppReady
-                    ? 'STARTING CLASH…'
-                    : `WAITING FOR OPPONENT (${clashSecondsLeft}s)`
-                  : oppReady
-                    ? `OPPONENT READY • START (${clashSecondsLeft}s)`
-                    : `START (${clashSecondsLeft}s)`}
-              </span>
+              {selfReady
+                ? oppReady
+                  ? 'STARTING CLASH…'
+                  : `WAITING FOR OPPONENT (${clashSecondsLeft}s)`
+                : oppReady
+                  ? `OPPONENT READY • START (${clashSecondsLeft}s)`
+                  : `START (${clashSecondsLeft}s)`}
             </button>
-            <p className="text-center text-[9.5px] font-semibold text-white/55">
-              Match locked — both players enter Arena together at countdown end or when both tap START.
+            <p className="text-center text-[10px] font-medium text-[#8e8e93]">
+              Match locked — both players enter Arena together when ready.
             </p>
           </div>
         )}

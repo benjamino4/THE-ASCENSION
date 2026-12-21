@@ -99,14 +99,21 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
         data-scrollable="true"
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-4 pt-2 pb-4 space-y-3"
       >
-        {/* Hero Pedestal Stage (8-Layer Liquid Glass) */}
-        <div className="apple-card rounded-[28px] p-4 flex flex-col items-center justify-center">
-          <LiquidGlassOverlay tone="gold" showSecondaryCaustic roundedClass="rounded-[28px]" />
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-35">
+        {/* Hero Pedestal Stage (Matte Graphite + Subtle Radial Spotlight) */}
+        <div
+          className="relative overflow-hidden rounded-[28px] bg-[#121318] border border-white/[0.08] px-4 pt-5 pb-4 flex flex-col items-center justify-center"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.07), transparent 70%)',
+            boxShadow:
+              'inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 12px 28px rgba(0, 0, 0, 0.55)',
+          }}
+        >
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-15">
             <LaurelWreathSvg className="w-64 h-44" />
           </div>
 
-          <div className="relative z-10 -rotate-2 transition-transform duration-200">
+          <div className="relative z-10 -rotate-1 transition-transform duration-200">
             <RpgCard
               cardId={card.id}
               name={card.name}
@@ -134,45 +141,39 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             />
           </div>
 
-          {/* Neat Liquid Glass Tag Pill Grid */}
-          <div className="relative z-10 mt-4 w-full grid grid-cols-2 gap-1.5">
-            <span className="df-mini-well apple-pill min-h-[30px] rounded-full px-3 text-[11px] font-bold text-[#FFD479] uppercase gap-1.5 justify-center">
-              <CardRarityGem rarity={card.rarity} className="w-3.5 h-3.5 shrink-0" />
-              <span>{card.rarity}</span>
-            </span>
-            <span className="df-mini-well apple-pill min-h-[30px] rounded-full px-3 text-[11px] font-bold text-[#FFF6E9] uppercase justify-center">
-              {roleLabel}
-            </span>
-            <span
-              data-testid="card-detail-element-pill"
-              className="col-span-2 apple-pill min-h-[30px] rounded-full px-3 text-[11px] font-bold justify-center gap-1.5"
-              style={{
-                backgroundColor: elementMeta.bg,
-                color: elementMeta.color,
-                border: `1px solid ${elementMeta.border}`,
-              }}
-            >
-              <span>{elementMeta.label}</span>
-              <span aria-hidden="true">·</span>
-              <span>Beats {beatsMeta.label} (+1 Edge)</span>
-            </span>
-            {starsCount > 0 && (
-              <span className="df-mini-well apple-pill min-h-[30px] rounded-full px-3 text-[11px] font-bold text-[#F5B94A] justify-center">
-                {starsCount}★ Tier
+          {/* Sleek Compact Inline Metadata Row + Muted Edition Caption */}
+          <div className="relative z-10 mt-5 w-full flex flex-col items-center gap-1.5 text-center">
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[10.5px] font-extrabold uppercase tracking-[0.09em] leading-none">
+              <span className="inline-flex items-center gap-1 text-[#FFD479]">
+                <CardRarityGem rarity={card.rarity} className="w-3 h-3 shrink-0" />
+                <span>{card.rarity}</span>
               </span>
-            )}
-            <span
-              className={`df-mini-well apple-pill min-h-[30px] rounded-full px-3 text-[11px] font-bold text-white/75 tabular-nums justify-center ${
-                starsCount === 0 ? 'col-span-2' : ''
-              }`}
-            >
-              Supply {supplyText}
-            </span>
-            {currentHp < maxHp && (
-              <span className="col-span-2 apple-pill min-h-[30px] rounded-full px-3 bg-[#3C1822] border border-[#FF5C7A]/55 text-[11px] font-bold text-[#FF8FA3] tabular-nums justify-center">
-                Wounded · {hpPct}% Card HP
+              <span aria-hidden="true" className="text-white/25">•</span>
+              <span className="text-[#FFF6E9]/90">{roleLabel}</span>
+              <span aria-hidden="true" className="text-white/25">•</span>
+              <span
+                data-testid="card-detail-element-pill"
+                style={{ color: elementMeta.color }}
+              >
+                {elementMeta.label} (+1 vs {beatsMeta.label})
               </span>
-            )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] font-medium text-white/45 tabular-nums leading-tight">
+              <span>Supply {supplyText}</span>
+              {starsCount > 0 && (
+                <>
+                  <span aria-hidden="true" className="text-white/25">•</span>
+                  <span className="font-semibold text-[#F5B94A]/90">{starsCount}★ Tier</span>
+                </>
+              )}
+              {currentHp < maxHp && (
+                <>
+                  <span aria-hidden="true" className="text-white/25">•</span>
+                  <span className="font-semibold text-[#FF8FA3]">Wounded {hpPct}% HP</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
