@@ -186,3 +186,64 @@ test('AWS WebSocket Lambdas: $connect, sendAction (ping, join_queue, match_found
   assert.ok(wsRepo.sent.some((s) => s.connectionId === 'conn-def' && s.payload.type === 'auth_ok'));
   assert.ok(wsRepo.sent.some((s) => s.connectionId === 'conn-def' && s.payload.type === 'authenticated'));
 });
+
+test('AWS WebSocket sendAction auth delivers reconnect snapshot via postToConnection fallback when GSI lags', async () => {
+  const store = makeInMemoryStore();
+  const baseRepo = makeInMemoryWsRepo();
+  let forceZeroBroadcast = false;
+  const wsRepo = {
+    ...baseRepo,
+    async broadcastToPlayer(playerId, event, endpoint) {
+      if (forceZeroBroadcast) return 0;
+      return baseRepo.broadcastToPlayer(playerId, event, endpoint);
+    },
+  };
+  const connectHandler = createWsConnectHandler({ store, wsRepo });
+  const disconnectHandler = createWsDisconnectHandler({ store, wsRepo });
+  const sendHandler = createWsSendActionHandler({ store, wsRepo });
+
+  const pA = createInitialPlayerInDb(store.db, {
+    telegramId: '310001',
+    username: '@GsiA',
+    ip: '127.0.0.1',
+    deviceFingerprint: 'ga',
+    accountAgeDaysEstimate: 200,
+  });
+  const pB = createInitialPlayerInDb(store.db, {
+    telegramId: '310002',
+    username: '@GsiB',
+    ip: '127.0.0.1',
+    deviceFingerprint: 'gb',
+    accountAgeDaysEstimate: 200,
+  });
+  const tokA = issueSessionToken({ playerId: pA.player_id, telegramId: pA.telegram_id });
+  const tokB = issueSessionToken({ playerId: pB.player_id, telegramId: pB.telegram_id });
+
+  const rcA = { connectionId: 'conn-ga', domainName: 'test.execute-api.us-east-1.amazonaws.com', stage: 'prod' };
+  const rcB = { connectionId: 'conn-gb', domainName: 'test.execute-api.us-east-1.amazonaws.com', stage: 'prod' };
+  await connectHandler({ requestContext: rcA, queryStringParameters: { token: tokA } });
+  await connectHandler({ requestContext: rcB, queryStringParameters: { token: tokB } });
+
+  await sendHandler({ requestContext: rcA, body: JSON.stringify({ action: 'sendAction', type: 'join_queue', mode: '1v1' }) });
+  await sendHandler({ requestContext: rcB, body: JSON.stringify({ action: 'sendAction', type: 'join_queue', mode: '1v1' }) });
+  const matchA = wsRepo.sent.find((s) => s.connectionId === 'conn-ga' && s.payload.type === 'match_found');
+  assert.ok(matchA);
+  const battleId = matchA.payload.battleId;
+
+  await disconnectHandler({ requestContext: rcA });
+
+  // Simulate deferred-auth reconnect with DynamoDB GSI lag (broadcastToPlayer returns 0)
+  const rcA2 = { connectionId: 'conn-ga-2', domainName: 'test.execute-api.us-east-1.amazonaws.com', stage: 'prod' };
+  await connectHandler({ requestContext: rcA2 });
+  forceZeroBroadcast = true;
+  const authRes = await sendHandler({
+    requestContext: rcA2,
+    body: JSON.stringify({ action: 'sendAction', type: 'auth', token: tokA, battleId }),
+  });
+  assert.equal(authRes.statusCode, 200);
+  assert.ok(
+    wsRepo.sent.some((s) => s.connectionId === 'conn-ga-2' && s.payload.type === 'state_update' && s.payload.battleId === battleId),
+    'Reconnecting player must receive battle snapshot directly on connectionId even if GSI lags',
+  );
+});
+

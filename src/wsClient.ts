@@ -385,8 +385,9 @@ class AscendedWsClient {
     if (payload.type !== 'ping' && this.pendingQueue.length < 24) {
       this.pendingQueue.push(envelope);
       this.ensureConnected();
-      // Also push immediately via REST action fallback when WS is unhealthy/closed
-      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      // Also push immediately via REST action fallback only when WS is not connecting/open or fallback is already active
+      const state = this.ws?.readyState;
+      if (this.pollingFallbackActive || !this.ws || (state !== WebSocket.OPEN && state !== WebSocket.CONNECTING)) {
         this.sendViaHttpFallback(envelope);
       }
     }

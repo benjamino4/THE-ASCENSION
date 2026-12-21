@@ -241,6 +241,7 @@ export interface PvpBattleMeta {
   disconnected_at: Record<string, number | null>;
   disconnect_grace_ends_at: Record<string, number | null>;
   reconnect_attempt?: Record<string, number>;
+  next_retry_at?: Record<string, number | null>;
   paused_stage?: 'CLASH_REVEAL' | 'FIRST_PLAYER_TURN' | 'SECOND_PLAYER_TURN' | null;
   paused_remaining_ms?: number | null;
   paused_by_player?: string | null;
@@ -767,6 +768,7 @@ export function createSharedPvpBattleRecord(
     disconnected_at: { [playerAId]: null, [playerBId]: null },
     disconnect_grace_ends_at: { [playerAId]: null, [playerBId]: null },
     reconnect_attempt: { [playerAId]: 0, [playerBId]: 0 },
+    next_retry_at: { [playerAId]: null, [playerBId]: null },
     paused_stage: null,
     paused_remaining_ms: null,
     paused_by_player: null,
@@ -1554,6 +1556,7 @@ export function buildWsBattleSnapshotForPlayer(
       pausedRemainingMs: meta.paused_remaining_ms ?? null,
       reconnectAttempt: oppRetryAttempt,
       maxRetries: WS_CONSTANTS.MAX_RECONNECT_RETRIES,
+      nextRetryAt: meta.next_retry_at?.[oppId] ?? null,
       disconnectGraceEndsAt: meta.disconnect_grace_ends_at[oppId] ?? null,
       slotStateByPlayer,
       opponentSlotState: slotStateByPlayer[oppId],
@@ -1865,8 +1868,11 @@ export function handleWsDisconnectForPlayer(
     const totalGraceMs = WS_CONSTANTS.RECONNECT_BACKOFF_MS.reduce((acc, v) => acc + v, 0);
     const graceEndsAt = nowMs + totalGraceMs;
     const firstRetryDelay = WS_CONSTANTS.RECONNECT_BACKOFF_MS[0]!;
+    const nextRetryAt = nowMs + firstRetryDelay;
     if (!meta.reconnect_attempt) meta.reconnect_attempt = { [meta.player_a_id]: 0, [meta.player_b_id]: 0 };
+    if (!meta.next_retry_at) meta.next_retry_at = { [meta.player_a_id]: null, [meta.player_b_id]: null };
     meta.reconnect_attempt[playerId] = 1;
+    meta.next_retry_at[playerId] = nextRetryAt;
     meta.disconnected_at[playerId] = nowMs;
     meta.disconnect_grace_ends_at[playerId] = graceEndsAt;
     setPvpMeta(battle, meta);
@@ -1888,6 +1894,7 @@ export function handleWsDisconnectForPlayer(
         reconnectAttempt: 1,
         maxRetries: WS_CONSTANTS.MAX_RECONNECT_RETRIES,
         nextRetryInMs: firstRetryDelay,
+        nextRetryAt,
         paused: true,
         pausedRemainingMs: meta.paused_remaining_ms ?? null,
         graceEndsAt,
@@ -1926,6 +1933,10 @@ export function handleWsReconnectRetryCheck(
   if (currentAttempt !== expectedAttempt) {
     return { ok: true, outbound: [] };
   }
+  const scheduledRetryAt = meta.next_retry_at?.[disconnectedPlayerId] ?? null;
+  if (scheduledRetryAt !== null && nowMs < scheduledRetryAt) {
+    return { ok: true, outbound: [] };
+  }
 
   const oppId = getOpponentId(meta, disconnectedPlayerId);
   if (expectedAttempt >= WS_CONSTANTS.MAX_RECONNECT_RETRIES) {
@@ -1943,8 +1954,11 @@ export function handleWsReconnectRetryCheck(
   const nextDelay =
     WS_CONSTANTS.RECONNECT_BACKOFF_MS[nextAttempt - 1] ??
     WS_CONSTANTS.RECONNECT_BACKOFF_MS[WS_CONSTANTS.RECONNECT_BACKOFF_MS.length - 1]!;
+  const nextRetryAt = nowMs + nextDelay;
   if (!meta.reconnect_attempt) meta.reconnect_attempt = { [meta.player_a_id]: 0, [meta.player_b_id]: 0 };
+  if (!meta.next_retry_at) meta.next_retry_at = { [meta.player_a_id]: null, [meta.player_b_id]: null };
   meta.reconnect_attempt[disconnectedPlayerId] = nextAttempt;
+  meta.next_retry_at[disconnectedPlayerId] = nextRetryAt;
   setPvpMeta(battle, meta);
   battle.updated_at = new Date(nowMs).toISOString();
 
@@ -1961,9 +1975,10 @@ export function handleWsReconnectRetryCheck(
           reconnectAttempt: nextAttempt,
           maxRetries: WS_CONSTANTS.MAX_RECONNECT_RETRIES,
           nextRetryInMs: nextDelay,
+          nextRetryAt,
           paused: true,
           pausedRemainingMs: meta.paused_remaining_ms ?? null,
-          graceEndsAt: meta.disconnect_grace_ends_at[disconnectedPlayerId] ?? nowMs + nextDelay,
+          graceEndsAt: meta.disconnect_grace_ends_at[disconnectedPlayerId] ?? nextRetryAt,
           message: `Opponent reconnecting… (${nextAttempt}/${WS_CONSTANTS.MAX_RECONNECT_RETRIES})`,
           serverNowMs: nowMs,
         },
@@ -2006,6 +2021,7 @@ export function handleWsReconnectForPlayer(
       meta.disconnected_at[playerId] = null;
       meta.disconnect_grace_ends_at[playerId] = null;
       if (meta.reconnect_attempt) meta.reconnect_attempt[playerId] = 0;
+      if (meta.next_retry_at) meta.next_retry_at[playerId] = null;
 
       if (wasDisconnected) {
         cancelReconnectRetryBattleIds.push(battle.battle_id);
@@ -2696,6 +2712,26 @@ export function processWsAction(
     const attempt = meta.reconnect_attempt?.[oppId] ?? 0;
     if (meta.disconnected_at[oppId] && attempt > 0) {
       return handleWsReconnectRetryCheck(db, battleId, oppId, attempt, nowMs);
+    }
+    return {
+      ok: true,
+      battleId,
+      outbound: [{ targetPlayerId: playerId, event: buildWsBattleSnapshotForPlayer(db, battle, playerId, nowMs) }],
+    };
+  }
+
+  /* ---- SERVERLESS DEADLINE ENFORCEMENT (CLASH_REVEAL / FIRST_PLAYER_TURN / SECOND_PLAYER_TURN) ---- */
+  if ((action === 'turn_timeout_check' || action === 'turn_timeout') && meta && battle.status !== 'FINISHED') {
+    if (!meta.paused_by_player) {
+      if (meta.turnStage === 'CLASH_REVEAL' && meta.clash_reveal_ends_at && nowMs >= meta.clash_reveal_ends_at) {
+        return handleWsTurnTimeout(db, battleId, 'CLASH_REVEAL', meta.phaseNumber, nowMs);
+      }
+      if (meta.turnStage === 'FIRST_PLAYER_TURN' && meta.firstDeadline && nowMs >= meta.firstDeadline) {
+        return handleWsTurnTimeout(db, battleId, 'FIRST_PLAYER_TURN', meta.phaseNumber, nowMs);
+      }
+      if (meta.turnStage === 'SECOND_PLAYER_TURN' && meta.secondDeadline && nowMs >= meta.secondDeadline) {
+        return handleWsTurnTimeout(db, battleId, 'SECOND_PLAYER_TURN', meta.phaseNumber, nowMs);
+      }
     }
     return {
       ok: true,

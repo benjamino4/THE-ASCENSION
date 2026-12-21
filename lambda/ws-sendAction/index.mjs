@@ -127,12 +127,44 @@ export function createWsSendActionHandler({
         endpoint,
       );
 
-      const reconnectRes = await store.runTransaction((db) =>
-        handleWsReconnectForPlayer(db, playerId, typeof msg.battleId === 'string' ? msg.battleId : undefined, Date.now()),
-      );
+      const reconnectNowMs = Date.now();
+      const { reconnectRes, battleSummaries } = await store.runTransaction((db) => {
+        const out = handleWsReconnectForPlayer(db, playerId, typeof msg.battleId === 'string' ? msg.battleId : undefined, reconnectNowMs);
+        const outList = Array.isArray(out) ? out : (out?.outbound ?? []);
+        const summaries = outList
+          .map((env) => env?.event?.battleId)
+          .filter(Boolean)
+          .map((bid) => db.battles?.[bid])
+          .filter(Boolean)
+          .map((b) => ({ ...b }));
+        return { reconnectRes: out, battleSummaries: summaries };
+      });
+      for (const summary of battleSummaries) {
+        if (typeof wsRepo.putBattleSummary === 'function') {
+          await wsRepo.putBattleSummary(summary, summary.deploy_state?.pvp?.countdown_ends_at ?? reconnectNowMs + WS_CONSTANTS.CLASH_REVEAL_MS, reconnectNowMs).catch(() => {});
+        }
+      }
       const reconnectEvents = Array.isArray(reconnectRes) ? reconnectRes : (reconnectRes?.outbound ?? []);
       for (const env of reconnectEvents) {
-        await wsRepo.broadcastToPlayer(env.targetPlayerId, env.event, endpoint);
+        if (typeof wsRepo.putEvent === 'function' && env.event?.eventVersion) {
+          await wsRepo.putEvent({
+            channel: env.event.battleId ? 'BATTLE' : 'PERSONAL',
+            version: Number(env.event.eventVersion),
+            eventId: env.event.eventId,
+            targetPlayerId: env.targetPlayerId,
+            battleId: env.event.battleId ?? null,
+            event: env.event,
+            nowMs: reconnectNowMs,
+          }).catch(() => {});
+        }
+        if (env.targetPlayerId === playerId) {
+          const sent = await wsRepo.broadcastToPlayer(playerId, env.event, endpoint);
+          if (sent === 0) {
+            await wsRepo.postToConnection(connectionId, env.event, endpoint);
+          }
+        } else {
+          await wsRepo.broadcastToPlayer(env.targetPlayerId, env.event, endpoint);
+        }
       }
       return { statusCode: 200, body: 'OK' };
     }

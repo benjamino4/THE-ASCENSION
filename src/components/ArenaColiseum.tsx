@@ -1079,6 +1079,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     maxRetries: number;
     paused: boolean;
     pausedRemainingMs: number | null;
+    nextRetryAt?: number | null;
   } | null>(null);
   const [wsTurnStage, setWsTurnStage] = useState<'CLASH_REVEAL' | 'FIRST_PLAYER_TURN' | 'SECOND_PLAYER_TURN' | 'CLASH_ANIM' | 'FINISHED'>('CLASH_REVEAL');
   const [wsPhaseNumber, setWsPhaseNumber] = useState<number>(1);
@@ -1090,6 +1091,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const isLivePvp = !isPractice && opponent?.type === 'PLAYER' && Boolean(matchedBattle?.battleId);
   const serverTurnEndsAtRef = useRef<number | null>(null);
   const serverClockOffsetRef = useRef<number>(0);
+  const lastTimeoutCheckAtRef = useRef<number>(0);
   const lastOppSeqRef = useRef<number>(0);
   const clashStartTimerRef = useRef<number | null>(null);
   const skillFxTimerRef = useRef<number | null>(null);
@@ -1468,6 +1470,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
             maxRetries: typeof ev.maxRetries === 'number' ? ev.maxRetries : 5,
             paused: Boolean(ev.paused),
             pausedRemainingMs: typeof ev.pausedRemainingMs === 'number' ? ev.pausedRemainingMs : null,
+            nextRetryAt: typeof ev.nextRetryAt === 'number' ? ev.nextRetryAt : null,
           });
         } else {
           setWsOppRetryInfo(null);
@@ -1542,13 +1545,22 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     });
 
     const unsubOppDisc = wsClient.on('opponent_disconnected', (ev) => {
+      if (typeof ev.serverNowMs === 'number') {
+        serverClockOffsetRef.current = ev.serverNowMs - Date.now();
+      }
       const attempt = typeof ev.reconnectAttempt === 'number' ? ev.reconnectAttempt : 1;
       const maxRetries = typeof ev.maxRetries === 'number' ? ev.maxRetries : 5;
       const paused = ev.paused !== false;
       const pausedRemainingMs = typeof ev.pausedRemainingMs === 'number' ? ev.pausedRemainingMs : null;
+      const nextRetryAt =
+        typeof ev.nextRetryAt === 'number'
+          ? ev.nextRetryAt
+          : typeof ev.nextRetryInMs === 'number'
+            ? Date.now() + serverClockOffsetRef.current + ev.nextRetryInMs
+            : null;
       setWsOppDisconnected(true);
       setWsGraceEndsAt(typeof ev.graceEndsAt === 'number' ? ev.graceEndsAt : Date.now() + 60_000);
-      setWsOppRetryInfo({ attempt, maxRetries, paused, pausedRemainingMs });
+      setWsOppRetryInfo({ attempt, maxRetries, paused, pausedRemainingMs, nextRetryAt });
       if (pausedRemainingMs !== null) {
         setSecondsLeft(Math.max(0, Math.ceil(pausedRemainingMs / 1000)));
       }
@@ -1855,11 +1867,24 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       }
       const endsAt = serverTurnEndsAtRef.current;
       if (!endsAt) return;
-      const remaining = Math.max(0, Math.ceil((endsAt - (Date.now() + serverClockOffsetRef.current)) / 1000));
+      const serverNow = Date.now() + serverClockOffsetRef.current;
+      const remaining = Math.max(0, Math.ceil((endsAt - serverNow) / 1000));
       setSecondsLeft(remaining);
       if (!isLivePvp && remaining <= 0 && duelRef.current.phase === 'PLANNING') {
         onNotice('Time out — auto-assigned best-fit formation.');
         void submitEndPhaseToServer(true);
+      } else if (
+        isLivePvp &&
+        duelRef.current.phase === 'PLANNING' &&
+        (wsTurnStage === 'FIRST_PLAYER_TURN' || wsTurnStage === 'SECOND_PLAYER_TURN' || wsTurnStage === 'CLASH_REVEAL') &&
+        serverNow >= endsAt + 1200 &&
+        Date.now() - lastTimeoutCheckAtRef.current >= 2500
+      ) {
+        const bid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+        if (bid) {
+          lastTimeoutCheckAtRef.current = Date.now();
+          wsClient.send({ type: 'turn_timeout_check', battleId: bid });
+        }
       }
     };
     updateTimer();
@@ -1867,6 +1892,24 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
     return () => window.clearInterval(interval);
   }, [duel.phase, duel.turn, initializingBattle, isLivePvp, wsTurnStage, wsOppRetryInfo?.paused, wsOppRetryInfo?.pausedRemainingMs]);
+
+  // Serverless WS reconnect retry polling driver (drives 5s/8s/12s/15s/20s retries -> forfeit in AWS Lambda)
+  useEffect(() => {
+    if (!isLivePvp || !wsOppDisconnected) return;
+    const bid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+    if (!bid) return;
+    const targetRetryAt = wsOppRetryInfo?.nextRetryAt;
+    const fallbackDelays = [5_000, 8_000, 12_000, 15_000, 20_000];
+    const attemptIdx = Math.max(0, Math.min(fallbackDelays.length - 1, (wsOppRetryInfo?.attempt ?? 1) - 1));
+    const waitMs =
+      typeof targetRetryAt === 'number'
+        ? Math.max(300, targetRetryAt - (Date.now() + serverClockOffsetRef.current) + 250)
+        : fallbackDelays[attemptIdx]! + 250;
+    const timer = window.setTimeout(() => {
+      wsClient.send({ type: 'reconnect_check', battleId: bid });
+    }, waitMs);
+    return () => window.clearTimeout(timer);
+  }, [isLivePvp, wsOppDisconnected, wsOppRetryInfo?.attempt, wsOppRetryInfo?.nextRetryAt, matchedBattle?.battleId]);
 
   // Stage A: Simultaneous 3D flip upon entering REVEAL
   useEffect(() => {

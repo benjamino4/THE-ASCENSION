@@ -721,3 +721,70 @@ test('WS_CONSTANTS uses 1080ms mature clash duration', () => {
   assert.equal(WS_CONSTANTS.CLASH_ANIM_MS, 1080);
 });
 
+test('Serverless turn_timeout_check and reconnect_check respect server deadlines and nextRetryAt guards', async () => {
+  const store = new ServerStore(null);
+  await store.runTransaction((db) => {
+    hydrateDbDefaults(db);
+    const pA = createInitialPlayerInDb(db, {
+      telegramId: '800001',
+      username: '@SlsA',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'sa1',
+      accountAgeDaysEstimate: 200,
+    });
+    const pB = createInitialPlayerInDb(db, {
+      telegramId: '800002',
+      username: '@SlsB',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'sb1',
+      accountAgeDaysEstimate: 200,
+    });
+
+    processWsAction(db, pA.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
+    const m = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
+    const battleId = m.battleId!;
+
+    // CLASH_REVEAL deadline has not elapsed at 5000ms -> turn_timeout_check must NOT advance stage
+    const tooEarlyReveal = processWsAction(db, pA.player_id, { action: 'sendAction', type: 'turn_timeout_check', battleId }, 5000);
+    assert.equal(tooEarlyReveal.outbound.some((e) => e.event.type === 'phase_start'), false);
+
+    // After CLASH_REVEAL deadline (1000 + 30000) -> turn_timeout_check starts Phase 1
+    const revealElapsed = processWsAction(db, pA.player_id, { action: 'sendAction', type: 'turn_timeout_check', battleId }, 35000);
+    const ps = revealElapsed.outbound.find((e) => e.event.type === 'phase_start')?.event;
+    assert.ok(ps);
+    const firstDeadline = Number(ps.firstDeadline);
+
+    // Before firstDeadline -> turn_timeout_check does NOT lock first player
+    const tooEarlyTurn = processWsAction(db, pA.player_id, { action: 'sendAction', type: 'turn_timeout_check', battleId }, firstDeadline - 500);
+    assert.equal(tooEarlyTurn.outbound.some((e) => e.event.type === 'first_player_locked'), false);
+
+    // Disconnect Player A at firstDeadline - 1000 -> pauses deadline and sets nextRetryAt = now + 5000
+    const discTime = firstDeadline - 1000;
+    const d1 = handleWsDisconnectForPlayer(db, pA.player_id, discTime);
+    const nextRetryAt = Number(d1.outbound[0]!.event.nextRetryAt);
+    assert.equal(nextRetryAt, discTime + 5000);
+
+    // Early reconnect_check before nextRetryAt must be ignored (stay on attempt 1)
+    const earlyCheck = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'reconnect_check', battleId }, nextRetryAt - 100);
+    assert.equal(earlyCheck.outbound.length, 0);
+
+    // Elapsed reconnect_check advances to attempt 2
+    const elapsedCheck = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'reconnect_check', battleId }, nextRetryAt);
+    const retryEv = elapsedCheck.outbound.find((e) => e.event.type === 'opponent_disconnected')?.event;
+    assert.ok(retryEv);
+    assert.equal(retryEv.reconnectAttempt, 2);
+
+    // Reconnect Player A, then elapse first & second turn deadlines via turn_timeout_check
+    const r = handleWsReconnectForPlayer(db, pA.player_id, battleId, nextRetryAt + 500);
+    const resumedDeadline = Number(r.scheduleTurnTimer!.deadlineMs);
+    const firstElapsed = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'turn_timeout_check', battleId }, resumedDeadline + 100);
+    const locked = firstElapsed.outbound.find((e) => e.event.type === 'first_player_locked')?.event;
+    assert.ok(locked);
+    const secondDeadline = Number(locked.secondDeadline);
+
+    const secondElapsed = processWsAction(db, pA.player_id, { action: 'sendAction', type: 'turn_timeout_check', battleId }, secondDeadline + 100);
+    assert.ok(secondElapsed.outbound.some((e) => e.event.type === 'clash_resolved'));
+  });
+});
+
+

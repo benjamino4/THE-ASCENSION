@@ -117,9 +117,19 @@ jobs:
             --region "${{ secrets.AWS_REGION }}" \
             --query "Stacks[0].Outputs" \
             --output table
+          WS_URL=$(aws cloudformation describe-stacks \
+            --stack-name the-ascended-backend \
+            --region "${{ secrets.AWS_REGION }}" \
+            --query "Stacks[0].Outputs[?OutputKey=='WebSocketUrl'].OutputValue" \
+            --output text)
+          echo "Deployed WebSocketUrl=$WS_URL"
+          if [ -z "$WS_URL" ] || [ "$WS_URL" = "None" ]; then
+            echo "ERROR: WebSocketUrl output is missing!" >&2
+            exit 1
+          fi
           aws cloudformation describe-stack-resources \
             --stack-name the-ascended-backend \
             --region "${{ secrets.AWS_REGION }}" \
-            --query "StackResources[?ResourceType=='AWS::Lambda::Function' || ResourceType=='AWS::ApiGatewayV2::Api'].[LogicalResourceId,PhysicalResourceId,ResourceStatus]" \
+            --query "StackResources[?ResourceType=='AWS::Lambda::Function' || ResourceType=='AWS::ApiGatewayV2::Api' || ResourceType=='AWS::DynamoDB::Table'].[LogicalResourceId,PhysicalResourceId,ResourceStatus]" \
             --output table
 

@@ -625,6 +625,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     attempt: number;
     maxRetries: number;
     pausedRemainingMs: number | null;
+    nextRetryAt?: number | null;
   } | null>(null);
 
   const stageRef = useRef<MatchmakingStage>('searching');
@@ -933,6 +934,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             attempt: typeof ev.reconnectAttempt === 'number' ? ev.reconnectAttempt : 1,
             maxRetries: typeof ev.maxRetries === 'number' ? ev.maxRetries : 5,
             pausedRemainingMs: typeof ev.pausedRemainingMs === 'number' ? ev.pausedRemainingMs : null,
+            nextRetryAt: typeof ev.nextRetryAt === 'number' ? ev.nextRetryAt : null,
           });
         } else {
           setOppDisconnectedInfo(null);
@@ -941,15 +943,25 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     });
     const unsubOppDisc = wsClient.on('opponent_disconnected', (ev) => {
       if (!active) return;
+      if (typeof ev.serverNowMs === 'number') {
+        serverClockOffsetRef.current = ev.serverNowMs - Date.now();
+      }
       const rem = typeof ev.pausedRemainingMs === 'number' ? ev.pausedRemainingMs : null;
       if (rem !== null) {
         setClashSecondsLeft(Math.max(1, Math.ceil(rem / 1000)));
       }
+      const nextRetryAt =
+        typeof ev.nextRetryAt === 'number'
+          ? ev.nextRetryAt
+          : typeof ev.nextRetryInMs === 'number'
+            ? Date.now() + serverClockOffsetRef.current + ev.nextRetryInMs
+            : null;
       setOppDisconnectedInfo({
         paused: Boolean(ev.paused ?? true),
         attempt: typeof ev.reconnectAttempt === 'number' ? ev.reconnectAttempt : 1,
         maxRetries: typeof ev.maxRetries === 'number' ? ev.maxRetries : 5,
         pausedRemainingMs: rem,
+        nextRetryAt,
       });
     });
     const unsubOppRec = wsClient.on('opponent_reconnected', (ev) => {
@@ -1040,6 +1052,24 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, oppDisconnectedInfo?.paused]);
+
+  // Serverless WS reconnect retry driver during Clash Reveal
+  useEffect(() => {
+    if (stage !== 'vs_reveal' || !oppDisconnectedInfo) return;
+    const bid = resolvedMatchRef.current?.battleId;
+    if (!bid || resolvedMatchRef.current?.autoMatchedBot) return;
+    const targetRetryAt = oppDisconnectedInfo.nextRetryAt;
+    const fallbackDelays = [5_000, 8_000, 12_000, 15_000, 20_000];
+    const attemptIdx = Math.max(0, Math.min(fallbackDelays.length - 1, (oppDisconnectedInfo.attempt ?? 1) - 1));
+    const waitMs =
+      typeof targetRetryAt === 'number'
+        ? Math.max(300, targetRetryAt - (Date.now() + serverClockOffsetRef.current) + 250)
+        : fallbackDelays[attemptIdx]! + 250;
+    const timer = window.setTimeout(() => {
+      wsClient.send({ type: 'reconnect_check', battleId: bid });
+    }, waitMs);
+    return () => window.clearTimeout(timer);
+  }, [stage, oppDisconnectedInfo?.attempt, oppDisconnectedInfo?.nextRetryAt]);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {

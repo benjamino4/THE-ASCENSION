@@ -271,6 +271,14 @@ Resources:
       AuthorizationType: NONE
       Target: !Sub 'integrations/${WsSendActionIntegration}'
 
+  WsPingRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref AscendedWebSocketApi
+      RouteKey: ping
+      AuthorizationType: NONE
+      Target: !Sub 'integrations/${WsSendActionIntegration}'
+
   WsDefaultRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties:
@@ -309,6 +317,7 @@ Resources:
       - WsConnectRoute
       - WsDisconnectRoute
       - WsSendActionRoute
+      - WsPingRoute
       - WsDefaultRoute
     Properties:
       ApiId: !Ref AscendedWebSocketApi
@@ -324,6 +333,8 @@ Resources:
             TableName: !Ref AscendedTable
         - DynamoDBCrudPolicy:
             TableName: !Ref ConnectionsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref MatchmakingQueueTable
         - DynamoDBCrudPolicy:
             TableName: !Ref BattlesTable
         - DynamoDBCrudPolicy:

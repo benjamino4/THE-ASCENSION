@@ -31,7 +31,9 @@ export function createWsConnectHandler({
         playerId: null,
         battleId,
         role: 'PENDING',
-      }).catch(() => {});
+      }).catch((err) => {
+        console.error(JSON.stringify({ level: 'ERROR', source: 'ws-connect', op: 'putPending', connectionId, message: err?.message || String(err) }));
+      });
       return { statusCode: 200, body: 'OK' };
     }
 
@@ -90,7 +92,9 @@ export function createWsConnectHandler({
       playerId: null,
       battleId,
       role: 'PENDING',
-    }).catch(() => {});
+    }).catch((err) => {
+      console.error(JSON.stringify({ level: 'ERROR', source: 'ws-connect', op: 'putPendingFallback', connectionId, message: err?.message || String(err) }));
+    });
 
     return { statusCode: 200, body: 'OK' };
   };
