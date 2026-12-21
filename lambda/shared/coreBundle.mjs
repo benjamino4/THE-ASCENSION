@@ -127,6 +127,27 @@ function computeClashAdvantage(player, opponent) {
   }
   return { side: "even", playerPct: 50, opponentPct: 50, reason: "Evenly Matched" };
 }
+var DEFAULT_FEATURE_FLAGS = {
+  quests: true,
+  feeds: true,
+  spectate: true,
+  friends: true,
+  rematch: true,
+  gifting: true,
+  codes: true,
+  foilPreview: true,
+  livingArt: true,
+  practice: true,
+  album: true,
+  trophyHall: true,
+  titles: true,
+  repairKit: true,
+  autoBuilder: true,
+  replay: true,
+  notificationTabs: true,
+  pingIntervalDisplay: true,
+  liteDefaults: false
+};
 var DEFAULT_GAME_CONFIG = {
   baseCoreHp: 12,
   packPrice: 40,
@@ -141,7 +162,49 @@ var DEFAULT_GAME_CONFIG = {
   ascensionTopCap: 50,
   seasonNewGodsCap: SEASON_NEW_GODS_CAP,
   elementsEnabled: true,
-  practiceBotDifficulty: "PASSIVE"
+  practiceBotDifficulty: "PASSIVE",
+  activationTimerSeconds: 20,
+  battleDeclareTimerSeconds: 10,
+  clashRevealTimerSeconds: 30,
+  botFallbackSeconds: 10,
+  pauseTimerOnReconnect: true,
+  maxReconnectRetries: 5,
+  timeoutPenaltyHp: 3,
+  maxPenaltyHpPerRound: 3,
+  exemptTimeoutPenaltyIfNoCards: true,
+  mageSupportOnly: true,
+  allowSlotSwaps: true,
+  defaultPairing: "ALIGNED",
+  emptyOpeningOverflow: true,
+  twoVsOneAttackOrder: "LEFT_FIRST",
+  mageBuffSurvivesClash: true,
+  breachBonusEnabled: true,
+  breachBonusValue: 2,
+  breachBonusCap: 2,
+  directBreachEnabled: true,
+  directBreachValue: 1,
+  directBreachCap: 1,
+  duelistEdgeEnabled: true,
+  duelistEdgeValue: 1,
+  duelistEdgeCap: 1,
+  guardHoldEnabled: true,
+  guardHoldDefBonus: 1,
+  guardHoldCap: 1,
+  flankBonusEnabled: true,
+  flankBonusValue: 1,
+  flankBonusCap: 1,
+  elementEdgeEnabled: true,
+  elementEdgeValue: 1,
+  elementEdgeCap: 1,
+  totalTacticalBonusCap: 3,
+  antiStalemateChipEnabled: true,
+  antiStalemateChipDamage: 1,
+  antiStalemateDefDecayEnabled: true,
+  antiStalemateDefDecayValue: 1,
+  drawRpDelta: 0,
+  drawPreserveStreak: true,
+  unlimitedRounds: true,
+  featureFlags: { ...DEFAULT_FEATURE_FLAGS }
 };
 var ALL_CARD_ART_MOTIF_KEYS = [
   "sprinkles-donut-monk",
@@ -714,7 +777,8 @@ function getRankForRp(rp, ascensionCleared = false) {
 }
 function calculateRpChange(opts) {
   if (opts.isDraw) {
-    return { rpDelta: 0, baseDelta: 0, upsetBonus: false, streakBonus: 0, teamBonus: 0 };
+    const drawDelta = Math.round(opts.drawRpDelta ?? 0);
+    return { rpDelta: drawDelta, baseDelta: drawDelta, upsetBonus: false, streakBonus: 0, teamBonus: 0 };
   }
   const pIdx = getRankOrderIndex(opts.playerRank);
   const oIdx = getRankOrderIndex(opts.opponentRank);
@@ -2118,6 +2182,7 @@ function getCardRepairCost(card) {
 // src/arenaEngine.ts
 var ROLE_SLOTS = ["WARRIOR", "SENTINEL", "MAGE"];
 var DEFAULT_ARENA_BALANCE_CONFIG = {
+  ...DEFAULT_GAME_CONFIG,
   baseCoreHp: 12,
   perfectFitWarriorAtk: 1,
   perfectFitSentinelDef: 1,
@@ -2458,6 +2523,29 @@ function hydrateCard(raw, liquidHpScale = 1) {
 function cardHasActiveEffect(card) {
   return card.rarity !== "COMMON" && card.rarity !== "RARE";
 }
+function getPalaceCardRole(card) {
+  if (card.special === "Heal" || card.special === "Drain" || card.special === "Steal") {
+    return "SUPPORT";
+  }
+  if (card.special === "Shield") {
+    return "DEF_MAJOR";
+  }
+  return "ATK_MAJOR";
+}
+function isSupportCard(card) {
+  return getPalaceCardRole(card) === "SUPPORT";
+}
+function getPalaceSlotLabel(role) {
+  if (role === "WARRIOR") return "FRONT-LEFT";
+  if (role === "SENTINEL") return "FRONT-RIGHT";
+  return "MAGE";
+}
+function validatePalaceSlotPlacement(card, role, mageSupportOnly = true) {
+  if (role === "MAGE" && mageSupportOnly && !isSupportCard(card)) {
+    return { ok: false, reason: "Mage chamber: Support only" };
+  }
+  return { ok: true };
+}
 function getNativeRoleSlot(card) {
   if (card.special === "Pierce" || card.special === "Double Attack") return "WARRIOR";
   if (card.special === "Shield") return "SENTINEL";
@@ -2465,8 +2553,8 @@ function getNativeRoleSlot(card) {
 }
 function doesCardMatchRole(card, role) {
   if (card.rarity === "SHADOW") return true;
-  if (getNativeRoleSlot(card) === role) return true;
-  return false;
+  if (role === "MAGE") return isSupportCard(card);
+  return getPalaceCardRole(card) === "ATK_MAJOR" || getPalaceCardRole(card) === "DEF_MAJOR";
 }
 var ACTIVE_HAND_LIMIT = 3;
 var MATCH_DECK_POOL_SIZE = 6;
@@ -2568,21 +2656,28 @@ function buildEquippedArenaPool(deck, deckSlots, liquidHpScale = 1) {
 }
 function createInitialColiseumState(deck, opts) {
   const isPractice = Boolean(opts?.isPractice);
-  const practiceBotDifficulty = opts?.practiceBotDifficulty ?? "PASSIVE";
-  const elementsEnabled = opts?.elementsEnabled ?? opts?.balanceConfig?.elementsEnabled ?? true;
+  const cfgSnapshot = {
+    ...DEFAULT_GAME_CONFIG,
+    ...opts?.balanceConfig ?? {},
+    ...opts?.elementsEnabled !== void 0 ? { elementsEnabled: opts.elementsEnabled } : {},
+    ...opts?.practiceBotDifficulty !== void 0 ? { practiceBotDifficulty: opts.practiceBotDifficulty } : {}
+  };
+  const practiceBotDifficulty = cfgSnapshot.practiceBotDifficulty ?? "PASSIVE";
+  const elementsEnabled = cfgSnapshot.elementsEnabled !== false;
   const playerName = opts?.playerName ?? "@SungJin";
   const playerRank = opts?.playerRank ?? "E";
   const playerWinStreak = opts?.playerWinStreak ?? 0;
   const isFinalTrial = !isPractice && Boolean(opts?.isFinalTrial);
-  const baseCoreHp = Math.max(6, Math.min(30, Math.round(opts?.balanceConfig?.baseCoreHp ?? DEFAULT_ARENA_BALANCE_CONFIG.baseCoreHp)));
-  const pfWarrior = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitWarriorAtk ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitWarriorAtk)));
-  const pfSentinel = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitSentinelDef ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitSentinelDef)));
-  const pfMage = Math.max(0, Math.min(5, Math.round(opts?.balanceConfig?.perfectFitMageSpecial ?? DEFAULT_ARENA_BALANCE_CONFIG.perfectFitMageSpecial)));
-  const liquidHpScale = Math.max(0.6, Math.min(1.5, Number(opts?.balanceConfig?.liquidHpScale ?? DEFAULT_ARENA_BALANCE_CONFIG.liquidHpScale) || 1));
+  const baseCoreHp = Math.max(6, Math.min(30, Math.round(cfgSnapshot.baseCoreHp)));
+  const pfWarrior = Math.max(0, Math.min(5, Math.round(cfgSnapshot.perfectFitWarriorAtk)));
+  const pfSentinel = Math.max(0, Math.min(5, Math.round(cfgSnapshot.perfectFitSentinelDef)));
+  const pfMage = Math.max(0, Math.min(5, Math.round(cfgSnapshot.perfectFitMageSpecial)));
+  const liquidHpScale = Math.max(0.6, Math.min(1.5, Number(cfgSnapshot.liquidHpScale) || 1));
   const awakeningHpThreshold = Math.max(
     1,
-    Math.min(8, Math.round(opts?.balanceConfig?.awakeningHpThreshold ?? DEFAULT_ARENA_BALANCE_CONFIG.awakeningHpThreshold ?? 3))
+    Math.min(8, Math.round(cfgSnapshot.awakeningHpThreshold ?? 3))
   );
+  const unlimitedTurns = opts?.unlimitedTurns ?? (cfgSnapshot.unlimitedRounds !== false || isPractice);
   const strictEquippedDeck = Array.isArray(opts?.deckSlots);
   let playerHand;
   let playerReserve;
@@ -2622,11 +2717,12 @@ function createInitialColiseumState(deck, opts) {
     shadowMonarchLevel: opts?.shadowMonarchLevel ?? 0,
     turn: 1
   });
+  const defaultPairing = cfgSnapshot.defaultPairing === "SWAPPED" ? "SWAPPED" : "ALIGNED";
   return {
     mode: "1v1",
     turn: 1,
-    maxTurns: opts?.unlimitedTurns || isPractice ? opts?.maxTurns ?? 999 : opts?.maxTurns ?? 4,
-    unlimitedTurns: Boolean(opts?.unlimitedTurns || isPractice),
+    maxTurns: unlimitedTurns ? opts?.maxTurns ?? 999 : opts?.maxTurns ?? 4,
+    unlimitedTurns,
     isPractice,
     practiceBotDifficulty,
     elementsEnabled,
@@ -2666,10 +2762,10 @@ function createInitialColiseumState(deck, opts) {
     lastClash: null,
     combatLog: isPractice ? [
       `Practice Room \xB7 No Rewards, No Rank Change, No Supply Loss.`,
-      `Place cards to inspect element +1 edges, damage math & skills.`
+      `Place cards into Front-Left, Front-Right & Mage (Support only) to inspect full math.`
     ] : [
-      `${opts?.unlimitedTurns ? "Turn 1" : "Turn 1/4"} \xB7 Place cards into WARRIOR, SENTINEL & MAGE (class match = Perfect Fit).`,
-      `${opponentName} is planning a hidden 3-card formation.`
+      `Round 1 \xB7 Boards start empty. Assign Front-Left, Front-Right & Mage (Support only).`,
+      `${opponentName} is placing face-down cards behind the Palace curtain.`
     ],
     winner: null,
     coresReward: 0,
@@ -2690,7 +2786,17 @@ function createInitialColiseumState(deck, opts) {
     activeScenarioTitle: opts?.activeScenario?.title,
     activeScenarioRuleText: opts?.activeScenario?.hidden_rule_text,
     strictEquippedDeck,
-    damagedCards: []
+    damagedCards: [],
+    playerPairing: defaultPairing,
+    opponentPairing: defaultPairing,
+    playerMageTarget: "ALL",
+    opponentMageTarget: "ALL",
+    playerCarryOverMods: { atkBuffs: {}, defBuffs: {}, defDecay: {} },
+    opponentCarryOverMods: { atkBuffs: {}, defBuffs: {}, defDecay: {} },
+    playerRoundPenaltyHp: 0,
+    opponentRoundPenaltyHp: 0,
+    balanceConfigSnapshot: cfgSnapshot,
+    lastPlacementError: null
   };
 }
 function isCardAssignedToSlot(slots, cardId) {
@@ -2699,11 +2805,28 @@ function isCardAssignedToSlot(slots, cardId) {
   }
   return null;
 }
-function assignCardToRole(state, cardId, role) {
-  if (state.phase !== "PLANNING") return state;
-  const isLockedSurvivor = state.playerSlotsLocked[role];
+function tryAssignCardToRole(state, cardId, role) {
+  if (state.phase !== "PLANNING") {
+    return { ok: false, error: "Cannot place cards outside Activation phase.", state };
+  }
   const card = state.playerHand.find((c) => c.id === cardId);
-  if (!card) return state;
+  if (!card) {
+    return { ok: false, error: "Card is not in your active hand.", state };
+  }
+  const mageSupportOnly = state.balanceConfigSnapshot?.mageSupportOnly !== false;
+  const placementCheck = validatePalaceSlotPlacement(card, role, mageSupportOnly);
+  if (!placementCheck.ok) {
+    return {
+      ok: false,
+      error: placementCheck.reason,
+      state: {
+        ...state,
+        selectedHandCardId: card.id,
+        lastPlacementError: placementCheck.reason,
+        combatLog: [placementCheck.reason, state.combatLog[1]]
+      }
+    };
+  }
   if (card.rarity === "SHADOW") {
     const otherShadowInSlots = ROLE_SLOTS.some(
       (r) => state.playerSlots[r]?.rarity === "SHADOW" && state.playerSlots[r]?.id !== card.id
@@ -2712,43 +2835,82 @@ function assignCardToRole(state, cardId, role) {
       (c) => c.rarity === "SHADOW" && c.id !== card.id
     );
     if (otherShadowInSlots || otherShadowPlayed) {
+      const msg = "Shadow wildcard limit reached: only 1 Shadow card may enter each duel.";
       return {
-        ...state,
-        selectedHandCardId: null,
-        combatLog: [
-          `Shadow wildcard limit reached: only 1 Shadow card may enter each duel.`,
-          state.combatLog[1]
-        ]
+        ok: false,
+        error: msg,
+        state: {
+          ...state,
+          selectedHandCardId: null,
+          lastPlacementError: msg,
+          combatLog: [msg, state.combatLog[1]]
+        }
       };
     }
   }
-  let nextPlayerReserve = state.playerReserve;
+  let nextPlayerHand = [...state.playerHand];
   const nextLocks = { ...state.playerSlotsLocked };
   const nextSlots = { ...state.playerSlots };
-  if (isLockedSurvivor && nextSlots[role]) {
-    const replaced = nextSlots[role];
-    nextPlayerReserve = [...nextPlayerReserve, replaced];
-    nextLocks[role] = false;
-  }
   const prevRole = isCardAssignedToSlot(nextSlots, cardId);
-  if (prevRole && !nextLocks[prevRole]) {
-    nextSlots[prevRole] = null;
+  const displacedCard = nextSlots[role];
+  const isLockedSurvivor = nextLocks[role];
+  if (prevRole && prevRole !== role) {
+    if (displacedCard) {
+      const backCheck = validatePalaceSlotPlacement(displacedCard, prevRole, mageSupportOnly);
+      if (!backCheck.ok) {
+        return {
+          ok: false,
+          error: backCheck.reason,
+          state: {
+            ...state,
+            lastPlacementError: backCheck.reason,
+            combatLog: [backCheck.reason, state.combatLog[1]]
+          }
+        };
+      }
+      nextSlots[prevRole] = displacedCard;
+      const prevLock = nextLocks[prevRole];
+      nextLocks[prevRole] = nextLocks[role];
+      nextLocks[role] = prevLock;
+      nextSlots[role] = card;
+    } else {
+      nextSlots[prevRole] = null;
+      nextLocks[role] = nextLocks[prevRole];
+      nextLocks[prevRole] = false;
+      nextSlots[role] = card;
+    }
+  } else {
+    if (displacedCard && displacedCard.id !== card.id && isLockedSurvivor) {
+      if (!nextPlayerHand.some((c) => c.id === displacedCard.id)) {
+        nextPlayerHand = nextPlayerHand.map((c) => c.id === card.id ? displacedCard : c);
+      }
+      nextLocks[role] = false;
+    } else if (isLockedSurvivor) {
+      nextLocks[role] = false;
+    }
+    nextSlots[role] = card;
   }
-  nextSlots[role] = card;
-  const isNativeFit = getNativeRoleSlot(card) === role;
-  const isShadowFit = card.rarity === "SHADOW" && !state.playerShadowPerfectFitUsed;
-  const fitLabel = isNativeFit || isShadowFit ? "Perfect Fit" : card.rarity === "SHADOW" ? "Wildcard" : "Off-Role";
+  const slotLabel = getPalaceSlotLabel(role);
+  const cardRole = getPalaceCardRole(card);
+  const roleDesc = cardRole === "SUPPORT" ? "Support" : cardRole === "DEF_MAJOR" ? "DEF-Major" : "ATK-Major";
   return {
-    ...state,
-    playerSlots: nextSlots,
-    playerSlotsLocked: nextLocks,
-    playerReserve: nextPlayerReserve,
-    selectedHandCardId: null,
-    combatLog: [
-      isLockedSurvivor ? `Replaced ${role} with ${card.name} (${fitLabel}) face-down.` : `Placed ${card.name} in ${role} (${fitLabel}) face-down.`,
-      ROLE_SLOTS.every((r) => nextSlots[r] !== null) ? "All 3 sockets armed \u2014 tap END TURN to clash!" : `Place remaining sockets or press END TURN anytime.`
-    ]
+    ok: true,
+    state: {
+      ...state,
+      playerSlots: nextSlots,
+      playerSlotsLocked: nextLocks,
+      playerHand: nextPlayerHand,
+      selectedHandCardId: null,
+      lastPlacementError: null,
+      combatLog: [
+        isLockedSurvivor && displacedCard ? `Swapped ${slotLabel} with ${card.name} (${roleDesc}); ${displacedCard.name} returned to hand (${displacedCard.currentHp} HP).` : `Placed ${card.name} (${roleDesc}) into ${slotLabel} face-down.`,
+        ROLE_SLOTS.every((r) => nextSlots[r] !== null) ? "All 3 Palace openings armed \u2014 tap END PHASE when ready!" : "Assign remaining Palace openings or tap END PHASE."
+      ]
+    }
   };
+}
+function assignCardToRole(state, cardId, role) {
+  return tryAssignCardToRole(state, cardId, role).state;
 }
 function unassignRoleSlot(state, role) {
   if (state.phase !== "PLANNING") return state;
@@ -2763,19 +2925,20 @@ function unassignRoleSlot(state, role) {
     ...state.playerSlotsLocked,
     [role]: false
   };
-  let nextPlayerReserve = state.playerReserve;
-  if (wasLockedSurvivor) {
-    nextPlayerReserve = [...nextPlayerReserve, existing];
+  let nextPlayerHand = state.playerHand;
+  if (wasLockedSurvivor && !nextPlayerHand.some((c) => c.id === existing.id)) {
+    nextPlayerHand = [...nextPlayerHand, existing];
   }
   return {
     ...state,
     playerSlots: nextSlots,
     playerSlotsLocked: nextLocks,
-    playerReserve: nextPlayerReserve,
-    selectedHandCardId: wasLockedSurvivor ? null : existing.id,
+    playerHand: nextPlayerHand,
+    selectedHandCardId: existing.id,
+    lastPlacementError: null,
     combatLog: [
-      wasLockedSurvivor ? `Retreated ${existing.name} from ${role} slot to reserve.` : `Removed ${existing.name} from ${role} slot.`,
-      "Select another card or press END TURN anytime."
+      wasLockedSurvivor ? `Returned surviving ${existing.name} (${existing.currentHp} HP) from ${getPalaceSlotLabel(role)} to hand.` : `Removed ${existing.name} from ${getPalaceSlotLabel(role)}.`,
+      "Select another card or tap END PHASE."
     ]
   };
 }
@@ -2807,6 +2970,10 @@ function applyFlexCardSwap(state, opts) {
     };
   }
   const occupiedSlot = isCardAssignedToSlot(state.playerSlots, swapOutHandCard.id);
+  const mageSupportOnly = state.balanceConfigSnapshot?.mageSupportOnly !== false;
+  if (occupiedSlot === "MAGE" && mageSupportOnly && !isSupportCard(chosenFlex)) {
+    return { nextState: state, occupiedSlot: null, error: "Mage chamber: Support only" };
+  }
   const nextSlots = { ...state.playerSlots };
   if (occupiedSlot) {
     nextSlots[occupiedSlot] = chosenFlex;
@@ -2822,7 +2989,7 @@ function applyFlexCardSwap(state, opts) {
       ],
       selectedHandCardId: chosenFlex.id,
       combatLog: [
-        occupiedSlot ? `FLEX SWAP: ${chosenFlex.name.split(",")[0]} replaced ${swapOutHandCard.name.split(",")[0]} in ${occupiedSlot}!` : `FLEX SWAP: ${chosenFlex.name.split(",")[0]} entered Active Hand!`,
+        occupiedSlot ? `FLEX SWAP: ${chosenFlex.name.split(",")[0]} replaced ${swapOutHandCard.name.split(",")[0]} in ${getPalaceSlotLabel(occupiedSlot)}!` : `FLEX SWAP: ${chosenFlex.name.split(",")[0]} entered Active Hand!`,
         state.combatLog[1]
       ]
     },
@@ -5425,38 +5592,31 @@ function validateAndBuildCard(raw, effectRegistry, adminId) {
   };
 }
 function validateGameConfig(raw, current = DEFAULT_GAME_CONFIG) {
-  const baseCoreHp = raw.baseCoreHp !== void 0 ? Number(raw.baseCoreHp) : current.baseCoreHp;
-  if (!Number.isInteger(baseCoreHp) || baseCoreHp < 6 || baseCoreHp > 30) {
-    return { ok: false, error: "baseCoreHp must be an integer between 6 and 30." };
-  }
-  const packPrice = raw.packPrice !== void 0 ? Number(raw.packPrice) : current.packPrice;
-  if (!Number.isInteger(packPrice) || packPrice < 10 || packPrice > 500) {
-    return { ok: false, error: "packPrice must be an integer between 10 and 500." };
-  }
-  const perfectFitWarriorAtk = raw.perfectFitWarriorAtk !== void 0 ? Number(raw.perfectFitWarriorAtk) : current.perfectFitWarriorAtk;
-  if (!Number.isInteger(perfectFitWarriorAtk) || perfectFitWarriorAtk < 0 || perfectFitWarriorAtk > 5) {
-    return { ok: false, error: "perfectFitWarriorAtk must be 0..5." };
-  }
-  const perfectFitSentinelDef = raw.perfectFitSentinelDef !== void 0 ? Number(raw.perfectFitSentinelDef) : current.perfectFitSentinelDef;
-  if (!Number.isInteger(perfectFitSentinelDef) || perfectFitSentinelDef < 0 || perfectFitSentinelDef > 5) {
-    return { ok: false, error: "perfectFitSentinelDef must be 0..5." };
-  }
-  const perfectFitMageSpecial = raw.perfectFitMageSpecial !== void 0 ? Number(raw.perfectFitMageSpecial) : current.perfectFitMageSpecial;
-  if (!Number.isInteger(perfectFitMageSpecial) || perfectFitMageSpecial < 0 || perfectFitMageSpecial > 5) {
-    return { ok: false, error: "perfectFitMageSpecial must be 0..5." };
-  }
+  const numInt = (key, min, max, fallback) => {
+    const val = raw[key] !== void 0 ? Number(raw[key]) : Number(current[key] ?? fallback);
+    if (!Number.isInteger(val) || val < min || val > max) {
+      return { ok: false, error: `${String(key)} must be an integer between ${min} and ${max}.` };
+    }
+    return { ok: true, value: val };
+  };
+  const baseCoreHpR = numInt("baseCoreHp", 6, 30, DEFAULT_GAME_CONFIG.baseCoreHp);
+  if (!baseCoreHpR.ok) return baseCoreHpR;
+  const packPriceR = numInt("packPrice", 10, 500, DEFAULT_GAME_CONFIG.packPrice);
+  if (!packPriceR.ok) return packPriceR;
+  const pfWarR = numInt("perfectFitWarriorAtk", 0, 5, DEFAULT_GAME_CONFIG.perfectFitWarriorAtk);
+  if (!pfWarR.ok) return pfWarR;
+  const pfSenR = numInt("perfectFitSentinelDef", 0, 5, DEFAULT_GAME_CONFIG.perfectFitSentinelDef);
+  if (!pfSenR.ok) return pfSenR;
+  const pfMagR = numInt("perfectFitMageSpecial", 0, 5, DEFAULT_GAME_CONFIG.perfectFitMageSpecial);
+  if (!pfMagR.ok) return pfMagR;
   const liquidHpScale = raw.liquidHpScale !== void 0 ? Number(raw.liquidHpScale) : current.liquidHpScale;
   if (!Number.isFinite(liquidHpScale) || liquidHpScale < 0.6 || liquidHpScale > 1.5) {
     return { ok: false, error: "liquidHpScale must be between 0.6 and 1.5." };
   }
-  const seasonTotalDays = raw.seasonTotalDays !== void 0 ? Number(raw.seasonTotalDays) : current.seasonTotalDays;
-  if (!Number.isInteger(seasonTotalDays) || seasonTotalDays < 15 || seasonTotalDays > 180) {
-    return { ok: false, error: "seasonTotalDays must be an integer between 15 and 180." };
-  }
-  const awakeningHpThreshold = raw.awakeningHpThreshold !== void 0 ? Number(raw.awakeningHpThreshold) : current.awakeningHpThreshold;
-  if (!Number.isInteger(awakeningHpThreshold) || awakeningHpThreshold < 1 || awakeningHpThreshold > 8) {
-    return { ok: false, error: "awakeningHpThreshold must be an integer between 1 and 8." };
-  }
+  const seasonDaysR = numInt("seasonTotalDays", 15, 180, DEFAULT_GAME_CONFIG.seasonTotalDays);
+  if (!seasonDaysR.ok) return seasonDaysR;
+  const awakeR = numInt("awakeningHpThreshold", 1, 8, DEFAULT_GAME_CONFIG.awakeningHpThreshold);
+  if (!awakeR.ok) return awakeR;
   const starScalingFactor = raw.starScalingFactor !== void 0 ? Number(raw.starScalingFactor) : current.starScalingFactor;
   if (!Number.isFinite(starScalingFactor) || starScalingFactor < 0.5 || starScalingFactor > 2) {
     return { ok: false, error: "starScalingFactor must be between 0.5 and 2.0." };
@@ -5465,36 +5625,140 @@ function validateGameConfig(raw, current = DEFAULT_GAME_CONFIG) {
   if (!Number.isFinite(statCapMultiplier) || statCapMultiplier < 0.7 || statCapMultiplier > 1.5) {
     return { ok: false, error: "statCapMultiplier must be between 0.7 and 1.5." };
   }
-  const ascensionTopCap = raw.ascensionTopCap !== void 0 ? Number(raw.ascensionTopCap) : current.ascensionTopCap;
-  if (!Number.isInteger(ascensionTopCap) || ascensionTopCap < 5 || ascensionTopCap > 200) {
-    return { ok: false, error: "ascensionTopCap must be an integer between 5 and 200." };
-  }
-  const seasonNewGodsCap = raw.seasonNewGodsCap !== void 0 ? Number(raw.seasonNewGodsCap) : current.seasonNewGodsCap;
-  if (!Number.isInteger(seasonNewGodsCap) || seasonNewGodsCap < 1 || seasonNewGodsCap > 50) {
-    return { ok: false, error: "seasonNewGodsCap must be an integer between 1 and 50." };
-  }
+  const ascendR = numInt("ascensionTopCap", 5, 200, DEFAULT_GAME_CONFIG.ascensionTopCap);
+  if (!ascendR.ok) return ascendR;
+  const newGodsR = numInt("seasonNewGodsCap", 1, 50, DEFAULT_GAME_CONFIG.seasonNewGodsCap);
+  if (!newGodsR.ok) return newGodsR;
   const elementsEnabled = raw.elementsEnabled !== void 0 ? Boolean(raw.elementsEnabled) : current.elementsEnabled ?? true;
   const rawPracticeDiff = raw.practiceBotDifficulty !== void 0 ? String(raw.practiceBotDifficulty).toUpperCase() : current.practiceBotDifficulty ?? "PASSIVE";
   if (rawPracticeDiff !== "PASSIVE" && rawPracticeDiff !== "EASY" && rawPracticeDiff !== "MEDIUM") {
     return { ok: false, error: "practiceBotDifficulty must be PASSIVE, EASY, or MEDIUM." };
   }
+  const activationTimerR = numInt("activationTimerSeconds", 10, 45, DEFAULT_GAME_CONFIG.activationTimerSeconds ?? 20);
+  if (!activationTimerR.ok) return activationTimerR;
+  const battleDeclareTimerR = numInt("battleDeclareTimerSeconds", 5, 30, DEFAULT_GAME_CONFIG.battleDeclareTimerSeconds ?? 10);
+  if (!battleDeclareTimerR.ok) return battleDeclareTimerR;
+  const clashRevealTimerR = numInt("clashRevealTimerSeconds", 5, 45, DEFAULT_GAME_CONFIG.clashRevealTimerSeconds ?? 30);
+  if (!clashRevealTimerR.ok) return clashRevealTimerR;
+  const botFallbackR = numInt("botFallbackSeconds", 5, 30, DEFAULT_GAME_CONFIG.botFallbackSeconds ?? 10);
+  if (!botFallbackR.ok) return botFallbackR;
+  const maxRetriesR = numInt("maxReconnectRetries", 2, 10, DEFAULT_GAME_CONFIG.maxReconnectRetries ?? 5);
+  if (!maxRetriesR.ok) return maxRetriesR;
+  const timeoutPenR = numInt("timeoutPenaltyHp", 0, 8, DEFAULT_GAME_CONFIG.timeoutPenaltyHp ?? 3);
+  if (!timeoutPenR.ok) return timeoutPenR;
+  const maxPenR = numInt("maxPenaltyHpPerRound", 0, 10, DEFAULT_GAME_CONFIG.maxPenaltyHpPerRound ?? 3);
+  if (!maxPenR.ok) return maxPenR;
+  const breachValR = numInt("breachBonusValue", 0, 5, DEFAULT_GAME_CONFIG.breachBonusValue ?? 2);
+  if (!breachValR.ok) return breachValR;
+  const breachCapR = numInt("breachBonusCap", 0, 5, DEFAULT_GAME_CONFIG.breachBonusCap ?? 2);
+  if (!breachCapR.ok) return breachCapR;
+  const directBreachValR = numInt("directBreachValue", 0, 5, DEFAULT_GAME_CONFIG.directBreachValue ?? 1);
+  if (!directBreachValR.ok) return directBreachValR;
+  const directBreachCapR = numInt("directBreachCap", 0, 5, DEFAULT_GAME_CONFIG.directBreachCap ?? 1);
+  if (!directBreachCapR.ok) return directBreachCapR;
+  const duelistValR = numInt("duelistEdgeValue", 0, 5, DEFAULT_GAME_CONFIG.duelistEdgeValue ?? 1);
+  if (!duelistValR.ok) return duelistValR;
+  const duelistCapR = numInt("duelistEdgeCap", 0, 5, DEFAULT_GAME_CONFIG.duelistEdgeCap ?? 1);
+  if (!duelistCapR.ok) return duelistCapR;
+  const guardValR = numInt("guardHoldDefBonus", 0, 5, DEFAULT_GAME_CONFIG.guardHoldDefBonus ?? 1);
+  if (!guardValR.ok) return guardValR;
+  const guardCapR = numInt("guardHoldCap", 0, 5, DEFAULT_GAME_CONFIG.guardHoldCap ?? 1);
+  if (!guardCapR.ok) return guardCapR;
+  const flankValR = numInt("flankBonusValue", 0, 5, DEFAULT_GAME_CONFIG.flankBonusValue ?? 1);
+  if (!flankValR.ok) return flankValR;
+  const flankCapR = numInt("flankBonusCap", 0, 5, DEFAULT_GAME_CONFIG.flankBonusCap ?? 1);
+  if (!flankCapR.ok) return flankCapR;
+  const elemValR = numInt("elementEdgeValue", 0, 3, DEFAULT_GAME_CONFIG.elementEdgeValue ?? 1);
+  if (!elemValR.ok) return elemValR;
+  const elemCapR = numInt("elementEdgeCap", 0, 3, DEFAULT_GAME_CONFIG.elementEdgeCap ?? 1);
+  if (!elemCapR.ok) return elemCapR;
+  const totalCapR = numInt("totalTacticalBonusCap", 0, 8, DEFAULT_GAME_CONFIG.totalTacticalBonusCap ?? 3);
+  if (!totalCapR.ok) return totalCapR;
+  const chipDmgR = numInt("antiStalemateChipDamage", 0, 3, DEFAULT_GAME_CONFIG.antiStalemateChipDamage ?? 1);
+  if (!chipDmgR.ok) return chipDmgR;
+  const defDecayR = numInt("antiStalemateDefDecayValue", 0, 3, DEFAULT_GAME_CONFIG.antiStalemateDefDecayValue ?? 1);
+  if (!defDecayR.ok) return defDecayR;
+  const drawRpR = numInt("drawRpDelta", -20, 20, DEFAULT_GAME_CONFIG.drawRpDelta ?? 0);
+  if (!drawRpR.ok) return drawRpR;
+  const defaultPairingRaw = raw.defaultPairing !== void 0 ? String(raw.defaultPairing).toUpperCase() : current.defaultPairing ?? "ALIGNED";
+  if (defaultPairingRaw !== "ALIGNED" && defaultPairingRaw !== "SWAPPED") {
+    return { ok: false, error: "defaultPairing must be ALIGNED or SWAPPED." };
+  }
+  const twoVsOneRaw = raw.twoVsOneAttackOrder !== void 0 ? String(raw.twoVsOneAttackOrder).toUpperCase() : current.twoVsOneAttackOrder ?? "LEFT_FIRST";
+  if (twoVsOneRaw !== "LEFT_FIRST" && twoVsOneRaw !== "RIGHT_FIRST") {
+    return { ok: false, error: "twoVsOneAttackOrder must be LEFT_FIRST or RIGHT_FIRST." };
+  }
+  const boolVal = (k, def) => raw[k] !== void 0 ? Boolean(raw[k]) : Boolean(current[k] ?? def);
+  const mergedFlags = {
+    ...DEFAULT_GAME_CONFIG.featureFlags ?? {},
+    ...current.featureFlags ?? {}
+  };
+  if (raw.featureFlags && typeof raw.featureFlags === "object" && !Array.isArray(raw.featureFlags)) {
+    for (const [k, v] of Object.entries(raw.featureFlags)) {
+      if (k in mergedFlags && typeof v === "boolean") {
+        mergedFlags[k] = v;
+      }
+    }
+  }
   return {
     ok: true,
     config: {
-      baseCoreHp,
-      packPrice,
-      perfectFitWarriorAtk,
-      perfectFitSentinelDef,
-      perfectFitMageSpecial,
+      baseCoreHp: baseCoreHpR.value,
+      packPrice: packPriceR.value,
+      perfectFitWarriorAtk: pfWarR.value,
+      perfectFitSentinelDef: pfSenR.value,
+      perfectFitMageSpecial: pfMagR.value,
       liquidHpScale: Number(liquidHpScale.toFixed(2)),
-      seasonTotalDays,
-      awakeningHpThreshold,
+      seasonTotalDays: seasonDaysR.value,
+      awakeningHpThreshold: awakeR.value,
       starScalingFactor: Number(starScalingFactor.toFixed(2)),
       statCapMultiplier: Number(statCapMultiplier.toFixed(2)),
-      ascensionTopCap,
-      seasonNewGodsCap,
+      ascensionTopCap: ascendR.value,
+      seasonNewGodsCap: newGodsR.value,
       elementsEnabled,
-      practiceBotDifficulty: rawPracticeDiff
+      practiceBotDifficulty: rawPracticeDiff,
+      activationTimerSeconds: activationTimerR.value,
+      battleDeclareTimerSeconds: battleDeclareTimerR.value,
+      clashRevealTimerSeconds: clashRevealTimerR.value,
+      botFallbackSeconds: botFallbackR.value,
+      pauseTimerOnReconnect: boolVal("pauseTimerOnReconnect", true),
+      maxReconnectRetries: maxRetriesR.value,
+      timeoutPenaltyHp: timeoutPenR.value,
+      maxPenaltyHpPerRound: maxPenR.value,
+      exemptTimeoutPenaltyIfNoCards: boolVal("exemptTimeoutPenaltyIfNoCards", true),
+      mageSupportOnly: boolVal("mageSupportOnly", true),
+      allowSlotSwaps: boolVal("allowSlotSwaps", true),
+      defaultPairing: defaultPairingRaw,
+      emptyOpeningOverflow: boolVal("emptyOpeningOverflow", true),
+      twoVsOneAttackOrder: twoVsOneRaw,
+      mageBuffSurvivesClash: boolVal("mageBuffSurvivesClash", true),
+      breachBonusEnabled: boolVal("breachBonusEnabled", true),
+      breachBonusValue: breachValR.value,
+      breachBonusCap: breachCapR.value,
+      directBreachEnabled: boolVal("directBreachEnabled", true),
+      directBreachValue: directBreachValR.value,
+      directBreachCap: directBreachCapR.value,
+      duelistEdgeEnabled: boolVal("duelistEdgeEnabled", true),
+      duelistEdgeValue: duelistValR.value,
+      duelistEdgeCap: duelistCapR.value,
+      guardHoldEnabled: boolVal("guardHoldEnabled", true),
+      guardHoldDefBonus: guardValR.value,
+      guardHoldCap: guardCapR.value,
+      flankBonusEnabled: boolVal("flankBonusEnabled", true),
+      flankBonusValue: flankValR.value,
+      flankBonusCap: flankCapR.value,
+      elementEdgeEnabled: boolVal("elementEdgeEnabled", true),
+      elementEdgeValue: elemValR.value,
+      elementEdgeCap: elemCapR.value,
+      totalTacticalBonusCap: totalCapR.value,
+      antiStalemateChipEnabled: boolVal("antiStalemateChipEnabled", true),
+      antiStalemateChipDamage: chipDmgR.value,
+      antiStalemateDefDecayEnabled: boolVal("antiStalemateDefDecayEnabled", true),
+      antiStalemateDefDecayValue: defDecayR.value,
+      drawRpDelta: drawRpR.value,
+      drawPreserveStreak: boolVal("drawPreserveStreak", true),
+      unlimitedRounds: boolVal("unlimitedRounds", true),
+      featureFlags: mergedFlags
     }
   };
 }

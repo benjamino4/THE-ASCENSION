@@ -787,39 +787,38 @@ export function validateGameConfig(
   raw: Record<string, unknown>,
   current: GlobalGameConfig = DEFAULT_GAME_CONFIG,
 ): { ok: true; config: GlobalGameConfig } | { ok: false; error: string } {
-  const baseCoreHp = raw.baseCoreHp !== undefined ? Number(raw.baseCoreHp) : current.baseCoreHp;
-  if (!Number.isInteger(baseCoreHp) || baseCoreHp < 6 || baseCoreHp > 30) {
-    return { ok: false, error: 'baseCoreHp must be an integer between 6 and 30.' };
-  }
-  const packPrice = raw.packPrice !== undefined ? Number(raw.packPrice) : current.packPrice;
-  if (!Number.isInteger(packPrice) || packPrice < 10 || packPrice > 500) {
-    return { ok: false, error: 'packPrice must be an integer between 10 and 500.' };
-  }
-  const perfectFitWarriorAtk = raw.perfectFitWarriorAtk !== undefined ? Number(raw.perfectFitWarriorAtk) : current.perfectFitWarriorAtk;
-  if (!Number.isInteger(perfectFitWarriorAtk) || perfectFitWarriorAtk < 0 || perfectFitWarriorAtk > 5) {
-    return { ok: false, error: 'perfectFitWarriorAtk must be 0..5.' };
-  }
-  const perfectFitSentinelDef = raw.perfectFitSentinelDef !== undefined ? Number(raw.perfectFitSentinelDef) : current.perfectFitSentinelDef;
-  if (!Number.isInteger(perfectFitSentinelDef) || perfectFitSentinelDef < 0 || perfectFitSentinelDef > 5) {
-    return { ok: false, error: 'perfectFitSentinelDef must be 0..5.' };
-  }
-  const perfectFitMageSpecial = raw.perfectFitMageSpecial !== undefined ? Number(raw.perfectFitMageSpecial) : current.perfectFitMageSpecial;
-  if (!Number.isInteger(perfectFitMageSpecial) || perfectFitMageSpecial < 0 || perfectFitMageSpecial > 5) {
-    return { ok: false, error: 'perfectFitMageSpecial must be 0..5.' };
-  }
+  const numInt = (
+    key: keyof GlobalGameConfig,
+    min: number,
+    max: number,
+    fallback: number,
+  ): { ok: true; value: number } | { ok: false; error: string } => {
+    const val = raw[key] !== undefined ? Number(raw[key]) : Number(current[key] ?? fallback);
+    if (!Number.isInteger(val) || val < min || val > max) {
+      return { ok: false, error: `${String(key)} must be an integer between ${min} and ${max}.` };
+    }
+    return { ok: true, value: val };
+  };
+
+  const baseCoreHpR = numInt('baseCoreHp', 6, 30, DEFAULT_GAME_CONFIG.baseCoreHp);
+  if (!baseCoreHpR.ok) return baseCoreHpR;
+  const packPriceR = numInt('packPrice', 10, 500, DEFAULT_GAME_CONFIG.packPrice);
+  if (!packPriceR.ok) return packPriceR;
+  const pfWarR = numInt('perfectFitWarriorAtk', 0, 5, DEFAULT_GAME_CONFIG.perfectFitWarriorAtk);
+  if (!pfWarR.ok) return pfWarR;
+  const pfSenR = numInt('perfectFitSentinelDef', 0, 5, DEFAULT_GAME_CONFIG.perfectFitSentinelDef);
+  if (!pfSenR.ok) return pfSenR;
+  const pfMagR = numInt('perfectFitMageSpecial', 0, 5, DEFAULT_GAME_CONFIG.perfectFitMageSpecial);
+  if (!pfMagR.ok) return pfMagR;
+
   const liquidHpScale = raw.liquidHpScale !== undefined ? Number(raw.liquidHpScale) : current.liquidHpScale;
   if (!Number.isFinite(liquidHpScale) || liquidHpScale < 0.6 || liquidHpScale > 1.5) {
     return { ok: false, error: 'liquidHpScale must be between 0.6 and 1.5.' };
   }
-  const seasonTotalDays = raw.seasonTotalDays !== undefined ? Number(raw.seasonTotalDays) : current.seasonTotalDays;
-  if (!Number.isInteger(seasonTotalDays) || seasonTotalDays < 15 || seasonTotalDays > 180) {
-    return { ok: false, error: 'seasonTotalDays must be an integer between 15 and 180.' };
-  }
-  const awakeningHpThreshold =
-    raw.awakeningHpThreshold !== undefined ? Number(raw.awakeningHpThreshold) : current.awakeningHpThreshold;
-  if (!Number.isInteger(awakeningHpThreshold) || awakeningHpThreshold < 1 || awakeningHpThreshold > 8) {
-    return { ok: false, error: 'awakeningHpThreshold must be an integer between 1 and 8.' };
-  }
+  const seasonDaysR = numInt('seasonTotalDays', 15, 180, DEFAULT_GAME_CONFIG.seasonTotalDays);
+  if (!seasonDaysR.ok) return seasonDaysR;
+  const awakeR = numInt('awakeningHpThreshold', 1, 8, DEFAULT_GAME_CONFIG.awakeningHpThreshold);
+  if (!awakeR.ok) return awakeR;
   const starScalingFactor =
     raw.starScalingFactor !== undefined ? Number(raw.starScalingFactor) : current.starScalingFactor;
   if (!Number.isFinite(starScalingFactor) || starScalingFactor < 0.5 || starScalingFactor > 2.0) {
@@ -830,16 +829,11 @@ export function validateGameConfig(
   if (!Number.isFinite(statCapMultiplier) || statCapMultiplier < 0.7 || statCapMultiplier > 1.5) {
     return { ok: false, error: 'statCapMultiplier must be between 0.7 and 1.5.' };
   }
-  const ascensionTopCap =
-    raw.ascensionTopCap !== undefined ? Number(raw.ascensionTopCap) : current.ascensionTopCap;
-  if (!Number.isInteger(ascensionTopCap) || ascensionTopCap < 5 || ascensionTopCap > 200) {
-    return { ok: false, error: 'ascensionTopCap must be an integer between 5 and 200.' };
-  }
-  const seasonNewGodsCap =
-    raw.seasonNewGodsCap !== undefined ? Number(raw.seasonNewGodsCap) : current.seasonNewGodsCap;
-  if (!Number.isInteger(seasonNewGodsCap) || seasonNewGodsCap < 1 || seasonNewGodsCap > 50) {
-    return { ok: false, error: 'seasonNewGodsCap must be an integer between 1 and 50.' };
-  }
+  const ascendR = numInt('ascensionTopCap', 5, 200, DEFAULT_GAME_CONFIG.ascensionTopCap);
+  if (!ascendR.ok) return ascendR;
+  const newGodsR = numInt('seasonNewGodsCap', 1, 50, DEFAULT_GAME_CONFIG.seasonNewGodsCap);
+  if (!newGodsR.ok) return newGodsR;
+
   const elementsEnabled =
     raw.elementsEnabled !== undefined ? Boolean(raw.elementsEnabled) : (current.elementsEnabled ?? true);
   const rawPracticeDiff =
@@ -849,23 +843,141 @@ export function validateGameConfig(
   if (rawPracticeDiff !== 'PASSIVE' && rawPracticeDiff !== 'EASY' && rawPracticeDiff !== 'MEDIUM') {
     return { ok: false, error: 'practiceBotDifficulty must be PASSIVE, EASY, or MEDIUM.' };
   }
+
+  // Palace-Openings Timers, Penalties, Rules, Tactical Bonuses, Anti-Stalemate, Draw
+  const activationTimerR = numInt('activationTimerSeconds', 10, 45, DEFAULT_GAME_CONFIG.activationTimerSeconds ?? 20);
+  if (!activationTimerR.ok) return activationTimerR;
+  const battleDeclareTimerR = numInt('battleDeclareTimerSeconds', 5, 30, DEFAULT_GAME_CONFIG.battleDeclareTimerSeconds ?? 10);
+  if (!battleDeclareTimerR.ok) return battleDeclareTimerR;
+  const clashRevealTimerR = numInt('clashRevealTimerSeconds', 5, 45, DEFAULT_GAME_CONFIG.clashRevealTimerSeconds ?? 30);
+  if (!clashRevealTimerR.ok) return clashRevealTimerR;
+  const botFallbackR = numInt('botFallbackSeconds', 5, 30, DEFAULT_GAME_CONFIG.botFallbackSeconds ?? 10);
+  if (!botFallbackR.ok) return botFallbackR;
+  const maxRetriesR = numInt('maxReconnectRetries', 2, 10, DEFAULT_GAME_CONFIG.maxReconnectRetries ?? 5);
+  if (!maxRetriesR.ok) return maxRetriesR;
+  const timeoutPenR = numInt('timeoutPenaltyHp', 0, 8, DEFAULT_GAME_CONFIG.timeoutPenaltyHp ?? 3);
+  if (!timeoutPenR.ok) return timeoutPenR;
+  const maxPenR = numInt('maxPenaltyHpPerRound', 0, 10, DEFAULT_GAME_CONFIG.maxPenaltyHpPerRound ?? 3);
+  if (!maxPenR.ok) return maxPenR;
+
+  const breachValR = numInt('breachBonusValue', 0, 5, DEFAULT_GAME_CONFIG.breachBonusValue ?? 2);
+  if (!breachValR.ok) return breachValR;
+  const breachCapR = numInt('breachBonusCap', 0, 5, DEFAULT_GAME_CONFIG.breachBonusCap ?? 2);
+  if (!breachCapR.ok) return breachCapR;
+  const directBreachValR = numInt('directBreachValue', 0, 5, DEFAULT_GAME_CONFIG.directBreachValue ?? 1);
+  if (!directBreachValR.ok) return directBreachValR;
+  const directBreachCapR = numInt('directBreachCap', 0, 5, DEFAULT_GAME_CONFIG.directBreachCap ?? 1);
+  if (!directBreachCapR.ok) return directBreachCapR;
+  const duelistValR = numInt('duelistEdgeValue', 0, 5, DEFAULT_GAME_CONFIG.duelistEdgeValue ?? 1);
+  if (!duelistValR.ok) return duelistValR;
+  const duelistCapR = numInt('duelistEdgeCap', 0, 5, DEFAULT_GAME_CONFIG.duelistEdgeCap ?? 1);
+  if (!duelistCapR.ok) return duelistCapR;
+  const guardValR = numInt('guardHoldDefBonus', 0, 5, DEFAULT_GAME_CONFIG.guardHoldDefBonus ?? 1);
+  if (!guardValR.ok) return guardValR;
+  const guardCapR = numInt('guardHoldCap', 0, 5, DEFAULT_GAME_CONFIG.guardHoldCap ?? 1);
+  if (!guardCapR.ok) return guardCapR;
+  const flankValR = numInt('flankBonusValue', 0, 5, DEFAULT_GAME_CONFIG.flankBonusValue ?? 1);
+  if (!flankValR.ok) return flankValR;
+  const flankCapR = numInt('flankBonusCap', 0, 5, DEFAULT_GAME_CONFIG.flankBonusCap ?? 1);
+  if (!flankCapR.ok) return flankCapR;
+  const elemValR = numInt('elementEdgeValue', 0, 3, DEFAULT_GAME_CONFIG.elementEdgeValue ?? 1);
+  if (!elemValR.ok) return elemValR;
+  const elemCapR = numInt('elementEdgeCap', 0, 3, DEFAULT_GAME_CONFIG.elementEdgeCap ?? 1);
+  if (!elemCapR.ok) return elemCapR;
+  const totalCapR = numInt('totalTacticalBonusCap', 0, 8, DEFAULT_GAME_CONFIG.totalTacticalBonusCap ?? 3);
+  if (!totalCapR.ok) return totalCapR;
+  const chipDmgR = numInt('antiStalemateChipDamage', 0, 3, DEFAULT_GAME_CONFIG.antiStalemateChipDamage ?? 1);
+  if (!chipDmgR.ok) return chipDmgR;
+  const defDecayR = numInt('antiStalemateDefDecayValue', 0, 3, DEFAULT_GAME_CONFIG.antiStalemateDefDecayValue ?? 1);
+  if (!defDecayR.ok) return defDecayR;
+  const drawRpR = numInt('drawRpDelta', -20, 20, DEFAULT_GAME_CONFIG.drawRpDelta ?? 0);
+  if (!drawRpR.ok) return drawRpR;
+
+  const defaultPairingRaw =
+    raw.defaultPairing !== undefined ? String(raw.defaultPairing).toUpperCase() : (current.defaultPairing ?? 'ALIGNED');
+  if (defaultPairingRaw !== 'ALIGNED' && defaultPairingRaw !== 'SWAPPED') {
+    return { ok: false, error: 'defaultPairing must be ALIGNED or SWAPPED.' };
+  }
+  const twoVsOneRaw =
+    raw.twoVsOneAttackOrder !== undefined ? String(raw.twoVsOneAttackOrder).toUpperCase() : (current.twoVsOneAttackOrder ?? 'LEFT_FIRST');
+  if (twoVsOneRaw !== 'LEFT_FIRST' && twoVsOneRaw !== 'RIGHT_FIRST') {
+    return { ok: false, error: 'twoVsOneAttackOrder must be LEFT_FIRST or RIGHT_FIRST.' };
+  }
+
+  const boolVal = (k: keyof GlobalGameConfig, def: boolean): boolean =>
+    raw[k] !== undefined ? Boolean(raw[k]) : Boolean(current[k] ?? def);
+
+  const mergedFlags = {
+    ...(DEFAULT_GAME_CONFIG.featureFlags ?? {}),
+    ...(current.featureFlags ?? {}),
+  };
+  if (raw.featureFlags && typeof raw.featureFlags === 'object' && !Array.isArray(raw.featureFlags)) {
+    for (const [k, v] of Object.entries(raw.featureFlags as Record<string, unknown>)) {
+      if (k in mergedFlags && typeof v === 'boolean') {
+        (mergedFlags as Record<string, boolean>)[k] = v;
+      }
+    }
+  }
+
   return {
     ok: true,
     config: {
-      baseCoreHp,
-      packPrice,
-      perfectFitWarriorAtk,
-      perfectFitSentinelDef,
-      perfectFitMageSpecial,
+      baseCoreHp: baseCoreHpR.value,
+      packPrice: packPriceR.value,
+      perfectFitWarriorAtk: pfWarR.value,
+      perfectFitSentinelDef: pfSenR.value,
+      perfectFitMageSpecial: pfMagR.value,
       liquidHpScale: Number(liquidHpScale.toFixed(2)),
-      seasonTotalDays,
-      awakeningHpThreshold,
+      seasonTotalDays: seasonDaysR.value,
+      awakeningHpThreshold: awakeR.value,
       starScalingFactor: Number(starScalingFactor.toFixed(2)),
       statCapMultiplier: Number(statCapMultiplier.toFixed(2)),
-      ascensionTopCap,
-      seasonNewGodsCap,
+      ascensionTopCap: ascendR.value,
+      seasonNewGodsCap: newGodsR.value,
       elementsEnabled,
       practiceBotDifficulty: rawPracticeDiff,
+      activationTimerSeconds: activationTimerR.value,
+      battleDeclareTimerSeconds: battleDeclareTimerR.value,
+      clashRevealTimerSeconds: clashRevealTimerR.value,
+      botFallbackSeconds: botFallbackR.value,
+      pauseTimerOnReconnect: boolVal('pauseTimerOnReconnect', true),
+      maxReconnectRetries: maxRetriesR.value,
+      timeoutPenaltyHp: timeoutPenR.value,
+      maxPenaltyHpPerRound: maxPenR.value,
+      exemptTimeoutPenaltyIfNoCards: boolVal('exemptTimeoutPenaltyIfNoCards', true),
+      mageSupportOnly: boolVal('mageSupportOnly', true),
+      allowSlotSwaps: boolVal('allowSlotSwaps', true),
+      defaultPairing: defaultPairingRaw as 'ALIGNED' | 'SWAPPED',
+      emptyOpeningOverflow: boolVal('emptyOpeningOverflow', true),
+      twoVsOneAttackOrder: twoVsOneRaw as 'LEFT_FIRST' | 'RIGHT_FIRST',
+      mageBuffSurvivesClash: boolVal('mageBuffSurvivesClash', true),
+      breachBonusEnabled: boolVal('breachBonusEnabled', true),
+      breachBonusValue: breachValR.value,
+      breachBonusCap: breachCapR.value,
+      directBreachEnabled: boolVal('directBreachEnabled', true),
+      directBreachValue: directBreachValR.value,
+      directBreachCap: directBreachCapR.value,
+      duelistEdgeEnabled: boolVal('duelistEdgeEnabled', true),
+      duelistEdgeValue: duelistValR.value,
+      duelistEdgeCap: duelistCapR.value,
+      guardHoldEnabled: boolVal('guardHoldEnabled', true),
+      guardHoldDefBonus: guardValR.value,
+      guardHoldCap: guardCapR.value,
+      flankBonusEnabled: boolVal('flankBonusEnabled', true),
+      flankBonusValue: flankValR.value,
+      flankBonusCap: flankCapR.value,
+      elementEdgeEnabled: boolVal('elementEdgeEnabled', true),
+      elementEdgeValue: elemValR.value,
+      elementEdgeCap: elemCapR.value,
+      totalTacticalBonusCap: totalCapR.value,
+      antiStalemateChipEnabled: boolVal('antiStalemateChipEnabled', true),
+      antiStalemateChipDamage: chipDmgR.value,
+      antiStalemateDefDecayEnabled: boolVal('antiStalemateDefDecayEnabled', true),
+      antiStalemateDefDecayValue: defDecayR.value,
+      drawRpDelta: drawRpR.value,
+      drawPreserveStreak: boolVal('drawPreserveStreak', true),
+      unlimitedRounds: boolVal('unlimitedRounds', true),
+      featureFlags: mergedFlags,
     },
   };
 }

@@ -389,6 +389,49 @@ export interface StoreItemDef {
   cosmeticOnly: true;
 }
 
+export type FeatureFlagKey =
+  | 'quests'
+  | 'feeds'
+  | 'spectate'
+  | 'friends'
+  | 'rematch'
+  | 'gifting'
+  | 'codes'
+  | 'foilPreview'
+  | 'livingArt'
+  | 'practice'
+  | 'album'
+  | 'trophyHall'
+  | 'titles'
+  | 'repairKit'
+  | 'autoBuilder'
+  | 'replay'
+  | 'notificationTabs'
+  | 'pingIntervalDisplay'
+  | 'liteDefaults';
+
+export const DEFAULT_FEATURE_FLAGS: Record<FeatureFlagKey, boolean> = {
+  quests: true,
+  feeds: true,
+  spectate: true,
+  friends: true,
+  rematch: true,
+  gifting: true,
+  codes: true,
+  foilPreview: true,
+  livingArt: true,
+  practice: true,
+  album: true,
+  trophyHall: true,
+  titles: true,
+  repairKit: true,
+  autoBuilder: true,
+  replay: true,
+  notificationTabs: true,
+  pingIntervalDisplay: true,
+  liteDefaults: false,
+};
+
 export interface GlobalGameConfig {
   baseCoreHp: number;
   packPrice: number;
@@ -404,6 +447,55 @@ export interface GlobalGameConfig {
   seasonNewGodsCap: number;
   elementsEnabled?: boolean;
   practiceBotDifficulty?: 'PASSIVE' | 'EASY' | 'MEDIUM';
+  // Timers & Reconnect (Section 2 & 10)
+  activationTimerSeconds?: number;
+  battleDeclareTimerSeconds?: number;
+  clashRevealTimerSeconds?: number;
+  botFallbackSeconds?: number;
+  pauseTimerOnReconnect?: boolean;
+  maxReconnectRetries?: number;
+  // Penalties (Section 2)
+  timeoutPenaltyHp?: number;
+  maxPenaltyHpPerRound?: number;
+  exemptTimeoutPenaltyIfNoCards?: boolean;
+  // Palace-Openings Rules (Section 1 & 3)
+  mageSupportOnly?: boolean;
+  allowSlotSwaps?: boolean;
+  defaultPairing?: 'ALIGNED' | 'SWAPPED';
+  emptyOpeningOverflow?: boolean;
+  twoVsOneAttackOrder?: 'LEFT_FIRST' | 'RIGHT_FIRST';
+  mageBuffSurvivesClash?: boolean;
+  // Deterministic Tactical Bonuses (Section 4)
+  breachBonusEnabled?: boolean;
+  breachBonusValue?: number;
+  breachBonusCap?: number;
+  directBreachEnabled?: boolean;
+  directBreachValue?: number;
+  directBreachCap?: number;
+  duelistEdgeEnabled?: boolean;
+  duelistEdgeValue?: number;
+  duelistEdgeCap?: number;
+  guardHoldEnabled?: boolean;
+  guardHoldDefBonus?: number;
+  guardHoldCap?: number;
+  flankBonusEnabled?: boolean;
+  flankBonusValue?: number;
+  flankBonusCap?: number;
+  elementEdgeEnabled?: boolean;
+  elementEdgeValue?: number;
+  elementEdgeCap?: number;
+  totalTacticalBonusCap?: number;
+  // Anti-Stalemate (Section 4)
+  antiStalemateChipEnabled?: boolean;
+  antiStalemateChipDamage?: number;
+  antiStalemateDefDecayEnabled?: boolean;
+  antiStalemateDefDecayValue?: number;
+  // Match-End & Draw (Section 5)
+  drawRpDelta?: number;
+  drawPreserveStreak?: boolean;
+  unlimitedRounds?: boolean;
+  // Feature Flags (Section 10)
+  featureFlags?: Partial<Record<FeatureFlagKey, boolean>>;
 }
 
 export const DEFAULT_GAME_CONFIG: GlobalGameConfig = {
@@ -421,6 +513,48 @@ export const DEFAULT_GAME_CONFIG: GlobalGameConfig = {
   seasonNewGodsCap: SEASON_NEW_GODS_CAP,
   elementsEnabled: true,
   practiceBotDifficulty: 'PASSIVE',
+  activationTimerSeconds: 20,
+  battleDeclareTimerSeconds: 10,
+  clashRevealTimerSeconds: 30,
+  botFallbackSeconds: 10,
+  pauseTimerOnReconnect: true,
+  maxReconnectRetries: 5,
+  timeoutPenaltyHp: 3,
+  maxPenaltyHpPerRound: 3,
+  exemptTimeoutPenaltyIfNoCards: true,
+  mageSupportOnly: true,
+  allowSlotSwaps: true,
+  defaultPairing: 'ALIGNED',
+  emptyOpeningOverflow: true,
+  twoVsOneAttackOrder: 'LEFT_FIRST',
+  mageBuffSurvivesClash: true,
+  breachBonusEnabled: true,
+  breachBonusValue: 2,
+  breachBonusCap: 2,
+  directBreachEnabled: true,
+  directBreachValue: 1,
+  directBreachCap: 1,
+  duelistEdgeEnabled: true,
+  duelistEdgeValue: 1,
+  duelistEdgeCap: 1,
+  guardHoldEnabled: true,
+  guardHoldDefBonus: 1,
+  guardHoldCap: 1,
+  flankBonusEnabled: true,
+  flankBonusValue: 1,
+  flankBonusCap: 1,
+  elementEdgeEnabled: true,
+  elementEdgeValue: 1,
+  elementEdgeCap: 1,
+  totalTacticalBonusCap: 3,
+  antiStalemateChipEnabled: true,
+  antiStalemateChipDamage: 1,
+  antiStalemateDefDecayEnabled: true,
+  antiStalemateDefDecayValue: 1,
+  drawRpDelta: 0,
+  drawPreserveStreak: true,
+  unlimitedRounds: true,
+  featureFlags: { ...DEFAULT_FEATURE_FLAGS },
 };
 
 export const ALL_CARD_ART_MOTIF_KEYS = [
@@ -1629,6 +1763,7 @@ export function getNextRankThreshold(rank: PlayerRank, rp: number): {
 export function calculateRpChange(opts: {
   won: boolean;
   isDraw?: boolean;
+  drawRpDelta?: number;
   playerRank: PlayerRank;
   opponentRank: PlayerRank;
   winStreak: number;
@@ -1640,7 +1775,8 @@ export function calculateRpChange(opts: {
   teamBonus: number;
 } {
   if (opts.isDraw) {
-    return { rpDelta: 0, baseDelta: 0, upsetBonus: false, streakBonus: 0, teamBonus: 0 };
+    const drawDelta = Math.round(opts.drawRpDelta ?? 0);
+    return { rpDelta: drawDelta, baseDelta: drawDelta, upsetBonus: false, streakBonus: 0, teamBonus: 0 };
   }
 
   const pIdx = getRankOrderIndex(opts.playerRank);
@@ -3785,10 +3921,11 @@ export function suggestOptimalDeckSlots(deck: ShadowCard[]): {
     return statPower + rarityScore + starBonus + hpRatio * 8 + fitBonus;
   };
 
-  const pickBest = (targetRole: CardRole | 'FLEX'): ShadowCard | null => {
+  const pickBest = (targetRole: CardRole | 'FLEX', strictSupportOnly = false): ShadowCard | null => {
     const pool = candidates.filter((c) => {
       if (usedIds.has(c.id)) return false;
       if (c.rarity === 'SHADOW' && shadowUsed) return false;
+      if (strictSupportOnly && getCardRole(c.special) !== 'CHANNEL') return false;
       return true;
     });
     if (pool.length === 0) return null;
@@ -3799,10 +3936,10 @@ export function suggestOptimalDeckSlots(deck: ShadowCard[]): {
     return picked;
   };
 
-  // Core S1-S3: Warrior (STRIKE), Sentinel (GUARD), Mage (CHANNEL)
+  // Palace-Openings S1-S3: Front-Left (ATK/DEF), Front-Right (DEF/ATK), Mage (Support-only)
   const s1 = pickBest('STRIKE');
   const s2 = pickBest('GUARD');
-  const s3 = pickBest('CHANNEL');
+  const s3 = pickBest('CHANNEL', true);
   const s4 = pickBest('FLEX');
   const s5 = pickBest('FLEX');
 
@@ -3814,14 +3951,14 @@ export function suggestOptimalDeckSlots(deck: ShadowCard[]): {
     s5?.id ?? null,
   ];
   const hasFullCore = Boolean(
-    s1 && (getCardRole(s1.special) === 'STRIKE' || s1.rarity === 'SHADOW') &&
-    s2 && (getCardRole(s2.special) === 'GUARD' || s2.rarity === 'SHADOW') &&
-    s3 && (getCardRole(s3.special) === 'CHANNEL' || s3.rarity === 'SHADOW'),
+    s1 &&
+    s2 &&
+    s3 && getCardRole(s3.special) === 'CHANNEL',
   );
   const count = slots.filter(Boolean).length;
   const summary = hasFullCore
-    ? `Balanced 3-Core (${s1?.name ?? '—'}, ${s2?.name ?? '—'}, ${s3?.name ?? '—'}) + ${[s4, s5].filter(Boolean).length} Flex`
-    : `Equipped top ${count} vessel(s) across Core & Flex`;
+    ? `Palace 3-Core (${s1?.name ?? '—'}, ${s2?.name ?? '—'}, Mage: ${s3?.name ?? '—'}) + ${[s4, s5].filter(Boolean).length} Flex`
+    : `Equipped top ${count} vessel(s)${s3 ? ' + Support Mage' : ' (no Support Mage owned)'}`;
   return { slots, hasFullCore, summary };
 }
 

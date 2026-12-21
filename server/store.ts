@@ -122,6 +122,7 @@ export interface BattleRecord {
   from_scenario: boolean;
   is_final_trial: boolean;
   is_practice?: boolean;
+  balance_config_snapshot?: GlobalGameConfig;
   deploy_state: Record<string, unknown> | null;
   resolved_state: ColiseumDuelState | null;
   duel_state: ColiseumDuelState;
