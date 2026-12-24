@@ -1172,7 +1172,8 @@ const DeckScreenView: React.FC<{
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <span className="text-[10px] font-extrabold uppercase" style={{ color: activeTheme.metalTop }}>
-                {activeCard.rarity} · {activeCard.special} · {getCardElement(activeCard)}
+                {activeCard.rarity} · {activeCard.special}
+                {getCardElement(activeCard) ? ` · ${getCardElement(activeCard)}` : ''}
               </span>
               <button
                 type="button"
@@ -1584,9 +1585,7 @@ const DeckScreenView: React.FC<{
               aria-label="Close Burner Tray"
               disabled={burningFodderIds.length > 0}
               onClick={() => {
-                if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                  navigator.vibrate(10);
-                }
+                triggerHaptic('soft');
                 setBurnerTargetId(null);
                 setSelectedFuelIds(new Set());
               }}
@@ -3221,9 +3220,7 @@ export const ActiveSystemWindowHost: React.FC<{
             type="button"
             aria-label="Close Seasonal Ladder"
             onClick={() => {
-              if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                navigator.vibrate(10);
-              }
+              triggerHaptic('soft');
               onClose();
             }}
             className="relative z-10 apple-btn-press df-mini-well w-11 h-11 min-w-[44px] min-h-[44px] -mr-1.5 rounded-full border border-[#FFF6E9]/16 flex items-center justify-center cursor-pointer"

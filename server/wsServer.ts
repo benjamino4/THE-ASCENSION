@@ -69,6 +69,12 @@ export function attachWsServer(
   const botFallbackTimers = new Map<string, NodeJS.Timeout>();
   const turnTimers = new Map<string, NodeJS.Timeout>();
   const reconnectRetryTimers = new Map<string, NodeJS.Timeout>();
+  // Fix 22: Coalesce opponent_move broadcasts per (targetPlayerId, battleId) to max 4/sec (250ms cadence / 200ms batch window)
+  const oppMoveState = new Map<
+    string,
+    { lastSentAt: number; timer: NodeJS.Timeout | null; pending: { playerId: string; event: WsOutgoingEvent } | null }
+  >();
+  const OPPONENT_MOVE_WINDOW_MS = 220;
 
   const broadcastToPlayer = (playerId: string, event: WsOutgoingEvent): number => {
     const sockets = playerSockets.get(playerId);
@@ -78,6 +84,51 @@ export function attachWsServer(
       if (safeSend(sock, event)) sent += 1;
     }
     return sent;
+  };
+
+  const broadcastOpponentMoveCoalesced = (targetPlayerId: string, event: WsOutgoingEvent): void => {
+    const battleId = typeof event.battleId === 'string' ? event.battleId : 'global';
+    const key = `${targetPlayerId}:${battleId}`;
+    const now = Date.now();
+    const entry = oppMoveState.get(key) ?? { lastSentAt: 0, timer: null, pending: null };
+    const elapsed = now - entry.lastSentAt;
+
+    if (!entry.timer && elapsed >= OPPONENT_MOVE_WINDOW_MS) {
+      entry.lastSentAt = now;
+      oppMoveState.set(key, entry);
+      broadcastToPlayer(targetPlayerId, event);
+      return;
+    }
+
+    const prevPending = entry.pending?.event;
+    const prevSeq = typeof prevPending?.seq === 'number' ? prevPending.seq : -1;
+    const nextSeq = typeof event.seq === 'number' ? event.seq : 0;
+    if (!prevPending || nextSeq >= prevSeq) {
+      entry.pending = {
+        playerId: targetPlayerId,
+        event: {
+          ...event,
+          coalesced: Boolean(prevPending),
+        },
+      };
+    }
+
+    if (!entry.timer) {
+      const waitMs = Math.max(40, OPPONENT_MOVE_WINDOW_MS - elapsed);
+      entry.timer = setTimeout(() => {
+        const cur = oppMoveState.get(key);
+        if (!cur) return;
+        cur.timer = null;
+        const payload = cur.pending;
+        cur.pending = null;
+        if (payload) {
+          cur.lastSentAt = Date.now();
+          broadcastToPlayer(payload.playerId, payload.event);
+        }
+      }, waitMs);
+      entry.timer.unref?.();
+    }
+    oppMoveState.set(key, entry);
   };
 
   const broadcastToAll = (event: WsOutgoingEvent): number => {
@@ -92,7 +143,11 @@ export function attachWsServer(
 
   const dispatchOutbound = (envelopes: WsOutboundEnvelope[]) => {
     for (const env of envelopes) {
-      broadcastToPlayer(env.targetPlayerId, env.event);
+      if (env.event.type === 'opponent_move') {
+        broadcastOpponentMoveCoalesced(env.targetPlayerId, env.event);
+      } else {
+        broadcastToPlayer(env.targetPlayerId, env.event);
+      }
     }
   };
 
@@ -434,6 +489,10 @@ export function attachWsServer(
 
   const close = () => {
     unsubscribeRealtime();
+    for (const entry of oppMoveState.values()) {
+      if (entry.timer) clearTimeout(entry.timer);
+    }
+    oppMoveState.clear();
     for (const t of botFallbackTimers.values()) clearTimeout(t);
     botFallbackTimers.clear();
     for (const t of turnTimers.values()) clearTimeout(t);

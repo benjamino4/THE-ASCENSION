@@ -81,30 +81,25 @@ export const ELEMENT_META: Record<
 
 export function getCardElement(card: {
   element?: CardElement | null;
-  artMotifKey?: string;
+  artMotifKey?: string | null;
   id?: string;
   name?: string;
-  classType?: string;
-  special?: string;
-}): CardElement {
+  special?: string | null;
+}): CardElement | undefined {
+  // Fix 16: Untagged cards remain neutral (0 Edge bonus either direction).
   if (card.element && (CARD_ELEMENTS as readonly string[]).includes(card.element)) {
     return card.element;
   }
-  const key = (card.artMotifKey || card.id || card.name || 'vessel').toLowerCase();
-  let h = 2166136261;
-  for (let i = 0; i < key.length; i += 1) {
-    h ^= key.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return CARD_ELEMENTS[h % CARD_ELEMENTS.length]!;
+  return undefined;
 }
 
 export function getElementAdvantageEdge(
   attackerEl?: CardElement | null,
   defenderEl?: CardElement | null,
+  bonus = 1,
 ): number {
   if (!attackerEl || !defenderEl) return 0;
-  return ELEMENT_ADVANTAGE_MAP[attackerEl] === defenderEl ? 1 : 0;
+  return ELEMENT_ADVANTAGE_MAP[attackerEl] === defenderEl ? Math.max(0, Math.round(bonus)) : 0;
 }
 
 export const MAX_DECK_SLOTS = 5;
@@ -454,18 +449,23 @@ export interface GlobalGameConfig {
   botFallbackSeconds?: number;
   pauseTimerOnReconnect?: boolean;
   maxReconnectRetries?: number;
-  // Penalties (Section 2)
+  // Penalties (Section 2 & Fix 14)
   timeoutPenaltyHp?: number;
+  stage2TimeoutPenalty?: number;
+  perRoundPenaltyCap?: number;
   maxPenaltyHpPerRound?: number;
   exemptTimeoutPenaltyIfNoCards?: boolean;
-  // Palace-Openings Rules (Section 1 & 3)
+  // Palace-Openings Rules (Section 1, 3, Fix 1, 2, 3, 20)
   mageSupportOnly?: boolean;
   allowSlotSwaps?: boolean;
   defaultPairing?: 'ALIGNED' | 'SWAPPED';
   emptyOpeningOverflow?: boolean;
   twoVsOneAttackOrder?: 'LEFT_FIRST' | 'RIGHT_FIRST';
   mageBuffSurvivesClash?: boolean;
-  // Deterministic Tactical Bonuses (Section 4)
+  maxBuffPerStatPerClash?: number;
+  maxHandSize?: number;
+  burnOnOverdraw?: boolean;
+  // Deterministic Tactical Bonuses (Section 4 & Fix 16)
   breachBonusEnabled?: boolean;
   breachBonusValue?: number;
   breachBonusCap?: number;
@@ -482,18 +482,41 @@ export interface GlobalGameConfig {
   flankBonusValue?: number;
   flankBonusCap?: number;
   elementEdgeEnabled?: boolean;
+  elementEdgeBonus?: number;
   elementEdgeValue?: number;
   elementEdgeCap?: number;
   totalTacticalBonusCap?: number;
-  // Anti-Stalemate (Section 4)
+  // Anti-Stalemate & Hard Round Cap (Section 4, Fix 5, 13, 15)
   antiStalemateChipEnabled?: boolean;
   antiStalemateChipDamage?: number;
   antiStalemateDefDecayEnabled?: boolean;
   antiStalemateDefDecayValue?: number;
+  stalemateGuardEnabled?: boolean;
+  stalemateConsecutiveRounds?: number;
+  stalemateRpRewardWin?: number;
+  hardRoundCapEnabled?: boolean;
+  hardRoundCap?: number;
+  roundCapRpRewardWin?: number;
+  compareRawHpOnMutualZero?: boolean;
   // Match-End & Draw (Section 5)
   drawRpDelta?: number;
   drawPreserveStreak?: boolean;
   unlimitedRounds?: boolean;
+  // Realtime Keepalive, Polling & Performance Guardrails (Fixes 8, 9, 10, 21, 22, 24)
+  fallbackPollingEnabled?: boolean;
+  fallbackPollingThreshold?: number;
+  fallbackPollingIntervalMs?: number;
+  pingIntervalMs?: number;
+  pongTimeoutMs?: number;
+  litePingIntervalMs?: number;
+  litePongTimeoutMs?: number;
+  instabilityPingIntervalMs?: number;
+  opponentMoveMaxPerSec?: number;
+  revealDurationMs?: number;
+  maxAnimatedNodesNormal?: number;
+  maxAnimatedNodesLite?: number;
+  hapticsEnabled?: boolean;
+  hapticsOnLite?: boolean;
   // Feature Flags (Section 10)
   featureFlags?: Partial<Record<FeatureFlagKey, boolean>>;
 }
@@ -520,6 +543,8 @@ export const DEFAULT_GAME_CONFIG: GlobalGameConfig = {
   pauseTimerOnReconnect: true,
   maxReconnectRetries: 5,
   timeoutPenaltyHp: 3,
+  stage2TimeoutPenalty: 1,
+  perRoundPenaltyCap: 3,
   maxPenaltyHpPerRound: 3,
   exemptTimeoutPenaltyIfNoCards: true,
   mageSupportOnly: true,
@@ -528,6 +553,9 @@ export const DEFAULT_GAME_CONFIG: GlobalGameConfig = {
   emptyOpeningOverflow: true,
   twoVsOneAttackOrder: 'LEFT_FIRST',
   mageBuffSurvivesClash: true,
+  maxBuffPerStatPerClash: 4,
+  maxHandSize: 5,
+  burnOnOverdraw: false,
   breachBonusEnabled: true,
   breachBonusValue: 2,
   breachBonusCap: 2,
@@ -544,6 +572,7 @@ export const DEFAULT_GAME_CONFIG: GlobalGameConfig = {
   flankBonusValue: 1,
   flankBonusCap: 1,
   elementEdgeEnabled: true,
+  elementEdgeBonus: 1,
   elementEdgeValue: 1,
   elementEdgeCap: 1,
   totalTacticalBonusCap: 3,
@@ -551,9 +580,30 @@ export const DEFAULT_GAME_CONFIG: GlobalGameConfig = {
   antiStalemateChipDamage: 1,
   antiStalemateDefDecayEnabled: true,
   antiStalemateDefDecayValue: 1,
+  stalemateGuardEnabled: true,
+  stalemateConsecutiveRounds: 2,
+  stalemateRpRewardWin: 0,
+  hardRoundCapEnabled: true,
+  hardRoundCap: 25,
+  roundCapRpRewardWin: 0,
+  compareRawHpOnMutualZero: true,
   drawRpDelta: 0,
   drawPreserveStreak: true,
   unlimitedRounds: true,
+  fallbackPollingEnabled: true,
+  fallbackPollingThreshold: 2,
+  fallbackPollingIntervalMs: 1000,
+  pingIntervalMs: 1000,
+  pongTimeoutMs: 3000,
+  litePingIntervalMs: 1500,
+  litePongTimeoutMs: 4500,
+  instabilityPingIntervalMs: 500,
+  opponentMoveMaxPerSec: 4,
+  revealDurationMs: 2100,
+  maxAnimatedNodesNormal: 12,
+  maxAnimatedNodesLite: 6,
+  hapticsEnabled: true,
+  hapticsOnLite: false,
   featureFlags: { ...DEFAULT_FEATURE_FLAGS },
 };
 
@@ -785,6 +835,22 @@ export function scaleCardStatsForStarTier<
   };
 }
 
+export type CardInstanceLocation =
+  | 'HAND'
+  | 'FRONT_LEFT'
+  | 'FRONT_RIGHT'
+  | 'MAGE'
+  | 'GRAVEYARD'
+  | 'INVENTORY'
+  | 'BURNED';
+
+export function formatCardSerial(serialNumber?: number | null): string | undefined {
+  if (typeof serialNumber === 'number' && Number.isFinite(serialNumber) && serialNumber > 0) {
+    return `ASC-${Math.floor(serialNumber)}`;
+  }
+  return undefined;
+}
+
 export interface ShadowCard {
   id: string;
   name: string;
@@ -819,6 +885,11 @@ export interface ShadowCard {
   mintedCount?: number;
   existingCount?: number;
   serialNumber?: number;
+  location?: CardInstanceLocation;
+  battleId?: string;
+  version?: number;
+  acquiredAt?: string;
+  deleted?: boolean;
   shadowExtractable?: boolean;
   frozen?: boolean;
   effectName?: string;
@@ -1273,9 +1344,28 @@ export interface TelegramWebApp {
   };
 }
 
+// Fix 24: Haptic Feedback Policy (Visual-only default; disabled in Lite mode unless hapticsOnLite=true; no Audio APIs anywhere)
+const hapticPolicyState = {
+  hapticsEnabled: true,
+  hapticsOnLite: false,
+  isLiteMode: false,
+};
+
+export function setHapticPolicy(policy: Partial<{ hapticsEnabled: boolean; hapticsOnLite: boolean; isLiteMode: boolean }>): void {
+  if (typeof policy.hapticsEnabled === 'boolean') hapticPolicyState.hapticsEnabled = policy.hapticsEnabled;
+  if (typeof policy.hapticsOnLite === 'boolean') hapticPolicyState.hapticsOnLite = policy.hapticsOnLite;
+  if (typeof policy.isLiteMode === 'boolean') hapticPolicyState.isLiteMode = policy.isLiteMode;
+}
+
+export function getHapticPolicy(): { hapticsEnabled: boolean; hapticsOnLite: boolean; isLiteMode: boolean; allowed: boolean } {
+  const allowed = hapticPolicyState.hapticsEnabled && (!hapticPolicyState.isLiteMode || hapticPolicyState.hapticsOnLite);
+  return { ...hapticPolicyState, allowed };
+}
+
 export function triggerHaptic(style: 'light' | 'medium' | 'heavy' | 'soft'): void {
   try {
     if (typeof window === 'undefined') return;
+    if (!getHapticPolicy().allowed) return;
     const tg = (window as { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp;
     tg?.HapticFeedback?.impactOccurred?.(style);
   } catch {
@@ -1286,6 +1376,7 @@ export function triggerHaptic(style: 'light' | 'medium' | 'heavy' | 'soft'): voi
 export function triggerNotificationHaptic(type: 'error' | 'success' | 'warning'): void {
   try {
     if (typeof window === 'undefined') return;
+    if (!getHapticPolicy().allowed) return;
     const tg = (window as { Telegram?: { WebApp?: TelegramWebApp } }).Telegram?.WebApp;
     tg?.HapticFeedback?.notificationOccurred?.(type);
   } catch {
@@ -3171,7 +3262,7 @@ export function isCardPackEligible(
   card: Omit<ShadowCard, 'equipped'>,
   weightOverrides: Record<string, number> = {},
 ): boolean {
-  if (card.active === false) return false;
+  if (card.deleted === true || card.active === false) return false;
   if (typeof card.maxSupply === 'number' && card.maxSupply > 0) {
     const current = typeof card.existingCount === 'number' ? card.existingCount : (card.mintedCount ?? 0);
     if (current >= card.maxSupply) return false;

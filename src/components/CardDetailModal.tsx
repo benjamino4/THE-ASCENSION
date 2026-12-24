@@ -53,8 +53,8 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   const upgradeLv = Math.max(0, Math.min(card.maxUpgradeCap ?? 5, card.upgradeLevel ?? 0));
   const effectInfo = resolveCardEffectInfo(card, player.dynamicEffects);
   const cardElement = getCardElement(card);
-  const elementMeta = ELEMENT_META[cardElement];
-  const beatsMeta = ELEMENT_META[ELEMENT_ADVANTAGE_MAP[cardElement]];
+  const elementMeta = cardElement ? ELEMENT_META[cardElement] : null;
+  const beatsMeta = cardElement ? ELEMENT_META[ELEMENT_ADVANTAGE_MAP[cardElement]] : null;
 
   return (
     <div
@@ -153,9 +153,11 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               <span aria-hidden="true" className="text-white/25">•</span>
               <span
                 data-testid="card-detail-element-pill"
-                style={{ color: elementMeta.color }}
+                style={{ color: elementMeta ? elementMeta.color : '#A1A1AA' }}
               >
-                {elementMeta.label} (+1 vs {beatsMeta.label})
+                {elementMeta && beatsMeta
+                  ? `${elementMeta.label} (+1 vs ${beatsMeta.label})`
+                  : 'Neutral (No Element)'}
               </span>
             </div>
 

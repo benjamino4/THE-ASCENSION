@@ -24,14 +24,20 @@ import {
 } from './arenaEngine';
 import {
   DEFAULT_DYNAMIC_SKILLS,
+  DEFAULT_GAME_CONFIG,
   INITIAL_DECK,
   INITIAL_PLAYER_STATE,
   applyCardDamageAndDestruction,
   getCardCurrentHp,
+  getCardElement,
   getCardMaxHp,
   getCardRepairCost,
+  getHapticPolicy,
   repairDeckCard,
+  setHapticPolicy,
 } from './gameState';
+import { autoAssignTimeoutFormation } from './gameCore';
+import { STATIC_TEAR_VARIANTS } from './components/TornPaperRip';
 
 test('buildPlayerArenaHand provides strictly 3 active hand cards from a balanced 6-card pool', () => {
   const hand = buildPlayerArenaHand(INITIAL_DECK);
@@ -1165,4 +1171,159 @@ test('Palace-Openings: swapBoardSlots, SINGLE_LEFT/SWAPPED pairings, 2v1 flank +
   });
   assert.equal(s.opponentCarryOverMods?.defDecay.WARRIOR, 2);
 });
+
+test('Fix 1-3, 7, 15, 16: CLASH_START_SNAPSHOT simultaneous attacks, P1-L->P1-R->P2-L->P2-R order, neutral elements, rawHp tiebreak, and destroyed[] metadata', () => {
+  const base = createInitialColiseumState(INITIAL_DECK, { mode: '1v1', unlimitedTurns: true });
+  const pLeft = { ...base.playerHand[0]!, id: 'f1-pl', name: 'P1 Left', atk: 6, def: 1, currentHp: 3, maxHp: 6, special: 'Double Attack' as const, rarity: 'COMMON' as const, element: undefined };
+  const oLeft = { ...base.opponentPool[0]!, id: 'f1-ol', name: 'P2 Left', atk: 5, def: 1, currentHp: 3, maxHp: 6, special: 'Double Attack' as const, rarity: 'COMMON' as const, element: undefined };
+  const pMage = { ...base.playerHand[1]!, id: 'f1-pm', name: 'P1 Mage', atk: 2, def: 2, currentHp: 2, maxHp: 4, special: 'Drain' as const, rarity: 'LEGENDARY' as const, element: undefined };
+
+  // Fix 16: untagged cards stay neutral (undefined element -> 0 edge)
+  assert.equal(getCardElement(pLeft), undefined);
+
+  const clashed = resolveFormationClash({
+    ...base,
+    phase: 'REVEAL',
+    playerHp: 2,
+    playerRawHp: 2,
+    opponentHp: 1,
+    opponentRawHp: 1,
+    playerPairing: 'ALIGNED',
+    opponentPairing: 'ALIGNED',
+    playerMageTarget: 'FRONT_LEFT',
+    playerSlots: { WARRIOR: pLeft, SENTINEL: null, MAGE: pMage },
+    opponentSlots: { WARRIOR: oLeft, SENTINEL: null, MAGE: null },
+    pendingPlayerFormation: { WARRIOR: pLeft, SENTINEL: null, MAGE: pMage },
+    pendingOpponentFormation: { WARRIOR: oLeft, SENTINEL: null, MAGE: null },
+  });
+
+  // Fix 1: P1 Left kills P2 Left (3 HP), YET P2 Left STILL executes its attack from CLASH_START_SNAPSHOT (killing P1 Left & overflowing!)
+  assert.equal(clashed.lastClash?.snapshotUsed?.snapshotUsed, true);
+  assert.equal(clashed.lastClash?.attacks?.length, 2);
+  assert.equal(clashed.lastClash?.attacks?.[0]?.attackerSide, 'PLAYER');
+  assert.equal(clashed.lastClash?.attacks?.[1]?.attackerSide, 'OPPONENT');
+  assert.ok(clashed.lastClash!.attacks![1]!.totalAttackDamage >= 4);
+
+  // Fix 7: destroyed[] records non-empty killedBy and cause
+  assert.ok((clashed.lastClash?.destroyed?.length ?? 0) >= 2);
+  for (const d of clashed.lastClash!.destroyed!) {
+    assert.ok(d.killedBy.attackerCardId);
+    assert.ok(['COMBAT', 'OVERFLOW_MAGE', 'OVERFLOW_PLAYER'].includes(d.cause));
+  }
+
+  // Fix 15: Mutual 0 displayHp compares rawHp (no negative display HP leaked)
+  assert.ok(clashed.playerHp >= 0);
+  assert.ok(clashed.opponentHp >= 0);
+  const mutualWin = advanceAfterClash({
+    ...clashed,
+    phase: 'CLASH_RESOLVE',
+    playerHp: 0,
+    opponentHp: 0,
+    playerRawHp: -1,
+    opponentRawHp: -4,
+  });
+  assert.equal(mutualWin.matchEnd?.reason, 'HP_ZERO');
+  assert.equal(mutualWin.matchEnd?.winnerId, 'PLAYER');
+  assert.equal(mutualWin.matchEnd?.isDraw, false);
+  assert.equal(mutualWin.matchEnd?.rawHpComparison?.decidedByRawHp, true);
+
+  const mutualDraw = advanceAfterClash({
+    ...clashed,
+    phase: 'CLASH_RESOLVE',
+    playerHp: 0,
+    opponentHp: 0,
+    playerRawHp: -3,
+    opponentRawHp: -3,
+  });
+  assert.equal(mutualDraw.matchEnd?.reason, 'DRAW');
+  assert.equal(mutualDraw.matchEnd?.winnerId, null);
+  assert.equal(mutualDraw.matchEnd?.isDraw, true);
+});
+
+test('Fix 4, 5, 12, 17, 20, 24: deterministic zero-swap auto-assign, Stalemate 2-round guard, overdraw burn, pre-generated tears, and haptic gating', () => {
+  // Fix 12: 4 static pre-generated tear strip frames per direction exist at module init
+  assert.equal(STATIC_TEAR_VARIANTS['left-to-right'].length, 4);
+  assert.equal(STATIC_TEAR_VARIANTS['right-to-left'].length, 4);
+
+  // Fix 24: Haptics disabled automatically in Lite mode unless hapticsOnLite=true
+  setHapticPolicy({ isLiteMode: true, hapticsEnabled: true, hapticsOnLite: false });
+  assert.equal(getHapticPolicy().allowed, false);
+  setHapticPolicy({ isLiteMode: true, hapticsEnabled: true, hapticsOnLite: true });
+  assert.equal(getHapticPolicy().allowed, true);
+  setHapticPolicy({ isLiteMode: false, hapticsEnabled: true, hapticsOnLite: false });
+
+  // Fix 4 & Fix 17: 2 Supports + 1 Front -> auto-assign puts 1 Support in Mage, 1 Support stays in hand, 1 Front in WARRIOR (no swaps, determinism across runs)
+  const base = createInitialColiseumState(INITIAL_DECK, { mode: '1v1', unlimitedTurns: true });
+  const sup1 = { ...base.playerHand[0]!, id: 'aa-s1', atk: 1, def: 3, special: 'Heal' as const, currentHp: 8, maxHp: 8 };
+  const sup2 = { ...base.playerHand[1]!, id: 'aa-s2', atk: 2, def: 2, special: 'Drain' as const, currentHp: 8, maxHp: 8 };
+  const front1 = { ...base.playerHand[2]!, id: 'aa-f1', atk: 6, def: 2, special: 'Double Attack' as const, currentHp: 8, maxHp: 8 };
+  const primedAuto = {
+    ...base,
+    playerHand: [sup1, sup2, front1],
+    playerSlots: { WARRIOR: null, SENTINEL: null, MAGE: null },
+  };
+  const autoRun1 = autoAssignTimeoutFormation(primedAuto, 'seed-a', 'nonce-a');
+  const autoRun2 = autoAssignTimeoutFormation(primedAuto, 'seed-b', 'nonce-b');
+  assert.deepEqual(autoRun1.playerSlots, autoRun2.playerSlots);
+  assert.equal(autoRun1.playerSlots.MAGE?.special === 'Heal' || autoRun1.playerSlots.MAGE?.special === 'Drain', true);
+  assert.equal(autoRun1.playerSlots.WARRIOR?.id, 'aa-f1');
+  assert.equal(autoRun1.playerSlots.SENTINEL, null);
+  const unassignedHand = autoRun1.playerHand.filter(
+    (c) =>
+      c.id !== autoRun1.playerSlots.WARRIOR?.id &&
+      c.id !== autoRun1.playerSlots.SENTINEL?.id &&
+      c.id !== autoRun1.playerSlots.MAGE?.id,
+  );
+  assert.equal(unassignedHand.length, 1);
+  assert.ok(unassignedHand[0]!.special === 'Heal' || unassignedHand[0]!.special === 'Drain');
+
+  // Fix 5: Support-only board + no front-capable hand for 2 consecutive rounds triggers STALEMATE
+  const stalematedBase = {
+    ...base,
+    phase: 'REVEAL' as const,
+    consecutiveStalemateRounds: 1,
+    playerHand: [sup2],
+    playerReserve: [],
+    opponentPool: [sup1],
+    playerSlots: { WARRIOR: null, SENTINEL: null, MAGE: sup1 },
+    opponentSlots: { WARRIOR: null, SENTINEL: null, MAGE: sup2 },
+    pendingPlayerFormation: { WARRIOR: null, SENTINEL: null, MAGE: sup1 },
+    pendingOpponentFormation: { WARRIOR: null, SENTINEL: null, MAGE: sup2 },
+    playerHp: 11,
+    playerRawHp: 11,
+    opponentHp: 9,
+    opponentRawHp: 9,
+  };
+  const sClashed = resolveFormationClash(stalematedBase);
+  const sAdvanced = advanceAfterClash(sClashed);
+  assert.equal(sAdvanced.phase, 'DUEL_END');
+  assert.equal(sAdvanced.matchEndReason, 'STALEMATE');
+  assert.equal(sAdvanced.winner, 'PLAYER');
+
+  // Fix 20: Hand cap 5 + burnOnOverdraw records burned reserve card into overdrawnBurnedIds
+  const fullHand = [1, 2, 3, 4, 5].map((n) => ({
+    ...front1,
+    id: `hand-${n}`,
+  }));
+  const overdrawExtra = { ...front1, id: 'reserve-burn-1' };
+  const overdrawState = advanceAfterClash({
+    ...base,
+    phase: 'CLASH_RESOLVE',
+    balanceConfigSnapshot: {
+      ...DEFAULT_GAME_CONFIG,
+      ...(base.balanceConfigSnapshot ?? {}),
+      maxHandSize: 5,
+      burnOnOverdraw: true,
+      hardRoundCapEnabled: true,
+      hardRoundCap: 25,
+    },
+    playerHand: fullHand,
+    playerReserve: [overdrawExtra],
+    playerSlots: { WARRIOR: null, SENTINEL: null, MAGE: sup1 },
+    opponentSlots: { WARRIOR: null, SENTINEL: null, MAGE: sup2 },
+  });
+  assert.equal(overdrawState.playerHand.length, 5);
+  assert.ok(overdrawState.overdrawnBurnedIds?.includes('reserve-burn-1'));
+});
+
 

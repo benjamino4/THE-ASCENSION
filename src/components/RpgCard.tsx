@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ELEMENT_META,
+  formatCardSerial,
   getCardDisplayHp,
   getCardEffectText,
   getCardElement,
@@ -376,7 +377,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
     special,
     element,
   });
-  const elementMeta = ELEMENT_META[resolvedElement];
+  const elementMeta = resolvedElement ? ELEMENT_META[resolvedElement] : null;
   const roleStyle = ROLE_BODY_THEME[role];
   const microTag = getMicroSpecialTag(special);
   const effectText = effectSummary?.trim() ? effectSummary : getCardEffectText(special, rarity, mythicPenalty);
@@ -404,7 +405,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const clampedUpgrade = Math.max(0, Math.min(5, upgradeLevel));
   const serialCode =
     typeof serialNumber === 'number' && Number.isFinite(serialNumber) && serialNumber > 0
-      ? `ASC-#${String(Math.floor(serialNumber)).padStart(3, '0')}`
+      ? formatCardSerial(serialNumber)
       : formatOnchainSerial(artSourceName ?? name, cardId);
   const hasSupplyMeta = typeof existingCount === 'number' && Number.isFinite(existingCount);
   const supplyLabel = hasSupplyMeta
@@ -581,7 +582,9 @@ export const RpgCard: React.FC<RpgCardProps> = ({
       : `${microTag} · SHADOW ${roleStyle.subtitle}`
     : isSlot || isHand6
       ? `${microTag} · ${roleStyle.subtitle}`
-      : `${microTag} · ${roleStyle.subtitle} · ${elementMeta.label.toUpperCase()}`;
+      : elementMeta
+        ? `${microTag} · ${roleStyle.subtitle} · ${elementMeta.label.toUpperCase()}`
+        : `${microTag} · ${roleStyle.subtitle}`;
 
   const showHeaderGem = isHand || isProjection || isClash || isPack || isLarge;
   const showSerialOnCard = isClash || isPack || isLarge;
@@ -649,6 +652,8 @@ export const RpgCard: React.FC<RpgCardProps> = ({
 
   return (
     <div
+      data-tear-tier={tearTier ?? 'pristine'}
+      data-card-hp={`${displayHp}/${effectiveMaxHp}`}
       onClick={handleCardTap}
       className={`relative ${outerSizeClass} transition-transform duration-150 ${selectedStateClass} ${criticalTiltClass} ${
         isShattered ? 'grayscale opacity-75' : ''

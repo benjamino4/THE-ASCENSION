@@ -484,54 +484,78 @@ const GAME_STAT_FIELDS: Array<{
   min: number;
   max: number;
   category: GameStatsCategory;
+  desc?: string;
 }> = [
   // 0..11 preserved at exact indices for backwards compatibility
-  { key: 'baseCoreHp', label: 'Player HP (Vessel)', step: 1, min: 6, max: 30, category: 'cor' },
-  { key: 'liquidHpScale', label: 'Liquid HP', step: 0.1, min: 0.6, max: 1.5, category: 'cor' },
-  { key: 'perfectFitWarriorAtk', label: 'PF Warrior', step: 1, min: 0, max: 5, category: 'cor' },
-  { key: 'perfectFitSentinelDef', label: 'PF Sentinel', step: 1, min: 0, max: 5, category: 'cor' },
-  { key: 'perfectFitMageSpecial', label: 'PF Mage', step: 1, min: 0, max: 5, category: 'cor' },
-  { key: 'packPrice', label: 'Pack Price', step: 5, min: 10, max: 500, category: 'cor' },
-  { key: 'seasonTotalDays', label: 'Season Days', step: 5, min: 15, max: 180, category: 'cor' },
-  { key: 'awakeningHpThreshold', label: 'Awaken Player HP', step: 1, min: 1, max: 8, category: 'cor' },
-  { key: 'starScalingFactor', label: 'Star Scale', step: 0.1, min: 0.5, max: 2.0, category: 'cor' },
-  { key: 'statCapMultiplier', label: 'Stat Cap', step: 0.1, min: 0.7, max: 1.5, category: 'cor' },
-  { key: 'ascensionTopCap', label: 'Ascend Cap', step: 5, min: 5, max: 200, category: 'cor' },
-  { key: 'seasonNewGodsCap', label: 'New Gods Cap', step: 1, min: 1, max: 50, category: 'cor' },
+  { key: 'baseCoreHp', label: 'Player HP (Vessel)', step: 1, min: 6, max: 30, category: 'cor', desc: 'Starting Player Vessel HP (e.g. 20 = 20 max HP).' },
+  { key: 'liquidHpScale', label: 'Liquid HP', step: 0.1, min: 0.6, max: 1.5, category: 'cor', desc: 'Multiplier on base card HP pools (e.g. 1.0 = 100%).' },
+  { key: 'perfectFitWarriorAtk', label: 'PF Warrior', step: 1, min: 0, max: 5, category: 'cor', desc: 'Warrior Native Slot ATK bonus (e.g. +2 ATK).' },
+  { key: 'perfectFitSentinelDef', label: 'PF Sentinel', step: 1, min: 0, max: 5, category: 'cor', desc: 'Sentinel Native Slot DEF bonus (e.g. +2 DEF).' },
+  { key: 'perfectFitMageSpecial', label: 'PF Mage', step: 1, min: 0, max: 5, category: 'cor', desc: 'Mage Native Slot buff/special boost (e.g. +2).' },
+  { key: 'packPrice', label: 'Pack Price', step: 5, min: 10, max: 500, category: 'cor', desc: 'Cores cost per Obsidian Pack (e.g. 40 Cores).' },
+  { key: 'seasonTotalDays', label: 'Season Days', step: 5, min: 15, max: 180, category: 'cor', desc: 'Length of one competitive Season in days (e.g. 90d).' },
+  { key: 'awakeningHpThreshold', label: 'Awaken Player HP', step: 1, min: 1, max: 8, category: 'cor', desc: 'Final Trial awakens when Player HP <= threshold (e.g. 4 HP).' },
+  { key: 'starScalingFactor', label: 'Star Scale', step: 0.1, min: 0.5, max: 2.0, category: 'cor', desc: 'Stat multiplier per Star Tier step (e.g. 1.0x).' },
+  { key: 'statCapMultiplier', label: 'Stat Cap', step: 0.1, min: 0.7, max: 1.5, category: 'cor', desc: 'Ceiling multiplier for boosted combat stats (e.g. 1.0x).' },
+  { key: 'ascensionTopCap', label: 'Ascend Cap', step: 5, min: 5, max: 200, category: 'cor', desc: 'Top ladder slots eligible for Ascension (e.g. Top 50).' },
+  { key: 'seasonNewGodsCap', label: 'New Gods Cap', step: 1, min: 1, max: 50, category: 'cor', desc: 'Max players newly crowned Ascended per Season (e.g. 10).' },
   // 12.. Timers & Reconnect
-  { key: 'activationTimerSeconds', label: 'Activation Secs', step: 5, min: 10, max: 45, category: 'tim' },
-  { key: 'battleDeclareTimerSeconds', label: 'Battle Declare Secs', step: 2, min: 5, max: 30, category: 'tim' },
-  { key: 'clashRevealTimerSeconds', label: 'Clash Reveal Secs', step: 5, min: 5, max: 45, category: 'tim' },
-  { key: 'botFallbackSeconds', label: 'Bot Fallback Secs', step: 2, min: 5, max: 30, category: 'tim' },
-  { key: 'maxReconnectRetries', label: 'Reconnect Retries', step: 1, min: 2, max: 10, category: 'tim' },
+  { key: 'activationTimerSeconds', label: 'Activation Secs', step: 5, min: 10, max: 45, category: 'tim', desc: 'Stage 1 planning timer per round (e.g. 30s).' },
+  { key: 'battleDeclareTimerSeconds', label: 'Battle Declare Secs', step: 2, min: 5, max: 30, category: 'tim', desc: 'Stage 2 pairing declaration timer (e.g. 15s).' },
+  { key: 'clashRevealTimerSeconds', label: 'Clash Reveal Secs', step: 5, min: 5, max: 45, category: 'tim', desc: 'Max clash result pause window in secs (e.g. 15s).' },
+  { key: 'botFallbackSeconds', label: 'Bot Fallback Secs', step: 2, min: 5, max: 30, category: 'tim', desc: 'Queue seconds before offering Bot match (e.g. 10s).' },
+  { key: 'maxReconnectRetries', label: 'Reconnect Retries', step: 1, min: 2, max: 10, category: 'tim', desc: 'WS reconnect attempts before forfeit (e.g. 5 retries).' },
   // 17.. Timeout Penalties
-  { key: 'timeoutPenaltyHp', label: 'Timeout HP Loss', step: 1, min: 0, max: 8, category: 'pen' },
-  { key: 'maxPenaltyHpPerRound', label: 'Max Penalty/Rnd', step: 1, min: 0, max: 10, category: 'pen' },
+  { key: 'timeoutPenaltyHp', label: 'Timeout HP Loss', step: 1, min: 0, max: 8, category: 'pen', desc: 'Stage 1 timeout Player HP penalty (e.g. 3 = -3 HP).' },
+  { key: 'maxPenaltyHpPerRound', label: 'Max Penalty/Rnd', step: 1, min: 0, max: 10, category: 'pen', desc: 'Legacy alias for max HP lost to timeouts per round (e.g. 3).' },
   // 19.. Tactical Bonuses & Caps
-  { key: 'totalTacticalBonusCap', label: 'Total Bonus Cap', step: 1, min: 0, max: 8, category: 'bon' },
-  { key: 'breachBonusValue', label: 'Breach Val', step: 1, min: 0, max: 5, category: 'bon' },
-  { key: 'breachBonusCap', label: 'Breach Cap', step: 1, min: 0, max: 5, category: 'bon' },
-  { key: 'directBreachValue', label: 'Direct Breach Val', step: 1, min: 0, max: 5, category: 'bon' },
-  { key: 'directBreachCap', label: 'Direct Breach Cap', step: 1, min: 0, max: 5, category: 'bon' },
-  { key: 'duelistEdgeValue', label: 'Duelist Edge Val', step: 1, min: 0, max: 5, category: 'bon' },
-  { key: 'duelistEdgeCap', label: 'Duelist Edge Cap', step: 1, min: 0, max: 5, category: 'bon' },
-  { key: 'guardHoldDefBonus', label: 'Guard Hold DEF', step: 1, min: 0, max: 5, category: 'bon' },
-  { key: 'guardHoldCap', label: 'Guard Hold Cap', step: 1, min: 0, max: 5, category: 'bon' },
-  { key: 'flankBonusValue', label: 'Flank Val', step: 1, min: 0, max: 5, category: 'bon' },
-  { key: 'flankBonusCap', label: 'Flank Cap', step: 1, min: 0, max: 5, category: 'bon' },
-  { key: 'elementEdgeValue', label: 'Element Edge Val', step: 1, min: 0, max: 3, category: 'bon' },
-  { key: 'elementEdgeCap', label: 'Element Edge Cap', step: 1, min: 0, max: 3, category: 'bon' },
-  // 32.. Draw & Anti-Stalemate
-  { key: 'antiStalemateChipDamage', label: 'Chip Damage', step: 1, min: 0, max: 3, category: 'end' },
-  { key: 'antiStalemateDefDecayValue', label: 'DEF Decay', step: 1, min: 0, max: 3, category: 'end' },
-  { key: 'drawRpDelta', label: 'Draw RP Delta', step: 1, min: -20, max: 20, category: 'end' },
+  { key: 'totalTacticalBonusCap', label: 'Total Bonus Cap', step: 1, min: 0, max: 8, category: 'bon', desc: 'Max sum of tactical + Element Edge ATK bonuses per swing (e.g. 4).' },
+  { key: 'breachBonusValue', label: 'Breach Val', step: 1, min: 0, max: 5, category: 'bon', desc: 'ATK bonus vs Mage when opposing Front opening is empty.' },
+  { key: 'breachBonusCap', label: 'Breach Cap', step: 1, min: 0, max: 5, category: 'bon', desc: 'Max Breach Bonus per attack (e.g. 2).' },
+  { key: 'directBreachValue', label: 'Direct Breach Val', step: 1, min: 0, max: 5, category: 'bon', desc: 'ATK bonus when attacking Player HP directly with empty lane.' },
+  { key: 'directBreachCap', label: 'Direct Breach Cap', step: 1, min: 0, max: 5, category: 'bon', desc: 'Max Direct Breach Bonus per attack (e.g. 2).' },
+  { key: 'duelistEdgeValue', label: 'Duelist Edge Val', step: 1, min: 0, max: 5, category: 'bon', desc: 'ATK bonus in isolated 1v1 lane duel (e.g. +1 ATK).' },
+  { key: 'duelistEdgeCap', label: 'Duelist Edge Cap', step: 1, min: 0, max: 5, category: 'bon', desc: 'Max Duelist Edge per attack (e.g. 1).' },
+  { key: 'guardHoldDefBonus', label: 'Guard Hold DEF', step: 1, min: 0, max: 5, category: 'bon', desc: 'Sentinel DEF bonus when holding Aligned lane (e.g. +1 DEF).' },
+  { key: 'guardHoldCap', label: 'Guard Hold Cap', step: 1, min: 0, max: 5, category: 'bon', desc: 'Max Guard Hold DEF bonus (e.g. 1).' },
+  { key: 'flankBonusValue', label: 'Flank Val', step: 1, min: 0, max: 5, category: 'bon', desc: 'ATK bonus when 2 attackers strike same target slot (e.g. +1).' },
+  { key: 'flankBonusCap', label: 'Flank Cap', step: 1, min: 0, max: 5, category: 'bon', desc: 'Max Flank Bonus per attack (e.g. 1).' },
+  { key: 'elementEdgeValue', label: 'Element Edge Val', step: 1, min: 0, max: 3, category: 'bon', desc: 'Legacy Element Edge ATK bonus value (e.g. 1).' },
+  { key: 'elementEdgeCap', label: 'Element Edge Cap', step: 1, min: 0, max: 3, category: 'bon', desc: 'Max Element Edge contribution per attack (e.g. 1).' },
+  // 32..34 Draw & Anti-Stalemate (preserved indices)
+  { key: 'antiStalemateChipDamage', label: 'Chip Damage', step: 1, min: 0, max: 3, category: 'end', desc: 'Passive HP chip per round during endless stall (e.g. 1 HP).' },
+  { key: 'antiStalemateDefDecayValue', label: 'DEF Decay', step: 1, min: 0, max: 3, category: 'end', desc: 'DEF reduction on stagnant holds when enabled (e.g. -1 DEF).' },
+  { key: 'drawRpDelta', label: 'Draw RP Delta', step: 1, min: -20, max: 20, category: 'end', desc: 'RP change awarded to both sides on a Draw (e.g. 0 RP).' },
+  // 35.. Fix 26 Extended Admin Controls
+  { key: 'stage2TimeoutPenalty', label: 'Stage 2 HP Loss', step: 1, min: 0, max: 5, category: 'pen', desc: 'Player HP lost if Stage 2 pairing timer expires (e.g. 1 = -1 HP).' },
+  { key: 'perRoundPenaltyCap', label: 'Round Pen Cap', step: 1, min: 0, max: 10, category: 'pen', desc: 'Max total timeout HP lost in a single round (e.g. 3 -> max -3 HP/rnd).' },
+  { key: 'maxBuffPerStatPerClash', label: 'Max Buff/Stat', step: 1, min: 1, max: 10, category: 'bon', desc: 'Hard cap on per-stat (+ATK/+DEF/+HP) Mage/Skill buff per clash (e.g. 4).' },
+  { key: 'elementEdgeBonus', label: 'Elem Edge Bonus', step: 1, min: 0, max: 5, category: 'bon', desc: 'ATK bonus on elemental advantage (Fire>Frost>Shadow>Earth>Air>Fire).' },
+  { key: 'maxHandSize', label: 'Max Hand Size', step: 1, min: 3, max: 8, category: 'pal', desc: 'Max unplaced cards held in battle hand (e.g. 5; shows 3 + scroll).' },
+  { key: 'stalemateConsecutiveRounds', label: 'Stalemate Rnds', step: 1, min: 1, max: 6, category: 'end', desc: 'Consecutive 0-front-card rounds before Stalemate Draw/Resolve (e.g. 2).' },
+  { key: 'stalemateRpRewardWin', label: 'Stalemate RP', step: 2, min: 0, max: 50, category: 'end', desc: 'RP awarded to higher-HP winner on Stalemate resolution (e.g. 10 RP).' },
+  { key: 'hardRoundCap', label: 'Hard Round Cap', step: 5, min: 10, max: 100, category: 'end', desc: 'Max round count before forced Round Cap end (e.g. 25).' },
+  { key: 'roundCapRpRewardWin', label: 'Round Cap RP', step: 2, min: 0, max: 50, category: 'end', desc: 'RP awarded to higher-HP winner at Hard Round Cap (e.g. 10 RP).' },
+  { key: 'fallbackPollingThreshold', label: 'Poll Threshold', step: 1, min: 1, max: 5, category: 'tim', desc: 'Failed WS reconnect attempts before HTTP polling starts (e.g. 2).' },
+  { key: 'fallbackPollingIntervalMs', label: 'Poll Interval ms', step: 250, min: 500, max: 5000, category: 'tim', desc: 'Fallback GET /battle/:id/snapshot poll interval (e.g. 1000ms).' },
+  { key: 'pingIntervalMs', label: 'WS Ping ms', step: 250, min: 500, max: 5000, category: 'tim', desc: 'Normal WS heartbeat ping cadence in ms (e.g. 1000ms).' },
+  { key: 'pongTimeoutMs', label: 'WS Pong ms', step: 500, min: 1500, max: 10000, category: 'tim', desc: 'Max wait for WS pong before reconnect (e.g. 3000ms).' },
+  { key: 'litePingIntervalMs', label: 'Lite Ping ms', step: 250, min: 1000, max: 5000, category: 'tim', desc: 'Lite-mode WS heartbeat ping cadence in ms (e.g. 1500ms).' },
+  { key: 'litePongTimeoutMs', label: 'Lite Pong ms', step: 500, min: 2000, max: 12000, category: 'tim', desc: 'Lite-mode max wait for WS pong in ms (e.g. 4500ms).' },
+  { key: 'instabilityPingIntervalMs', label: 'Instab Ping ms', step: 100, min: 250, max: 2000, category: 'tim', desc: 'Elevated ping cadence after 2 late pongs (e.g. 500ms for 30s).' },
+  { key: 'opponentMoveMaxPerSec', label: 'Opp Move/s Cap', step: 1, min: 1, max: 10, category: 'tim', desc: 'Max coalesced opponent_move broadcasts per sec (e.g. 4/sec).' },
+  { key: 'revealDurationMs', label: 'Reveal Dur ms', step: 100, min: 1000, max: 5000, category: 'tim', desc: 'Total sequenced Clash Reveal phase budget in ms (e.g. 2100ms).' },
+  { key: 'maxAnimatedNodesNormal', label: 'Anim Nodes Norm', step: 2, min: 4, max: 24, category: 'cor', desc: 'Concurrent clash FX node cap in Normal mode (e.g. 12).' },
+  { key: 'maxAnimatedNodesLite', label: 'Anim Nodes Lite', step: 1, min: 2, max: 12, category: 'cor', desc: 'Concurrent clash FX node cap in Lite mode (e.g. 6).' },
 ];
 
 const GAME_BOOL_RULES: Array<{
   key: keyof GlobalGameConfig;
   label: string;
   category: GameStatsCategory;
+  desc?: string;
 }> = [
+  // 0..16 preserved at exact indices
   { key: 'pauseTimerOnReconnect', label: 'Pause Timer on Reconnect', category: 'tim' },
   { key: 'exemptTimeoutPenaltyIfNoCards', label: 'Exempt Penalty If No Cards', category: 'pen' },
   { key: 'mageSupportOnly', label: 'Mage Support Only', category: 'pal' },
@@ -549,6 +573,14 @@ const GAME_BOOL_RULES: Array<{
   { key: 'antiStalemateDefDecayEnabled', label: 'Anti-Stalemate DEF Decay', category: 'end' },
   { key: 'drawPreserveStreak', label: 'Draw Preserves Streak', category: 'end' },
   { key: 'unlimitedRounds', label: 'Unlimited Rounds', category: 'end' },
+  // 17.. Fix 26 Extended Boolean Toggles
+  { key: 'burnOnOverdraw', label: 'Burn On Overdraw', category: 'pal', desc: 'Discard newly drawn card if hand already at Max Hand Size.' },
+  { key: 'stalemateGuardEnabled', label: 'Stalemate Guard', category: 'end', desc: 'Resolve as STALEMATE after N rounds with zero living front cards.' },
+  { key: 'hardRoundCapEnabled', label: 'Hard Round Cap', category: 'end', desc: 'Force ROUND_CAP resolution at Hard Round Cap round limit.' },
+  { key: 'compareRawHpOnMutualZero', label: 'Compare Raw HP on 0-0', category: 'end', desc: 'Break 0-0 simultaneous KO ties using underlying negative raw HP.' },
+  { key: 'fallbackPollingEnabled', label: 'Fallback Polling', category: 'tim', desc: 'Allow HTTP snapshot polling after >=2 failed WS reconnects in battle.' },
+  { key: 'hapticsEnabled', label: 'Haptics Enabled', category: 'cor', desc: 'Enable subtle Telegram WebApp haptic feedback on turn actions.' },
+  { key: 'hapticsOnLite', label: 'Haptics on Lite', category: 'cor', desc: 'Keep haptics enabled even on low-RAM Lite devices.' },
 ];
 
 const GAME_ENUM_RULES: Array<{
@@ -585,54 +617,51 @@ function formatGlobalStatsText(db: DatabaseState, category?: GameStatsCategory):
 
   if (category === 'tim') {
     return [
-      `GLOBAL RULES · TIMERS & RECONNECT`,
-      `• Activation Timer: ${gc.activationTimerSeconds}s (max 45s total/turn)`,
-      `• Battle Declare Timer: ${gc.battleDeclareTimerSeconds}s`,
-      `• Clash Reveal Window: ${gc.clashRevealTimerSeconds}s`,
-      `• 1v1 Bot Fallback: ${gc.botFallbackSeconds}s`,
-      `• Pause Timer on Reconnect: ${onOff(gc.pauseTimerOnReconnect)} · Retries: ${gc.maxReconnectRetries}`,
-      `Tap a setting below to adjust or toggle:`,
+      `GLOBAL RULES · TIMERS, WS HEARTBEAT & REVEAL`,
+      `• Activation / Declare / Reveal: ${gc.activationTimerSeconds}s / ${gc.battleDeclareTimerSeconds}s / ${gc.revealDurationMs ?? 2100}ms`,
+      `• WS Ping/Pong (Normal): ${gc.pingIntervalMs ?? 1000}ms / ${gc.pongTimeoutMs ?? 3000}ms (Instab: ${gc.instabilityPingIntervalMs ?? 500}ms)`,
+      `• WS Ping/Pong (Lite): ${gc.litePingIntervalMs ?? 1500}ms / ${gc.litePongTimeoutMs ?? 4500}ms`,
+      `• Reconnect Retries: ${gc.maxReconnectRetries} (Backoff 300..4800ms) · Opp Move Cap: ${gc.opponentMoveMaxPerSec ?? 4}/s`,
+      `• HTTP Fallback Polling: ${onOff(gc.fallbackPollingEnabled ?? true)} (after >=${gc.fallbackPollingThreshold ?? 2} failed reconnects @ ${gc.fallbackPollingIntervalMs ?? 1000}ms)`,
+      `Tap a setting below to adjust or type a number when editing:`,
     ].join('\n');
   }
   if (category === 'pen') {
     return [
       `GLOBAL RULES · TIMEOUT PENALTIES`,
-      `• Timeout Penalty: -${gc.timeoutPenaltyHp} Player HP`,
-      `• Max Penalty Per Round: -${gc.maxPenaltyHpPerRound} HP`,
-      `• Exempt If No Playable Cards: ${onOff(gc.exemptTimeoutPenaltyIfNoCards)}`,
+      `• Stage 1 Timeout: -${gc.timeoutPenaltyHp} HP (Planning expires -> auto-assign)`,
+      `• Stage 2 Timeout: -${gc.stage2TimeoutPenalty ?? 1} HP (Declare expires -> default pairing)`,
+      `• Per-Round Penalty Cap: max -${gc.perRoundPenaltyCap ?? gc.maxPenaltyHpPerRound} HP per round`,
+      `• Exempt If 0 Hand & 0 Slotted Cards (and 0-front skips Stage 2): ${onOff(gc.exemptTimeoutPenaltyIfNoCards)}`,
     ].join('\n');
   }
   if (category === 'pal') {
     return [
-      `GLOBAL RULES · PALACE-OPENINGS BOARD`,
-      `• Mage Chamber Support-Only: ${onOff(gc.mageSupportOnly)}`,
-      `• Allow Front Slot Swaps: ${onOff(gc.allowSlotSwaps)}`,
-      `• Empty Opening Overflow (Mage → Player HP): ${onOff(gc.emptyOpeningOverflow)}`,
-      `• Mage Buff Survives Clash: ${onOff(gc.mageBuffSurvivesClash)}`,
-      `• Default Pairing: ${gc.defaultPairing} · 2v1 Order: ${gc.twoVsOneAttackOrder}`,
+      `GLOBAL RULES · PALACE-OPENINGS BOARD & HAND`,
+      `• Max Hand Size: ${gc.maxHandSize ?? 5} cards · Burn On Overdraw: ${onOff(gc.burnOnOverdraw ?? false)}`,
+      `• Mage Chamber Support-Only: ${onOff(gc.mageSupportOnly)} (Warriors/Sentinels only in Front)`,
+      `• Allow Front Slot Swaps: ${onOff(gc.allowSlotSwaps)} · Overflow Mage->Player: ${onOff(gc.emptyOpeningOverflow)}`,
+      `• Mage Buff Survives Clash: ${onOff(gc.mageBuffSurvivesClash)} · 2v1 Order: Fixed P1L->P1R->P2L->P2R`,
       `• Practice Bot Difficulty: ${gc.practiceBotDifficulty}`,
     ].join('\n');
   }
   if (category === 'bon') {
     return [
       `GLOBAL RULES · TACTICAL BONUSES & CAPS`,
-      `• Total Tactical Bonus Cap: +${gc.totalTacticalBonusCap} per attack`,
-      `• Elements Enabled: ${onOff(gc.elementsEnabled)}`,
-      `• Breach: ${onOff(gc.breachBonusEnabled)} (+${gc.breachBonusValue}/cap ${gc.breachBonusCap})`,
-      `• Direct Breach: ${onOff(gc.directBreachEnabled)} (+${gc.directBreachValue}/cap ${gc.directBreachCap})`,
-      `• Duelist Edge: ${onOff(gc.duelistEdgeEnabled)} (+${gc.duelistEdgeValue}/cap ${gc.duelistEdgeCap})`,
+      `• Total Tactical Bonus Cap: +${gc.totalTacticalBonusCap} per attack · Max Buff/Stat/Clash: +${gc.maxBuffPerStatPerClash ?? 4}`,
+      `• Elements Enabled: ${onOff(gc.elementsEnabled)} · Element Edge Bonus: +${gc.elementEdgeBonus ?? gc.elementEdgeValue ?? 1}`,
+      `• Breach: ${onOff(gc.breachBonusEnabled)} (+${gc.breachBonusValue}/cap ${gc.breachBonusCap}) · Direct: ${onOff(gc.directBreachEnabled)} (+${gc.directBreachValue}/cap ${gc.directBreachCap})`,
+      `• Duelist Edge: ${onOff(gc.duelistEdgeEnabled)} (+${gc.duelistEdgeValue}/cap ${gc.duelistEdgeCap}) · Flank: ${onOff(gc.flankBonusEnabled)} (+${gc.flankBonusValue}/cap ${gc.flankBonusCap})`,
       `• Guard Hold DEF: ${onOff(gc.guardHoldEnabled)} (+${gc.guardHoldDefBonus}/cap ${gc.guardHoldCap})`,
-      `• Flank Bonus: ${onOff(gc.flankBonusEnabled)} (+${gc.flankBonusValue}/cap ${gc.flankBonusCap})`,
-      `• Element Edge: ${onOff(gc.elementEdgeEnabled)} (+${gc.elementEdgeValue}/cap ${gc.elementEdgeCap})`,
     ].join('\n');
   }
   if (category === 'end') {
     return [
-      `GLOBAL RULES · ANTI-STALEMATE & DRAW / ENDLESS`,
-      `• Unlimited Rounds Until Winner/Draw: ${onOff(gc.unlimitedRounds)}`,
-      `• Anti-Stalemate Chip Damage: ${onOff(gc.antiStalemateChipEnabled)} (${gc.antiStalemateChipDamage} dmg)`,
-      `• Anti-Stalemate DEF Decay: ${onOff(gc.antiStalemateDefDecayEnabled)} (-${gc.antiStalemateDefDecayValue} DEF on hold)`,
-      `• Simultaneous 0 HP Draw RP Delta: ${gc.drawRpDelta} RP · Preserve Streak: ${onOff(gc.drawPreserveStreak)}`,
+      `GLOBAL RULES · STALEMATE GUARD, ROUND CAP & DRAW`,
+      `• Stalemate Guard: ${onOff(gc.stalemateGuardEnabled ?? true)} (${gc.stalemateConsecutiveRounds ?? 2} consecutive 0-front rounds · Win +${gc.stalemateRpRewardWin ?? 10} RP)`,
+      `• Hard Round Cap: ${onOff(gc.hardRoundCapEnabled ?? true)} (Round ${gc.hardRoundCap ?? 25} limit · Win +${gc.roundCapRpRewardWin ?? 10} RP)`,
+      `• Mutual 0-HP Tiebreak (Compare Raw HP): ${onOff(gc.compareRawHpOnMutualZero ?? true)} · Draw RP: ${gc.drawRpDelta} · Streak: ${onOff(gc.drawPreserveStreak)}`,
+      `• Chip Damage: ${onOff(gc.antiStalemateChipEnabled)} (${gc.antiStalemateChipDamage} dmg) · DEF Decay: ${onOff(gc.antiStalemateDefDecayEnabled)}`,
     ].join('\n');
   }
   if (category === 'flg') {
@@ -2350,7 +2379,12 @@ export async function handleTelegramWebhookUpdate(opts: {
         setWizard('gamestats', 1, { fieldIdx: idx, category: f.category, pending });
         const curVal = pending[f.key];
         reply(
-          `EDIT GLOBAL STAT · ${f.label}\nCurrent: ${String(curVal)} (Allowed: ${f.min}..${f.max})\nTap +/- to adjust, then Confirm:`,
+          [
+            `EDIT GLOBAL STAT · ${f.label}`,
+            ...(f.desc ? [`Rule: ${f.desc}`] : []),
+            `Current: ${String(curVal)} (Allowed: ${f.min}..${f.max})`,
+            `Tap +/- or reply with a number to preview, then Confirm:`,
+          ].join('\n'),
           withNav(
             [
               [btn(`- ${f.step}`, `gs:d:${idx}:dec`), btn(`+ ${f.step}`, `gs:d:${idx}:inc`)],
@@ -2379,9 +2413,17 @@ export async function handleTelegramWebhookUpdate(opts: {
               : curVal - (f.step ?? 1);
         const clamped = Math.max(f.min ?? 0, Math.min(f.max ?? 99999, Number(rawNext.toFixed(2))));
         (pending as unknown as Record<string, number>)[f.key] = clamped;
+        if (f.key === 'perRoundPenaltyCap') pending.maxPenaltyHpPerRound = clamped;
+        if (f.key === 'maxPenaltyHpPerRound') pending.perRoundPenaltyCap = clamped;
+        if (f.key === 'elementEdgeBonus') pending.elementEdgeValue = clamped;
+        if (f.key === 'elementEdgeValue') pending.elementEdgeBonus = clamped;
         setWizard('gamestats', 1, { fieldIdx: idx, category: f.category, pending });
         reply(
-          `CONFIRM GLOBAL STAT\n${f.label}: ${clamped} (Pending Save)`,
+          [
+            `PREVIEW GLOBAL STAT · ${f.label}`,
+            ...(f.desc ? [`Rule: ${f.desc}`] : []),
+            `Normalized Value: ${clamped} (Pending Save)`,
+          ].join('\n'),
           withNav(
             [
               [btn(`- ${f.step}`, `gs:d:${idx}:dec`), btn(`+ ${f.step}`, `gs:d:${idx}:inc`)],
@@ -3670,12 +3712,16 @@ export async function handleTelegramWebhookUpdate(opts: {
           const btns =
             entity === 'cards'
               ? [
-                  [btn('💎 CONFIRM: Refund Cores & Delete All', `da:cards:cores`)],
-                  [btn('🗑 CONFIRM DELETE ALL CARDS', `da:cards:ok`)],
+                  [btn('💎 CONFIRM: Refund Cores & Soft-Delete Templates', `da:cards:cores`)],
+                  [btn('🗑 CONFIRM SOFT-DELETE ALL CARDS', `da:cards:ok`)],
                 ]
               : [[btn(`🗑 CONFIRM DELETE ALL ${entity.toUpperCase()}`, `da:${entity}:ok`)]];
+          const extraNote =
+            entity === 'cards'
+              ? '\nNon-starter templates are soft-deleted (active battle / graveyard history preserved).'
+              : '';
           reply(
-            `🛑 FINAL CONFIRMATION (Step 2/2)\nDelete all ${meta.title}? This cannot be undone.`,
+            `🛑 FINAL CONFIRMATION (Step 2/2)\nProceed with bulk retirement of ${meta.title}?${extraNote} This cannot be undone.`,
             withNav(btns, { back: meta.back }),
           );
           return;
@@ -5065,6 +5111,42 @@ export async function handleTelegramWebhookUpdate(opts: {
         const res = adminUpdatePackConfig(db, actor, { cardWeightOverrides: { [cardId]: w } });
         clearWizard();
         reply(res.ok ? `Set card weight override '${cardId}' = ${w}` : `Failed: ${res.error}`, buildAdminMainMenu());
+        return;
+      }
+    }
+
+    if (wiz.flow === 'gamestats' && wiz.step === 1) {
+      const idx = Number(wiz.draft.fieldIdx);
+      const f = GAME_STAT_FIELDS[idx];
+      if (f) {
+        const parsed = Number(trimmed);
+        if (!Number.isFinite(parsed)) {
+          reply(`Invalid number. Send a value between ${f.min} and ${f.max} for ${f.label}:`);
+          return;
+        }
+        const normalized = Math.max(f.min, Math.min(f.max, Number(parsed.toFixed(2))));
+        const pending = { ...((wiz.draft.pending as GlobalGameConfig | undefined) ?? resolveMergedGameConfig(db)) };
+        (pending as unknown as Record<string, number>)[f.key] = normalized;
+        if (f.key === 'perRoundPenaltyCap') pending.maxPenaltyHpPerRound = normalized;
+        if (f.key === 'maxPenaltyHpPerRound') pending.perRoundPenaltyCap = normalized;
+        if (f.key === 'elementEdgeBonus') pending.elementEdgeValue = normalized;
+        if (f.key === 'elementEdgeValue') pending.elementEdgeBonus = normalized;
+        setWizard('gamestats', 1, { fieldIdx: idx, category: f.category, pending });
+        reply(
+          [
+            `NORMALIZED PREVIEW · ${f.label}`,
+            ...(f.desc ? [`Rule: ${f.desc}`] : []),
+            `Input: ${trimmed} -> Normalized: ${normalized} (Allowed: ${f.min}..${f.max})`,
+            `Tap Confirm Save Config below to apply & log:`,
+          ].join('\n'),
+          withNav(
+            [
+              [btn(`- ${f.step}`, `gs:d:${idx}:dec`), btn(`+ ${f.step}`, `gs:d:${idx}:inc`)],
+              [btn('✅ Confirm Save Config', 'gs:ok')],
+            ],
+            { back: `gs:c:${f.category}` },
+          ),
+        );
         return;
       }
     }

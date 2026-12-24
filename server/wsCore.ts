@@ -10,6 +10,7 @@ import {
   getPlayerSkillMonarchLevel,
   hasSovereignsEchoEquipped,
   isCardAssignedToSlot,
+  isSupportCard,
   normalizePalaceSlot,
   resolveFormationClash,
   selectMageTargetSlot,
@@ -83,15 +84,30 @@ export const WS_CONSTANTS = {
   TURN_PLANNING_MS: 20_000,
   FIRST_TURN_MS: 20_000,
   SECOND_TURN_MS: 10_000,
-  CLASH_ANIM_MS: 1_080,
+  CLASH_ANIM_MS: 2_100,
   RECONNECT_BACKOFF_MS: [5_000, 8_000, 12_000, 15_000, 20_000] as readonly number[],
+  CLIENT_RECONNECT_BACKOFF_MS: [300, 600, 1_200, 2_400, 4_800] as readonly number[],
+  PING_INTERVAL_MS: 1_000,
+  PONG_TIMEOUT_MS: 3_000,
+  LITE_PING_INTERVAL_MS: 1_500,
+  LITE_PONG_TIMEOUT_MS: 4_500,
+  INSTABILITY_PING_INTERVAL_MS: 500,
+  FALLBACK_POLL_INTERVAL_MS: 1_000,
+  FALLBACK_POLL_THRESHOLD: 2,
   MAX_RECONNECT_RETRIES: 5,
-  DISCONNECT_GRACE_MS: 60_000, // sum of 5 retries (5+8+12+15+20s)
+  DISCONNECT_GRACE_MS: 60_000, // sum of 5 server retries (5+8+12+15+20s)
   QUEUE_TTL_MS: 30_000,
   MAX_RANK_BRACKET_DIST: 1,
 } as const;
 
-export type BattleEndReason = 'HP_ZERO' | 'EXHAUSTION' | 'FORFEIT' | 'OPPONENT_DISCONNECTED';
+export type BattleEndReason =
+  | 'HP_ZERO'
+  | 'EXHAUSTION'
+  | 'DRAW'
+  | 'FORFEIT'
+  | 'OPPONENT_DISCONNECTED'
+  | 'STALEMATE'
+  | 'ROUND_CAP';
 
 export type PvpTurnStage =
   | 'CLASH_REVEAL'
@@ -285,6 +301,8 @@ export interface PvpBattleMeta {
   paused_remaining_ms?: number | null;
   paused_by_player?: string | null;
   last_clash_by_player?: Record<string, ColiseumDuelState>;
+  consecutiveStalemateRounds?: number;
+  pendingPenaltyEvents?: WsOutgoingEvent[];
 }
 
 export function getRankBracket(rank: string | undefined): string {
@@ -386,12 +404,28 @@ function livingHandAndReserveCount(duel: ColiseumDuelState): number {
   return count;
 }
 
+function hasLivingFrontOrFrontCapableInHand(duel: ColiseumDuelState): boolean {
+  const hasLivingFront = (['WARRIOR', 'SENTINEL'] as const).some((r) => {
+    const c = duel.playerSlots[r];
+    return c !== null && !c.defeated && c.currentHp > 0;
+  });
+  if (hasLivingFront) return true;
+  const graveIds = new Set(duel.playerGraveyard.map((g) => g.card.id));
+  const slotIds = new Set(
+    ROLE_SLOTS.map((r) => duel.playerSlots[r]?.id).filter((id): id is string => Boolean(id)),
+  );
+  return [...duel.playerHand, ...duel.playerReserve].some(
+    (c) => !c.defeated && c.currentHp > 0 && !graveIds.has(c.id) && !slotIds.has(c.id) && !isSupportCard(c),
+  );
+}
+
 /**
- * Explicit server-enforced Match End Rule (Section A):
- * A battle ends ONLY when:
- *   1) Either player's Player HP <= 0 -> HP_ZERO
+ * Explicit server-enforced Match End Rule (Fixes 5, 13, 15):
+ * A battle ends when:
+ *   1) Either player's display HP <= 0 -> HP_ZERO (or DRAW if compareRawHpOnMutualZero=false; rawHp tie-break if true)
  *   2) Either player has ZERO cards left in hand/reserve AND ZERO living cards in any of their 3 slots -> EXHAUSTION
- * Never ends by turn count, phase count, or time limit.
+ *   3) Both players have 0 living Front cards + 0 front-capable cards in hand/reserve for N consecutive rounds -> STALEMATE
+ *   4) Round reaches hardRoundCap (default 25, toggleable) -> ROUND_CAP
  */
 export function evaluateExplicitMatchEnd(
   playerAId: string,
@@ -405,6 +439,8 @@ export function evaluateExplicitMatchEnd(
     rawBHp?: number;
     preAHp?: number;
     preBHp?: number;
+    config?: Partial<GlobalGameConfig>;
+    consecutiveStalemateRounds?: number;
   },
 ): {
   ended: boolean;
@@ -413,10 +449,15 @@ export function evaluateExplicitMatchEnd(
   isDraw: boolean;
   reason: BattleEndReason | null;
 } {
+  const cfg = tieBreak?.config ?? duelA.balanceConfigSnapshot ?? {};
   const hpZeroA = canonicalAHp <= 0;
   const hpZeroB = canonicalBHp <= 0;
   if (hpZeroA || hpZeroB) {
     if (hpZeroA && hpZeroB) {
+      const compareRaw = cfg.compareRawHpOnMutualZero !== false;
+      if (!compareRaw) {
+        return { ended: true, winnerId: null, loserId: null, isDraw: true, reason: 'DRAW' };
+      }
       const rawA = tieBreak?.rawAHp ?? canonicalAHp;
       const rawB = tieBreak?.rawBHp ?? canonicalBHp;
       if (rawA !== rawB) {
@@ -452,6 +493,32 @@ export function evaluateExplicitMatchEnd(
     const winnerId = exhaustedB ? playerAId : playerBId;
     const loserId = exhaustedB ? playerBId : playerAId;
     return { ended: true, winnerId, loserId, isDraw: false, reason: 'EXHAUSTION' };
+  }
+
+  const stalemateEnabled = cfg.stalemateGuardEnabled !== false;
+  const stalemateTarget = Math.max(1, Math.round(cfg.stalemateConsecutiveRounds ?? 2));
+  const staleRounds =
+    tieBreak?.consecutiveStalemateRounds ??
+    Math.max(duelA.consecutiveStalemateRounds ?? 0, duelB.consecutiveStalemateRounds ?? 0);
+  if (stalemateEnabled && staleRounds >= stalemateTarget) {
+    if (canonicalAHp !== canonicalBHp) {
+      const winnerId = canonicalAHp > canonicalBHp ? playerAId : playerBId;
+      const loserId = winnerId === playerAId ? playerBId : playerAId;
+      return { ended: true, winnerId, loserId, isDraw: false, reason: 'STALEMATE' };
+    }
+    return { ended: true, winnerId: null, loserId: null, isDraw: true, reason: 'STALEMATE' };
+  }
+
+  const hardCapEnabled = cfg.hardRoundCapEnabled !== false;
+  const hardRoundCap = Math.max(5, Math.round(cfg.hardRoundCap ?? 25));
+  const currentRound = Math.max(duelA.turn ?? 1, duelB.turn ?? 1);
+  if (hardCapEnabled && currentRound >= hardRoundCap) {
+    if (canonicalAHp !== canonicalBHp) {
+      const winnerId = canonicalAHp > canonicalBHp ? playerAId : playerBId;
+      const loserId = winnerId === playerAId ? playerBId : playerAId;
+      return { ended: true, winnerId, loserId, isDraw: false, reason: 'ROUND_CAP' };
+    }
+    return { ended: true, winnerId: null, loserId: null, isDraw: true, reason: 'ROUND_CAP' };
   }
 
   return { ended: false, winnerId: null, loserId: null, isDraw: false, reason: null };
@@ -729,6 +796,7 @@ function transitionToPhaseStart(
   meta.pairingByPlayer = { [meta.player_a_id]: defaultPairing, [meta.player_b_id]: defaultPairing };
   meta.frontTargetsByPlayer = { [meta.player_a_id]: {}, [meta.player_b_id]: {} };
   meta.roundPenaltyHpByPlayer = { [meta.player_a_id]: 0, [meta.player_b_id]: 0 };
+  meta.pendingPenaltyEvents = [];
   meta.pendingSkills = { [meta.player_a_id]: [], [meta.player_b_id]: [] };
   meta.activatedSkillsThisPhase = { [meta.player_a_id]: [], [meta.player_b_id]: [] };
   meta.autoAssignedByPlayer = { [meta.player_a_id]: false, [meta.player_b_id]: false };
@@ -1502,13 +1570,24 @@ function resolveSharedPvpClash(
     clientB.dynamicEffects,
   );
 
-  // Canonical HP truth from A's deterministic clash resolution
-  const canonicalAHp = resA.nextDuel.playerHp;
-  const canonicalBHp = resA.nextDuel.opponentHp;
-  const rawAHp = syncA.playerHp - (resA.clashedDuel.lastClash?.totalCoreDamageToPlayer ?? 0);
-  const rawBHp = syncB.playerHp - (resA.clashedDuel.lastClash?.totalCoreDamageToOpponent ?? 0);
+  // Canonical HP truth from A's deterministic clash resolution (Fix 15: preserve rawHp before clamping at 0)
+  const rawHpBeforeA = syncA.playerRawHp ?? syncA.playerHp;
+  const rawHpBeforeB = syncB.playerRawHp ?? syncB.playerHp;
+  const canonicalAHp = Math.max(0, resA.nextDuel.playerHp);
+  const canonicalBHp = Math.max(0, resA.nextDuel.opponentHp);
+  const rawAHp =
+    resA.clashedDuel.playerRawHp ??
+    (rawHpBeforeA - (resA.clashedDuel.lastClash?.totalCoreDamageToPlayer ?? 0));
+  const rawBHp =
+    resA.clashedDuel.opponentRawHp ??
+    (rawHpBeforeB - (resA.clashedDuel.lastClash?.totalCoreDamageToOpponent ?? 0));
 
-  // EXPLICIT MATCH END RULE: HP_ZERO or EXHAUSTION ONLY — never turn/phase count
+  const bothSupportOrEmptyOnly =
+    !hasLivingFrontOrFrontCapableInHand(resA.nextDuel) &&
+    !hasLivingFrontOrFrontCapableInHand(resB.nextDuel);
+  meta.consecutiveStalemateRounds = bothSupportOrEmptyOnly ? (meta.consecutiveStalemateRounds ?? 0) + 1 : 0;
+
+  // Match End Rule (Fixes 5, 13, 15): HP_ZERO / DRAW / EXHAUSTION / STALEMATE / ROUND_CAP
   const endCheck = evaluateExplicitMatchEnd(
     pAId,
     pBId,
@@ -1521,44 +1600,50 @@ function resolveSharedPvpClash(
       rawBHp,
       preAHp: syncA.playerHp,
       preBHp: syncB.playerHp,
+      config: cfg,
+      consecutiveStalemateRounds: meta.consecutiveStalemateRounds,
     },
   );
 
-  const endReasonTextA =
-    endCheck.reason === 'EXHAUSTION'
-      ? endCheck.isDraw
+  const formatEndReasonText = (playerIdCheck: string): string | undefined => {
+    if (!endCheck.ended || !endCheck.reason) return undefined;
+    if (endCheck.reason === 'EXHAUSTION') {
+      return endCheck.isDraw
         ? 'Mutual Vessel Exhaustion — equal HP stalemate.'
-        : endCheck.winnerId === pAId
+        : endCheck.winnerId === playerIdCheck
           ? 'Victory — enemy vessels exhausted or lower HP tiebreak!'
-          : 'Vessel Exhausted — no cards left in hand or slots.'
-      : endCheck.reason === 'HP_ZERO'
-        ? endCheck.isDraw
-          ? 'Draw — Double KO with equal Palace HP.'
-          : endCheck.winnerId === pAId
-            ? 'Opponent Palace HP reached 0!'
-            : 'Palace HP reached 0.'
-        : undefined;
-
-  const endReasonTextB =
-    endCheck.reason === 'EXHAUSTION'
-      ? endCheck.isDraw
-        ? 'Mutual Vessel Exhaustion — equal HP stalemate.'
-        : endCheck.winnerId === pBId
-          ? 'Victory — enemy vessels exhausted or lower HP tiebreak!'
-          : 'Vessel Exhausted — no cards left in hand or slots.'
-      : endCheck.reason === 'HP_ZERO'
-        ? endCheck.isDraw
-          ? 'Draw — Double KO with equal Palace HP.'
-          : endCheck.winnerId === pBId
-            ? 'Opponent Palace HP reached 0!'
-            : 'Palace HP reached 0.'
-        : undefined;
+          : 'Vessel Exhausted — no cards left in hand or slots.';
+    }
+    if (endCheck.reason === 'STALEMATE') {
+      return endCheck.isDraw
+        ? 'Draw — 2 consecutive rounds with no Front cards on either side.'
+        : endCheck.winnerId === playerIdCheck
+          ? 'Victory by Stalemate — higher remaining Vessel HP!'
+          : 'Defeat by Stalemate — lower remaining Vessel HP.';
+    }
+    if (endCheck.reason === 'ROUND_CAP') {
+      return endCheck.isDraw
+        ? `Draw — Round Cap (${cfg.hardRoundCap ?? 25}) reached with equal Vessel HP.`
+        : endCheck.winnerId === playerIdCheck
+          ? `Victory at Round Cap (${cfg.hardRoundCap ?? 25}) — higher Vessel HP!`
+          : `Defeat at Round Cap (${cfg.hardRoundCap ?? 25}) — lower Vessel HP.`;
+    }
+    if (endCheck.reason === 'DRAW' || (endCheck.reason === 'HP_ZERO' && endCheck.isDraw)) {
+      return 'Draw — Double KO with equal Palace HP.';
+    }
+    return endCheck.winnerId === playerIdCheck ? 'Opponent Palace HP reached 0!' : 'Palace HP reached 0.';
+  };
+  const endReasonTextA = formatEndReasonText(pAId);
+  const endReasonTextB = formatEndReasonText(pBId);
 
   resA.nextDuel = {
     ...resA.nextDuel,
-    unlimitedTurns: true,
+    unlimitedTurns: cfg.hardRoundCapEnabled === false,
     playerHp: canonicalAHp,
     opponentHp: canonicalBHp,
+    playerRawHp: rawAHp,
+    opponentRawHp: rawBHp,
+    consecutiveStalemateRounds: meta.consecutiveStalemateRounds,
     phase: endCheck.ended ? 'DUEL_END' : 'PLANNING',
     winner: endCheck.ended
       ? endCheck.winnerId === pAId
@@ -1567,14 +1652,18 @@ function resolveSharedPvpClash(
           ? 'OPPONENT'
           : 'DRAW'
       : null,
+    ...(endCheck.ended && endCheck.reason ? { matchEndReason: endCheck.reason } : {}),
     ...(endCheck.isDraw ? { coresReward: 0, rpReward: cfg.drawRpDelta ?? 0 } : {}),
     ...(endReasonTextA ? { defeatReason: endReasonTextA } : {}),
   };
   resB.nextDuel = {
     ...resB.nextDuel,
-    unlimitedTurns: true,
+    unlimitedTurns: cfg.hardRoundCapEnabled === false,
     playerHp: canonicalBHp,
     opponentHp: canonicalAHp,
+    playerRawHp: rawBHp,
+    opponentRawHp: rawAHp,
+    consecutiveStalemateRounds: meta.consecutiveStalemateRounds,
     phase: endCheck.ended ? 'DUEL_END' : 'PLANNING',
     winner: endCheck.ended
       ? endCheck.winnerId === pBId
@@ -1583,6 +1672,7 @@ function resolveSharedPvpClash(
           ? 'OPPONENT'
           : 'DRAW'
       : null,
+    ...(endCheck.ended && endCheck.reason ? { matchEndReason: endCheck.reason } : {}),
     ...(endCheck.isDraw ? { coresReward: 0, rpReward: cfg.drawRpDelta ?? 0 } : {}),
     ...(endReasonTextB ? { defeatReason: endReasonTextB } : {}),
   };
@@ -1647,10 +1737,23 @@ function resolveSharedPvpClash(
 
   setPvpMeta(battle, meta);
   const supplyUpdates = buildSupplyUpdatesForPlayers(db, [pAId, pBId]);
+  const revealDurationMs = Math.max(1_500, Math.min(3_000, Math.round(cfg.revealDurationMs ?? WS_CONSTANTS.CLASH_ANIM_MS)));
   const activationMs = Math.max(5_000, (cfg.activationTimerSeconds ?? 20) * 1000);
   const nextCountdown = endCheck.ended
     ? nowMs
-    : clashStartAt + WS_CONSTANTS.CLASH_ANIM_MS + activationMs;
+    : clashStartAt + revealDurationMs + activationMs;
+  const matchEndPayload = endCheck.ended
+    ? {
+        reason: endCheck.reason,
+        winnerId: endCheck.winnerId,
+        isDraw: endCheck.isDraw,
+        rawHpComparison: {
+          [pAId]: rawAHp,
+          [pBId]: rawBHp,
+          decidedByRawHp: canonicalAHp <= 0 && canonicalBHp <= 0 && rawAHp !== rawBHp && cfg.compareRawHpOnMutualZero !== false,
+        },
+      }
+    : null;
 
   const outbound: WsOutboundEnvelope[] = [
     {
@@ -1661,6 +1764,12 @@ function resolveSharedPvpClash(
         phaseNumber: currentPhase,
         turn: resA.clashedDuel.turn,
         clashStartAt,
+        revealDurationMs,
+        rawHpBefore: { [pAId]: rawHpBeforeA, [pBId]: rawHpBeforeB },
+        rawHpAfter: { [pAId]: rawAHp, [pBId]: rawBHp },
+        displayHp: { [pAId]: canonicalAHp, [pBId]: canonicalBHp },
+        snapshotUsed: resA.clashedDuel.lastClash?.snapshotUsed ?? null,
+        destroyed: resA.clashedDuel.lastClash?.destroyed ?? [],
         clashedDuel: resA.clashedDuel,
         nextDuel: sanitizeDuelForClient(resA.nextDuel),
         revealedPlayerFormation: resA.clashedDuel.lastClash?.playerFormation ?? null,
@@ -1678,6 +1787,7 @@ function resolveSharedPvpClash(
         supplyUpdates,
         battleEnded: endCheck.ended,
         endReason: endCheck.reason,
+        matchEnd: matchEndPayload,
         outcomeHash,
         serverNowMs: nowMs,
       },
@@ -1690,6 +1800,12 @@ function resolveSharedPvpClash(
         phaseNumber: currentPhase,
         turn: resB.clashedDuel.turn,
         clashStartAt,
+        revealDurationMs,
+        rawHpBefore: { [pAId]: rawHpBeforeA, [pBId]: rawHpBeforeB },
+        rawHpAfter: { [pAId]: rawAHp, [pBId]: rawBHp },
+        displayHp: { [pAId]: canonicalAHp, [pBId]: canonicalBHp },
+        snapshotUsed: resB.clashedDuel.lastClash?.snapshotUsed ?? null,
+        destroyed: resB.clashedDuel.lastClash?.destroyed ?? [],
         clashedDuel: resB.clashedDuel,
         nextDuel: sanitizeDuelForClient(resB.nextDuel),
         revealedPlayerFormation: resB.clashedDuel.lastClash?.playerFormation ?? null,
@@ -1707,6 +1823,7 @@ function resolveSharedPvpClash(
         supplyUpdates,
         battleEnded: endCheck.ended,
         endReason: endCheck.reason,
+        matchEnd: matchEndPayload,
         outcomeHash,
         serverNowMs: nowMs,
       },
@@ -1795,7 +1912,7 @@ function resolveSharedPvpClash(
     battle,
     meta,
     currentPhase + 1,
-    clashStartAt + WS_CONSTANTS.CLASH_ANIM_MS,
+    clashStartAt + revealDurationMs,
     nowMs,
   );
   outbound.push(...nextPhase.outbound);
@@ -1983,6 +2100,7 @@ export function buildWsBattleSnapshotForPlayer(
       selfMageTarget: meta.mageTargetByPlayer?.[playerId] ?? myDuel.playerMageTarget ?? 'ALL',
       selfFrontTargets: meta.frontTargetsByPlayer?.[playerId] ?? myDuel.playerFrontTargets ?? {},
       roundPenaltyHpByPlayer: { ...(meta.roundPenaltyHpByPlayer ?? {}) },
+      pendingPenaltyEvents: [...(meta.pendingPenaltyEvents ?? [])],
       balanceConfigSnapshot: meta.balanceConfigSnapshot,
       opponentDisconnected: oppDisconnected,
       paused: isPaused,
@@ -2067,9 +2185,16 @@ export function handleWsTurnTimeout(
 
   const cfg = getBattleConfigSnapshot(battle, meta);
   const mageSupportOnly = cfg.mageSupportOnly !== false;
-  const maxPenaltyCap = Math.max(0, cfg.maxPenaltyHpPerRound ?? 3);
-  const stagePenalty = Math.max(0, cfg.timeoutPenaltyHp ?? 3);
+  const maxPenaltyCap = Math.max(
+    0,
+    cfg.maxPenaltyHpPerRound !== undefined && cfg.maxPenaltyHpPerRound !== 3 && (cfg.perRoundPenaltyCap === undefined || cfg.perRoundPenaltyCap === 3)
+      ? cfg.maxPenaltyHpPerRound
+      : (cfg.perRoundPenaltyCap ?? cfg.maxPenaltyHpPerRound ?? 3),
+  );
+  const stage1Penalty = Math.max(0, cfg.timeoutPenaltyHp ?? 3);
+  const stage2Penalty = Math.max(0, cfg.stage2TimeoutPenalty ?? 1);
   const exemptNoCards = cfg.exemptTimeoutPenaltyIfNoCards !== false;
+  if (!meta.pendingPenaltyEvents) meta.pendingPenaltyEvents = [];
 
   if (meta.turnStage === 'ACTIVATION' || meta.turnStage === 'FIRST_PLAYER_TURN') {
     const outbound: WsOutboundEnvelope[] = [];
@@ -2097,19 +2222,23 @@ export function handleWsTurnTimeout(
         meta.autoAssignedByPlayer[pid] = true;
 
         const usedPenalty = meta.roundPenaltyHpByPlayer?.[pid] ?? 0;
-        const penaltyAmt = Math.min(stagePenalty, Math.max(0, maxPenaltyCap - usedPenalty));
+        const penaltyAmt = Math.min(stage1Penalty, Math.max(0, maxPenaltyCap - usedPenalty));
+        const nextTotal = usedPenalty + penaltyAmt;
+        const rawAfter = (autoFilled.playerRawHp ?? autoFilled.playerHp) - penaltyAmt;
         const nextHp = Math.max(0, autoFilled.playerHp - penaltyAmt);
         meta.duels_by_player[pid] = {
           ...autoFilled,
           playerHp: nextHp,
-          playerRoundPenaltyHp: (meta.roundPenaltyHpByPlayer[pid] ?? 0) + penaltyAmt,
+          playerRawHp: rawAfter,
+          playerRoundPenaltyHp: nextTotal,
         };
         meta.duels_by_player[oppId] = {
           ...meta.duels_by_player[oppId]!,
           opponentHp: nextHp,
-          opponentRoundPenaltyHp: (meta.roundPenaltyHpByPlayer[pid] ?? 0) + penaltyAmt,
+          opponentRawHp: rawAfter,
+          opponentRoundPenaltyHp: nextTotal,
         };
-        meta.roundPenaltyHpByPlayer[pid] = usedPenalty + penaltyAmt;
+        meta.roundPenaltyHpByPlayer[pid] = nextTotal;
 
         outbound.push(...moveEvents);
         const autoEv: WsOutgoingEvent = {
@@ -2130,47 +2259,73 @@ export function handleWsTurnTimeout(
             battleId,
             phaseNumber: meta.phaseNumber,
             stage: 'ACTIVATION',
+            playerId: pid,
             victimId: pid,
+            penaltyApplied: penaltyAmt,
             amount: penaltyAmt,
+            breakdown: {
+              stage1: penaltyAmt,
+              stage2: 0,
+              appliedThisStage: penaltyAmt,
+              roundUsedBefore: usedPenalty,
+            },
+            total: nextTotal,
+            cap: maxPenaltyCap,
             reason: 'Activation stage timeout',
-            publicNotice: 'Opponent missed stage −3 HP',
+            publicNotice: `Opponent missed stage −${penaltyAmt} HP`,
             selfNotice: `Stage timeout: −${penaltyAmt} Player HP`,
             hpAfter: nextHp,
             serverNowMs: nowMs,
           };
+          meta.pendingPenaltyEvents.push(penEv);
           outbound.push({ targetPlayerId: pid, event: penEv }, { targetPlayerId: oppId, event: penEv });
         }
       } else {
         meta.duels_by_player[pid] = applied.nextState;
-        if (!exemptNoCards && stagePenalty > 0) {
+        if (!exemptNoCards && stage1Penalty > 0) {
           const usedPenalty = meta.roundPenaltyHpByPlayer?.[pid] ?? 0;
-          const penaltyAmt = Math.min(stagePenalty, Math.max(0, maxPenaltyCap - usedPenalty));
+          const penaltyAmt = Math.min(stage1Penalty, Math.max(0, maxPenaltyCap - usedPenalty));
           if (penaltyAmt > 0) {
+            const nextTotal = usedPenalty + penaltyAmt;
+            const rawAfter = (applied.nextState.playerRawHp ?? applied.nextState.playerHp) - penaltyAmt;
             const nextHp = Math.max(0, applied.nextState.playerHp - penaltyAmt);
             meta.duels_by_player[pid] = {
               ...applied.nextState,
               playerHp: nextHp,
-              playerRoundPenaltyHp: usedPenalty + penaltyAmt,
+              playerRawHp: rawAfter,
+              playerRoundPenaltyHp: nextTotal,
             };
             meta.duels_by_player[oppId] = {
               ...meta.duels_by_player[oppId]!,
               opponentHp: nextHp,
-              opponentRoundPenaltyHp: usedPenalty + penaltyAmt,
+              opponentRawHp: rawAfter,
+              opponentRoundPenaltyHp: nextTotal,
             };
-            meta.roundPenaltyHpByPlayer[pid] = usedPenalty + penaltyAmt;
+            meta.roundPenaltyHpByPlayer[pid] = nextTotal;
             const penEv: WsOutgoingEvent = {
               type: 'penalty_applied',
               battleId,
               phaseNumber: meta.phaseNumber,
               stage: 'ACTIVATION',
+              playerId: pid,
               victimId: pid,
+              penaltyApplied: penaltyAmt,
               amount: penaltyAmt,
+              breakdown: {
+                stage1: penaltyAmt,
+                stage2: 0,
+                appliedThisStage: penaltyAmt,
+                roundUsedBefore: usedPenalty,
+              },
+              total: nextTotal,
+              cap: maxPenaltyCap,
               reason: 'Activation stage timeout',
-              publicNotice: 'Opponent missed stage −3 HP',
+              publicNotice: `Opponent missed stage −${penaltyAmt} HP`,
               selfNotice: `Stage timeout: −${penaltyAmt} Player HP`,
               hpAfter: nextHp,
               serverNowMs: nowMs,
             };
+            meta.pendingPenaltyEvents.push(penEv);
             outbound.push({ targetPlayerId: pid, event: penEv }, { targetPlayerId: oppId, event: penEv });
           }
         }
@@ -2211,39 +2366,69 @@ export function handleWsTurnTimeout(
       if (meta.pairingLockedByPlayer?.[pid]) continue;
       const oppId = getOpponentId(meta, pid);
       const duel = meta.duels_by_player[pid]!;
+      const oppDuel = meta.duels_by_player[oppId];
       const front = getLivingFrontCount(duel);
-      meta.pairingByPlayer[pid] = meta.pairingByPlayer[pid] ?? defaultPairing;
 
-      if (front.frontCount > 0) {
+      if (front.frontCount === 1) {
+        // Fix 4: Single living front card targets enemy opening with higher DEF (tie-break Enemy Left) secretly until reveal
+        const enemyLeftDef =
+          oppDuel?.playerSlots.WARRIOR && !oppDuel.playerSlots.WARRIOR.defeated && oppDuel.playerSlots.WARRIOR.currentHp > 0
+            ? oppDuel.playerSlots.WARRIOR.def
+            : 0;
+        const enemyRightDef =
+          oppDuel?.playerSlots.SENTINEL && !oppDuel.playerSlots.SENTINEL.defeated && oppDuel.playerSlots.SENTINEL.currentHp > 0
+            ? oppDuel.playerSlots.SENTINEL.def
+            : 0;
+        meta.pairingByPlayer[pid] = enemyRightDef > enemyLeftDef ? 'SINGLE_RIGHT' : 'SINGLE_LEFT';
+      } else {
+        meta.pairingByPlayer[pid] = meta.pairingByPlayer[pid] ?? defaultPairing;
+      }
+
+      if (front.frontCount > 0 && stage2Penalty > 0) {
         const usedPenalty = meta.roundPenaltyHpByPlayer?.[pid] ?? 0;
-        const penaltyAmt = Math.min(stagePenalty, Math.max(0, maxPenaltyCap - usedPenalty));
+        const penaltyAmt = Math.min(stage2Penalty, Math.max(0, maxPenaltyCap - usedPenalty));
         if (penaltyAmt > 0) {
+          const nextTotal = usedPenalty + penaltyAmt;
+          const rawAfter = (duel.playerRawHp ?? duel.playerHp) - penaltyAmt;
           const nextHp = Math.max(0, duel.playerHp - penaltyAmt);
           meta.duels_by_player[pid] = {
             ...duel,
             playerHp: nextHp,
-            playerRoundPenaltyHp: usedPenalty + penaltyAmt,
+            playerRawHp: rawAfter,
+            playerRoundPenaltyHp: nextTotal,
           };
           meta.duels_by_player[oppId] = {
             ...meta.duels_by_player[oppId]!,
             opponentHp: nextHp,
-            opponentRoundPenaltyHp: usedPenalty + penaltyAmt,
+            opponentRawHp: rawAfter,
+            opponentRoundPenaltyHp: nextTotal,
           };
-          meta.roundPenaltyHpByPlayer[pid] = usedPenalty + penaltyAmt;
+          meta.roundPenaltyHpByPlayer[pid] = nextTotal;
 
           const penEv: WsOutgoingEvent = {
             type: 'penalty_applied',
             battleId,
             phaseNumber: meta.phaseNumber,
             stage: 'BATTLE_DECLARATION',
+            playerId: pid,
             victimId: pid,
+            penaltyApplied: penaltyAmt,
             amount: penaltyAmt,
+            breakdown: {
+              stage1: usedPenalty,
+              stage2: stage2Penalty,
+              appliedThisStage: penaltyAmt,
+              roundUsedBefore: usedPenalty,
+            },
+            total: nextTotal,
+            cap: maxPenaltyCap,
             reason: 'Battle Declaration stage timeout',
-            publicNotice: 'Opponent missed stage −3 HP',
+            publicNotice: `Opponent missed stage −${penaltyAmt} HP`,
             selfNotice: `Stage timeout: −${penaltyAmt} Player HP`,
             hpAfter: nextHp,
             serverNowMs: nowMs,
           };
+          meta.pendingPenaltyEvents.push(penEv);
           outbound.push({ targetPlayerId: pid, event: penEv }, { targetPlayerId: oppId, event: penEv });
         }
       }
@@ -2914,6 +3099,9 @@ export function processWsAction(
       ? buildWsBattleSnapshotForPlayer(db, activeBattle, playerId, nowMs)
       : null;
 
+    const activePvpMeta = activeBattle ? getPvpMeta(activeBattle) : null;
+    const pendingPenaltyEvents = activePvpMeta?.pendingPenaltyEvents ?? [];
+
     return {
       ok: true,
       battleId: activeBattle?.battle_id,
@@ -2929,6 +3117,7 @@ export function processWsAction(
             cores: clientPlayer.cores,
             unreadMailboxCount,
             battleSnapshot,
+            pendingPenaltyEvents,
             pendingEvents,
             serverNowMs: nowMs,
           },
@@ -4131,6 +4320,17 @@ export function processWsAction(
         }
         const applied = applyRequestedFormationSlots(activeDuel, mergedSlots);
         if (applied.error) {
+          db.anticheat_logs.push(
+            createAntiCheatLog({
+              player_id: playerId,
+              telegram_id: player.telegram_id,
+              ip: 'ws',
+              device_fingerprint: 'ws',
+              event_type: 'ANTI_CHEAT_ILLEGAL_PALACE_SLOT',
+              severity: 'MEDIUM',
+              details: `end_phase_activation rejected in ${battleId}: ${applied.error}`,
+            }),
+          );
           const code = applied.error === 'Mage chamber: Support only' ? 'ILLEGAL_SLOT' : 'ILLEGAL_CARD';
           return {
             ok: false,
@@ -4335,9 +4535,12 @@ export function processWsAction(
       }
     }
 
+    const cfg = getBattleConfigSnapshot(battle);
     const clientPlayer = toClientPlayerState(db, playerId);
+    const prePlayerHp = battle.duel_state.playerRawHp ?? battle.duel_state.playerHp;
+    const preOppHp = battle.duel_state.opponentRawHp ?? battle.duel_state.opponentHp;
     const sim = simulateDeterministicTurn(
-      { ...battle.duel_state, unlimitedTurns: true },
+      { ...battle.duel_state, unlimitedTurns: cfg.hardRoundCapEnabled === false },
       {
         seed: battle.seed,
         nonce: battle.nonce,
@@ -4370,9 +4573,12 @@ export function processWsAction(
     const outcomeHash = computeOutcomeHash(sim.finalState, battle.seed, battle.nonce);
     const ended = sim.finalState.phase === 'DUEL_END';
     const endReason: BattleEndReason | null = ended
-      ? sim.finalState.playerHp <= 0 || sim.finalState.opponentHp <= 0
-        ? 'HP_ZERO'
-        : 'EXHAUSTION'
+      ? (sim.finalState.matchEndReason ??
+        (sim.finalState.playerHp <= 0 || sim.finalState.opponentHp <= 0
+          ? sim.finalState.winner === 'DRAW' && cfg.compareRawHpOnMutualZero === false
+            ? 'DRAW'
+            : 'HP_ZERO'
+          : 'EXHAUSTION'))
       : null;
 
     if (ended) {
@@ -4387,10 +4593,24 @@ export function processWsAction(
       coresDelta = settled.coresDelta;
     }
 
-    const cfg = getBattleConfigSnapshot(battle);
+    const revealDurationMs = Math.max(1_500, Math.min(3_000, Math.round(cfg.revealDurationMs ?? WS_CONSTANTS.CLASH_ANIM_MS)));
     const actMs = Math.max(5_000, (cfg.activationTimerSeconds ?? 20) * 1000);
-    const nextCountdown = ended ? nowMs : nowMs + WS_CONSTANTS.CLASH_ANIM_MS + actMs;
+    const nextCountdown = ended ? nowMs : nowMs + revealDurationMs + actMs;
     const supplyUpdates = buildSupplyUpdatesForPlayers(db, [playerId]);
+    const rawAfterPlayer = sim.finalState.playerRawHp ?? sim.finalState.playerHp;
+    const rawAfterOpp = sim.finalState.opponentRawHp ?? sim.finalState.opponentHp;
+    const matchEndPayload = ended
+      ? {
+          reason: endReason,
+          winnerId: sim.finalState.winner === 'PLAYER' ? playerId : sim.finalState.winner === 'OPPONENT' ? 'BOT' : null,
+          isDraw: sim.finalState.winner === 'DRAW',
+          rawHpComparison: {
+            [playerId]: rawAfterPlayer,
+            BOT: rawAfterOpp,
+            decidedByRawHp: sim.finalState.playerHp <= 0 && sim.finalState.opponentHp <= 0 && rawAfterPlayer !== rawAfterOpp && cfg.compareRawHpOnMutualZero !== false,
+          },
+        }
+      : null;
     const outbound: WsOutboundEnvelope[] = [
       {
         targetPlayerId: playerId,
@@ -4400,6 +4620,12 @@ export function processWsAction(
           phaseNumber: sim.clashedState.turn,
           turn: sim.clashedState.turn,
           clashStartAt: nowMs,
+          revealDurationMs,
+          rawHpBefore: { [playerId]: prePlayerHp, BOT: preOppHp },
+          rawHpAfter: { [playerId]: rawAfterPlayer, BOT: rawAfterOpp },
+          displayHp: { [playerId]: Math.max(0, sim.finalState.playerHp), BOT: Math.max(0, sim.finalState.opponentHp) },
+          snapshotUsed: sim.clashedState.lastClash?.snapshotUsed ?? null,
+          destroyed: sim.clashedState.lastClash?.destroyed ?? [],
           clashedDuel: sim.clashedState,
           nextDuel: sanitizeDuelForClient(sim.finalState),
           revealedPlayerPairing: sim.clashedState.playerPairing ?? 'ALIGNED',
@@ -4411,6 +4637,7 @@ export function processWsAction(
           supplyUpdates,
           battleEnded: ended,
           endReason,
+          matchEnd: matchEndPayload,
           outcomeHash,
           serverNowMs: nowMs,
         },
@@ -4432,7 +4659,7 @@ export function processWsAction(
           graveyardPlayer: sim.finalState.playerGraveyard,
           graveyardOpponent: sim.finalState.opponentGraveyard,
           outcomeHash,
-          nextDuel: sim.finalState,
+          nextDuel: sanitizeDuelForClient(sim.finalState),
           player: updatedPlayer,
           serverNowMs: nowMs,
         },

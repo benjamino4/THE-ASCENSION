@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import type { WindowTheme } from '../gameState';
+import { triggerHaptic, type WindowTheme } from '../gameState';
 import { CloseRuneIcon } from '../icons';
 import { LiquidGlassOverlay, useEdgeSwipeBack, type LiquidGlassTone } from './LiquidGlassSurface';
 
@@ -146,7 +146,7 @@ export const SystemWindow: React.FC<SystemWindowProps> = ({
             <button
               type="button"
               onClick={() => {
-                navigator.vibrate?.(10);
+                triggerHaptic('soft');
                 onClose();
               }}
               aria-label="Close system window"

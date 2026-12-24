@@ -14,6 +14,7 @@ import {
   installTelegramWebViewGuard,
   isPlayerAscensionEligible,
   sanitizeTelegramPhotoUrl,
+  setHapticPolicy,
   triggerHaptic,
   type ActiveWindow,
   type MailboxNotification,
@@ -504,7 +505,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    applyPerfModeAttributes(player.performanceMode ?? 'auto');
+    const isLiteMode = applyPerfModeAttributes(player.performanceMode ?? 'auto');
+    setHapticPolicy({ isLiteMode });
   }, [player.performanceMode]);
 
   useEffect(() => {
@@ -1494,12 +1496,12 @@ export default function App() {
           onClose={() => setMailboxOpen(false)}
         />
 
-        {/* FLOATING LIQUID GLASS 4-TAB CAPSULE: Home | Arena | Store | Profile (sole blur(6px) surface) */}
+        {/* FLOATING LIQUID GLASS 4-TAB CAPSULE: Home | Arena | Store | Profile (zero backdrop-blur) */}
         {!hideBottomNav && (
           <div className="shrink-0 relative z-45 px-3 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] bg-transparent">
             <nav
               aria-label="Main navigation"
-              className="liquid-glass-pill rounded-[28px] backdrop-blur-[6px] h-[60px] grid grid-cols-4 items-center px-2"
+              className="liquid-glass-pill rounded-[28px] h-[60px] grid grid-cols-4 items-center px-2"
             >
               {(
                 [

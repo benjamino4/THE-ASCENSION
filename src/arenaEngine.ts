@@ -161,11 +161,114 @@ export const DEFAULT_ARENA_BALANCE_CONFIG: ArenaBalanceConfig = {
 export type FormationSlots = Record<RoleSlot, ArenaCard | null>;
 export type LockedSlotsMap = Record<RoleSlot, boolean>;
 
+export type MatchEndReason =
+  | 'HP_ZERO'
+  | 'EXHAUSTION'
+  | 'DRAW'
+  | 'OPPONENT_DISCONNECTED'
+  | 'STALEMATE'
+  | 'ROUND_CAP'
+  | 'FORFEIT';
+
+export type DestroyedCause =
+  | 'COMBAT'
+  | 'OVERFLOW_MAGE'
+  | 'OVERFLOW_PLAYER'
+  | 'STALEMATE'
+  | 'ROUND_CAP';
+
+export interface DestroyedCardKilledBy {
+  attackerInstanceId: string | null;
+  attackerCardId: string | null;
+  attackerSide: 'PLAYER' | 'OPPONENT' | null;
+  attackerSlot: RoleSlot | null;
+  targetOpening: RoleSlot;
+  incoming: number;
+  tacticalPlaques: string[];
+  overkill: number;
+}
+
+export interface DestroyedCardRecord {
+  cardId: string;
+  templateId: string;
+  serial?: string;
+  serialNumber?: number;
+  ownerId: 'PLAYER' | 'OPPONENT';
+  slotAtDeath: RoleSlot;
+  killedBy: DestroyedCardKilledBy;
+  turn: number;
+  round: number;
+  cause: DestroyedCause;
+}
+
+export interface SnapshotFrontCard {
+  id: string;
+  name: string;
+  slot: FrontSlotKey;
+  baseAtk: number;
+  baseDef: number;
+  finalAtk: number;
+  finalDef: number;
+  currentHp: number;
+  maxHp: number;
+  element?: CardElement;
+}
+
+export interface ClashStartSnapshot {
+  snapshotUsed: true;
+  turn: number;
+  round: number;
+  frontCards: {
+    PLAYER: Record<FrontSlotKey, SnapshotFrontCard | null>;
+    OPPONENT: Record<FrontSlotKey, SnapshotFrontCard | null>;
+  };
+  mageBuffs: {
+    PLAYER: {
+      active: boolean;
+      mageId?: string;
+      mageName?: string;
+      atkBuffLeft: number;
+      atkBuffRight: number;
+      defBuffLeft: number;
+      defBuffRight: number;
+      healAmount: number;
+    };
+    OPPONENT: {
+      active: boolean;
+      mageId?: string;
+      mageName?: string;
+      atkBuffLeft: number;
+      atkBuffRight: number;
+      defBuffLeft: number;
+      defBuffRight: number;
+      healAmount: number;
+    };
+  };
+}
+
+export interface MatchEndEvaluation {
+  reason: MatchEndReason;
+  winnerId: 'PLAYER' | 'OPPONENT' | null;
+  isDraw: boolean;
+  rawHpComparison?: {
+    playerRawHp: number;
+    opponentRawHp: number;
+    playerDisplayHp: number;
+    opponentDisplayHp: number;
+    decidedByRawHp: boolean;
+  };
+}
+
 export interface GraveyardEntry {
   card: ArenaCard;
   role: RoleSlot;
   turnLost: number;
   causeOfDeath: string;
+  cause?: DestroyedCause;
+  causeCode?: DestroyedCause;
+  round?: number;
+  turn?: number;
+  killedBy?: DestroyedCardKilledBy;
 }
 
 export interface ClashStatModifier {
@@ -355,6 +458,14 @@ export interface ClashSummary {
   playerMageHpAfter?: number;
   opponentMageHpBefore?: number;
   opponentMageHpAfter?: number;
+  // Fixes 1, 3, 7, 15 additions
+  clashStartAt?: number;
+  rawHpBefore?: { player: number; opponent: number };
+  rawHpAfter?: { player: number; opponent: number };
+  displayHp?: { player: number; opponent: number };
+  snapshotUsed?: ClashStartSnapshot;
+  destroyed?: DestroyedCardRecord[];
+  elementEdgeApplied?: boolean;
   nextCarryOver?: {
     player: PalaceCarryOverMods;
     opponent: PalaceCarryOverMods;
@@ -448,6 +559,14 @@ export interface ColiseumDuelState {
   opponentRoundPenaltyHp?: number;
   balanceConfigSnapshot?: GlobalGameConfig;
   lastPlacementError?: string | null;
+  // Fixes 5, 13, 15, 20 additions
+  playerRawHp?: number;
+  opponentRawHp?: number;
+  consecutiveStalemateRounds?: number;
+  matchEndReason?: MatchEndReason;
+  endReason?: MatchEndReason;
+  matchEnd?: MatchEndEvaluation;
+  overdrawnBurnedIds?: string[];
 }
 
 export interface TempSkillStatBuff {
@@ -1015,6 +1134,10 @@ export function validatePalaceSlotPlacement(
   role: RoleSlot,
   mageSupportOnly = true,
 ): { ok: true } | { ok: false; reason: string } {
+  // Fix 17: Support cards are strictly forbidden in front slots
+  if ((role === 'WARRIOR' || role === 'SENTINEL') && isSupportCard(card)) {
+    return { ok: false, reason: 'Front slots: Warriors/Sentinels only' };
+  }
   if (role === 'MAGE' && mageSupportOnly && !isSupportCard(card)) {
     return { ok: false, reason: 'Mage chamber: Support only' };
   }
@@ -1305,6 +1428,9 @@ export function createInitialColiseumState(
     playerMaxHp: baseCoreHp,
     opponentHp: baseCoreHp,
     opponentMaxHp: baseCoreHp,
+    playerRawHp: baseCoreHp,
+    opponentRawHp: baseCoreHp,
+    consecutiveStalemateRounds: 0,
     playerShield: 0,
     opponentShield: 0,
     playerHand,
@@ -1751,33 +1877,39 @@ export function autoFillFormation(state: ColiseumDuelState): ColiseumDuelState {
   let working = state;
   const mageSupportOnly = working.balanceConfigSnapshot?.mageSupportOnly !== false;
 
-  // Assign MAGE first strictly with Support cards
+  // Fix 17: Assign MAGE first with best Support card; leftover Supports stay in hand
   if (!working.playerSlots.MAGE) {
-    const pool = getUnassignedHandCards(working);
-    const supportCard = pool.find((c) => isSupportCard(c));
+    const pool = getUnassignedHandCards(working).filter(
+      (c) => validatePalaceSlotPlacement(c, 'MAGE', mageSupportOnly).ok,
+    );
+    const supportCard = [...pool].sort(
+      (a, b) => (b.atk + b.def + (b.special === 'Heal' ? 2 : 1)) - (a.atk + a.def + (a.special === 'Heal' ? 2 : 1)) || a.id.localeCompare(b.id),
+    )[0];
     if (supportCard) {
       working = assignCardToRole(working, supportCard.id, 'MAGE');
-    } else if (!mageSupportOnly && pool[0]) {
-      working = assignCardToRole(working, pool[0].id, 'MAGE');
     }
   }
 
-  // Assign FRONT_LEFT (prefer strongest ATK-major) and FRONT_RIGHT (prefer strongest DEF-major)
+  // Assign FRONT_LEFT (WARRIOR) & FRONT_RIGHT (SENTINEL) strictly from Front-capable cards (never Support)
   if (!working.playerSlots.WARRIOR) {
-    const pool = getUnassignedHandCards(working);
+    const pool = getUnassignedHandCards(working).filter(
+      (c) => !isSupportCard(c) && validatePalaceSlotPlacement(c, 'WARRIOR', mageSupportOnly).ok,
+    );
     const atkSorted = [...pool].sort((a, b) => {
-      const aAtkRole = getPalaceCardRole(a) === 'ATK_MAJOR' ? 10 : getPalaceCardRole(a) === 'DEF_MAJOR' ? 2 : -10;
-      const bAtkRole = getPalaceCardRole(b) === 'ATK_MAJOR' ? 10 : getPalaceCardRole(b) === 'DEF_MAJOR' ? 2 : -10;
-      return (bAtkRole + b.atk) - (aAtkRole + a.atk);
+      const aAtkRole = getPalaceCardRole(a) === 'ATK_MAJOR' ? 10 : 2;
+      const bAtkRole = getPalaceCardRole(b) === 'ATK_MAJOR' ? 10 : 2;
+      return (bAtkRole + b.atk + b.def) - (aAtkRole + a.atk + a.def) || b.atk - a.atk || a.id.localeCompare(b.id);
     });
     if (atkSorted[0]) working = assignCardToRole(working, atkSorted[0].id, 'WARRIOR');
   }
   if (!working.playerSlots.SENTINEL) {
-    const pool = getUnassignedHandCards(working);
+    const pool = getUnassignedHandCards(working).filter(
+      (c) => !isSupportCard(c) && validatePalaceSlotPlacement(c, 'SENTINEL', mageSupportOnly).ok,
+    );
     const defSorted = [...pool].sort((a, b) => {
-      const aDefRole = getPalaceCardRole(a) === 'DEF_MAJOR' ? 10 : getPalaceCardRole(a) === 'ATK_MAJOR' ? 2 : -10;
-      const bDefRole = getPalaceCardRole(b) === 'DEF_MAJOR' ? 10 : getPalaceCardRole(b) === 'ATK_MAJOR' ? 2 : -10;
-      return (bDefRole + b.def) - (aDefRole + a.def);
+      const aDefRole = getPalaceCardRole(a) === 'DEF_MAJOR' ? 10 : 2;
+      const bDefRole = getPalaceCardRole(b) === 'DEF_MAJOR' ? 10 : 2;
+      return (bDefRole + b.def + b.atk) - (aDefRole + a.def + a.atk) || b.def - a.def || a.id.localeCompare(b.id);
     });
     if (defSorted[0]) working = assignCardToRole(working, defSorted[0].id, 'SENTINEL');
   }
@@ -1790,8 +1922,8 @@ export function chooseOpponentFormation(
 ): FormationSlots {
   const lockedSurvivors = state.opponentSlots;
   const alivePool = state.opponentPool.filter((c) => !c.defeated && c.currentHp > 0);
-  const sourcePool = alivePool.length >= 3 ? alivePool : [...alivePool, ...state.opponentPool];
-  const offset = (state.turn - 1) % Math.max(1, sourcePool.length);
+  const sourcePool = alivePool;
+  const offset = sourcePool.length > 0 ? (state.turn - 1) % sourcePool.length : 0;
   const rotated = [...sourcePool.slice(offset), ...sourcePool.slice(0, offset)];
   const mageSupportOnly = state.balanceConfigSnapshot?.mageSupportOnly !== false;
 
@@ -1813,12 +1945,14 @@ export function chooseOpponentFormation(
         return sup;
       }
       if (mageSupportOnly) return null;
+      const nonSup = rotated.find((c) => !used.has(c.id) && validatePalaceSlotPlacement(c, 'MAGE', false).ok) ?? null;
+      if (nonSup) used.add(nonSup.id);
+      return nonSup;
     }
     const preferredRole = role === 'WARRIOR' ? 'ATK_MAJOR' : 'DEF_MAJOR';
-    const exact = rotated.find((c) => !used.has(c.id) && getPalaceCardRole(c) === preferredRole);
+    const exact = rotated.find((c) => !used.has(c.id) && !isSupportCard(c) && getPalaceCardRole(c) === preferredRole);
     const frontAlt = rotated.find((c) => !used.has(c.id) && !isSupportCard(c));
-    const fallback = rotated.find((c) => !used.has(c.id)) ?? null;
-    const picked = exact ?? frontAlt ?? fallback;
+    const picked = exact ?? frontAlt ?? null;
     if (picked) used.add(picked.id);
     return picked;
   };
@@ -1895,11 +2029,11 @@ function formatModList(mods: ClashStatModifier[]): string {
 export interface ClashSimulationOptions {
   effectRegistry?: Record<string, DynamicEffectDef>;
   activeScenario?: ScenarioRuleModifier | null;
+  clashStartAt?: number;
 }
 
 type FrontSlotKey = 'WARRIOR' | 'SENTINEL';
 const FRONT_SLOTS_LEFT_FIRST: FrontSlotKey[] = ['WARRIOR', 'SENTINEL'];
-const FRONT_SLOTS_RIGHT_FIRST: FrontSlotKey[] = ['SENTINEL', 'WARRIOR'];
 
 function resolveFrontSlotTargets(
   form: FormationSlots,
@@ -2001,15 +2135,20 @@ export function resolveFormationClash(
     if (target === 'FRONT_RIGHT' || target === 'ALL') map.SENTINEL += amount;
   };
 
-  if (pMage && cardHasActiveEffect(pMage) && (cfg.mageSupportOnly === false || isSupportCard(pMage))) {
+  // Fix 3: BUFF_SNAPSHOT phase — activate living Mage buffs & registry effects, cap per stat at maxBuffPerStatPerClash
+  const maxBuffCap = Math.max(1, cfg.maxBuffPerStatPerClash ?? 4);
+  const clampBuff = (v: number): number => Math.max(-maxBuffCap, Math.min(maxBuffCap, v));
+
+  if (pMage && pMage.currentHp > 0 && !pMage.defeated && cardHasActiveEffect(pMage) && (cfg.mageSupportOnly === false || isSupportCard(pMage))) {
     const tgtLabel = pMageTarget === 'ALL' ? 'Front Line' : pMageTarget === 'FRONT_LEFT' ? 'Front-Left' : 'Front-Right';
     if (pMage.special === 'Heal') {
-      pHeal += 2;
-      if (pMageTarget === 'FRONT_LEFT') pCardHealLeft += 2;
-      else if (pMageTarget === 'FRONT_RIGHT') pCardHealRight += 2;
+      pHeal += Math.min(maxBuffCap, 2);
+      const cHeal = Math.min(maxBuffCap, 2);
+      if (pMageTarget === 'FRONT_LEFT') pCardHealLeft += cHeal;
+      else if (pMageTarget === 'FRONT_RIGHT') pCardHealRight += cHeal;
       else {
-        pCardHealLeft += 2;
-        pCardHealRight += 2;
+        pCardHealLeft += cHeal;
+        pCardHealRight += cHeal;
       }
       triggeredEffects.push({
         side: 'PLAYER',
@@ -2049,15 +2188,16 @@ export function resolveFormationClash(
     }
   }
 
-  if (oMage && cardHasActiveEffect(oMage) && (cfg.mageSupportOnly === false || isSupportCard(oMage))) {
+  if (oMage && oMage.currentHp > 0 && !oMage.defeated && cardHasActiveEffect(oMage) && (cfg.mageSupportOnly === false || isSupportCard(oMage))) {
     const tgtLabel = oMageTarget === 'ALL' ? 'Front Line' : oMageTarget === 'FRONT_LEFT' ? 'Front-Left' : 'Front-Right';
     if (oMage.special === 'Heal') {
-      oHeal += 2;
-      if (oMageTarget === 'FRONT_LEFT') oCardHealLeft += 2;
-      else if (oMageTarget === 'FRONT_RIGHT') oCardHealRight += 2;
+      oHeal += Math.min(maxBuffCap, 2);
+      const cHeal = Math.min(maxBuffCap, 2);
+      if (oMageTarget === 'FRONT_LEFT') oCardHealLeft += cHeal;
+      else if (oMageTarget === 'FRONT_RIGHT') oCardHealRight += cHeal;
       else {
-        oCardHealLeft += 2;
-        oCardHealRight += 2;
+        oCardHealLeft += cHeal;
+        oCardHealRight += cHeal;
       }
       triggeredEffects.push({
         side: 'OPPONENT',
@@ -2320,11 +2460,22 @@ export function resolveFormationClash(
     applyToTargetFront(oDefBuffSlot, 'ALL', state.opponentShield);
   }
 
-  // Pre-clash healed Card HP before computing simultaneous clashes
+  // Fix 3: Enforce hard buff cap per stat per card per clash (maxBuffPerStatPerClash, default +4)
+  for (const fs of FRONT_SLOTS_LEFT_FIRST) {
+    pAtkBuffSlot[fs] = clampBuff(pAtkBuffSlot[fs]);
+    oAtkBuffSlot[fs] = clampBuff(oAtkBuffSlot[fs]);
+    pDefBuffSlot[fs] = clampBuff(pDefBuffSlot[fs]);
+    oDefBuffSlot[fs] = clampBuff(oDefBuffSlot[fs]);
+  }
+  pHeal = Math.min(maxBuffCap, Math.max(0, pHeal));
+  oHeal = Math.min(maxBuffCap, Math.max(0, oHeal));
+
+  // Pre-clash healed Card HP before freezing CLASH_START_SNAPSHOT
   const healPreCard = (card: ArenaCard | null, healDelta: number): ArenaCard | null => {
     if (!card) return null;
     if (healDelta === 0) return { ...card };
-    const nextHp = Math.max(0, Math.min(card.maxHp, card.currentHp + healDelta));
+    const boundedDelta = healDelta > 0 ? Math.min(maxBuffCap, healDelta) : healDelta;
+    const nextHp = Math.max(0, Math.min(card.maxHp, card.currentHp + boundedDelta));
     return { ...card, currentHp: nextHp };
   };
 
@@ -2373,41 +2524,106 @@ export function resolveFormationClash(
     SENTINEL: computePreSlotStats(preOCard.SENTINEL, oAtkBuffSlot.SENTINEL, oDefBuffSlot.SENTINEL),
   };
 
-  // Mutable remaining HPs during simultaneous front clash resolution + overflow chain
+  const toSnapshotFrontCard = (
+    card: ArenaCard | null,
+    slot: FrontSlotKey,
+    st: { finalAtk: number; finalDef: number },
+  ): SnapshotFrontCard | null => {
+    if (!card || card.defeated || card.currentHp <= 0) return null;
+    return {
+      id: card.id,
+      name: card.name,
+      slot,
+      baseAtk: card.atk,
+      baseDef: card.def,
+      finalAtk: st.finalAtk,
+      finalDef: st.finalDef,
+      currentHp: card.currentHp,
+      maxHp: card.maxHp,
+      element: getCardElement(card),
+    };
+  };
+
+  // Fix 1: CLASH_START_SNAPSHOT frozen post-buff, pre-damage
+  const snapshotUsed: ClashStartSnapshot = {
+    snapshotUsed: true,
+    turn: state.turn,
+    round: state.turn,
+    frontCards: {
+      PLAYER: {
+        WARRIOR: toSnapshotFrontCard(prePCard.WARRIOR, 'WARRIOR', pStats.WARRIOR),
+        SENTINEL: toSnapshotFrontCard(prePCard.SENTINEL, 'SENTINEL', pStats.SENTINEL),
+      },
+      OPPONENT: {
+        WARRIOR: toSnapshotFrontCard(preOCard.WARRIOR, 'WARRIOR', oStats.WARRIOR),
+        SENTINEL: toSnapshotFrontCard(preOCard.SENTINEL, 'SENTINEL', oStats.SENTINEL),
+      },
+    },
+    mageBuffs: {
+      PLAYER: {
+        active: Boolean(pMage && pMage.currentHp > 0 && !pMage.defeated),
+        mageId: pMage?.id,
+        mageName: pMage?.name,
+        atkBuffLeft: pAtkBuffSlot.WARRIOR,
+        atkBuffRight: pAtkBuffSlot.SENTINEL,
+        defBuffLeft: pDefBuffSlot.WARRIOR,
+        defBuffRight: pDefBuffSlot.SENTINEL,
+        healAmount: pHeal,
+      },
+      OPPONENT: {
+        active: Boolean(oMage && oMage.currentHp > 0 && !oMage.defeated),
+        mageId: oMage?.id,
+        mageName: oMage?.name,
+        atkBuffLeft: oAtkBuffSlot.WARRIOR,
+        atkBuffRight: oAtkBuffSlot.SENTINEL,
+        defBuffLeft: oDefBuffSlot.WARRIOR,
+        defBuffRight: oDefBuffSlot.SENTINEL,
+        healAmount: oHeal,
+      },
+    },
+  };
+
+  // Fix 15: Track both displayHp (clamped >= 0) and rawHp (can go negative for mutual-0 tiebreaks)
+  const rawHpBefore = {
+    player: Math.min(state.playerMaxHp, (state.playerRawHp ?? state.playerHp) + pHeal - pMythicRecoil),
+    opponent: Math.min(state.opponentMaxHp, (state.opponentRawHp ?? state.opponentHp) + oHeal - oMythicRecoil),
+  };
+  const remRawPlayerHp: Record<'PLAYER' | 'OPPONENT', number> = {
+    PLAYER: rawHpBefore.player,
+    OPPONENT: rawHpBefore.opponent,
+  };
+  const remPlayerHp: Record<'PLAYER' | 'OPPONENT', number> = {
+    PLAYER: Math.max(0, remRawPlayerHp.PLAYER),
+    OPPONENT: Math.max(0, remRawPlayerHp.OPPONENT),
+  };
   const remFrontHp: Record<'PLAYER' | 'OPPONENT', Record<FrontSlotKey, number>> = {
     PLAYER: {
-      WARRIOR: prePCard.WARRIOR?.currentHp ?? 0,
-      SENTINEL: prePCard.SENTINEL?.currentHp ?? 0,
+      WARRIOR: prePCard.WARRIOR && !prePCard.WARRIOR.defeated ? Math.max(0, prePCard.WARRIOR.currentHp) : 0,
+      SENTINEL: prePCard.SENTINEL && !prePCard.SENTINEL.defeated ? Math.max(0, prePCard.SENTINEL.currentHp) : 0,
     },
     OPPONENT: {
-      WARRIOR: preOCard.WARRIOR?.currentHp ?? 0,
-      SENTINEL: preOCard.SENTINEL?.currentHp ?? 0,
+      WARRIOR: preOCard.WARRIOR && !preOCard.WARRIOR.defeated ? Math.max(0, preOCard.WARRIOR.currentHp) : 0,
+      SENTINEL: preOCard.SENTINEL && !preOCard.SENTINEL.defeated ? Math.max(0, preOCard.SENTINEL.currentHp) : 0,
     },
   };
-  const remMageHp: Record<'PLAYER' | 'OPPONENT', number> = {
-    PLAYER: prePCard.MAGE?.currentHp ?? 0,
-    OPPONENT: preOCard.MAGE?.currentHp ?? 0,
-  };
   const mageHpStart: Record<'PLAYER' | 'OPPONENT', number> = {
-    PLAYER: remMageHp.PLAYER,
-    OPPONENT: remMageHp.OPPONENT,
+    PLAYER: prePCard.MAGE && !prePCard.MAGE.defeated ? Math.max(0, prePCard.MAGE.currentHp) : 0,
+    OPPONENT: preOCard.MAGE && !preOCard.MAGE.defeated ? Math.max(0, preOCard.MAGE.currentHp) : 0,
+  };
+  const remMageHp: Record<'PLAYER' | 'OPPONENT', number> = {
+    PLAYER: mageHpStart.PLAYER,
+    OPPONENT: mageHpStart.OPPONENT,
   };
 
-  // Step 1 Player HP heal applies before Step 2 overflow damage
-  const remPlayerHp: Record<'PLAYER' | 'OPPONENT', number> = {
-    PLAYER: Math.min(state.playerMaxHp, Math.max(0, state.playerHp + pHeal - pMythicRecoil)),
-    OPPONENT: Math.min(state.opponentMaxHp, Math.max(0, state.opponentHp + oHeal - oMythicRecoil)),
-  };
-
-  // 2) SIMULTANEOUS FRONT CLASHES FROM PRE-CLASH STATS
-  const attackOrder: FrontSlotKey[] =
-    cfg.twoVsOneAttackOrder === 'RIGHT_FIRST' ? FRONT_SLOTS_RIGHT_FIRST : FRONT_SLOTS_LEFT_FIRST;
+  // Fix 2: SIMULTANEOUS SNAPSHOT COMPUTATION + DETERMINISTIC APPLICATION ORDER (P1 Left, P1 Right, P2 Left, P2 Right)
+  const attackOrder: FrontSlotKey[] = FRONT_SLOTS_LEFT_FIRST;
   const pTargets = resolveFrontSlotTargets(prePCard, pPairing, state.playerFrontTargets);
   const oTargets = resolveFrontSlotTargets(preOCard, oPairing, state.opponentFrontTargets);
 
   const attacks: PalaceAttackBreakdown[] = [];
   const allBonusPlaques: TacticalBonusPlaque[] = [];
   const overflowChains: PalaceOverflowChain[] = [];
+  let anyElementEdgeApplied = false;
 
   const nextCarryOver: { player: PalaceCarryOverMods; opponent: PalaceCarryOverMods } = {
     player: {
@@ -2431,14 +2647,38 @@ export function resolveFormationClash(
   const elementsOn = cfg.elementsEnabled !== false;
   const totalBonusCap = Math.max(0, cfg.totalTacticalBonusCap ?? 3);
 
-  interface PendingAttackOverflow {
-    breakdown: PalaceAttackBreakdown;
+  interface ComputedAttackStep {
+    attSide: 'PLAYER' | 'OPPONENT';
     defSide: 'PLAYER' | 'OPPONENT';
-    overkill: number;
+    attCard: ArenaCard;
+    attSlot: FrontSlotKey;
+    targetSlot: FrontSlotKey;
+    defCard: ArenaCard | null;
+    defAliveAtStart: boolean;
+    defRole: PalaceRole | null;
+    attPre: ReturnType<typeof computePreSlotStats>;
+    defPre: ReturnType<typeof computePreSlotStats>;
+    attRole: PalaceRole;
+    targetWasEmpty: boolean;
+    effectiveFinalAtk: number;
+    finalDef: number;
+    effectiveDef: number;
+    pierceIgnoredDef: number;
+    baseDamage: number;
+    bonusPlaques: TacticalBonusPlaque[];
+    uncappedBonusDamage: number;
+    appliedBonusDamage: number;
+    antiStalemateChipApplied: boolean;
+    totalAttackDamage: number;
+    attEl?: CardElement;
+    defEl?: CardElement;
+    appliedElAdvantage: number;
+    duelistEdgeTriggered: boolean;
   }
-  const pendingOverflows: PendingAttackOverflow[] = [];
 
-  const executeSideFrontAttacks = (attSide: 'PLAYER' | 'OPPONENT') => {
+  // Phase 1: Compute ALL attack damage values strictly from CLASH_START_SNAPSHOT (Fix 1)
+  const computedSteps: ComputedAttackStep[] = [];
+  for (const attSide of ['PLAYER', 'OPPONENT'] as const) {
     const defSide: 'PLAYER' | 'OPPONENT' = attSide === 'PLAYER' ? 'OPPONENT' : 'PLAYER';
     const attForm = attSide === 'PLAYER' ? prePCard : preOCard;
     const defForm = defSide === 'PLAYER' ? prePCard : preOCard;
@@ -2464,7 +2704,7 @@ export function resolveFormationClash(
       const attPre = attStatsMap[attSlot];
       const defPre = defStatsMap[targetSlot];
 
-      const finalAtk = attPre.finalAtk;
+      const baseFinalAtk = attPre.finalAtk;
       const finalDef = defAliveAtStart ? defPre.finalDef : 0;
       const isPierce = Boolean((cardHasActiveEffect(attCard) && attCard.special === 'Pierce') || customPiercePct !== null);
       const keepRatio = customPiercePct !== null ? Math.max(0.25, 1 - customPiercePct / 100) : 0.4;
@@ -2473,25 +2713,51 @@ export function resolveFormationClash(
 
       const attEl = getCardElement(attCard);
       const defEl = defAliveAtStart && defCard ? getCardElement(defCard) : undefined;
-      const elAdvantage = elementsOn && attEl && defEl ? getElementAdvantageEdge(attEl, defEl) : 0;
+      const edgeConfigBonus = Math.max(0, cfg.elementEdgeBonus ?? cfg.elementEdgeValue ?? 1);
+      const elAdvantage = elementsOn && attEl && defEl ? getElementAdvantageEdge(attEl, defEl, edgeConfigBonus) : 0;
 
-      let baseDamage = defAliveAtStart ? Math.max(0, finalAtk - effectiveDef) : finalAtk;
-      let antiStalemateChipApplied = false;
-
-      // Collect deterministic tactical bonuses & enforce total cap
       const bonusPlaques: TacticalBonusPlaque[] = [];
       let bonusBudgetRemaining = totalBonusCap;
       let uncappedBonusDamage = 0;
       let appliedBonusDamage = 0;
+      let appliedEdgeToAtk = 0;
+
+      // Fix 16: Element Edge adds to FinalATK BEFORE max(0, FinalATK - EffectiveDEF), within totalBonusCap
+      if (cfg.elementEdgeEnabled !== false && elementsOn && elAdvantage > 0) {
+        const cap = Math.max(0, Math.min(cfg.elementEdgeCap ?? edgeConfigBonus, edgeConfigBonus));
+        if (cap > 0) {
+          uncappedBonusDamage += cap;
+          appliedEdgeToAtk = Math.min(cap, bonusBudgetRemaining);
+          bonusBudgetRemaining = Math.max(0, bonusBudgetRemaining - appliedEdgeToAtk);
+          appliedBonusDamage += appliedEdgeToAtk;
+          if (appliedEdgeToAtk > 0) anyElementEdgeApplied = true;
+          const plaque: TacticalBonusPlaque = {
+            code: 'ELEMENT_EDGE',
+            label: appliedEdgeToAtk < cap ? `ELEMENT EDGE +${cap} (cap +${appliedEdgeToAtk})` : `ELEMENT EDGE +${appliedEdgeToAtk}`,
+            delta: cap,
+            cappedDelta: appliedEdgeToAtk,
+            targetStat: 'ATK',
+            attackerSlot: attSlot,
+            defenderSlot: targetSlot,
+            side: attSide,
+          };
+          bonusPlaques.push(plaque);
+          allBonusPlaques.push(plaque);
+        }
+      }
+
+      const effectiveFinalAtk = baseFinalAtk + appliedEdgeToAtk;
+      let baseDamage = defAliveAtStart ? Math.max(0, effectiveFinalAtk - effectiveDef) : effectiveFinalAtk;
+      let antiStalemateChipApplied = false;
 
       const pushCappedBonus = (
         code: TacticalBonusCode,
         label: string,
         rawVal: number,
         capVal: number,
-      ) => {
+      ): number => {
         const clamped = Math.max(0, Math.min(capVal, rawVal));
-        if (clamped <= 0) return;
+        if (clamped <= 0) return 0;
         uncappedBonusDamage += clamped;
         const applied = Math.min(clamped, bonusBudgetRemaining);
         bonusBudgetRemaining = Math.max(0, bonusBudgetRemaining - applied);
@@ -2508,6 +2774,7 @@ export function resolveFormationClash(
         };
         bonusPlaques.push(plaque);
         allBonusPlaques.push(plaque);
+        return applied;
       };
 
       // Anti-Stalemate Chip 1: ATK-major vs DEF when ATK < DEF -> minimum chip 1 if ATK >= floor(DEF/2)
@@ -2515,8 +2782,8 @@ export function resolveFormationClash(
         cfg.antiStalemateChipEnabled !== false &&
         defAliveAtStart &&
         attRole === 'ATK_MAJOR' &&
-        finalAtk < effectiveDef &&
-        finalAtk >= Math.floor(effectiveDef / 2)
+        effectiveFinalAtk < effectiveDef &&
+        effectiveFinalAtk >= Math.floor(effectiveDef / 2)
       ) {
         const chipVal = Math.max(1, cfg.antiStalemateChipDamage ?? 1);
         if (baseDamage < chipVal) {
@@ -2537,23 +2804,24 @@ export function resolveFormationClash(
         }
       }
 
+      let extraDmgFromPlaques = 0;
       // 1) BREACH CRIT: ATK-major vs defender with DEF <= floor(FinalATK / 2)
       if (
         cfg.breachBonusEnabled !== false &&
         defAliveAtStart &&
         attRole === 'ATK_MAJOR' &&
-        effectiveDef <= Math.floor(finalAtk / 2)
+        effectiveDef <= Math.floor(effectiveFinalAtk / 2)
       ) {
         const val = cfg.breachBonusValue ?? 2;
         const cap = cfg.breachBonusCap ?? 2;
-        pushCappedBonus('BREACH', `BREACH +${Math.min(cap, val)}`, val, cap);
+        extraDmgFromPlaques += pushCappedBonus('BREACH', `BREACH +${Math.min(cap, val)}`, val, cap);
       }
 
       // 2) DIRECT BREACH: Attack into an empty opening
       if (cfg.directBreachEnabled !== false && targetWasEmpty) {
         const val = cfg.directBreachValue ?? 1;
         const cap = cfg.directBreachCap ?? 1;
-        pushCappedBonus('DIRECT_BREACH', 'DIRECT BREACH', val, cap);
+        extraDmgFromPlaques += pushCappedBonus('DIRECT_BREACH', 'DIRECT BREACH', val, cap);
       }
 
       // 3) DUELIST EDGE: ATK-major vs ATK-major dealing >0 damage
@@ -2568,112 +2836,33 @@ export function resolveFormationClash(
         duelistEdgeTriggered = true;
         const val = cfg.duelistEdgeValue ?? 1;
         const cap = cfg.duelistEdgeCap ?? 1;
-        pushCappedBonus('DUELIST_EDGE', `DUELIST EDGE +${Math.min(cap, val)}`, val, cap);
+        extraDmgFromPlaques += pushCappedBonus('DUELIST_EDGE', `DUELIST EDGE +${Math.min(cap, val)}`, val, cap);
       }
 
       // 4) FLANK CRIT: Both front cards attack SAME enemy opening (second hit)
       if (cfg.flankBonusEnabled !== false && isFlankHit) {
         const val = cfg.flankBonusValue ?? 1;
         const cap = cfg.flankBonusCap ?? 1;
-        pushCappedBonus('FLANK', `FLANK +${Math.min(cap, val)}`, val, cap);
+        extraDmgFromPlaques += pushCappedBonus('FLANK', `FLANK +${Math.min(cap, val)}`, val, cap);
       }
 
-      // 5) ELEMENT EDGE: Advantage-only (+1 capped)
-      if (cfg.elementEdgeEnabled !== false && elementsOn && elAdvantage > 0) {
-        const val = cfg.elementEdgeValue ?? 1;
-        const cap = cfg.elementEdgeCap ?? 1;
-        pushCappedBonus('ELEMENT_EDGE', `ELEMENT EDGE +${Math.min(cap, val)}`, val, cap);
-      }
+      // Element Edge already folded into effectiveFinalAtk -> baseDamage (no double count)
+      const totalAttackDamage = baseDamage + extraDmgFromPlaques;
 
-      const totalAttackDamage = baseDamage + appliedBonusDamage;
-
-      // Apply front opening damage & calculate overkill before clamp
-      const defHpBefore = remFrontHp[defSide][targetSlot];
-      let defHpAfter = defHpBefore;
-      let overkill = 0;
-
-      if (defHpBefore > 0) {
-        overkill = Math.max(0, totalAttackDamage - defHpBefore);
-        defHpAfter = Math.max(0, defHpBefore - totalAttackDamage);
-        remFrontHp[defSide][targetSlot] = defHpAfter;
-      } else {
-        overkill = totalAttackDamage;
-      }
-
-      const defenderDestroyed = Boolean(defAliveAtStart && defHpAfter <= 0);
-
-      // GUARD HOLD & DEF DECAY checks on surviving/blocking DEF-major defenders
-      let guardHoldTriggered = false;
-      let defDecayApplied = false;
-      const defCarryTarget = defSide === 'PLAYER' ? nextCarryOver.player : nextCarryOver.opponent;
-      if (defHpAfter <= 0) {
-        delete defCarryTarget.defBuffs[targetSlot];
-        delete defCarryTarget.defDecay[targetSlot];
-      } else if (defAliveAtStart && defCard && defHpBefore > 0 && defRole === 'DEF_MAJOR') {
-        if (totalAttackDamage === 0 && cfg.guardHoldEnabled !== false) {
-          guardHoldTriggered = true;
-          const holdBonus = Math.min(cfg.guardHoldCap ?? 1, cfg.guardHoldDefBonus ?? 1);
-          if (holdBonus > 0 && defHpAfter > 0) {
-            defCarryTarget.defBuffs[targetSlot] = Math.min(
-              cfg.guardHoldCap ?? 1,
-              (defCarryTarget.defBuffs[targetSlot] ?? 0) + holdBonus,
-            );
-          }
-          const ghPlaque: TacticalBonusPlaque = {
-            code: 'GUARD_HOLD',
-            label: 'GUARD HOLD',
-            delta: holdBonus,
-            cappedDelta: holdBonus,
-            targetStat: 'DEF',
-            attackerSlot: attSlot,
-            defenderSlot: targetSlot,
-            side: defSide,
-          };
-          bonusPlaques.push(ghPlaque);
-          allBonusPlaques.push(ghPlaque);
-        }
-        if (cfg.antiStalemateDefDecayEnabled !== false && defHpAfter > 0 && finalDef > 0) {
-          defDecayApplied = true;
-          const decayAmt = Math.max(0, cfg.antiStalemateDefDecayValue ?? 1);
-          if (decayAmt > 0) {
-            defCarryTarget.defDecay[targetSlot] = (defCarryTarget.defDecay[targetSlot] ?? 0) + decayAmt;
-            const decPlaque: TacticalBonusPlaque = {
-              code: 'DEF_DECAY',
-              label: `DEF −${decayAmt}`,
-              delta: -decayAmt,
-              cappedDelta: -decayAmt,
-              targetStat: 'DEF',
-              attackerSlot: attSlot,
-              defenderSlot: targetSlot,
-              side: defSide,
-            };
-            bonusPlaques.push(decPlaque);
-            allBonusPlaques.push(decPlaque);
-          }
-        }
-      }
-
-      const bonusStr = bonusPlaques.map((b) => b.label).join(' · ');
-      const formulaLine = targetWasEmpty
-        ? `${getPalaceSlotLabel(attSlot)} (${attCard.name}): ${finalAtk} ATK vs EMPTY ${getPalaceSlotLabel(targetSlot)}${bonusStr ? ` · ${bonusStr}` : ''} → ${totalAttackDamage} DMG overflow`
-        : `${getPalaceSlotLabel(attSlot)} (${attCard.name}): ${finalAtk} ATK vs ${defCard!.name} ${effectiveDef} DEF${bonusStr ? ` · ${bonusStr}` : ''} → ${totalAttackDamage} DMG${overkill > 0 ? ` (${overkill} overflow)` : ''}`;
-
-      const breakdown: PalaceAttackBreakdown = {
-        attackerSide: attSide,
-        attackerSlot: attSlot,
-        attackerPalaceSlot: roleSlotToPalaceSlot(attSlot),
-        attackerName: attCard.name,
-        attackerRole: attRole,
+      computedSteps.push({
+        attSide,
+        defSide,
+        attCard,
+        attSlot,
         targetSlot,
-        targetPalaceSlot: roleSlotToPalaceSlot(targetSlot),
+        defCard,
+        defAliveAtStart,
+        defRole,
+        attPre,
+        defPre,
+        attRole,
         targetWasEmpty,
-        defenderName: defCard?.name ?? 'Open Opening',
-        defenderRole: defRole,
-        baseAtk: attCard.atk,
-        atkModifiers: attPre.atkMods,
-        finalAtk,
-        baseDef: defCard?.def ?? 0,
-        defModifiers: defPre.defMods,
+        effectiveFinalAtk,
         finalDef,
         effectiveDef,
         pierceIgnoredDef,
@@ -2681,81 +2870,230 @@ export function resolveFormationClash(
         bonusPlaques,
         uncappedBonusDamage,
         appliedBonusDamage,
-        totalBonusCap,
         antiStalemateChipApplied,
         totalAttackDamage,
-        defenderHpBefore: defHpBefore,
-        defenderHpAfter: defHpAfter,
-        defenderDestroyed,
-        overkillDamage: overkill,
-        overflowToMage: 0,
-        overflowToPlayerHp: 0,
-        mageHpBefore: mageHpStart[defSide],
-        mageHpAfter: mageHpStart[defSide],
-        mageDestroyed: false,
-        guardHoldTriggered,
+        attEl,
+        defEl,
+        appliedElAdvantage: appliedEdgeToAtk,
         duelistEdgeTriggered,
-        defDecayApplied,
-        attackerElement: attEl,
-        defenderElement: defEl,
-        elementAtkEdge: elAdvantage,
-        formulaLine,
-      };
-      attacks.push(breakdown);
-      pendingOverflows.push({ breakdown, defSide, overkill });
+      });
     }
-  };
+  }
 
-  executeSideFrontAttacks('PLAYER');
-  executeSideFrontAttacks('OPPONENT');
-
-  // Apply accumulated overkills sequentially to Mage HP -> Player HP!
+  // Phase 2: Apply all computed attacks in strict order: P1 Left, P1 Right, P2 Left, P2 Right (Fix 2)
   let totalCoreDamageToOpponent = pDirectPlayerDmgToOpp + oMythicRecoil;
   let totalCoreDamageToPlayer = oDirectPlayerDmgToPlayer + pMythicRecoil;
 
-  for (const item of pendingOverflows) {
-    const { breakdown, defSide, overkill } = item;
+  const fatalFrontKiller: Record<'PLAYER' | 'OPPONENT', Partial<Record<FrontSlotKey, { breakdown: PalaceAttackBreakdown; cause: DestroyedCause }>>> = {
+    PLAYER: {},
+    OPPONENT: {},
+  };
+  const fatalMageKiller: Record<'PLAYER' | 'OPPONENT', { breakdown: PalaceAttackBreakdown; cause: DestroyedCause } | undefined> = {
+    PLAYER: undefined,
+    OPPONENT: undefined,
+  };
+
+  for (const step of computedSteps) {
+    const {
+      attSide,
+      defSide,
+      attCard,
+      attSlot,
+      targetSlot,
+      defCard,
+      defAliveAtStart,
+      defRole,
+      attPre,
+      defPre,
+      attRole,
+      targetWasEmpty,
+      effectiveFinalAtk,
+      finalDef,
+      effectiveDef,
+      pierceIgnoredDef,
+      baseDamage,
+      bonusPlaques,
+      uncappedBonusDamage,
+      appliedBonusDamage,
+      antiStalemateChipApplied,
+      totalAttackDamage,
+      attEl,
+      defEl,
+      appliedElAdvantage,
+      duelistEdgeTriggered,
+    } = step;
+
+    const defHpBefore = remFrontHp[defSide][targetSlot];
+    let defHpAfter = defHpBefore;
+    let overkill = 0;
+
+    if (defHpBefore > 0) {
+      overkill = Math.max(0, totalAttackDamage - defHpBefore);
+      defHpAfter = Math.max(0, defHpBefore - totalAttackDamage);
+      remFrontHp[defSide][targetSlot] = defHpAfter;
+    } else {
+      // Fix 2: Defender opening empty or already dead (HP <= 0) -> entire incoming flows to Mage then Player HP
+      overkill = totalAttackDamage;
+    }
+
+    const defenderDestroyed = Boolean(defAliveAtStart && defHpBefore > 0 && defHpAfter <= 0);
+
+    // GUARD HOLD & DEF DECAY checks on surviving/blocking DEF-major defenders
+    let guardHoldTriggered = false;
+    let defDecayApplied = false;
+    const defCarryTarget = defSide === 'PLAYER' ? nextCarryOver.player : nextCarryOver.opponent;
+    if (defHpAfter <= 0) {
+      delete defCarryTarget.defBuffs[targetSlot];
+      delete defCarryTarget.defDecay[targetSlot];
+    } else if (defAliveAtStart && defCard && defHpBefore > 0 && defRole === 'DEF_MAJOR') {
+      if (totalAttackDamage === 0 && cfg.guardHoldEnabled !== false) {
+        guardHoldTriggered = true;
+        const holdBonus = Math.min(cfg.guardHoldCap ?? 1, cfg.guardHoldDefBonus ?? 1);
+        if (holdBonus > 0 && defHpAfter > 0) {
+          defCarryTarget.defBuffs[targetSlot] = Math.min(
+            cfg.guardHoldCap ?? 1,
+            (defCarryTarget.defBuffs[targetSlot] ?? 0) + holdBonus,
+          );
+        }
+        const ghPlaque: TacticalBonusPlaque = {
+          code: 'GUARD_HOLD',
+          label: 'GUARD HOLD',
+          delta: holdBonus,
+          cappedDelta: holdBonus,
+          targetStat: 'DEF',
+          attackerSlot: attSlot,
+          defenderSlot: targetSlot,
+          side: defSide,
+        };
+        bonusPlaques.push(ghPlaque);
+        allBonusPlaques.push(ghPlaque);
+      }
+      if (cfg.antiStalemateDefDecayEnabled !== false && defHpAfter > 0 && finalDef > 0) {
+        defDecayApplied = true;
+        const decayAmt = Math.max(0, cfg.antiStalemateDefDecayValue ?? 1);
+        if (decayAmt > 0) {
+          defCarryTarget.defDecay[targetSlot] = (defCarryTarget.defDecay[targetSlot] ?? 0) + decayAmt;
+          const decPlaque: TacticalBonusPlaque = {
+            code: 'DEF_DECAY',
+            label: `DEF −${decayAmt}`,
+            delta: -decayAmt,
+            cappedDelta: -decayAmt,
+            targetStat: 'DEF',
+            attackerSlot: attSlot,
+            defenderSlot: targetSlot,
+            side: defSide,
+          };
+          bonusPlaques.push(decPlaque);
+          allBonusPlaques.push(decPlaque);
+        }
+      }
+    }
+
+    // Overflow routing immediately per attack (Mage HP first clamped at 0, then Player HP)
     const mageBefore = remMageHp[defSide];
-    breakdown.mageHpBefore = mageBefore;
+    let toMage = 0;
+    let toPlayerHp = 0;
     if (overkill > 0) {
       let remaining = overkill;
-      let toMage = 0;
       if (mageBefore > 0 && cfg.emptyOpeningOverflow !== false) {
         toMage = Math.min(mageBefore, remaining);
         remMageHp[defSide] = Math.max(0, mageBefore - toMage);
         remaining -= toMage;
       }
-      const toPlayerHp = remaining;
+      toPlayerHp = remaining;
       if (toPlayerHp > 0) {
-        remPlayerHp[defSide] = Math.max(0, remPlayerHp[defSide] - toPlayerHp);
+        remRawPlayerHp[defSide] -= toPlayerHp;
+        remPlayerHp[defSide] = Math.max(0, remRawPlayerHp[defSide]);
         if (defSide === 'OPPONENT') totalCoreDamageToOpponent += toPlayerHp;
         else totalCoreDamageToPlayer += toPlayerHp;
       }
-      breakdown.overflowToMage = toMage;
-      breakdown.overflowToPlayerHp = toPlayerHp;
-      breakdown.mageHpAfter = remMageHp[defSide];
-      breakdown.mageDestroyed = Boolean((defSide === 'PLAYER' ? prePCard.MAGE : preOCard.MAGE) && mageBefore > 0 && remMageHp[defSide] <= 0);
+    }
+    const mageAfter = remMageHp[defSide];
+    const mageDestroyedThisHit = Boolean((defSide === 'PLAYER' ? prePCard.MAGE : preOCard.MAGE) && mageBefore > 0 && mageAfter <= 0);
+
+    const bonusStr = bonusPlaques.map((b) => b.label).join(' · ');
+    const formulaLine = targetWasEmpty
+      ? `${getPalaceSlotLabel(attSlot)} (${attCard.name}): ${effectiveFinalAtk} ATK vs EMPTY ${getPalaceSlotLabel(targetSlot)}${bonusStr ? ` · ${bonusStr}` : ''} → ${totalAttackDamage} DMG overflow`
+      : `${getPalaceSlotLabel(attSlot)} (${attCard.name}): ${effectiveFinalAtk} ATK vs ${defCard!.name} ${effectiveDef} DEF${bonusStr ? ` · ${bonusStr}` : ''} → ${totalAttackDamage} DMG${overkill > 0 ? ` (${overkill} overflow)` : ''}`;
+
+    const atkModsWithEdge: ClashStatModifier[] = [
+      ...attPre.atkMods,
+      ...(appliedElAdvantage > 0 ? [{ label: 'Element Edge', delta: appliedElAdvantage }] : []),
+    ];
+
+    const breakdown: PalaceAttackBreakdown = {
+      attackerSide: attSide,
+      attackerSlot: attSlot,
+      attackerPalaceSlot: roleSlotToPalaceSlot(attSlot),
+      attackerName: attCard.name,
+      attackerRole: attRole,
+      targetSlot,
+      targetPalaceSlot: roleSlotToPalaceSlot(targetSlot),
+      targetWasEmpty,
+      defenderName: defCard?.name ?? 'Open Opening',
+      defenderRole: defRole,
+      baseAtk: attCard.atk,
+      atkModifiers: atkModsWithEdge,
+      finalAtk: effectiveFinalAtk,
+      baseDef: defCard?.def ?? 0,
+      defModifiers: defPre.defMods,
+      finalDef,
+      effectiveDef,
+      pierceIgnoredDef,
+      baseDamage,
+      bonusPlaques,
+      uncappedBonusDamage,
+      appliedBonusDamage,
+      totalBonusCap,
+      antiStalemateChipApplied,
+      totalAttackDamage,
+      defenderHpBefore: defHpBefore,
+      defenderHpAfter: defHpAfter,
+      defenderDestroyed,
+      overkillDamage: overkill,
+      overflowToMage: toMage,
+      overflowToPlayerHp: toPlayerHp,
+      mageHpBefore: mageBefore,
+      mageHpAfter: mageAfter,
+      mageDestroyed: mageDestroyedThisHit,
+      guardHoldTriggered,
+      duelistEdgeTriggered,
+      defDecayApplied,
+      attackerElement: attEl,
+      defenderElement: defEl,
+      elementAtkEdge: appliedElAdvantage,
+      formulaLine,
+    };
+    attacks.push(breakdown);
+
+    if (defenderDestroyed && !fatalFrontKiller[defSide][targetSlot]) {
+      fatalFrontKiller[defSide][targetSlot] = { breakdown, cause: 'COMBAT' };
+    }
+    if (mageDestroyedThisHit && !fatalMageKiller[defSide]) {
+      fatalMageKiller[defSide] = { breakdown, cause: 'OVERFLOW_MAGE' };
+    }
+
+    if (overkill > 0) {
       overflowChains.push({
-        attackerSide: breakdown.attackerSide,
-        targetSlot: breakdown.targetSlot,
-        targetPalaceSlot: breakdown.targetPalaceSlot,
+        attackerSide: attSide,
+        targetSlot,
+        targetPalaceSlot: roleSlotToPalaceSlot(targetSlot),
         totalOverflow: overkill,
         toMage,
         toPlayerHp,
-        mageDestroyed: breakdown.mageDestroyed,
+        mageDestroyed: mageDestroyedThisHit,
       });
-    } else {
-      breakdown.mageHpAfter = mageBefore;
-      breakdown.mageDestroyed = Boolean((defSide === 'PLAYER' ? prePCard.MAGE : preOCard.MAGE) && mageBefore <= 0);
     }
   }
 
-  // Apply direct Player HP damage / On-Death effects to Player HP
+  // Apply direct Player HP damage / On-Death effects to Player HP (updating rawHp and displayHp)
   if (pDirectPlayerDmgToOpp > 0) {
-    remPlayerHp.OPPONENT = Math.max(0, remPlayerHp.OPPONENT - pDirectPlayerDmgToOpp);
+    remRawPlayerHp.OPPONENT -= pDirectPlayerDmgToOpp;
+    remPlayerHp.OPPONENT = Math.max(0, remRawPlayerHp.OPPONENT);
   }
   if (oDirectPlayerDmgToPlayer > 0) {
-    remPlayerHp.PLAYER = Math.max(0, remPlayerHp.PLAYER - oDirectPlayerDmgToPlayer);
+    remRawPlayerHp.PLAYER -= oDirectPlayerDmgToPlayer;
+    remPlayerHp.PLAYER = Math.max(0, remRawPlayerHp.PLAYER);
   }
 
   for (const d of playerOnDeathEffects) {
@@ -2768,11 +3106,13 @@ export function resolveFormationClash(
     if (fell) {
       if (d.shard > 0) {
         totalCoreDamageToOpponent += d.shard;
-        remPlayerHp.OPPONENT = Math.max(0, remPlayerHp.OPPONENT - d.shard);
+        remRawPlayerHp.OPPONENT -= d.shard;
+        remPlayerHp.OPPONENT = Math.max(0, remRawPlayerHp.OPPONENT);
       }
       if (d.coreHeal > 0) {
         pHeal += d.coreHeal;
-        remPlayerHp.PLAYER = Math.min(state.playerMaxHp, remPlayerHp.PLAYER + d.coreHeal);
+        remRawPlayerHp.PLAYER = Math.min(state.playerMaxHp, remRawPlayerHp.PLAYER + d.coreHeal);
+        remPlayerHp.PLAYER = Math.max(0, remRawPlayerHp.PLAYER);
       }
       if (d.shard > 0 || d.coreHeal > 0) {
         triggeredEffects.push({
@@ -2794,11 +3134,13 @@ export function resolveFormationClash(
     if (fell) {
       if (d.shard > 0) {
         totalCoreDamageToPlayer += d.shard;
-        remPlayerHp.PLAYER = Math.max(0, remPlayerHp.PLAYER - d.shard);
+        remRawPlayerHp.PLAYER -= d.shard;
+        remPlayerHp.PLAYER = Math.max(0, remRawPlayerHp.PLAYER);
       }
       if (d.coreHeal > 0) {
         oHeal += d.coreHeal;
-        remPlayerHp.OPPONENT = Math.min(state.opponentMaxHp, remPlayerHp.OPPONENT + d.coreHeal);
+        remRawPlayerHp.OPPONENT = Math.min(state.opponentMaxHp, remRawPlayerHp.OPPONENT + d.coreHeal);
+        remPlayerHp.OPPONENT = Math.max(0, remRawPlayerHp.OPPONENT);
       }
       if (d.shard > 0 || d.coreHeal > 0) {
         triggeredEffects.push({
@@ -2871,6 +3213,36 @@ export function resolveFormationClash(
     (r) => updatedOpponentCards[r]!.id,
   );
 
+  const destroyed: DestroyedCardRecord[] = [];
+  const buildDestroyedEntry = (
+    c: ArenaCard,
+    ownerId: 'PLAYER' | 'OPPONENT',
+    role: RoleSlot,
+    killer: { breakdown: PalaceAttackBreakdown; cause: DestroyedCause } | undefined,
+  ): DestroyedCardRecord => {
+    const bk = killer?.breakdown;
+    return {
+      cardId: c.id,
+      templateId: c.sourceCardId ?? c.id,
+      ...(typeof c.serialNumber === 'number' ? { serialNumber: c.serialNumber, serial: `ASC-${c.serialNumber}` } : {}),
+      ownerId,
+      slotAtDeath: role,
+      killedBy: {
+        attackerInstanceId: bk ? (bk.attackerSide === 'PLAYER' ? prePCard[bk.attackerSlot]?.id ?? null : preOCard[bk.attackerSlot]?.id ?? null) : null,
+        attackerCardId: bk ? (bk.attackerSide === 'PLAYER' ? prePCard[bk.attackerSlot]?.sourceCardId ?? prePCard[bk.attackerSlot]?.id ?? null : preOCard[bk.attackerSlot]?.sourceCardId ?? preOCard[bk.attackerSlot]?.id ?? null) : null,
+        attackerSide: bk?.attackerSide ?? null,
+        attackerSlot: bk?.attackerSlot ?? null,
+        targetOpening: role,
+        incoming: bk ? (role === 'MAGE' ? bk.overflowToMage : bk.totalAttackDamage) : 0,
+        tacticalPlaques: bk ? bk.bonusPlaques.map((p) => p.label) : [],
+        overkill: bk ? bk.overkillDamage : 0,
+      },
+      turn: state.turn,
+      round: state.turn,
+      cause: killer?.cause ?? (role === 'MAGE' ? 'OVERFLOW_MAGE' : 'COMBAT'),
+    };
+  };
+
   const newPlayerGraveEntries: GraveyardEntry[] = [];
   for (const role of ROLE_SLOTS) {
     const c = updatedPlayerCards[role];
@@ -2878,10 +3250,15 @@ export function resolveFormationClash(
     const hitNames = attacks
       .filter((a) => a.attackerSide === 'OPPONENT' && (role === 'MAGE' ? a.overflowToMage > 0 : a.targetSlot === role))
       .map((a) => `${a.attackerName} (${role === 'MAGE' ? a.overflowToMage : a.totalAttackDamage} DMG)`);
+    const killer = role === 'MAGE' ? fatalMageKiller.PLAYER : fatalFrontKiller.PLAYER[role];
+    const dRec = buildDestroyedEntry(c, 'PLAYER', role, killer);
+    destroyed.push(dRec);
     newPlayerGraveEntries.push({
       card: c,
       role,
       turnLost: state.turn,
+      cause: dRec.cause,
+      killedBy: dRec.killedBy,
       causeOfDeath:
         role === 'MAGE'
           ? `Overflow breached Mage chamber${hitNames.length ? `: ${hitNames.join(' + ')}` : ''}`
@@ -2896,10 +3273,15 @@ export function resolveFormationClash(
     const hitNames = attacks
       .filter((a) => a.attackerSide === 'PLAYER' && (role === 'MAGE' ? a.overflowToMage > 0 : a.targetSlot === role))
       .map((a) => `${a.attackerName} (${role === 'MAGE' ? a.overflowToMage : a.totalAttackDamage} DMG)`);
+    const killer = role === 'MAGE' ? fatalMageKiller.OPPONENT : fatalFrontKiller.OPPONENT[role];
+    const dRec = buildDestroyedEntry(c, 'OPPONENT', role, killer);
+    destroyed.push(dRec);
     newOppGraveEntries.push({
       card: c,
       role,
       turnLost: state.turn,
+      cause: dRec.cause,
+      killedBy: dRec.killedBy,
       causeOfDeath:
         role === 'MAGE'
           ? `Overflow breached Mage chamber${hitNames.length ? `: ${hitNames.join(' + ')}` : ''}`
@@ -3141,6 +3523,13 @@ export function resolveFormationClash(
     playerMageHpAfter: remMageHp.PLAYER,
     opponentMageHpBefore: mageHpStart.OPPONENT,
     opponentMageHpAfter: remMageHp.OPPONENT,
+    clashStartAt: opts?.clashStartAt ?? Date.now(),
+    rawHpBefore: { player: state.playerRawHp ?? state.playerHp, opponent: state.opponentRawHp ?? state.opponentHp },
+    rawHpAfter: { player: remRawPlayerHp.PLAYER, opponent: remRawPlayerHp.OPPONENT },
+    displayHp: { player: remPlayerHp.PLAYER, opponent: remPlayerHp.OPPONENT },
+    snapshotUsed,
+    destroyed,
+    elementEdgeApplied: anyElementEdgeApplied,
     nextCarryOver,
   };
 
@@ -3149,8 +3538,10 @@ export function resolveFormationClash(
     phase: 'CLASH_RESOLVE',
     playerShadowPerfectFitUsed: nextPShadowFitUsed,
     opponentShadowPerfectFitUsed: nextOShadowFitUsed,
-    playerHp: nextPlayerHp,
-    opponentHp: nextOpponentHp,
+    playerHp: remPlayerHp.PLAYER,
+    opponentHp: remPlayerHp.OPPONENT,
+    playerRawHp: remRawPlayerHp.PLAYER,
+    opponentRawHp: remRawPlayerHp.OPPONENT,
     playerShield: pShieldGrant,
     opponentShield: oShieldGrant,
     playerSlots: nextPlayerSlots,
@@ -3188,9 +3579,17 @@ export function advanceAfterClash(
     ...(state.balanceConfigSnapshot ?? {}),
   };
 
-  const koReached = state.playerHp <= 0 || state.opponentHp <= 0;
+  // Fix 15: Display HP clamped >= 0; rawHp tracked for mutual-0 tiebreaks
+  const playerRawHp = state.playerRawHp ?? state.playerHp;
+  const opponentRawHp = state.opponentRawHp ?? state.opponentHp;
+  const playerDisplayHp = Math.max(0, state.playerHp);
+  const opponentDisplayHp = Math.max(0, state.opponentHp);
+
+  const koReached = playerDisplayHp <= 0 || opponentDisplayHp <= 0;
   const unlimited = cfg.unlimitedRounds !== false && state.unlimitedTurns !== false;
   const maxTurnsReached = !unlimited && state.turn >= state.maxTurns;
+  const hardCapLimit = Math.max(5, Math.min(100, cfg.hardRoundCap ?? 25));
+  const hardRoundCapTriggered = cfg.hardRoundCapEnabled !== false && state.turn >= hardCapLimit;
 
   const playerAliveInSlots = ROLE_SLOTS.filter((r) => {
     const c = state.playerSlots[r];
@@ -3227,47 +3626,108 @@ export function advanceAfterClash(
     return true;
   });
 
+  // Fix 5 & 13: Stalemate Guard — 2 consecutive full rounds where both sides have 0 living front cards AND 0 front-capable cards in hand/reserve/pool
+  const hasLivingFront = (slots: FormationSlots) =>
+    (['WARRIOR', 'SENTINEL'] as const).some((r) => {
+      const c = slots[r];
+      return c !== null && !c.defeated && c.currentHp > 0;
+    });
+  const pHasFrontCapableInHand = [...cleanPlayerHand, ...cleanPlayerReserve].some(
+    (c) => !c.defeated && c.currentHp > 0 && !isSupportCard(c),
+  );
+  const oHasFrontCapableInPool = cleanOpponentPool.some(
+    (c) => !c.defeated && c.currentHp > 0 && !isSupportCard(c),
+  );
+  const bothStalematedThisRound =
+    !hasLivingFront(state.playerSlots) &&
+    !hasLivingFront(state.opponentSlots) &&
+    !pHasFrontCapableInHand &&
+    !oHasFrontCapableInPool;
+  const nextStalemateRounds = bothStalematedThisRound ? (state.consecutiveStalemateRounds ?? 0) + 1 : 0;
+  const stalemateRequired = Math.max(1, cfg.stalemateConsecutiveRounds ?? 2);
+  const stalemateTriggered =
+    cfg.stalemateGuardEnabled !== false && nextStalemateRounds >= stalemateRequired;
+
   const totalAvailableToTeam = cleanPlayerHand.length + cleanPlayerReserve.length;
   const playerExhausted = playerAliveInSlots === 0 && totalAvailableToTeam === 0;
   const opponentExhausted = oppAliveInSlots === 0 && cleanOpponentPool.length === 0;
 
-  // Section 5 Final Match-End Rule: ONLY HP <= 0 or Exhaustion (no hand/reserve & no living slots) after clash
-  if (koReached || maxTurnsReached || playerExhausted || opponentExhausted) {
-    const bothKo = state.playerHp <= 0 && state.opponentHp <= 0;
+  if (koReached || stalemateTriggered || hardRoundCapTriggered || maxTurnsReached || playerExhausted || opponentExhausted) {
+    const bothKo = playerDisplayHp <= 0 && opponentDisplayHp <= 0;
     const bothExhausted = playerExhausted && opponentExhausted;
 
     let isDraw = false;
     let playerWon = false;
-    if (bothKo || bothExhausted) {
-      if (state.playerHp === state.opponentHp) isDraw = true;
-      else playerWon = state.playerHp > state.opponentHp;
-    } else if (state.opponentHp <= 0) {
+    let endReason: MatchEndReason = 'HP_ZERO';
+    let decidedByRawHp = false;
+
+    if (bothKo) {
+      if (cfg.compareRawHpOnMutualZero !== false && playerRawHp !== opponentRawHp) {
+        decidedByRawHp = true;
+        playerWon = playerRawHp > opponentRawHp;
+        endReason = 'HP_ZERO';
+      } else {
+        isDraw = true;
+        endReason = 'DRAW';
+      }
+    } else if (bothExhausted) {
+      if (playerDisplayHp === opponentDisplayHp) {
+        isDraw = true;
+        endReason = 'DRAW';
+      } else {
+        playerWon = playerDisplayHp > opponentDisplayHp;
+        endReason = 'EXHAUSTION';
+      }
+    } else if (opponentDisplayHp <= 0) {
       playerWon = true;
-    } else if (state.playerHp <= 0) {
+      endReason = 'HP_ZERO';
+    } else if (playerDisplayHp <= 0) {
       playerWon = false;
+      endReason = 'HP_ZERO';
     } else if (opponentExhausted) {
       playerWon = true;
+      endReason = 'EXHAUSTION';
     } else if (playerExhausted) {
       playerWon = false;
-    } else if (maxTurnsReached) {
-      if (state.playerHp === state.opponentHp) isDraw = true;
-      else playerWon = state.playerHp > state.opponentHp;
+      endReason = 'EXHAUSTION';
+    } else if (stalemateTriggered) {
+      endReason = 'STALEMATE';
+      if (playerDisplayHp === opponentDisplayHp) isDraw = true;
+      else playerWon = playerDisplayHp > opponentDisplayHp;
+    } else if (hardRoundCapTriggered || maxTurnsReached) {
+      endReason = 'ROUND_CAP';
+      if (playerDisplayHp === opponentDisplayHp) isDraw = true;
+      else playerWon = playerDisplayHp > opponentDisplayHp;
     }
 
-    const defeatReason = bothExhausted
-      ? 'Mutual Vessel Exhaustion'
-      : playerExhausted
-        ? 'Vessel Exhausted — no cards left in hand or slots'
-        : opponentExhausted
-          ? 'Opponent Exhausted — no cards left in hand or slots'
-          : bothKo
-            ? 'Simultaneous KO'
-            : undefined;
+    const defeatReason =
+      endReason === 'STALEMATE'
+        ? isDraw
+          ? 'Stalemate Draw (No Front Cards)'
+          : playerWon
+            ? 'Stalemate Victory (Higher HP)'
+            : 'Stalemate Defeat (Lower HP)'
+        : endReason === 'ROUND_CAP'
+          ? isDraw
+            ? `Round Cap Draw (Round ${state.turn})`
+            : playerWon
+              ? `Round Cap Victory (Higher HP @ R${state.turn})`
+              : `Round Cap Defeat (Lower HP @ R${state.turn})`
+          : bothExhausted
+            ? 'Mutual Vessel Exhaustion'
+            : playerExhausted
+              ? 'Vessel Exhausted — no cards left in hand or slots'
+              : opponentExhausted
+                ? 'Opponent Exhausted — no cards left in hand or slots'
+                : bothKo
+                  ? decidedByRawHp
+                    ? 'Overkill Tiebreak'
+                    : 'Simultaneous KO'
+                  : undefined;
 
-    // Section 5 Draw handling: 0 RP default (admin configurable), 0 Cores on draw
     const coresReward = state.isPractice ? 0 : (isDraw ? 0 : playerWon ? 60 : 12);
     const mvpBonusCores = 0;
-    const rpCalc = calculateRpChange({
+    let rpCalc = calculateRpChange({
       won: playerWon,
       isDraw,
       playerRank: state.playerRank,
@@ -3275,7 +3735,34 @@ export function advanceAfterClash(
       winStreak: state.playerWinStreak,
       drawRpDelta: cfg.drawRpDelta ?? 0,
     });
+    if (!isDraw && (endReason === 'STALEMATE' || endReason === 'ROUND_CAP')) {
+      const capWinRp =
+        endReason === 'STALEMATE'
+          ? Math.max(0, cfg.stalemateRpRewardWin ?? 10)
+          : Math.max(0, cfg.roundCapRpRewardWin ?? 10);
+      rpCalc = {
+        ...rpCalc,
+        rpDelta: playerWon ? capWinRp : -Math.max(0, Math.round(capWinRp * 0.6)),
+      };
+    }
     const rpReward = state.isPractice ? 0 : rpCalc.rpDelta;
+
+    const matchEnd: MatchEndEvaluation = {
+      reason: endReason,
+      winnerId: isDraw ? null : playerWon ? 'PLAYER' : 'OPPONENT',
+      isDraw,
+      ...(bothKo
+        ? {
+            rawHpComparison: {
+              playerRawHp,
+              opponentRawHp,
+              playerDisplayHp,
+              opponentDisplayHp,
+              decidedByRawHp,
+            },
+          }
+        : {}),
+    };
 
     const echoEquipped =
       opts?.sovereignsEchoEquipped ?? (opts?.shadowMonarchLevel ?? 0) > 0;
@@ -3371,7 +3858,10 @@ export function advanceAfterClash(
       ...state,
       phase: 'DUEL_END',
       winner: isDraw ? 'DRAW' : playerWon ? 'PLAYER' : 'OPPONENT',
+      matchEndReason: endReason,
+      matchEnd,
       defeatReason,
+      consecutiveStalemateRounds: nextStalemateRounds,
       playerHand: cleanPlayerHand,
       playerReserve: cleanPlayerReserve,
       opponentPool: cleanOpponentPool,
@@ -3390,7 +3880,7 @@ export function advanceAfterClash(
       damagedCards,
       combatLog: [
         isDraw
-          ? `DRAW · ${bothExhausted ? 'Mutual Vessel Exhaustion' : `Balanced stalemate vs ${state.opponentName}`}. ${rpReward >= 0 ? `+${rpReward}` : rpReward} RP`
+          ? `DRAW · ${defeatReason ?? `Balanced stalemate vs ${state.opponentName}`}. ${rpReward >= 0 ? `+${rpReward}` : rpReward} RP`
           : playerWon
             ? opponentExhausted
               ? `VICTORY · Enemy vessels exhausted! +${rpReward} RP · +${coresReward} Cores`
@@ -3411,11 +3901,22 @@ export function advanceAfterClash(
     };
   }
 
-  // Surviving cards stay in slots with persistent HP/tears; Reserve fills active hand up to limit.
-  const playerNeed = Math.max(0, ACTIVE_HAND_LIMIT - cleanPlayerHand.length);
-  const playerDrawn = cleanPlayerReserve.slice(0, playerNeed);
-  const nextPlayerReserve = cleanPlayerReserve.slice(playerNeed);
-  const nextHand = [...cleanPlayerHand, ...playerDrawn].slice(0, ACTIVE_HAND_LIMIT);
+  // Fix 20: Enforce maxHandSize (default 5) and burnOnOverdraw policy
+  const maxHandCap = Math.max(3, Math.min(8, cfg.maxHandSize ?? 5));
+  const playerNeed = Math.max(0, maxHandCap - cleanPlayerHand.length);
+  let playerDrawn: ArenaCard[] = [];
+  let nextPlayerReserve = cleanPlayerReserve;
+  let overdrawnBurnedIds = state.overdrawnBurnedIds ?? [];
+
+  if (playerNeed > 0) {
+    playerDrawn = cleanPlayerReserve.slice(0, playerNeed);
+    nextPlayerReserve = cleanPlayerReserve.slice(playerNeed);
+  } else if (cfg.burnOnOverdraw === true && cleanPlayerReserve.length > 0) {
+    const burned = cleanPlayerReserve[0]!;
+    nextPlayerReserve = cleanPlayerReserve.slice(1);
+    overdrawnBurnedIds = [...overdrawnBurnedIds, burned.id];
+  }
+  const nextHand = [...cleanPlayerHand, ...playerDrawn].slice(0, maxHandCap);
 
   const nextTurn = state.turn + 1;
 
@@ -3437,6 +3938,8 @@ export function advanceAfterClash(
     ...state,
     turn: nextTurn,
     phase: 'PLANNING',
+    consecutiveStalemateRounds: nextStalemateRounds,
+    overdrawnBurnedIds,
     playerHand: nextHand,
     playerReserve: nextPlayerReserve,
     opponentPool: cleanOpponentPool,

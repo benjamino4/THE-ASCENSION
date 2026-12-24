@@ -40,6 +40,8 @@ export interface GlobalCardRecord extends Omit<ShadowCard, 'equipped'> {
   shadowExtractable: boolean;
   isStarter?: boolean;
   active: boolean;
+  deleted?: boolean;
+  version?: number;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -296,11 +298,12 @@ export function createDefaultGlobalCards(): Record<string, GlobalCardRecord> {
   for (const card of PACK_CARD_POOL) {
     const classType = inferCardClassFromSpecial(card.special, card.rarity);
     const starTier: CardStarTier = card.starTier ?? getDefaultStarTierForRarity(card.rarity);
+    const el = getCardElement(card);
     out[card.id] = {
       ...card,
       classType,
       starTier,
-      element: getCardElement({ ...card, classType }),
+      ...(el ? { element: el } : {}),
       artMotifKey: card.artMotifKey ?? card.id,
       visualColor: card.visualColor ?? (classType === 'WARRIOR' ? '#DC2626' : classType === 'SENTINEL' ? '#0284C7' : classType === 'SHADOW' ? '#71717A' : '#7C3AED'),
       packWeight: card.packWeight ?? 10,
@@ -311,6 +314,8 @@ export function createDefaultGlobalCards(): Record<string, GlobalCardRecord> {
       shadowExtractable: card.shadowExtractable ?? card.rarity !== 'SHADOW',
       isStarter: false,
       active: true,
+      deleted: false,
+      version: 1,
       created_by: 'SYSTEM',
       created_at: now,
       updated_at: now,
@@ -730,9 +735,12 @@ export function validateAndBuildCard(
     .replace(/^-|-$/g, '')
     .slice(0, 24);
   const rawElement = typeof raw.element === 'string' ? raw.element.trim().toUpperCase() : '';
-  const element: CardElement = (CARD_ELEMENTS as readonly string[]).includes(rawElement)
-    ? (rawElement as CardElement)
-    : getCardElement({ id: name, name, classType, special });
+  const element: CardElement | undefined =
+    rawElement === 'NEUTRAL' || rawElement === 'NONE'
+      ? undefined
+      : (CARD_ELEMENTS as readonly string[]).includes(rawElement)
+        ? (rawElement as CardElement)
+        : undefined;
 
   const id =
     typeof raw.id === 'string' && /^[a-zA-Z0-9_-]{3,48}$/.test(raw.id)
@@ -762,7 +770,7 @@ export function validateAndBuildCard(
       upgradeLevel: 0,
       classType,
       starTier,
-      element,
+      ...(element ? { element } : {}),
       effectId,
       ...(effectParams ? { effectParams } : {}),
       artMotifKey,
@@ -776,6 +784,8 @@ export function validateAndBuildCard(
       shadowExtractable,
       isStarter,
       active: true,
+      deleted: Boolean(raw.deleted),
+      version: typeof raw.version === 'number' && Number.isInteger(raw.version) ? Math.max(1, raw.version) : 1,
       created_by: adminId,
       created_at: now,
       updated_at: now,
@@ -857,8 +867,21 @@ export function validateGameConfig(
   if (!maxRetriesR.ok) return maxRetriesR;
   const timeoutPenR = numInt('timeoutPenaltyHp', 0, 8, DEFAULT_GAME_CONFIG.timeoutPenaltyHp ?? 3);
   if (!timeoutPenR.ok) return timeoutPenR;
-  const maxPenR = numInt('maxPenaltyHpPerRound', 0, 10, DEFAULT_GAME_CONFIG.maxPenaltyHpPerRound ?? 3);
-  if (!maxPenR.ok) return maxPenR;
+  const stage2PenR = numInt('stage2TimeoutPenalty', 0, 3, DEFAULT_GAME_CONFIG.stage2TimeoutPenalty ?? 1);
+  if (!stage2PenR.ok) return stage2PenR;
+  const penCapInput = raw.perRoundPenaltyCap ?? raw.maxPenaltyHpPerRound;
+  const perRoundCapVal =
+    penCapInput !== undefined
+      ? Number(penCapInput)
+      : Number(current.perRoundPenaltyCap ?? current.maxPenaltyHpPerRound ?? 3);
+  if (!Number.isInteger(perRoundCapVal) || perRoundCapVal < 0 || perRoundCapVal > 6) {
+    return { ok: false, error: 'perRoundPenaltyCap must be an integer between 0 and 6.' };
+  }
+
+  const maxBuffStatR = numInt('maxBuffPerStatPerClash', 0, 8, DEFAULT_GAME_CONFIG.maxBuffPerStatPerClash ?? 4);
+  if (!maxBuffStatR.ok) return maxBuffStatR;
+  const maxHandSizeR = numInt('maxHandSize', 3, 8, DEFAULT_GAME_CONFIG.maxHandSize ?? 5);
+  if (!maxHandSizeR.ok) return maxHandSizeR;
 
   const breachValR = numInt('breachBonusValue', 0, 5, DEFAULT_GAME_CONFIG.breachBonusValue ?? 2);
   if (!breachValR.ok) return breachValR;
@@ -880,9 +903,16 @@ export function validateGameConfig(
   if (!flankValR.ok) return flankValR;
   const flankCapR = numInt('flankBonusCap', 0, 5, DEFAULT_GAME_CONFIG.flankBonusCap ?? 1);
   if (!flankCapR.ok) return flankCapR;
-  const elemValR = numInt('elementEdgeValue', 0, 3, DEFAULT_GAME_CONFIG.elementEdgeValue ?? 1);
-  if (!elemValR.ok) return elemValR;
-  const elemCapR = numInt('elementEdgeCap', 0, 3, DEFAULT_GAME_CONFIG.elementEdgeCap ?? 1);
+
+  const elemEdgeInput = raw.elementEdgeBonus ?? raw.elementEdgeValue;
+  const elemEdgeBonusVal =
+    elemEdgeInput !== undefined
+      ? Number(elemEdgeInput)
+      : Number(current.elementEdgeBonus ?? current.elementEdgeValue ?? 1);
+  if (!Number.isInteger(elemEdgeBonusVal) || elemEdgeBonusVal < 0 || elemEdgeBonusVal > 3) {
+    return { ok: false, error: 'elementEdgeBonus must be an integer between 0 and 3.' };
+  }
+  const elemCapR = numInt('elementEdgeCap', 0, 3, elemEdgeBonusVal);
   if (!elemCapR.ok) return elemCapR;
   const totalCapR = numInt('totalTacticalBonusCap', 0, 8, DEFAULT_GAME_CONFIG.totalTacticalBonusCap ?? 3);
   if (!totalCapR.ok) return totalCapR;
@@ -890,8 +920,39 @@ export function validateGameConfig(
   if (!chipDmgR.ok) return chipDmgR;
   const defDecayR = numInt('antiStalemateDefDecayValue', 0, 3, DEFAULT_GAME_CONFIG.antiStalemateDefDecayValue ?? 1);
   if (!defDecayR.ok) return defDecayR;
+  const stalemateRoundsR = numInt('stalemateConsecutiveRounds', 1, 10, DEFAULT_GAME_CONFIG.stalemateConsecutiveRounds ?? 2);
+  if (!stalemateRoundsR.ok) return stalemateRoundsR;
+  const stalemateRpWinR = numInt('stalemateRpRewardWin', 0, 50, DEFAULT_GAME_CONFIG.stalemateRpRewardWin ?? 0);
+  if (!stalemateRpWinR.ok) return stalemateRpWinR;
+  const hardRoundCapR = numInt('hardRoundCap', 5, 60, DEFAULT_GAME_CONFIG.hardRoundCap ?? 25);
+  if (!hardRoundCapR.ok) return hardRoundCapR;
+  const roundCapRpWinR = numInt('roundCapRpRewardWin', 0, 50, DEFAULT_GAME_CONFIG.roundCapRpRewardWin ?? 0);
+  if (!roundCapRpWinR.ok) return roundCapRpWinR;
   const drawRpR = numInt('drawRpDelta', -20, 20, DEFAULT_GAME_CONFIG.drawRpDelta ?? 0);
   if (!drawRpR.ok) return drawRpR;
+
+  const fallbackThreshR = numInt('fallbackPollingThreshold', 1, 10, DEFAULT_GAME_CONFIG.fallbackPollingThreshold ?? 2);
+  if (!fallbackThreshR.ok) return fallbackThreshR;
+  const fallbackIntR = numInt('fallbackPollingIntervalMs', 500, 5000, DEFAULT_GAME_CONFIG.fallbackPollingIntervalMs ?? 1000);
+  if (!fallbackIntR.ok) return fallbackIntR;
+  const pingIntR = numInt('pingIntervalMs', 500, 5000, DEFAULT_GAME_CONFIG.pingIntervalMs ?? 1000);
+  if (!pingIntR.ok) return pingIntR;
+  const pongTimeoutR = numInt('pongTimeoutMs', 1000, 10000, DEFAULT_GAME_CONFIG.pongTimeoutMs ?? 3000);
+  if (!pongTimeoutR.ok) return pongTimeoutR;
+  const litePingR = numInt('litePingIntervalMs', 500, 5000, DEFAULT_GAME_CONFIG.litePingIntervalMs ?? 1500);
+  if (!litePingR.ok) return litePingR;
+  const litePongR = numInt('litePongTimeoutMs', 1000, 15000, DEFAULT_GAME_CONFIG.litePongTimeoutMs ?? 4500);
+  if (!litePongR.ok) return litePongR;
+  const instabPingR = numInt('instabilityPingIntervalMs', 300, 2000, DEFAULT_GAME_CONFIG.instabilityPingIntervalMs ?? 500);
+  if (!instabPingR.ok) return instabPingR;
+  const oppMoveCapR = numInt('opponentMoveMaxPerSec', 1, 10, DEFAULT_GAME_CONFIG.opponentMoveMaxPerSec ?? 4);
+  if (!oppMoveCapR.ok) return oppMoveCapR;
+  const revealMsR = numInt('revealDurationMs', 1500, 3000, DEFAULT_GAME_CONFIG.revealDurationMs ?? 2100);
+  if (!revealMsR.ok) return revealMsR;
+  const animNormalR = numInt('maxAnimatedNodesNormal', 4, 24, DEFAULT_GAME_CONFIG.maxAnimatedNodesNormal ?? 12);
+  if (!animNormalR.ok) return animNormalR;
+  const animLiteR = numInt('maxAnimatedNodesLite', 2, 12, DEFAULT_GAME_CONFIG.maxAnimatedNodesLite ?? 6);
+  if (!animLiteR.ok) return animLiteR;
 
   const defaultPairingRaw =
     raw.defaultPairing !== undefined ? String(raw.defaultPairing).toUpperCase() : (current.defaultPairing ?? 'ALIGNED');
@@ -943,7 +1004,9 @@ export function validateGameConfig(
       pauseTimerOnReconnect: boolVal('pauseTimerOnReconnect', true),
       maxReconnectRetries: maxRetriesR.value,
       timeoutPenaltyHp: timeoutPenR.value,
-      maxPenaltyHpPerRound: maxPenR.value,
+      stage2TimeoutPenalty: stage2PenR.value,
+      perRoundPenaltyCap: perRoundCapVal,
+      maxPenaltyHpPerRound: perRoundCapVal,
       exemptTimeoutPenaltyIfNoCards: boolVal('exemptTimeoutPenaltyIfNoCards', true),
       mageSupportOnly: boolVal('mageSupportOnly', true),
       allowSlotSwaps: boolVal('allowSlotSwaps', true),
@@ -951,6 +1014,9 @@ export function validateGameConfig(
       emptyOpeningOverflow: boolVal('emptyOpeningOverflow', true),
       twoVsOneAttackOrder: twoVsOneRaw as 'LEFT_FIRST' | 'RIGHT_FIRST',
       mageBuffSurvivesClash: boolVal('mageBuffSurvivesClash', true),
+      maxBuffPerStatPerClash: maxBuffStatR.value,
+      maxHandSize: maxHandSizeR.value,
+      burnOnOverdraw: boolVal('burnOnOverdraw', false),
       breachBonusEnabled: boolVal('breachBonusEnabled', true),
       breachBonusValue: breachValR.value,
       breachBonusCap: breachCapR.value,
@@ -967,16 +1033,38 @@ export function validateGameConfig(
       flankBonusValue: flankValR.value,
       flankBonusCap: flankCapR.value,
       elementEdgeEnabled: boolVal('elementEdgeEnabled', true),
-      elementEdgeValue: elemValR.value,
+      elementEdgeBonus: elemEdgeBonusVal,
+      elementEdgeValue: elemEdgeBonusVal,
       elementEdgeCap: elemCapR.value,
       totalTacticalBonusCap: totalCapR.value,
       antiStalemateChipEnabled: boolVal('antiStalemateChipEnabled', true),
       antiStalemateChipDamage: chipDmgR.value,
       antiStalemateDefDecayEnabled: boolVal('antiStalemateDefDecayEnabled', true),
       antiStalemateDefDecayValue: defDecayR.value,
+      stalemateGuardEnabled: boolVal('stalemateGuardEnabled', true),
+      stalemateConsecutiveRounds: stalemateRoundsR.value,
+      stalemateRpRewardWin: stalemateRpWinR.value,
+      hardRoundCapEnabled: boolVal('hardRoundCapEnabled', true),
+      hardRoundCap: hardRoundCapR.value,
+      roundCapRpRewardWin: roundCapRpWinR.value,
+      compareRawHpOnMutualZero: boolVal('compareRawHpOnMutualZero', true),
       drawRpDelta: drawRpR.value,
       drawPreserveStreak: boolVal('drawPreserveStreak', true),
       unlimitedRounds: boolVal('unlimitedRounds', true),
+      fallbackPollingEnabled: boolVal('fallbackPollingEnabled', true),
+      fallbackPollingThreshold: fallbackThreshR.value,
+      fallbackPollingIntervalMs: fallbackIntR.value,
+      pingIntervalMs: pingIntR.value,
+      pongTimeoutMs: pongTimeoutR.value,
+      litePingIntervalMs: litePingR.value,
+      litePongTimeoutMs: litePongR.value,
+      instabilityPingIntervalMs: instabPingR.value,
+      opponentMoveMaxPerSec: oppMoveCapR.value,
+      revealDurationMs: revealMsR.value,
+      maxAnimatedNodesNormal: animNormalR.value,
+      maxAnimatedNodesLite: animLiteR.value,
+      hapticsEnabled: boolVal('hapticsEnabled', true),
+      hapticsOnLite: boolVal('hapticsOnLite', false),
       featureFlags: mergedFlags,
     },
   };

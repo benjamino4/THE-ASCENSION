@@ -1,5 +1,4 @@
 import {
-  ACTIVE_HAND_LIMIT,
   ROLE_SLOTS,
   advanceAfterClash,
   applyFlexCardSwap,
@@ -188,64 +187,98 @@ function scoreCardRoleFit(card: ArenaCard, role: RoleSlot): number {
   return (card.atk + card.def) * 0.8 + card.currentHp * 0.4 + bonus + roleBoost;
 }
 
+/**
+ * Fix 4 & Fix 17: Strictly deterministic timeout auto-assign (zero RNG, zero swaps).
+ * - Support cards can fill an empty MAGE slot (highest buff score, tie-break cardId lex).
+ * - Remaining Supports stay in hand; Supports NEVER enter front slots.
+ * - Empty front slots fill with Front-capable cards sorted by (ATK+DEF) desc, ATK desc, cardId lex.
+ *   2 open slots -> ATK/DEF majority puts highest ATK Left (WARRIOR) and highest DEF Right (SENTINEL).
+ *   1 card when both open -> placed Left (WARRIOR).
+ */
 export function autoAssignTimeoutFormation(
   state: ColiseumDuelState,
-  seed: string,
-  nonce: string,
+  _seed: string,
+  _nonce: string,
 ): ColiseumDuelState {
   if (state.phase !== 'PLANNING') return state;
   let working = state;
   const mageSupportOnly = working.balanceConfigSnapshot?.mageSupportOnly !== false;
-  const rng = createSeededRng(seed || 'auto', nonce || 'timeout', working.turn * 17 + 9);
 
   const getAvailablePool = (cur: ColiseumDuelState): ArenaCard[] =>
     cur.playerHand.filter(
       (c) => !c.defeated && c.currentHp > 0 && isCardAssignedToSlot(cur.playerSlots, c.id) === null,
     );
 
-  // Pass 1: Fill MAGE chamber legally first (Support-only when enabled)
+  // Pass 1: Fill MAGE chamber deterministically with highest-buff Support (never force non-Support into MAGE)
   if (!working.playerSlots.MAGE) {
     const supportPool = getAvailablePool(working).filter(
-      (c) => validatePalaceSlotPlacement(c, 'MAGE', mageSupportOnly).ok,
+      (c) => isSupportCard(c) && validatePalaceSlotPlacement(c, 'MAGE', mageSupportOnly).ok,
     );
     if (supportPool.length > 0) {
-      const shuffledSupport = rng.shuffle(supportPool).sort(
-        (a, b) => scoreCardRoleFit(b, 'MAGE') - scoreCardRoleFit(a, 'MAGE'),
-      );
-      const tried = tryAssignCardToRole(working, shuffledSupport[0]!.id, 'MAGE');
+      const sortedSupport = [...supportPool].sort((a, b) => {
+        const diff = scoreCardRoleFit(b, 'MAGE') - scoreCardRoleFit(a, 'MAGE');
+        if (diff !== 0) return diff;
+        return a.id.localeCompare(b.id);
+      });
+      const tried = tryAssignCardToRole(working, sortedSupport[0]!.id, 'MAGE');
       if (tried.ok) working = tried.state;
     }
   }
 
-  // Pass 2: Best-effort ATK-major -> FRONT_LEFT (WARRIOR), DEF-major -> FRONT_RIGHT (SENTINEL)
-  const frontOrder: RoleSlot[] = ['WARRIOR', 'SENTINEL'];
-  for (const role of frontOrder) {
-    if (working.playerSlots[role]) continue;
-    const pool = getAvailablePool(working).filter(
-      (c) => validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
-    );
-    const nativeMatches = pool.filter((c) => doesCardMatchRole(c, role));
-    if (nativeMatches.length > 0) {
-      const picked = rng.shuffle(nativeMatches).sort(
-        (a, b) => scoreCardRoleFit(b, role) - scoreCardRoleFit(a, role),
-      )[0]!;
-      const tried = tryAssignCardToRole(working, picked.id, role);
-      if (tried.ok) working = tried.state;
-    }
-  }
+  // Pass 2: Deterministic front placement (Front-capable cards only, no swaps)
+  const frontPool = getAvailablePool(working)
+    .filter((c) => !isSupportCard(c))
+    .sort((a, b) => {
+      const sumDiff = b.atk + b.def - (a.atk + a.def);
+      if (sumDiff !== 0) return sumDiff;
+      const atkDiff = b.atk - a.atk;
+      if (atkDiff !== 0) return atkDiff;
+      return a.id.localeCompare(b.id);
+    });
 
-  // Pass 3: Blind best-effort legal fill for any still-open front openings (never force non-Support into Mage)
-  for (const role of frontOrder) {
-    if (working.playerSlots[role]) continue;
-    const pool = getAvailablePool(working).filter(
-      (c) => validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
-    );
-    if (pool.length === 0) continue;
-    const nonSupport = pool.filter((c) => !isSupportCard(c));
-    const candidates = nonSupport.length > 0 ? nonSupport : pool;
-    const picked = rng.pick(candidates);
-    const tried = tryAssignCardToRole(working, picked.id, role);
-    if (tried.ok) working = tried.state;
+  const leftEmpty = !working.playerSlots.WARRIOR;
+  const rightEmpty = !working.playerSlots.SENTINEL;
+
+  if (leftEmpty && rightEmpty) {
+    if (frontPool.length >= 2) {
+      const [c0, c1] = [frontPool[0]!, frontPool[1]!];
+      // Assign Left = higher ATK / ATK-major, Right = higher DEF / DEF-major
+      const c0Lean = c0.atk - c0.def;
+      const c1Lean = c1.atk - c1.def;
+      let leftCard = c0;
+      let rightCard = c1;
+      if (c1Lean > c0Lean || (c1Lean === c0Lean && (c1.atk > c0.atk || (c1.atk === c0.atk && c1.id.localeCompare(c0.id) < 0)))) {
+        leftCard = c1;
+        rightCard = c0;
+      }
+      const tryL = tryAssignCardToRole(working, leftCard.id, 'WARRIOR');
+      if (tryL.ok) working = tryL.state;
+      const tryR = tryAssignCardToRole(working, rightCard.id, 'SENTINEL');
+      if (tryR.ok) working = tryR.state;
+    } else if (frontPool.length === 1) {
+      const tryL = tryAssignCardToRole(working, frontPool[0]!.id, 'WARRIOR');
+      if (tryL.ok) working = tryL.state;
+    }
+  } else if (leftEmpty && frontPool.length > 0) {
+    const byBestLeft = [...frontPool].sort((a, b) => {
+      const atkDiff = b.atk - a.atk;
+      if (atkDiff !== 0) return atkDiff;
+      const sumDiff = b.atk + b.def - (a.atk + a.def);
+      if (sumDiff !== 0) return sumDiff;
+      return a.id.localeCompare(b.id);
+    });
+    const tryL = tryAssignCardToRole(working, byBestLeft[0]!.id, 'WARRIOR');
+    if (tryL.ok) working = tryL.state;
+  } else if (rightEmpty && frontPool.length > 0) {
+    const byBestRight = [...frontPool].sort((a, b) => {
+      const defDiff = b.def - a.def;
+      if (defDiff !== 0) return defDiff;
+      const sumDiff = b.atk + b.def - (a.atk + a.def);
+      if (sumDiff !== 0) return sumDiff;
+      return a.id.localeCompare(b.id);
+    });
+    const tryR = tryAssignCardToRole(working, byBestRight[0]!.id, 'SENTINEL');
+    if (tryR.ok) working = tryR.state;
   }
 
   return working;
@@ -308,12 +341,8 @@ export function chooseSeededOpponentFormation(
       if (chosen[role]) continue;
       const pick =
         byLowestAtk.find(
-          (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok && !isSupportCard(c),
-        ) ??
-        byLowestAtk.find(
-          (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
-        ) ??
-        null;
+          (c) => !used.has(c.id) && !isSupportCard(c) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
+        ) ?? null;
       if (pick) {
         used.add(pick.id);
         chosen[role] = pick;
@@ -348,7 +377,7 @@ export function chooseSeededOpponentFormation(
     }
   }
 
-  // Pass 3: Best remaining non-Support living cards for empty front openings
+  // Pass 3: Best remaining Front-capable (non-Support) living cards for empty front openings
   for (const role of ['WARRIOR', 'SENTINEL'] as const) {
     if (chosen[role]) continue;
     const fallback =
@@ -357,11 +386,7 @@ export function chooseSeededOpponentFormation(
           !used.has(c.id) &&
           !isSupportCard(c) &&
           validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
-      ) ??
-      shuffled.find(
-        (c) => !used.has(c.id) && validatePalaceSlotPlacement(c, role, mageSupportOnly).ok,
-      ) ??
-      null;
+      ) ?? null;
     if (fallback) {
       used.add(fallback.id);
       chosen[role] = fallback;
@@ -699,9 +724,10 @@ export function simulateDeterministicTurn(
       (r) => playerFormation[r]!.id,
     ),
   );
+  const maxHandCap = Math.max(3, Math.min(8, working.balanceConfigSnapshot?.maxHandSize ?? 5));
   const nextPlayerHand = working.playerHand
     .filter((c) => !newlyDeployedIds.has(c.id))
-    .slice(0, ACTIVE_HAND_LIMIT);
+    .slice(0, maxHandCap);
 
   const newlyDeployedOppIds = new Set(
     ROLE_SLOTS.filter((r) => opponentFormation[r] !== null && !working.opponentSlotsLocked[r]).map(
@@ -751,9 +777,13 @@ export function simulateDeterministicTurn(
 }
 
 export function sanitizeDuelForClient(duel: ColiseumDuelState): ColiseumDuelState {
-  // Never leak the opponent's unplayed pool card details while planning; expose only count/minimal hidden placeholders
-  return {
+  // Never leak the opponent's unplayed pool card details, unrevealed pairings, or negative rawHp while planning
+  const hideOpponentPlan = duel.phase === 'PLANNING';
+  const showRawHp = duel.phase === 'DUEL_END';
+  const base: ColiseumDuelState = {
     ...duel,
+    playerHp: Math.max(0, duel.playerHp),
+    opponentHp: Math.max(0, duel.opponentHp),
     opponentPool: duel.opponentPool.map((c, idx) => ({
       id: `hidden-opp-${idx + 1}`,
       name: 'Hidden Vessel',
@@ -766,4 +796,15 @@ export function sanitizeDuelForClient(duel: ColiseumDuelState): ColiseumDuelStat
       defeated: c.defeated,
     })),
   };
+  if (!showRawHp) {
+    delete base.playerRawHp;
+    delete base.opponentRawHp;
+  }
+  if (hideOpponentPlan) {
+    delete base.opponentPairing;
+    delete base.opponentFrontTargets;
+    delete base.opponentMageTarget;
+    base.pendingOpponentFormation = null;
+  }
+  return base;
 }

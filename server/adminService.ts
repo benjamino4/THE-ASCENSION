@@ -9,6 +9,7 @@ import {
   RANK_TIERS,
   SKILL_ICON_MOTIFS,
   STORE_CATALOG,
+  formatCardSerial,
   getCardDisplayHp,
   getEstimatedLadderRank,
   getRankForRp,
@@ -48,6 +49,7 @@ import type { AntiCheatLogRecord } from './anticheat.ts';
 import {
   appendAdminAuditLog,
   appendLedgerEntry,
+  appendSupplyAuditLog,
   applyStoreUnlockToPlayerRecord,
   createEmptyDb,
   emitGlobalLiveFeed,
@@ -110,7 +112,8 @@ export function getAdminSummary(db: DatabaseState) {
   const players = Object.values(db.players);
   const bannedCount = players.filter((p) => p.banned).length;
   const flaggedCount = players.filter((p) => p.flagged_review).length;
-  const activeCards = Object.values(db.global_cards).filter((c) => c.active);
+  const liveCards = Object.values(db.global_cards).filter((c) => c.deleted !== true);
+  const activeCards = liveCards.filter((c) => c.active);
   const enabledEffects = Object.values(db.effect_registry).filter((e) => e.enabled);
   const activeScenarios = Object.values(db.scenarios).filter((s) => s.active);
   const allBots = Object.values(db.bots_registry ?? {});
@@ -121,7 +124,7 @@ export function getAdminSummary(db: DatabaseState) {
     totalPlayers: players.length,
     bannedPlayers: bannedCount,
     flaggedPlayers: flaggedCount,
-    totalGlobalCards: Object.keys(db.global_cards).length,
+    totalGlobalCards: liveCards.length,
     activeGlobalCards: activeCards.length,
     totalEffects: Object.keys(db.effect_registry).length,
     enabledEffects: enabledEffects.length,
@@ -355,6 +358,8 @@ export function adminEditCard(
   const updatedCard: GlobalCardRecord = {
     ...validated.card,
     active: updates.active !== undefined ? Boolean(updates.active) : existing.active,
+    deleted: existing.deleted,
+    version: (existing.version ?? 1) + 1,
     created_by: existing.created_by,
     created_at: existing.created_at,
     updated_at: new Date().toISOString(),
@@ -385,7 +390,11 @@ export function adminEditCard(
         };
         rec.special = updatedCard.special;
         rec.star_tier = updatedCard.starTier;
-        rec.element = updatedCard.element;
+        if (updatedCard.element) {
+          rec.element = updatedCard.element;
+        } else {
+          delete rec.element;
+        }
         rec.effect_id = updatedCard.effectId;
         if (updatedCard.effectParams && Object.keys(updatedCard.effectParams).length > 0) {
           rec.effect_params = { ...updatedCard.effectParams };
@@ -400,6 +409,7 @@ export function adminEditCard(
         rec.max_upgrade_cap = updatedCard.maxUpgradeCap;
         rec.burn_value = updatedCard.burnValue;
         rec.shadow_extractable = updatedCard.shadowExtractable;
+        rec.version = (rec.version ?? 1) + 1;
         syncedInstances += 1;
       }
     }
@@ -428,10 +438,12 @@ export function adminGetCardsPage(
   totalCards: number;
   cards: GlobalCardRecord[];
 } {
-  const all = Object.values(db.global_cards).sort((a, b) => {
-    if (a.created_by !== b.created_by) return a.created_by === 'SYSTEM' ? 1 : -1;
-    return a.name.localeCompare(b.name);
-  });
+  const all = Object.values(db.global_cards)
+    .filter((c) => c.deleted !== true)
+    .sort((a, b) => {
+      if (a.created_by !== b.created_by) return a.created_by === 'SYSTEM' ? 1 : -1;
+      return a.name.localeCompare(b.name);
+    });
   const safeSize = Math.max(1, Math.min(20, Math.round(pageSize)));
   const totalPages = Math.max(1, Math.ceil(all.length / safeSize));
   const safePage = Math.max(1, Math.min(totalPages, Math.round(page)));
@@ -703,7 +715,7 @@ export function adminGiftPlayer(
 
   if (payload.cardId) {
     const template = db.global_cards[payload.cardId];
-    if (!template) {
+    if (!template || template.deleted === true) {
       const err = `Card '${payload.cardId}' not found in global card registry.`;
       appendAdminAuditLog(db, {
         admin_id: actor.adminId,
@@ -716,12 +728,14 @@ export function adminGiftPlayer(
       });
       return { ok: false, status: 404, error: err };
     }
+    const nowGiftIso = new Date().toISOString();
     const curExisting = typeof template.existingCount === 'number' ? template.existingCount : (template.mintedCount ?? 0);
     const nextSerial = (template.mintedCount ?? 0) + 1;
     const nextExisting = curExisting + 1;
     template.mintedCount = nextSerial;
     template.existingCount = nextExisting;
-    template.updated_at = new Date().toISOString();
+    template.version = (template.version ?? 1) + 1;
+    template.updated_at = nowGiftIso;
     const newCard: ShadowCard = {
       ...template,
       id: `${template.id}-gift-${crypto.randomBytes(3).toString('hex')}`,
@@ -730,10 +744,25 @@ export function adminGiftPlayer(
       existingCount: nextExisting,
       maxSupply: template.maxSupply ?? null,
       equipped: false,
+      location: 'HAND',
+      version: 1,
+      acquiredAt: nowGiftIso,
     };
     const inv = db.cards_inventory[player.player_id] ?? [];
     inv.push(shadowCardToInventoryRecord(player.player_id, newCard));
     db.cards_inventory[player.player_id] = inv;
+    appendSupplyAuditLog(db, {
+      template_id: template.id,
+      instance_id: newCard.id,
+      serial_number: nextSerial,
+      player_id: player.player_id,
+      action: 'MINT',
+      delta: 1,
+      existing_before: curExisting,
+      existing_after: nextExisting,
+      reason: `ADMIN_GIFT:${actor.adminId}`,
+      nowIso: nowGiftIso,
+    });
     granted.cardId = newCard.id;
     granted.cardName = newCard.name;
     granted.serialNumber = nextSerial;
@@ -2994,6 +3023,35 @@ export function adminDeleteEffect(
   };
 }
 
+function isCardReferencedInActiveBattle(db: DatabaseState, cardId: string): boolean {
+  const matchCard = (c: { id?: string; sourceCardId?: string } | null | undefined): boolean =>
+    Boolean(c && (c.sourceCardId === cardId || c.id === cardId || (typeof c.id === 'string' && c.id.startsWith(`${cardId}-gift-`))));
+
+  for (const battle of Object.values(db.battles ?? {})) {
+    if (battle.status !== 'PLANNING') continue;
+    const duel = battle.duel_state;
+    if (!duel) continue;
+    const pools = [
+      ...(duel.playerHand ?? []),
+      ...(duel.playerReserve ?? []),
+      ...(duel.opponentPool ?? []),
+      ...(duel.playedCards ?? []),
+      ...Object.values(duel.playerSlots ?? {}),
+      ...Object.values(duel.opponentSlots ?? {}),
+      ...(duel.playerGraveyard ?? []).map((g) => g.card),
+      ...(duel.opponentGraveyard ?? []).map((g) => g.card),
+    ];
+    if (pools.some((item) => matchCard(item))) return true;
+  }
+  return false;
+}
+
+function isCardReferencedInGraveyard(db: DatabaseState, cardId: string): boolean {
+  return Object.values(db.graveyard ?? {}).some(
+    (g) => g.template_id === cardId || g.card_id === cardId || g.card_id.startsWith(`${cardId}-gift-`),
+  );
+}
+
 export function adminDeleteCard(
   db: DatabaseState,
   actor: AdminActorContext,
@@ -3002,6 +3060,7 @@ export function adminDeleteCard(
 ): AdminOpResult<{
   cardId: string;
   deleted: boolean;
+  softDeleted?: boolean;
   requiresConfirmation?: boolean;
   instanceCount?: number;
   removedInstances?: number;
@@ -3038,14 +3097,28 @@ export function adminDeleteCard(
     };
   }
 
+  const inActiveBattle = isCardReferencedInActiveBattle(db, cardId);
+  const inGraveyard = isCardReferencedInGraveyard(db, cardId);
+  const activeBattleOwnerIds = new Set<string>();
+  if (inActiveBattle) {
+    for (const battle of Object.values(db.battles ?? {})) {
+      if (battle.status !== 'PLANNING') continue;
+      for (const ownerPid of battle.player_ids ?? []) {
+        activeBattleOwnerIds.add(ownerPid);
+      }
+    }
+  }
+
   const mode = options?.mode ?? 'remove';
   const refundPerCard = Math.max(15, card.burnValue ?? 20);
   let removedInstances = 0;
   let coresRefunded = 0;
 
   for (const [pid, invList] of Object.entries(db.cards_inventory)) {
+    // Fix 11: Never strip instances owned by a player inside an active battle
+    if (activeBattleOwnerIds.has(pid)) continue;
     const kept = [];
-    let playerRemovedIds = new Set<string>();
+    const playerRemovedIds = new Set<string>();
     let playerRefund = 0;
     for (const rec of invList) {
       const matches =
@@ -3055,6 +3128,20 @@ export function adminDeleteCard(
       if (matches) {
         removedInstances += 1;
         playerRemovedIds.add(rec.card_id);
+        const curEx = typeof card.existingCount === 'number' ? card.existingCount : (card.mintedCount ?? 0);
+        const nextEx = Math.max(0, curEx - 1);
+        card.existingCount = nextEx;
+        appendSupplyAuditLog(db, {
+          template_id: cardId,
+          instance_id: rec.card_id,
+          serial_number: rec.serial_number,
+          player_id: pid,
+          action: 'RETIRE',
+          delta: nextEx - curEx,
+          existing_before: curEx,
+          existing_after: nextEx,
+          reason: `ADMIN_DELETE_CARD:${mode}:${actor.adminId}`,
+        });
         if (mode === 'convert_cores') {
           playerRefund += refundPerCard;
         }
@@ -3093,6 +3180,7 @@ export function adminDeleteCard(
   }
 
   for (const [pid, shList] of Object.entries(db.shadow_cards)) {
+    if (activeBattleOwnerIds.has(pid)) continue;
     const nextSh = shList.filter((sh) => sh.original_card_id !== cardId);
     if (nextSh.length !== shList.length) {
       removedInstances += shList.length - nextSh.length;
@@ -3100,12 +3188,24 @@ export function adminDeleteCard(
     }
   }
 
-  delete db.global_cards[cardId];
+  delete db.pack_config.cardWeightOverrides[cardId];
+  const shouldSoftDelete = inActiveBattle || inGraveyard;
+  if (shouldSoftDelete) {
+    // Fix 11: Soft-delete templates referenced by active battles or graveyard logs
+    card.deleted = true;
+    card.active = false;
+    card.existingCount = Math.max(0, (typeof card.existingCount === 'number' ? card.existingCount : (card.mintedCount ?? 0)) - removedInstances);
+    card.version = (card.version ?? 1) + 1;
+    card.updated_at = new Date().toISOString();
+  } else {
+    delete db.global_cards[cardId];
+  }
+
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
-    action: 'DELETE_CARD',
+    action: shouldSoftDelete ? 'SOFT_DELETE_CARD' : 'DELETE_CARD',
     target: cardId,
-    payload: { cardName: card.name, mode, removedInstances, coresRefunded },
+    payload: { cardName: card.name, mode, softDeleted: shouldSoftDelete, removedInstances, coresRefunded },
     ip: actor.ip,
     result: 'SUCCESS',
   });
@@ -3113,7 +3213,7 @@ export function adminDeleteCard(
   return {
     ok: true,
     status: 200,
-    data: { cardId, deleted: true, mode, removedInstances, coresRefunded },
+    data: { cardId, deleted: true, softDeleted: shouldSoftDelete, mode, removedInstances, coresRefunded },
   };
 }
 
@@ -3449,22 +3549,36 @@ export function adminDeleteAllCards(
   }
   const starterIds = new Set(
     Object.values(db.global_cards)
-      .filter((c) => c.isStarter === true)
+      .filter((c) => c.isStarter === true && c.deleted !== true)
       .map((c) => c.id),
   );
-  const toDelete = Object.values(db.global_cards).filter((c) => !starterIds.has(c.id));
+  const toDelete = Object.values(db.global_cards).filter((c) => !starterIds.has(c.id) && c.deleted !== true);
   const mode = options?.mode ?? 'remove';
   let removedInstances = 0;
   let coresRefunded = 0;
-  const fallbackPoolIds = Array.from(starterIds).filter((id) => Boolean(db.global_cards[id]));
+  const fallbackPoolIds = Array.from(starterIds).filter((id) => Boolean(db.global_cards[id] && db.global_cards[id]!.deleted !== true));
   const deleteIdSet = new Set(toDelete.map((c) => c.id));
+  const nowBulkIso = new Date().toISOString();
 
+  // Fix 11 / Fix 26: Delete-All sections soft-delete templates only; never hard-delete referenced rows
   for (const card of toDelete) {
     delete db.pack_config.cardWeightOverrides[card.id];
-    delete db.global_cards[card.id];
+    card.deleted = true;
+    card.active = false;
+    card.version = (card.version ?? 1) + 1;
+    card.updated_at = nowBulkIso;
+  }
+
+  const activeBattleOwnerIds = new Set<string>();
+  for (const battle of Object.values(db.battles ?? {})) {
+    if (battle.status !== 'PLANNING') continue;
+    for (const ownerPid of battle.player_ids ?? []) {
+      activeBattleOwnerIds.add(ownerPid);
+    }
   }
 
   for (const [pid, invList] of Object.entries(db.cards_inventory)) {
+    if (activeBattleOwnerIds.has(pid)) continue;
     const kept = [];
     const removedIds = new Set<string>();
     let playerRefund = 0;
@@ -3474,6 +3588,25 @@ export function adminDeleteAllCards(
       if (hit) {
         removedInstances += 1;
         removedIds.add(rec.card_id);
+        const gc = db.global_cards[srcId];
+        if (gc) {
+          const cur = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
+          gc.existingCount = Math.max(0, cur - 1);
+          gc.version = (gc.version ?? 1) + 1;
+        }
+        const curBefore = gc ? (typeof gc.existingCount === 'number' ? gc.existingCount + 1 : (gc.mintedCount ?? 1)) : 0;
+        const nextAfter = gc ? gc.existingCount ?? 0 : 0;
+        appendSupplyAuditLog(db, {
+          template_id: srcId,
+          instance_id: rec.card_id,
+          serial_number: rec.serial_number,
+          player_id: pid,
+          action: 'RETIRE',
+          delta: gc ? nextAfter - curBefore : 0,
+          existing_before: curBefore,
+          existing_after: nextAfter,
+          reason: `BULK_SOFT_DELETE:${mode}:${actor.adminId}`,
+        });
         if (mode === 'convert_cores') {
           playerRefund += Math.max(15, rec.burn_value ?? 20);
         }
@@ -3504,12 +3637,13 @@ export function adminDeleteAllCards(
             message: `${removedIds.size} retired card(s) converted to +${playerRefund} Cores.`,
           });
         }
-        player.updated_at = new Date().toISOString();
+        player.updated_at = nowBulkIso;
       }
     }
   }
 
   for (const [pid, shList] of Object.entries(db.shadow_cards)) {
+    if (activeBattleOwnerIds.has(pid)) continue;
     const nextSh = shList.filter((sh) => !deleteIdSet.has(sh.original_card_id));
     if (nextSh.length !== shList.length) {
       removedInstances += shList.length - nextSh.length;
@@ -3521,23 +3655,24 @@ export function adminDeleteAllCards(
     for (const bot of Object.values(db.bots_registry)) {
       let changed = false;
       const repaired = bot.deckCardIds.map((cid, idx) => {
-        if (db.global_cards[cid]) return cid;
+        const gc = db.global_cards[cid];
+        if (gc && gc.deleted !== true) return cid;
         changed = true;
         return fallbackPoolIds[idx % fallbackPoolIds.length]!;
       });
       if (changed) {
         bot.deckCardIds = repaired;
-        bot.updated_at = new Date().toISOString();
+        bot.updated_at = nowBulkIso;
       }
     }
   }
 
-  const preservedStarterCount = Object.keys(db.global_cards).length;
+  const preservedStarterCount = Object.values(db.global_cards).filter((c) => c.deleted !== true).length;
   appendAdminAuditLog(db, {
     admin_id: actor.adminId,
     action: 'DELETE_ALL_CARDS',
     target: 'GLOBAL_CARDS',
-    payload: { deletedCards: toDelete.length, preservedStarterCount, removedInstances, coresRefunded, mode },
+    payload: { deletedCards: toDelete.length, softDeleted: true, preservedStarterCount, removedInstances, coresRefunded, mode },
     ip: actor.ip,
     result: 'SUCCESS',
   });

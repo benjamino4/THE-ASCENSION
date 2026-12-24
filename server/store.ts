@@ -137,12 +137,36 @@ export interface GraveyardRecord {
   id: string;
   player_id: string;
   card_id: string;
+  template_id?: string;
+  serial?: string;
+  serial_number?: number;
   card_name: string;
   rarity: ShadowCard['rarity'];
   role: string;
+  location?: 'GRAVEYARD';
   cause_of_death: string;
+  cause_code?: string;
+  killed_by?: Record<string, unknown>;
+  round?: number;
+  turn?: number;
   destroyed_at: string;
   battle_id: string;
+}
+
+export interface SupplyAuditLogRecord {
+  id: string;
+  template_id: string;
+  instance_id: string;
+  serial_number?: number;
+  serial?: string;
+  player_id?: string;
+  battle_id?: string;
+  action: 'MINT' | 'BURN' | 'DESTROY_COMBAT' | 'RETIRE' | 'OVERDRAW_BURN';
+  delta: number;
+  existing_before: number;
+  existing_after: number;
+  reason: string;
+  timestamp: string;
 }
 
 export interface LeaderboardSeasonRecord {
@@ -364,6 +388,7 @@ export interface DatabaseState {
   season_config: SeasonConfigRecord;
   archived_leaderboards: ArchivedLeaderboardRecord[];
   admin_audit_logs: AdminAuditLogRecord[]; // append-only
+  supply_audit_logs?: SupplyAuditLogRecord[]; // append-only (Fix 11 / Fix 18)
   db_backups: DbBackupRecord[];
   bot_sessions: Record<string, BotWizardSession>;
   ai_meta_snapshot?: AiMetaSnapshotRecord;
@@ -395,7 +420,7 @@ export function createDefaultSkillRegistry(): Record<string, DynamicSkillDef> {
 export function createDefaultBotsRegistry(
   globalCards: Record<string, GlobalCardRecord>,
 ): Record<string, BotProfileRecord> {
-  const active = Object.values(globalCards).filter((c) => c.active);
+  const active = Object.values(globalCards).filter((c) => c.active && c.deleted !== true);
   const lowAtkIds = [...active]
     .filter((c) => c.atk <= 7)
     .sort((a, b) => a.atk - b.atk || a.name.localeCompare(b.name))
@@ -496,6 +521,7 @@ export function hydrateDbDefaults(db: DatabaseState): DatabaseState {
   }
   if (!Array.isArray(db.archived_leaderboards)) db.archived_leaderboards = [];
   if (!Array.isArray(db.admin_audit_logs)) db.admin_audit_logs = [];
+  if (!Array.isArray(db.supply_audit_logs)) db.supply_audit_logs = [];
   if (!Array.isArray(db.db_backups)) db.db_backups = [];
   if (!db.bot_sessions || typeof db.bot_sessions !== 'object') db.bot_sessions = {};
   if (!db.matchmaking_queue || typeof db.matchmaking_queue !== 'object') {
@@ -543,10 +569,16 @@ export function hydrateDbDefaults(db: DatabaseState): DatabaseState {
       }
     }
   }
-  // Ensure global_cards track existingCount (defaulting to mintedCount if unset)
+  // Ensure global_cards track existingCount (defaulting to mintedCount if unset) & soft-delete/version metadata
   for (const gc of Object.values(db.global_cards)) {
     if (typeof gc.existingCount !== 'number' || !Number.isFinite(gc.existingCount)) {
       gc.existingCount = typeof gc.mintedCount === 'number' && Number.isFinite(gc.mintedCount) ? Math.max(0, gc.mintedCount) : 0;
+    }
+    if (typeof gc.version !== 'number' || !Number.isFinite(gc.version)) {
+      gc.version = 1;
+    }
+    if (gc.deleted === true) {
+      gc.active = false;
     }
   }
   ensureStoreConfig(db);
@@ -728,7 +760,7 @@ export function buildAiOpponentPoolForRank(
 ): (Omit<ArenaCard, 'maxHp' | 'currentHp'> & { hp?: number })[] {
   hydrateDbDefaults(db);
   const profile = getAiRankProfile(rank);
-  const active = Object.values(db.global_cards).filter((c) => c.active);
+  const active = Object.values(db.global_cards).filter((c) => c.active && c.deleted !== true);
   const metaRates = db.ai_meta_snapshot?.card_win_rates ?? {};
   const sorted = [...active].sort((a, b) => {
     const aScore = (metaRates[a.id]?.deltaWeight ?? 0) + a.atk + a.def;
@@ -742,7 +774,7 @@ export function buildAiOpponentPoolForRank(
   if (bot && bot.deckCardIds.length > 0) {
     for (const cid of bot.deckCardIds) {
       const card = db.global_cards[cid];
-      if (card && card.active && !usedIds.has(card.id)) {
+      if (card && card.active && card.deleted !== true && !usedIds.has(card.id)) {
         chosen.push(card);
         usedIds.add(card.id);
       }
@@ -759,6 +791,7 @@ export function buildAiOpponentPoolForRank(
   return chosen.slice(0, 6).map((c) => {
     const rawAtk = Math.max(1, Math.round(c.atk * profile.statScale));
     const atk = rank === 'E' ? Math.min(7, rawAtk) : rawAtk;
+    const el = getCardElement(c);
     return {
       id: c.id,
       name: c.name,
@@ -775,7 +808,7 @@ export function buildAiOpponentPoolForRank(
       effectId: c.effectId,
       ...(c.effectParams ? { effectParams: c.effectParams } : {}),
       starTier: c.starTier,
-      element: getCardElement(c),
+      ...(el ? { element: el } : {}),
       artMotifKey: c.artMotifKey,
       visualColor: c.visualColor,
       shadowExtractable: c.shadowExtractable,
@@ -810,6 +843,7 @@ export function createEmptyDb(preserveAuditLogs: AdminAuditLogRecord[] = [], pre
     },
     archived_leaderboards: [],
     admin_audit_logs: preserveAuditLogs,
+    supply_audit_logs: [],
     db_backups: preserveBackups,
     bot_sessions: {},
     store_config: {
@@ -839,6 +873,7 @@ export function cardRoleToInventoryClass(card: Pick<ShadowCard, 'special' | 'cla
 
 export function shadowCardToInventoryRecord(playerId: string, card: ShadowCard): CardInventoryRecord {
   const hp = getCardDisplayHp(card);
+  const el = getCardElement(card);
   return {
     player_id: playerId,
     card_id: card.id,
@@ -855,6 +890,10 @@ export function shadowCardToInventoryRecord(playerId: string, card: ShadowCard):
     },
     current_hp: getCardCurrentHp(card),
     max_hp: getCardMaxHp(card),
+    location: card.location ?? (card.equipped ? 'HAND' : 'INVENTORY'),
+    ...(card.battleId ? { battle_id: card.battleId } : {}),
+    version: card.version ?? 1,
+    acquired_at: card.acquiredAt ?? new Date().toISOString(),
     mastery: 0,
     level: card.upgradeLevel ?? 0,
     burned_from: [],
@@ -867,7 +906,7 @@ export function shadowCardToInventoryRecord(playerId: string, card: ShadowCard):
     ...(card.effectParams ? { effect_params: card.effectParams } : {}),
     source_card_id: card.sourceCardId,
     star_tier: card.starTier,
-    element: getCardElement(card),
+    ...(el ? { element: el } : {}),
     art_motif_key: card.artMotifKey,
     visual_color: card.visualColor,
     max_upgrade_cap: card.maxUpgradeCap,
@@ -893,6 +932,7 @@ export function inventoryRecordToShadowCard(rec: CardInventoryRecord): ShadowCar
       ? Math.max(0, Math.min(maxHp, Math.round(rec.current_hp)))
       : maxHp;
   const rarity = rec.rarity ?? 'COMMON';
+  const el = rec.element ? getCardElement({ element: rec.element }) : undefined;
   return {
     id: rec.card_id,
     name: rec.name || 'Unknown Card',
@@ -915,7 +955,7 @@ export function inventoryRecordToShadowCard(rec: CardInventoryRecord): ShadowCar
     artSourceName: rec.art_source_name,
     classType: rec.class,
     starTier: rec.star_tier,
-    element: rec.element ?? getCardElement({ id: rec.source_card_id ?? rec.card_id, name: rec.name, classType: rec.class, special: rec.special }),
+    ...(el ? { element: el } : {}),
     effectId: rec.effect_id,
     ...(rec.effect_params ? { effectParams: rec.effect_params } : {}),
     artMotifKey: rec.art_motif_key,
@@ -926,6 +966,10 @@ export function inventoryRecordToShadowCard(rec: CardInventoryRecord): ShadowCar
     serialNumber: rec.serial_number,
     existingCount: rec.existing_count,
     maxSupply: rec.max_supply,
+    location: rec.location ?? (rec.equipped ? 'HAND' : 'INVENTORY'),
+    ...(rec.battle_id ? { battleId: rec.battle_id } : {}),
+    version: rec.version ?? 1,
+    ...(rec.acquired_at ? { acquiredAt: rec.acquired_at } : {}),
     equipped: Boolean(rec.equipped),
   };
 }
@@ -1087,6 +1131,46 @@ export function appendAdminAuditLog(
   return rec;
 }
 
+export function appendSupplyAuditLog(
+  db: DatabaseState,
+  params: {
+    template_id: string;
+    instance_id: string;
+    serial_number?: number;
+    player_id?: string;
+    battle_id?: string;
+    action: SupplyAuditLogRecord['action'];
+    delta: number;
+    existing_before: number;
+    existing_after: number;
+    reason: string;
+    nowIso?: string;
+  },
+): SupplyAuditLogRecord {
+  if (!Array.isArray(db.supply_audit_logs)) {
+    db.supply_audit_logs = [];
+  }
+  const rec: SupplyAuditLogRecord = {
+    id: `sup-${crypto.randomBytes(8).toString('hex')}`,
+    template_id: params.template_id,
+    instance_id: params.instance_id,
+    ...(typeof params.serial_number === 'number' ? {
+      serial_number: params.serial_number,
+      serial: `ASC-${params.serial_number}`,
+    } : {}),
+    ...(params.player_id ? { player_id: params.player_id } : {}),
+    ...(params.battle_id ? { battle_id: params.battle_id } : {}),
+    action: params.action,
+    delta: params.delta,
+    existing_before: params.existing_before,
+    existing_after: params.existing_after,
+    reason: String(params.reason ?? params.action ?? 'SUPPLY_CHANGE').slice(0, 160),
+    timestamp: params.nowIso ?? new Date().toISOString(),
+  };
+  db.supply_audit_logs.push(rec);
+  return rec;
+}
+
 export function getActiveScenarioForPlayer(
   db: DatabaseState,
   player: Pick<PlayerRecord, 'season_id' | 'scenario_day'>,
@@ -1150,7 +1234,7 @@ export function selectStarterCardsFromRegistry(
   count = 5,
 ): GlobalCardRecord[] {
   const available = Object.values(db.global_cards ?? {}).filter((gc) => {
-    if (!gc || gc.active !== true) return false;
+    if (!gc || gc.active !== true || gc.deleted === true) return false;
     if (gc.maxSupply !== null && gc.maxSupply !== undefined) {
       const existing = Math.max(0, gc.existingCount ?? gc.mintedCount ?? 0);
       if (existing >= gc.maxSupply) return false;
@@ -1312,12 +1396,15 @@ export function createInitialPlayerInDb(
     }
 
     const nextExisting = currentExisting + 1;
+    const nextSerial = Math.max(1, (gc.mintedCount ?? currentExisting) + 1);
     gc.existingCount = nextExisting;
-    gc.mintedCount = Math.max(0, (gc.mintedCount ?? currentExisting) + 1);
+    gc.mintedCount = nextSerial;
+    gc.version = (gc.version ?? 1) + 1;
     gc.updated_at = nowIso;
 
     const instanceId = `${gc.id}-st-${playerId.slice(-6)}-${i + 1}`;
     const baseHp = gc.hp ?? gc.baseHp ?? getCardDisplayHp(gc);
+    const el = getCardElement(gc);
     const grantedCard: ShadowCard = {
       id: instanceId,
       name: gc.name,
@@ -1340,7 +1427,7 @@ export function createInitialPlayerInDb(
       artSourceName: gc.artSourceName ?? gc.name,
       classType: gc.classType,
       starTier: gc.starTier,
-      element: getCardElement(gc),
+      ...(el ? { element: el } : {}),
       ...(gc.effectId ? { effectId: gc.effectId } : {}),
       ...(gc.effectParams ? { effectParams: { ...gc.effectParams } } : {}),
       artMotifKey: gc.artMotifKey,
@@ -1348,11 +1435,27 @@ export function createInitialPlayerInDb(
       maxUpgradeCap: gc.maxUpgradeCap,
       burnValue: gc.burnValue,
       shadowExtractable: gc.shadowExtractable,
-      serialNumber: gc.maxSupply ? nextExisting : undefined,
+      serialNumber: nextSerial,
       existingCount: nextExisting,
       maxSupply: gc.maxSupply ?? null,
+      location: 'HAND',
+      version: 1,
+      acquiredAt: nowIso,
       equipped: true,
     };
+
+    appendSupplyAuditLog(db, {
+      template_id: gc.id,
+      instance_id: instanceId,
+      serial_number: nextSerial,
+      player_id: playerId,
+      action: 'MINT',
+      delta: 1,
+      existing_before: currentExisting,
+      existing_after: nextExisting,
+      reason: 'STARTER_GRANT',
+      nowIso,
+    });
 
     if (grantedCard.rarity === 'SHADOW') {
       const originalId = gc.id;
@@ -1420,9 +1523,11 @@ export function getPlayerCombinedDeck(db: DatabaseState, playerId: string): Shad
       { ...c, effectId: effectiveEffectId, effectParams: effectiveParams },
       db.effect_registry as unknown as Record<string, CardEffectRegistryEntry>,
     );
+    const resolvedEl = c.element ?? gc?.element;
     return {
       ...c,
-      element: c.element ?? gc?.element ?? getCardElement(c),
+      ...(resolvedEl ? { element: resolvedEl } : {}),
+      ...(gc?.deleted ? { deleted: true } : {}),
       effectId: effectiveEffectId,
       ...(effectiveParams ? { effectParams: effectiveParams } : {}),
       ...(info.hasEffect ? { effectName: info.effectName, effectSummary: info.effectSummary } : {}),
@@ -1874,12 +1979,14 @@ export function persistBattleCardStates(
   const player = db.players[playerId];
   if (!player) return { destroyedIds: [], updatedSurvivors: 0 };
 
-  const destroyedSet = new Set(duel.playerGraveyard.map((g) => g.card.id));
+  const graveyardIds = new Set(duel.playerGraveyard.map((g) => g.card.id));
+  const overdrawnSet = new Set(duel.overdrawnBurnedIds ?? []);
+  const destroyedSet = new Set<string>([...graveyardIds, ...overdrawnSet]);
   const survivorMap = new Map<string, { currentHp: number; maxHp: number }>();
 
   const registerCard = (card: ArenaCard | null | undefined) => {
     if (!card) return;
-    if (card.defeated || card.currentHp <= 0) {
+    if (card.defeated || card.currentHp <= 0 || overdrawnSet.has(card.id)) {
       destroyedSet.add(card.id);
       return;
     }
@@ -1895,7 +2002,7 @@ export function persistBattleCardStates(
   registerCard(duel.playerSlots.SENTINEL);
   registerCard(duel.playerSlots.MAGE);
 
-  // Persist Graveyard entries
+  // Persist Graveyard entries (Fix 7 & Fix 11: carry serial & kill metadata; instance cannot return to hand)
   const nowIso = new Date().toISOString();
   for (const entry of duel.playerGraveyard) {
     const alreadyLogged = db.graveyard.some(
@@ -1906,10 +2013,20 @@ export function persistBattleCardStates(
         id: `grv-${crypto.randomBytes(6).toString('hex')}`,
         player_id: playerId,
         card_id: entry.card.id,
+        template_id: entry.card.sourceCardId ?? entry.card.id,
+        ...(typeof entry.card.serialNumber === 'number' ? {
+          serial_number: entry.card.serialNumber,
+          serial: `ASC-${entry.card.serialNumber}`,
+        } : {}),
         card_name: entry.card.name,
         rarity: entry.card.rarity,
         role: entry.role,
+        location: 'GRAVEYARD',
         cause_of_death: entry.causeOfDeath,
+        ...(entry.causeCode ? { cause_code: entry.causeCode } : {}),
+        ...(entry.killedBy ? { killed_by: entry.killedBy as unknown as Record<string, unknown> } : {}),
+        ...(typeof entry.round === 'number' ? { round: entry.round } : {}),
+        ...(typeof entry.turn === 'number' ? { turn: entry.turn } : {}),
         destroyed_at: nowIso,
         battle_id: battleId,
       });
@@ -1918,7 +2035,7 @@ export function persistBattleCardStates(
 
   let updatedSurvivors = 0;
 
-  // Normal inventory cards: update HP on survivors, permanently delete destroyed cards
+  // Normal inventory cards: update HP on survivors, permanently remove destroyed/burned cards from active inventory
   const existingInv = db.cards_inventory[playerId] ?? [];
   db.cards_inventory[playerId] = existingInv
     .filter((rec) => !destroyedSet.has(rec.card_id))
@@ -1930,10 +2047,11 @@ export function persistBattleCardStates(
         ...rec,
         current_hp: surv.currentHp,
         max_hp: surv.maxHp,
+        version: (rec.version ?? 1) + 1,
       };
     });
 
-  // Shadow cards: update HP on survivors, permanently delete destroyed shadows
+  // Shadow cards: update HP on survivors, permanently remove destroyed/burned shadows from active inventory
   const existingShadows = db.shadow_cards[playerId] ?? [];
   db.shadow_cards[playerId] = existingShadows
     .filter((shd) => !destroyedSet.has(shd.monochrome_copy_data.id))
@@ -1947,36 +2065,57 @@ export function persistBattleCardStates(
           ...shd.monochrome_copy_data,
           currentHp: surv.currentHp,
           maxHp: surv.maxHp,
+          version: (shd.monochrome_copy_data.version ?? 1) + 1,
         },
       };
     });
 
-  // Decrement global card supply existingCount atomically for every destroyed card
+  // Decrement global card supply existingCount atomically & log to append-only supply_audit_logs
   if (destroyedSet.size > 0 && db.global_cards) {
     const decrementedIds = new Set<string>();
-    const decrementGlobal = (sourceId: string | undefined) => {
+    const decrementGlobal = (sourceId: string | undefined, instanceId: string, serialNum?: number) => {
       if (!sourceId || !db.global_cards[sourceId]) return;
+      const isOverdrawnBurn = overdrawnSet.has(instanceId) && !graveyardIds.has(instanceId);
       const gc = db.global_cards[sourceId]!;
       const cur = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
-      gc.existingCount = Math.max(0, cur - 1);
+      const next = Math.max(0, cur - 1);
+      gc.existingCount = next;
+      gc.version = (gc.version ?? 1) + 1;
       gc.updated_at = nowIso;
+      appendSupplyAuditLog(db, {
+        template_id: sourceId,
+        instance_id: instanceId,
+        serial_number: serialNum,
+        player_id: playerId,
+        battle_id: battleId,
+        action: isOverdrawnBurn ? 'BURN' : 'DESTROY_COMBAT',
+        delta: next - cur,
+        existing_before: cur,
+        existing_after: next,
+        reason: isOverdrawnBurn ? `OVERDRAW_BURN:${battleId}` : `BATTLE_DESTROYED:${battleId}`,
+        nowIso,
+      });
     };
     for (const rec of existingInv) {
       if (destroyedSet.has(rec.card_id) && !decrementedIds.has(rec.card_id)) {
         decrementedIds.add(rec.card_id);
-        decrementGlobal(rec.source_card_id ?? rec.card_id);
+        decrementGlobal(rec.source_card_id ?? rec.card_id, rec.card_id, rec.serial_number);
       }
     }
     for (const shd of existingShadows) {
       const cid = shd.monochrome_copy_data.id;
       if (destroyedSet.has(cid) && !decrementedIds.has(cid)) {
         decrementedIds.add(cid);
-        decrementGlobal(shd.original_card_id ?? shd.monochrome_copy_data.sourceCardId ?? cid);
+        decrementGlobal(
+          shd.original_card_id ?? shd.monochrome_copy_data.sourceCardId ?? cid,
+          cid,
+          shd.monochrome_copy_data.serialNumber,
+        );
       }
     }
   }
 
-  // Clear any destroyed card IDs from player deck_slots (slot becomes empty)
+  // Clear any destroyed/overdrawn-burned card IDs from player deck_slots (slot becomes empty)
   if (destroyedSet.size > 0 && Array.isArray(player.deck_slots)) {
     player.deck_slots = player.deck_slots.map((slotId) =>
       slotId && destroyedSet.has(slotId) ? null : slotId,

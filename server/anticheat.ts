@@ -5,6 +5,7 @@ import {
   getCardBaseStats,
   getCardStatCaps,
   type CardElement,
+  type CardInstanceLocation,
   type CardStarTier,
   type ShadowCard,
 } from '../src/gameState.ts';
@@ -66,6 +67,10 @@ export interface CardInventoryRecord {
   };
   current_hp?: number;
   max_hp?: number;
+  location?: CardInstanceLocation;
+  battle_id?: string;
+  version?: number;
+  acquired_at?: string;
   mastery: number;
   level: number;
   burned_from: string[];

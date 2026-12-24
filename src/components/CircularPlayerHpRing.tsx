@@ -178,23 +178,22 @@ export const CircularPlayerHpRing: React.FC<CircularPlayerHpRingProps> = ({
             strokeWidth="0.7"
           />
 
-          {/* Smooth Clockwise Continuous Liquid Fill */}
+          {/* Smooth Clockwise Continuous Liquid Fill (static SVG stroke, opacity composited) */}
           {pct > 0 && (
-            <g transform="rotate(-90 32 32)">
-              <circle
-                cx="32"
-                cy="32"
-                r={RING_RADIUS}
-                stroke={liquidStroke}
-                strokeWidth="4.6"
-                strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={dashOffset}
-                style={{
-                  transition: 'stroke-dashoffset 280ms cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-              />
-            </g>
+            <circle
+              cx="32"
+              cy="32"
+              r={RING_RADIUS}
+              transform="rotate(-90 32 32)"
+              stroke={liquidStroke}
+              strokeWidth="4.6"
+              strokeLinecap="round"
+              strokeDasharray={RING_CIRCUMFERENCE}
+              strokeDashoffset={dashOffset}
+              style={{
+                transition: 'opacity 180ms ease-out',
+              }}
+            />
           )}
 
           {/* Subtle divider notches + semantic segment state metadata */}
@@ -212,21 +211,18 @@ export const CircularPlayerHpRing: React.FC<CircularPlayerHpRingProps> = ({
                 segIdx < fullCount + lostCount;
 
               return (
-                <g
+                <line
                   key={segIdx}
                   data-segment-state={isFilled ? 'filled' : isJustLost ? 'flashing' : 'empty'}
-                >
-                  <line
-                    x1={inner.x.toFixed(2)}
-                    y1={inner.y.toFixed(2)}
-                    x2={outer.x.toFixed(2)}
-                    y2={outer.y.toFixed(2)}
-                    stroke={isJustLost ? '#FFF6E9' : '#120D18'}
-                    strokeOpacity={isJustLost ? 0.95 : 0.72}
-                    strokeWidth={isJustLost ? '1.8' : '1.05'}
-                    strokeLinecap="round"
-                  />
-                </g>
+                  x1={inner.x.toFixed(2)}
+                  y1={inner.y.toFixed(2)}
+                  x2={outer.x.toFixed(2)}
+                  y2={outer.y.toFixed(2)}
+                  stroke={isJustLost ? '#FFF6E9' : '#120D18'}
+                  strokeOpacity={isJustLost ? 0.95 : 0.72}
+                  strokeWidth={isJustLost ? '1.8' : '1.05'}
+                  strokeLinecap="round"
+                />
               );
             })}
           </g>

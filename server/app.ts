@@ -38,6 +38,7 @@ import {
   dismissRankTransition,
   equipPassiveSkill,
   extractAndEquipShadow,
+  formatCardSerial,
   getRankSkillChoicesForTier,
   getSkillEffectSummary,
   revealHiddenRule,
@@ -140,6 +141,7 @@ import {
   appendAdminAuditLog,
   appendLedgerEntry,
   appendRealtimeEvent,
+  appendSupplyAuditLog,
   applyStoreUnlockToPlayerRecord,
   buildAiOpponentPoolForRank,
   buildPlayerStoreCatalog,
@@ -304,7 +306,9 @@ function getRawInitDataFromRequest(req: Request): string | null {
     if (val) return val;
   }
   if (
-    (req.path === '/realtime/events' || req.path === '/api/realtime/events') &&
+    (req.path === '/realtime/events' ||
+      req.path === '/api/realtime/events' ||
+      /^\/(?:api\/)?battle\/[^/]+\/snapshot$/.test(req.path)) &&
     typeof req.query.initData === 'string'
   ) {
     const val = req.query.initData.trim();
@@ -639,6 +643,32 @@ export function createServerApp(store = new ServerStore()): express.Express {
 
   app.get('/realtime/events', requireAuth, handleRealtimeEventsPoll);
   app.get('/api/realtime/events', requireAuth, handleRealtimeEventsPoll);
+
+  const handleBattleSnapshotGet = async (req: AuthedRequest, res: Response) => {
+    const playerId = req.authCtx!.playerId;
+    const battleId = typeof req.params?.id === 'string' ? req.params.id.trim() : '';
+    if (!isValidIdString(battleId)) {
+      res.status(400).json({ error: 'Invalid battleId.' });
+      return;
+    }
+    const snap = await store.readOnly((db) => {
+      hydrateDbDefaults(db);
+      const battle = db.battles[battleId];
+      if (!battle || !battle.player_ids.includes(playerId)) return null;
+      return {
+        version: db.realtime_version ?? 0,
+        snapshot: buildWsBattleSnapshotForPlayer(db, battle, playerId, Date.now()),
+      };
+    });
+    if (!snap) {
+      res.status(404).json({ error: 'Battle not found.' });
+      return;
+    }
+    res.json(snap);
+  };
+
+  app.get('/battle/:id/snapshot', requireAuth, handleBattleSnapshotGet);
+  app.get('/api/battle/:id/snapshot', requireAuth, handleBattleSnapshotGet);
 
   const handleRealtimeActionPost = async (req: AuthedRequest, res: Response) => {
     const playerId = req.authCtx!.playerId;
@@ -2044,7 +2074,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
       const clientPlayer = toClientPlayerState(db, playerId);
       // Use server CSPRNG seed after showcase packs (or always when admin customized pack/card pool)
       const serverSeed = crypto.randomInt(10_000, 9_999_999);
-      const activeCardPool = Object.values(db.global_cards).filter((c) => c.active);
+      const activeCardPool = Object.values(db.global_cards).filter((c) => c.active && c.deleted !== true);
       const effectivePackPrice = Math.max(0, Math.round(db.game_config?.packPrice ?? db.pack_config.packPrice ?? 40));
 
       // Strict authoritative Core balance verification before opening pack
@@ -2076,6 +2106,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
       }
 
       // Atomically increment mintedCount & existingCount and assign serial/supply/effect metadata to drops
+      const nowPackIso = new Date().toISOString();
       for (const drop of packRes.opened.cards) {
         const templateId = drop.card.sourceCardId ?? drop.card.id;
         const gc = db.global_cards[templateId];
@@ -2085,16 +2116,35 @@ export function createServerApp(store = new ServerStore()): express.Express {
           const nextExisting = prevExisting + 1;
           gc.mintedCount = nextSerial;
           gc.existingCount = nextExisting;
-          gc.updated_at = new Date().toISOString();
+          gc.version = (gc.version ?? 1) + 1;
+          gc.updated_at = nowPackIso;
           drop.card.serialNumber = nextSerial;
           drop.card.existingCount = nextExisting;
           drop.card.maxSupply = gc.maxSupply ?? null;
+          drop.card.location = 'HAND';
+          drop.card.version = 1;
+          drop.card.acquiredAt = nowPackIso;
           const stateCard = packRes.nextState.deck.find((c) => c.id === drop.card.id);
           if (stateCard) {
             stateCard.serialNumber = nextSerial;
             stateCard.existingCount = nextExisting;
             stateCard.maxSupply = gc.maxSupply ?? null;
+            stateCard.location = 'HAND';
+            stateCard.version = 1;
+            stateCard.acquiredAt = nowPackIso;
           }
+          appendSupplyAuditLog(db, {
+            template_id: templateId,
+            instance_id: drop.card.id,
+            serial_number: nextSerial,
+            player_id: playerId,
+            action: 'MINT',
+            delta: 1,
+            existing_before: prevExisting,
+            existing_after: nextExisting,
+            reason: `PACK_OPEN:${packId}`,
+            nowIso: nowPackIso,
+          });
         } else if (gc) {
           drop.card.existingCount = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
           drop.card.maxSupply = gc.maxSupply ?? null;
@@ -2206,6 +2256,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
         if (gc) {
           const cur = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
           gc.existingCount = Math.max(0, cur - 1);
+          gc.version = (gc.version ?? 1) + 1;
           gc.updated_at = nowBurnIso;
           appendRealtimeEvent(db, 'GLOBAL', {
             type: 'supply_updated',
@@ -2221,6 +2272,20 @@ export function createServerApp(store = new ServerStore()): express.Express {
             });
           }
         }
+        const curBefore = gc ? (typeof gc.existingCount === 'number' ? gc.existingCount + 1 : (gc.mintedCount ?? 1)) : 0;
+        const nextAfter = gc ? gc.existingCount ?? 0 : 0;
+        appendSupplyAuditLog(db, {
+          template_id: srcId,
+          instance_id: bc.id,
+          serial_number: bc.serialNumber,
+          player_id: playerId,
+          action: 'BURN',
+          delta: gc ? nextAfter - curBefore : 0,
+          existing_before: curBefore,
+          existing_after: nextAfter,
+          reason: `CARD_BURN_UPGRADE:${targetCardId}`,
+          nowIso: nowBurnIso,
+        });
       }
       if ((multiRes.updatedCard.upgradeLevel ?? 0) >= 5) {
         emitGlobalLiveFeed(db, 'card_max_burned', `${player.username} max-burned ${multiRes.updatedCard.name}!`, {
@@ -2249,6 +2314,7 @@ export function createServerApp(store = new ServerStore()): express.Express {
             invTarget.burned_from.push(bc.id);
           }
         }
+        invTarget.version = (invTarget.version ?? 1) + 1;
       }
 
       // Append durable burn ledger log (zero delta keeps checkLedgerDrift exact)
@@ -2424,8 +2490,22 @@ export function createServerApp(store = new ServerStore()): express.Express {
         if (gc) {
           const cur = typeof gc.existingCount === 'number' ? gc.existingCount : (gc.mintedCount ?? 0);
           gc.existingCount = Math.max(0, cur - 1);
+          gc.version = (gc.version ?? 1) + 1;
           gc.updated_at = new Date().toISOString();
         }
+        const sacCurBefore = gc ? (typeof gc.existingCount === 'number' ? gc.existingCount + 1 : (gc.mintedCount ?? 1)) : 0;
+        const sacNextAfter = gc ? gc.existingCount ?? 0 : 0;
+        appendSupplyAuditLog(db, {
+          template_id: srcId,
+          instance_id: sac.sacrificed.id,
+          serial_number: sac.sacrificed.serialNumber,
+          player_id: playerId,
+          action: 'BURN',
+          delta: gc ? sacNextAfter - sacCurBefore : 0,
+          existing_before: sacCurBefore,
+          existing_after: sacNextAfter,
+          reason: 'CARD_SACRIFICE',
+        });
         applyLedgerSyncedState(db, player, sac.nextState, `CARD_SACRIFICE:${cardId}`);
         return {
           status: 200 as const,

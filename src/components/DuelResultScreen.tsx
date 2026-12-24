@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import type { ArenaCard, ColiseumDuelState } from '../arenaEngine';
-import { getNextRankThreshold, getRankTierInfo, type PlayerState } from '../gameState';
+import { getNextRankThreshold, getRankTierInfo, triggerHaptic, type PlayerState } from '../gameState';
 import {
   AscendedEngravedWatermarkSvg,
   CloseRuneIcon,
@@ -274,7 +274,9 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
                         ? 'Ascended'
                         : 'Victory'
                       : isDraw
-                        ? 'Stalemate'
+                        ? duel.endReason === 'ROUND_CAP'
+                          ? 'Round Limit'
+                          : 'Stalemate'
                         : 'Defeat'}
                 </h1>
                 <span
@@ -311,9 +313,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
             type="button"
             data-testid="result-close-arena-btn"
             onClick={() => {
-              if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                navigator.vibrate(10);
-              }
+              triggerHaptic('soft');
               onClose();
             }}
             aria-label="Return to Arena"
@@ -481,7 +481,9 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
                 {isPractice
                   ? 'Practice Simulation'
                   : isDraw
-                    ? 'Stalemate · Draw'
+                    ? duel.endReason === 'ROUND_CAP'
+                      ? 'Round Limit · Draw'
+                      : 'Stalemate · Draw'
                     : isFinalTrial
                       ? 'Pantheon Trial Reward'
                       : 'Battle Reward'}
@@ -490,7 +492,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
                 {isPractice
                   ? 'No Rewards · No Rank Change · No HP/Supply Loss'
                   : isDraw
-                    ? 'No Cores Awarded · Streak Preserved'
+                    ? duel.defeatReason || 'No Cores Awarded · Streak Preserved'
                     : `${duel.rpBreakdown?.upsetBonus ? 'Upset Bonus' : rankInfo.title}${(duel.rpBreakdown?.streakBonus ?? 0) > 0 ? ` · Streak +${duel.rpBreakdown?.streakBonus}` : ''}`}
               </p>
             </div>
@@ -511,7 +513,7 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
               <span className="text-[11px] font-bold text-white/85 truncate">Player HP</span>
             </div>
             <span className="relative z-10 text-[12.5px] font-extrabold text-[#2BE0C8] tabular-nums shrink-0">
-              {duel.playerHp}/{duel.playerMaxHp}
+              {Math.max(0, duel.playerHp)}/{duel.playerMaxHp}
             </span>
           </div>
 

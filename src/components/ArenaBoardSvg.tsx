@@ -746,7 +746,7 @@ export interface CenterClashMedallionProps {
 const MEDALLION_RADIUS = 29;
 const MEDALLION_CIRC = 2 * Math.PI * MEDALLION_RADIUS;
 
-export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = ({
+export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.memo(({
   secondsLeft,
   maxSeconds,
   countdownActive,
@@ -880,7 +880,7 @@ export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = ({
               />
             </g>
 
-            {/* Countdown ring track + smooth draining arc */}
+            {/* Countdown ring track + static dash gauge (transform/opacity only) */}
             <circle cx="38" cy="38" r={MEDALLION_RADIUS} stroke="rgba(255,255,255,0.09)" strokeWidth="3.2" />
             <g transform="rotate(-90 38 38)">
               <circle
@@ -892,7 +892,7 @@ export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = ({
                 strokeLinecap="round"
                 strokeDasharray={MEDALLION_CIRC}
                 strokeDashoffset={dashOffset}
-                style={{ transition: 'stroke-dashoffset 260ms linear' }}
+                style={{ transition: 'opacity 180ms ease' }}
               />
             </g>
 
@@ -960,7 +960,7 @@ export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = ({
       </div>
     </div>
   );
-};
+});
 
 /* -------------------------------------------------------------------------- */
 /* LIGHTWEIGHT PURE-2D CLASH OVERLAYS (ZERO STARBURSTS, MAX 1 RIPPLE)         */
@@ -1064,7 +1064,8 @@ export const ImpactIndicatorOverlay: React.FC<{
   clash: ClashSummary;
   subPhase: ClashSubPhase;
   fadeMathPlaque: boolean;
-}> = ({ clash, subPhase, fadeMathPlaque }) => {
+  isLiteFx?: boolean;
+}> = ({ clash, subPhase, fadeMathPlaque, isLiteFx = false }) => {
   const playerAttack = clash.attacks?.find((a) => a.attackerSide === 'PLAYER');
   const oppAttack = clash.attacks?.find((a) => a.attackerSide === 'OPPONENT');
   const pStrike = clash.playerWarriorVsOppSentinel;
@@ -1082,7 +1083,7 @@ export const ImpactIndicatorOverlay: React.FC<{
   const pPairing = clash.playerPairing ?? 'ALIGNED';
   const playerBadges = (clash.allBonusPlaques ?? [])
     .filter((b) => b.side === 'PLAYER')
-    .slice(0, 3);
+    .slice(0, isLiteFx ? 1 : 3);
   const hasOverflow = (clash.overflowChains ?? []).some(
     (c) => c.toMage > 0 || c.toPlayerHp > 0,
   );

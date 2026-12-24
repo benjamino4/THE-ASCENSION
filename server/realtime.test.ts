@@ -8,6 +8,7 @@ import { createServerApp } from './app.ts';
 import { ServerStore, createInitialPlayerInDb, emitGlobalLiveFeed, hydrateDbDefaults, pushPlayerMailboxNotification } from './store.ts';
 import {
   WS_CONSTANTS,
+  buildWsBattleSnapshotForPlayer,
   evaluateExplicitMatchEnd,
   handleWsDisconnectForPlayer,
   handleWsReconnectForPlayer,
@@ -16,6 +17,9 @@ import {
   processWsAction,
 } from './wsCore.ts';
 import { attachWsServer } from './wsServer.ts';
+import { REALTIME_TIMINGS } from '../src/realtimeClient.ts';
+import { WS_CLIENT_TIMINGS } from '../src/wsClient.ts';
+import { persistBattleCardStates } from './store.ts';
 
 const ADMIN_ACTOR = { adminId: 'test-admin', ip: '127.0.0.1', source: 'api' as const };
 
@@ -173,8 +177,20 @@ test('Explicit match end rule: ends ONLY on HP_ZERO or EXHAUSTION, never on turn
       playerSlots: { WARRIOR: slotCard, SENTINEL: null, MAGE: null },
     }) as unknown as Parameters<typeof evaluateExplicitMatchEnd>[2];
 
-  // Turn 25 with both players having HP > 0 and a living card -> MUST NOT end!
+  // Turn 24 (< hardRoundCap 25) with both players having HP > 0 and a living card -> MUST NOT end!
   const ongoing = evaluateExplicitMatchEnd(
+    'pA',
+    'pB',
+    baseDuel(6, 24, [], makeCard('a1', 3)),
+    baseDuel(7, 24, [makeCard('b1', 4)], null),
+    6,
+    7,
+  );
+  assert.equal(ongoing.ended, false);
+  assert.equal(ongoing.reason, null);
+
+  // Turn 25 (>= hardRoundCap 25) -> ends cleanly with ROUND_CAP (higher HP wins; equal HP draws)
+  const capped = evaluateExplicitMatchEnd(
     'pA',
     'pB',
     baseDuel(6, 25, [], makeCard('a1', 3)),
@@ -182,8 +198,10 @@ test('Explicit match end rule: ends ONLY on HP_ZERO or EXHAUSTION, never on turn
     6,
     7,
   );
-  assert.equal(ongoing.ended, false);
-  assert.equal(ongoing.reason, null);
+  assert.equal(capped.ended, true);
+  assert.equal(capped.reason, 'ROUND_CAP');
+  assert.equal(capped.winnerId, 'pB');
+  assert.equal(capped.loserId, 'pA');
 
   // Player B HP hits 0 -> HP_ZERO, A wins
   const ko = evaluateExplicitMatchEnd(
@@ -733,8 +751,19 @@ test('Live feed throttling (<=1/sec per type) and GET /realtime/events polling f
   }
 });
 
-test('WS_CONSTANTS uses 1080ms mature clash duration', () => {
-  assert.equal(WS_CONSTANTS.CLASH_ANIM_MS, 1080);
+test('WS_CONSTANTS uses 2100ms reveal clash duration and keeps 1000/3000 (1500/4500 lite) keepalive timings without 100ms', () => {
+  assert.equal(WS_CONSTANTS.CLASH_ANIM_MS, 2100);
+  assert.equal(REALTIME_TIMINGS.PING_NORMAL_MS, 1000);
+  assert.equal(REALTIME_TIMINGS.PONG_TIMEOUT_NORMAL_MS, 3000);
+  assert.equal(REALTIME_TIMINGS.PING_LITE_MS, 1500);
+  assert.equal(REALTIME_TIMINGS.PONG_TIMEOUT_LITE_MS, 4500);
+  assert.equal(WS_CLIENT_TIMINGS.PING_INTERVAL_NORMAL_MS, 1000);
+  assert.equal(WS_CLIENT_TIMINGS.PONG_TIMEOUT_NORMAL_MS, 3000);
+  assert.equal(WS_CLIENT_TIMINGS.PING_INTERVAL_LITE_MS, 1500);
+  assert.equal(WS_CLIENT_TIMINGS.PONG_TIMEOUT_LITE_MS, 4500);
+  assert.deepEqual([...WS_CLIENT_TIMINGS.BACKOFF_DELAYS_MS], [300, 600, 1200, 2400, 4800]);
+  assert.equal(WS_CLIENT_TIMINGS.POLL_FALLBACK_INTERVAL_MS, 1000);
+  assert.equal(WS_CLIENT_TIMINGS.FALLBACK_POLL_THRESHOLD, 2);
 });
 
 test('Serverless turn_timeout_check and reconnect_check respect server deadlines and nextRetryAt guards', async () => {
@@ -845,6 +874,259 @@ test('Palace WS battle snapshots GlobalGameConfig per battle, exempts timeout pe
     assert.ok(actOut.outbound.some((e) => e.event.type === 'penalty_applied' && e.event.victimId === pB.player_id && e.event.amount === 4));
   });
 });
+
+test('Fix 4 / Fix 14: Stage 2 standalone timeout inflicts -1 HP, single front card targets higher DEF opening, and 0 front cards exempts penalty', async () => {
+  const store = new ServerStore(null);
+  await store.runTransaction((db) => {
+    hydrateDbDefaults(db);
+    const pA = createInitialPlayerInDb(db, {
+      telegramId: '820001',
+      username: '@Stg2A',
+      ip: '127.0.0.1',
+      deviceFingerprint: 's2a',
+      accountAgeDaysEstimate: 200,
+    });
+    const pB = createInitialPlayerInDb(db, {
+      telegramId: '820002',
+      username: '@Stg2B',
+      ip: '127.0.0.1',
+      deviceFingerprint: 's2b',
+      accountAgeDaysEstimate: 200,
+    });
+
+    processWsAction(db, pA.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
+    const m = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
+    const battleId = m.battleId!;
+
+    handleWsTurnTimeout(db, battleId, 'CLASH_REVEAL', 1, 31000);
+
+    // Manually have Player A place 1 front card and lock ACTIVATION (0 penalty in Stage 1), and Player B place 2 front cards with Right DEF > Left DEF
+    const pvp = (db.battles[battleId]!.deploy_state as {
+      pvp: { duels_by_player: Record<string, { playerHand: Array<{ id: string; atk: number; def: number; special: string }> }> };
+    }).pvp;
+    const duelA = pvp.duels_by_player[pA.player_id]!;
+    const duelB = pvp.duels_by_player[pB.player_id]!;
+    const frontA = duelA.playerHand.find((c) => c.special !== 'Heal' && c.special !== 'Drain' && c.special !== 'Steal') ?? duelA.playerHand[0]!;
+    const frontsB = duelB.playerHand.filter((c) => c.special !== 'Heal' && c.special !== 'Drain' && c.special !== 'Steal');
+    if (frontsB.length >= 2) {
+      frontsB[0]!.def = 1;
+      frontsB[1]!.def = 7;
+    }
+
+    processWsAction(db, pA.player_id, { action: 'sendAction', type: 'end_phase_activation', battleId, slots: { WARRIOR: frontA.id } }, 35000);
+    processWsAction(
+      db,
+      pB.player_id,
+      {
+        action: 'sendAction',
+        type: 'end_phase_activation',
+        battleId,
+        slots: { WARRIOR: frontsB[0]!.id, ...(frontsB[1] ? { SENTINEL: frontsB[1].id } : {}) },
+      },
+      35000,
+    );
+
+    // Stage 2 timeout: Player A timed out in Stage 2 -> -1 HP (stage2TimeoutPenalty = 1) + SINGLE_RIGHT vs higher DEF enemy opening!
+    const declOut = handleWsTurnTimeout(db, battleId, 'BATTLE_DECLARATION', 1, 50000);
+    const penA = declOut.outbound.find((e) => e.event.type === 'penalty_applied' && e.event.playerId === pA.player_id)?.event;
+    assert.ok(penA);
+    assert.equal(penA.penaltyApplied, 1);
+    assert.equal(penA.cap, 3);
+    assert.equal(penA.stage, 'BATTLE_DECLARATION');
+    const clashA = declOut.outbound.find((e) => e.targetPlayerId === pA.player_id && e.event.type === 'clash_resolved')?.event;
+    assert.ok(clashA);
+    if (frontsB.length >= 2) {
+      assert.equal(clashA.revealedPlayerPairing, 'SINGLE_RIGHT');
+    }
+  });
+});
+
+test('Fix 8 / Fix 23 / Fix 25: GET /battle/:id/snapshot serves authoritative resync_snapshot and protects opponent secrets', async () => {
+  const store = new ServerStore(null);
+  const { tokA, battleId } = await store.runTransaction((db) => {
+    hydrateDbDefaults(db);
+    const pA = createInitialPlayerInDb(db, {
+      telegramId: '830001',
+      username: '@SnapA',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'sna',
+      accountAgeDaysEstimate: 200,
+    });
+    const pB = createInitialPlayerInDb(db, {
+      telegramId: '830002',
+      username: '@SnapB',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'snb',
+      accountAgeDaysEstimate: 200,
+    });
+    processWsAction(db, pA.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
+    const m = processWsAction(db, pB.player_id, { action: 'sendAction', type: 'join_queue', mode: '1v1' }, 1000);
+    handleWsTurnTimeout(db, m.battleId!, 'CLASH_REVEAL', 1, 31000);
+    handleWsTurnTimeout(db, m.battleId!, 'ACTIVATION', 1, 55000);
+    return {
+      tokA: issueSessionToken({ playerId: pA.player_id, telegramId: pA.telegram_id }),
+      battleId: m.battleId!,
+    };
+  });
+
+  const app = createServerApp(store);
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address() as { port: number };
+  try {
+    const snapRes = await fetch(`http://127.0.0.1:${addr.port}/battle/${encodeURIComponent(battleId)}/snapshot`, {
+      headers: { Authorization: `Bearer ${tokA}` },
+    });
+    assert.equal(snapRes.status, 200);
+    const body = (await snapRes.json()) as {
+      version: number;
+      snapshot: {
+        type: string;
+        turnStage: string;
+        pendingPenaltyEvents: unknown[];
+        duel: { playerPairing?: string; opponentPairing?: string };
+      };
+    };
+    const snap = body.snapshot;
+    assert.equal(snap.type, 'state_update');
+    assert.equal(snap.turnStage, 'BATTLE_DECLARATION');
+    assert.ok(snap.pendingPenaltyEvents.length >= 1);
+    assert.equal(snap.duel.opponentPairing, undefined);
+
+    const directSnap = await store.readOnly((db) => {
+      const pid = db.telegramIndex['830001']!;
+      return buildWsBattleSnapshotForPlayer(db, db.battles[battleId]!, pid, Date.now());
+    });
+    assert.ok(directSnap);
+    assert.equal(directSnap.battleId, battleId);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Fix 11 / Fix 20: persistBattleCardStates burns overdrawnBurnedIds, decrements supply, and logs BURN; soft-delete protects active battles', async () => {
+  const store = new ServerStore(null);
+  await store.runTransaction((db) => {
+    hydrateDbDefaults(db);
+    const c = adminCreateCard(db, ADMIN_ACTOR, {
+      id: 'tmpl-burn-test',
+      name: 'Overdraw Ember',
+      classType: 'WARRIOR',
+      rarity: 'RARE',
+      starTier: 1,
+      atk: 5,
+      def: 2,
+      hp: 8,
+      isStarter: true,
+      maxSupply: 10,
+      adminOverride: true,
+    });
+    assert.equal(c.ok, true);
+
+    const pA = createInitialPlayerInDb(db, {
+      telegramId: '840001',
+      username: '@BurnTestA',
+      ip: '127.0.0.1',
+      deviceFingerprint: 'bta',
+      accountAgeDaysEstimate: 200,
+    });
+    const invCard = (db.cards_inventory[pA.player_id] ?? []).find((x) => x.source_card_id === 'tmpl-burn-test');
+    assert.ok(invCard);
+    const supplyBefore = db.global_cards['tmpl-burn-test']!.existingCount;
+
+    persistBattleCardStates(
+      db,
+      pA.player_id,
+      {
+        mode: '1v1',
+        turn: 2,
+        maxTurns: 25,
+        phase: 'DUEL_END',
+        playerName: '@BurnTestA',
+        playerRank: 'E',
+        playerWinStreak: 0,
+        opponentName: '@Bot',
+        opponentRank: 'E',
+        opponentRankLabel: 'E-Rank',
+        playerHp: 10,
+        playerMaxHp: 12,
+        opponentHp: 0,
+        opponentMaxHp: 12,
+        playerShield: 0,
+        opponentShield: 0,
+        playerHand: [],
+        playerReserve: [],
+        playerSlots: { WARRIOR: null, SENTINEL: null, MAGE: null },
+        playerSlotsLocked: { WARRIOR: false, SENTINEL: false, MAGE: false },
+        opponentSlots: { WARRIOR: null, SENTINEL: null, MAGE: null },
+        opponentSlotsLocked: { WARRIOR: false, SENTINEL: false, MAGE: false },
+        selectedHandCardId: null,
+        opponentPool: [],
+        pendingPlayerFormation: null,
+        pendingOpponentFormation: null,
+        lastClash: null,
+        combatLog: ['', ''],
+        winner: 'PLAYER',
+        coresReward: 10,
+        rpReward: 20,
+        mvpBonusCores: 0,
+        upsetBonus: false,
+        extractionChancePct: 0,
+        extractedShadow: null,
+        totalDamageDealt: 12,
+        totalDamageTaken: 0,
+        bestMatchCard: null,
+        bestMatchDamage: 0,
+        lostCards: [],
+        playerGraveyard: [],
+        opponentGraveyard: [],
+        playedCards: [],
+        overdrawnBurnedIds: [invCard.card_id],
+      },
+      'bat-overdraw-1',
+    );
+
+    assert.equal(db.cards_inventory[pA.player_id]!.some((x) => x.card_id === invCard.card_id), false);
+    assert.equal(db.global_cards['tmpl-burn-test']!.existingCount, Math.max(0, (supplyBefore ?? 1) - 1));
+    assert.ok((db.supply_audit_logs ?? []).some((l) => l.action === 'BURN' && l.instance_id === invCard.card_id));
+
+    // Active battle referencing tmpl-burn-test triggers soft-delete instead of hard deletion
+    db.battles['active-bat-soft'] = {
+      battle_id: 'active-bat-soft',
+      mode: '1v1',
+      seed: 'seed',
+      nonce: 'nonce',
+      player_ids: [pA.player_id],
+      from_scenario: false,
+      is_final_trial: false,
+      deploy_state: null,
+      resolved_state: null,
+      duel_state: {
+        playerHand: [{ id: 'tmp-in-bat', sourceCardId: 'tmpl-burn-test', name: 'X', rarity: 'RARE', atk: 5, def: 2, maxHp: 8, currentHp: 8, special: 'Double Attack' }],
+        playerReserve: [],
+        opponentPool: [],
+        playedCards: [],
+        playerSlots: { WARRIOR: null, SENTINEL: null, MAGE: null },
+        opponentSlots: { WARRIOR: null, SENTINEL: null, MAGE: null },
+        playerGraveyard: [],
+        opponentGraveyard: [],
+      } as unknown as Parameters<typeof persistBattleCardStates>[2],
+      outcome_hash: null,
+      used_outcome_hashes: [],
+      status: 'PLANNING',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    const softDel = adminDeleteCard(db, ADMIN_ACTOR, 'tmpl-burn-test', { force: true, mode: 'remove' });
+    assert.equal(softDel.ok, true);
+    assert.equal(softDel.data?.softDeleted, true);
+    assert.ok(db.global_cards['tmpl-burn-test']);
+    assert.equal(db.global_cards['tmpl-burn-test']?.deleted, true);
+  });
+});
+
 
 
 

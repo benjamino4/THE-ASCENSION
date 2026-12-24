@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   getCardDisplayHp,
+  triggerHaptic,
   type CardRarity,
   type CardSpecial,
   type CardStarTier,
@@ -701,9 +702,7 @@ export const PackOpenerView: React.FC<{
             type="button"
             aria-label="Close Pack Opener"
             onClick={() => {
-              if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                navigator.vibrate(10);
-              }
+              triggerHaptic('soft');
               handleClose();
             }}
             className="apple-btn-press df-mini-well w-11 h-11 min-w-[44px] min-h-[44px] -mr-2 rounded-full border border-white/16 flex items-center justify-center cursor-pointer"

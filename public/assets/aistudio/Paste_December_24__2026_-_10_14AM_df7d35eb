@@ -1,0 +1,630 @@
+================================================================================
+THE-ASCENSION — ENGINE FIX PATCH PROMPT (v2.0)
+Audience: AI coding assistant (AI Studio / Gemini)
+Task: Patch the existing Palace-Openings tactical battle engine to resolve
+      all specification flaws listed below. Preserve existing architecture:
+      Telegram Mini App, 2GB RAM old Android, pure 2D SVG/CSS, no WebGL,
+      no backdrop-filter, no blur filters, no canvas loops, no sound.
+      Do not remove features; only correct, clarify, and harden.
+================================================================================
+
+GLOBAL RULES FOR THIS PATCH
+- Every rule below is mandatory and server-enforced. Client is render-only.
+- All timers use server timestamps; clients derive countdowns from deadlines.
+- All randomness is forbidden in combat resolution. Deterministic only.
+- All admin-configurable values keep existing Admin Bot Global Rules panel;
+  add new toggles/values with plain-language labels and 1-line explanations.
+- Append-only audit log for every admin change and every supply decrement.
+- Every state mutation is idempotent via conditional version lock.
+- Out-of-order WS sequence numbers are ignored.
+- Snapshot battle config at battle start; admin edits apply to next battle.
+- Never hard-delete CardTemplate referenced by an active battle; soft-delete.
+
+================================================================================
+FIX 1 — SIMULTANEOUS ATTACK SNAPSHOT (CRITICAL)
+================================================================================
+Problem: "Surviving front card" wording is ambiguous about whether a card that
+takes lethal damage still attacks.
+
+Required behavior:
+- Define CLASH_START_SNAPSHOT: immediately after Buff Snapshot (Fix 3) and
+  before any damage is applied.
+- A front card executes its declared attack if and only if it is alive
+  (currentHP > 0) in CLASH_START_SNAPSHOT.
+- All attack damage values are computed from CLASH_START_SNAPSHOT stats
+  (post-buff, pre-damage).
+- Damage application happens after all attacks are computed; a card killed
+  in this clash still deals its full computed damage.
+- Both cards can die in the same clash.
+- Mage buffs active in CLASH_START_SNAPSHOT persist for this clash even if
+  the Mage is destroyed in this clash. They are removed at the start of the
+  next round's Buff Snapshot.
+
+Pseudocode (server):
+  snapshot = buildClashStartSnapshot(battle, round)
+    // includes: alive front cards per side, post-buff ATK/DEF/HP, Mage buffs
+  attacks = []
+  for each side in [P1, P2]:
+    for each front card in snapshot[side].frontAlive:
+      targetOpening = declaredPairing[side][card.slot]
+      attacks.push(computeAttack(card, targetOpening, snapshot))
+  // computeAttack uses only snapshot stats and Fix 7 tactical bonuses.
+  applyAllAttacksSimultaneously(attacks, battle) // deterministic order: P1 Left,
+  // P1 Right, P2 Left, P2 Right; see Fix 2.
+
+Acceptance:
+- If P1 Left kills P2 Left, P2 Left's attack still resolves with snapshot ATK.
+- If both front cards die, both attacks resolve; result reason evaluated after.
+
+================================================================================
+FIX 2 — TWO ATTACKERS ON SAME OPENING: DETERMINISTIC ORDER (CRITICAL)
+================================================================================
+Problem: "Left attacker first, then Right" does not say whose Left.
+
+Required behavior:
+- Resolution order for attacks is always by ATTACKER identity and attacker's
+  slot: P1 Left, then P1 Right, then P2 Left, then P2 Right.
+- Never order by defender's slot.
+- When two attacks target the same defender opening:
+  1. First attack resolves against defender card if alive in snapshot.
+     Compute incoming = max(0, atk - def) + tactical bonuses (Fix 7).
+     Apply to card HP; compute overkill = max(0, incoming - cardRemainingHP).
+     Card HP clamped at 0. Overkill flows to defender Mage HP first, then
+     Player HP.
+  2. Second attack resolves next. If defender card is now dead (HP <= 0),
+     its entire incoming damage flows to defender Mage HP first, then Player HP.
+     If defender card is still alive, resolve against remaining card HP as above.
+  3. Overflow chain: Mage HP is clamped at 0; if Mage HP was already 0 before
+     this attack (or reaches 0 mid-overflow), remaining damage flows straight
+     to Player HP.
+- All Player HP and Mage HP clamping at 0 happens after each attack's overflow,
+  but raw overkill values are recorded for match-end tie-break (Fix 15).
+
+Acceptance:
+- Two attackers on same opening produce identical result regardless of array
+  iteration order in code.
+- Mage absorbs overflow before Player HP in all cases.
+
+================================================================================
+FIX 3 — MAGE BUFF SNAPSHOT PHASE (CRITICAL)
+================================================================================
+Problem: Buff timing vs simultaneous damage is contradictory.
+
+Required behavior:
+- Introduce explicit phase: BUFF_SNAPSHOT, executed at start of resolution
+  before CLASH_START_SNAPSHOT.
+- In BUFF_SNAPSHOT:
+  1. For each side, if Mage chamber contains a living Support card (HP > 0
+     at end of previous round), activate its buff effect.
+  2. Buffs apply to ATK and/or DEF exactly as defined in the card's effect
+     registry binding; specify target scope (self front, both front, etc.)
+     in effect definition.
+  3. Buff stacking is additive; total buff per stat per card capped by admin
+     config `maxBuffPerStatPerClash` (default +4).
+  4. Buffed stats are frozen into CLASH_START_SNAPSHOT.
+  5. Buffs persist for this clash only, even if Mage is destroyed in this clash.
+  6. At start of next round's BUFF_SNAPSHOT, all previous-round buffs expire
+     before new buffs apply.
+- If Mage chamber is empty or Mage dead at BUFF_SNAPSHOT, no buff from that side.
+- Support cards placed in front slots are illegal (Fix 17).
+
+Pseudocode:
+  expirePreviousRoundBuffs(battle)
+  for side in [P1, P2]:
+    mage = battle.slots[side].mage
+    if mage and mage.hp > 0:
+      applyBuffToSnapshot(side, mage.effect, cap=config.maxBuffPerStatPerClash)
+  snapshot = freezeClashStartSnapshot(battle)
+
+Acceptance:
+- Mage destroyed in clash still buffed this clash.
+- Next round, destroyed Mage gives no buff.
+- Two Mages buffing same card: additive, capped, deterministic.
+
+================================================================================
+FIX 4 — TIMEOUT AUTO-ASSIGN DETERMINISTIC RULES (CRITICAL)
+================================================================================
+Problem: "Strongest" and pairing default are undefined.
+
+Required behavior:
+Stage 1 Activation timeout auto-assign:
+- Gather hand cards owned by player.
+- Partition: Supports (type SUPPORT) vs Front-capable (ATK-major or DEF-major).
+- Mage slot: place one Support if Mage slot empty and a Support exists.
+  Choose Support with highest (buffValue) tie-break cardId lexicographic.
+  Remaining Supports stay in hand; never place Support in front slots.
+- Front slots: if slot empty, fill with Front-capable cards sorted by
+  score = ATK + DEF descending, tie-break ATK descending, then cardId
+  lexicographic. Left slot gets highest ATK; Right slot gets highest DEF;
+  if only one card, place Left; if two cards, assign by ATK/DEF majority.
+- Swaps are not performed by auto-assign; only placements into empty slots.
+- Penalty: -3 Player HP (real vessel HP), recorded as penalty_applied event.
+- No penalty if player has zero cards in hand and zero living slot cards
+  (exhaustion check runs separately).
+
+Stage 2 Battle Declaration timeout auto-assign:
+- Default pairing: Aligned (Left→EnemyLeft, Right→EnemyRight).
+- If player has exactly one living front card: it targets the enemy opening
+  with higher DEF (tie-break Enemy Left) to minimize overkill; this choice
+  is recorded but hidden from opponent until reveal.
+- If zero front cards: stage auto-skips, no penalty.
+- Penalty: -3 Player HP; cap applies (Fix 14).
+- Penalty events are public to opponent ("Opponent missed stage -3 HP").
+
+Acceptance:
+- Auto-assign never places Support in front.
+- Auto-assign never performs swaps.
+- Same hand produces identical auto-assign across runs.
+
+================================================================================
+FIX 5 — ANTI-STALEMATE AND HARD MATCH CAP (CRITICAL / MEDIUM)
+================================================================================
+Problem: Unlimited rounds with Support-only boards can stall indefinitely.
+
+Required behavior:
+- Keep default "no round/time limit" for normal matches, BUT add:
+  1. STALEMATE GUARD: if for 2 consecutive full rounds both players have
+     zero living front cards AND zero front-capable cards in hand, the match
+     ends immediately after the second round's resolution with result
+     reason "STALEMATE", winner = higher Player HP; equal HP -> DRAW.
+  2. HARD ROUND CAP (admin toggle, default ON, value 25): if round count
+     reaches cap after resolution, match ends with reason "ROUND_CAP",
+     winner = higher Player HP; equal -> DRAW.
+- Both rules are admin-configurable: toggle + numeric value + plain-language
+  explanation.
+- Result reasons expanded to include STALEMATE and ROUND_CAP.
+- Match-end summary (Section 9) handles new reasons: no RP change on DRAW;
+  RP change configurable on STALEMATE/ROUND_CAP win.
+
+Acceptance:
+- Support-only vs Support-only ends by STALEMATE within 2 rounds, not infinite.
+- 25-round cap triggers deterministically.
+
+================================================================================
+FIX 6 — HAND CARDS RENDER CURRENT HP/TEARS (MAJOR)
+================================================================================
+Problem: Swapped-out cards keep persistent HP, but hand UI doesn't show it.
+
+Required behavior:
+- Every OwnedCardInstance in hand renders:
+  - currentHP / maxHP numeric (e.g., "7/10")
+  - tear tier visual derived from currentHP/maxHP (Fix 12 tiers)
+  - serial (ASC-#)
+  - stat values reflecting persistent state (currentHP; ATK/DEF base plus any
+    active persistent modifiers if any—none by default)
+- Hand card face must not look "pristine" if HP is low.
+- When a card is swapped from slot to hand, its currentHP/tears persist and
+  hand immediately re-renders with that state.
+- When a card is placed from hand to slot, slot card renders same persistent
+  currentHP/tears.
+
+Acceptance:
+- Damaged card in hand visibly shows reduced HP and tear tier.
+- Swap in/out preserves HP and tear tier exactly.
+
+================================================================================
+FIX 7 — GRAVEYARD CAUSE METADATA (MAJOR)
+================================================================================
+Problem: Graveyard shows cause/turn, but clash_resolved doesn't include cause.
+
+Required behavior:
+- Extend clash_resolved payload with destroyed[] entries:
+  {
+    cardId, templateId, ownerId, slotAtDeath,
+    killedBy: {
+      attackerInstanceId, attackerCardId, attackerSide, attackerSlot,
+      targetOpening, incoming, tacticalPlaques: [string], overkill
+    },
+    turn, round,
+    cause: "COMBAT" | "OVERFLOW_MAGE" | "OVERFLOW_PLAYER" | "STALEMATE" | "ROUND_CAP"
+  }
+- Graveyard row renders name, class rim, cause short label, turn/round.
+- Tapping Graveyard medallion opens horizontal list from latest snapshot.
+
+Acceptance:
+- Each destroyed card has a non-empty killedBy and cause.
+- Graveyard UI matches clash_resolved exactly.
+
+================================================================================
+FIX 8 — FALLBACK POLLING CLARIFICATION (MAJOR)
+================================================================================
+Problem: "No polling" vs "fallback polling 1s while WS unhealthy" contradicts.
+
+Required behavior:
+- Healthy WS: zero polling.
+- Fallback polling is allowed ONLY when WS reconnect has failed at least
+  2 consecutive attempts.
+- Polling interval 1s via HTTPS GET /battle/:id/snapshot.
+- Polling MUST stop immediately on WS open or on visibility hidden.
+- Polling must not start during normal matchmaking or between battles.
+- Add admin config `fallbackPollingEnabled` (default true) and
+  `fallbackPollingThreshold` (default 2 failed attempts).
+- Document in code comments and API docs.
+
+Acceptance:
+- No GET snapshot calls during healthy WS.
+- GET snapshot starts only after 2 failed reconnects; stops on WS open.
+
+================================================================================
+FIX 9 — KEEPALIVE PING TUNING (MAJOR)
+================================================================================
+Problem: 100ms ping is too aggressive for 2GB device and many concurrent users.
+
+Required behavior:
+- Default keepalive ping interval: 1000ms (1s).
+- Pong timeout: 3000ms (3s).
+- Lite mode (2GB device detected): ping interval 1500ms, pong timeout 4500ms.
+- Aggressive 500ms ping allowed ONLY when network instability detected
+  (e.g., 2 consecutive late pongs); revert to default after 30s stability.
+- Remove 100ms option entirely.
+- Admin config: `pingIntervalMs` default 1000, `pongTimeoutMs` default 3000,
+  `litePingIntervalMs` default 1500, `litePongTimeoutMs` default 4500.
+- Reconnect backoff unchanged: 300/600/1200/2400/4800ms; 5 retries then
+  OPPONENT_DISCONNECTED forfeit.
+
+Acceptance:
+- No 100ms ping in code.
+- Lite device uses 1500/4500.
+- Instability mode switches to 500ms only when triggered; reverts after 30s.
+
+================================================================================
+FIX 10 — ANIMATED ELEMENT BUDGET AND SEQUENCING (MAJOR)
+================================================================================
+Problem: Cap of 8 animated elements (4 lite) is too low for clash reveal.
+
+Required behavior:
+- Define budget as MAX SIMULTANEOUS animated elements, not total per clash.
+- Default budget: 12 simultaneous normal, 6 simultaneous lite.
+- Clash reveal must be sequenced in phases so simultaneous count never exceeds
+  budget:
+  Phase A (0-250ms): trays dim + medallion pulse + glint/ripple (max 4).
+  Phase B (250-700ms): formations lift + opponent backs flip + skill pins
+  depress + ribbons (max 6).
+  Phase C (700-1400ms): math plaques appear + overflow highlights + HP drain +
+  supply roll (max 6; plaques are static text after appearing).
+  Phase D (1400-1800ms): tear-apart destroyed cards + Graveyard pulse (max 4).
+  Phase E (1800-2200ms): settle + trays un-dim (max 2).
+- Total reveal duration: 2.0-2.2s default, admin configurable 1.5-3.0s.
+- Math plaque persists static until next round starts or player taps.
+- Clear all temp FX nodes after Phase E.
+- Lite mode compresses phases and skips ribbons/ripple, reduces tear flecks.
+- Animate transform and opacity only; no blur, no filter animations, no canvas.
+
+Acceptance:
+- No phase exceeds simultaneous budget.
+- Math plaque readable for at least 1.5s after appearance.
+- Temp nodes cleared; DOM node count returns to baseline after reveal.
+
+================================================================================
+FIX 11 — CARD TEMPLATE VS OWNED INSTANCE DATA MODEL (MAJOR)
+================================================================================
+Problem: Persistent per-instance HP/tears/serial not explicitly modeled vs
+template supply.
+
+Required behavior:
+- DynamoDB entities:
+  CardTemplate { templateId, name, type, rarity, stars, baseAtk, baseDef,
+    baseHp, maxSupply, existingCount, effectBinding, elementTag, artRef,
+    deleted:false, version }
+  OwnedCardInstance { instanceId, templateId, ownerId, serial "ASC-#",
+    currentHp, maxHp, tearTier derived, location: "HAND"|"FRONT_LEFT"|
+    "FRONT_RIGHT"|"MAGE"|"GRAVEYARD"|"INVENTORY", battleId?, version,
+    acquiredAt }
+- Supply existingCount is per template; decrement on destruction or burn
+  only; never below 0; atomic with version lock.
+- Serial is unique per OwnedCardInstance, generated atomically on mint.
+- Battle snapshot references template stats at battle start + instance currentHp.
+- Destroyed card: instance.location = GRAVEYARD; template.existingCount -= 1
+  (atomic); never returned to hand; cannot be placed/swapped/burned again.
+- Swapped card: instance.location toggles HAND <-> slot; currentHp persists.
+- Burn: instance.location = BURNED; template.existingCount -= 1; clear deck
+  slot; audit log.
+- Delete-All admin: soft-delete template (deleted=true); existing battles keep
+  snapshot; new battles exclude deleted templates; existing owned instances
+  remain viewable in Graveyard/Inventory but cannot be placed in new battles.
+
+Acceptance:
+- 1,000 owned cards = 1,000 OwnedCardInstance rows + few CardTemplate rows.
+- Supply decrement atomic and audited.
+- No dangling template references in active battles after soft-delete.
+
+================================================================================
+FIX 12 — TEAR TIER RENDERING BUDGET (MINOR / PERF)
+================================================================================
+Problem: On-the-fly ragged tear SVG path generation is heavy on 2GB device.
+
+Required behavior:
+- Pre-generate 4 tear-strip SVG path variants per card template (or 4 generic
+  strip masks reusable across cards) at build time.
+- Tear tiers:
+  76-100% pristine
+  51-75% small edge nick/tear + fiber lip + crease
+  26-50% 2-3 ragged tears + curled corner + scuff
+  1-25% large ragged tears into art + exposed paper backing + ember edge glow
+  0 HP tear-apart into 2-4 strips using pre-generated variants, drift/fade
+  to Graveyard.
+- Memoize tier layers; lite reduces fleck count.
+- No runtime SVG path generation during clash.
+
+Acceptance:
+- Tear-art DOM nodes reuse pre-generated paths.
+- No new path strings created at clash time.
+
+================================================================================
+FIX 13 — MATCH HARD CAP & STALEMATE ADMIN CONFIG (MEDIUM)
+================================================================================
+Problem: Unlimited rounds can hold WebView memory indefinitely.
+
+Required behavior:
+- Admin config:
+  `stalemateGuardEnabled` default true
+  `stalemateConsecutiveRounds` default 2
+  `hardRoundCapEnabled` default true
+  `hardRoundCap` default 25
+- New result reasons STALEMATE and ROUND_CAP included in match-end summary,
+  battle_end payload, and retry/home routing.
+- Draw/win RP handling per Section 9 admin toggles.
+
+Acceptance:
+- Config readable in Admin Bot Global Rules plain language.
+- Battle ends deterministically when trigger fires.
+
+================================================================================
+FIX 14 — TIMEOUT PENALTY CAP CLARIFICATION (MEDIUM)
+================================================================================
+Problem: -3 cap contradicts two separate stage penalties.
+
+Required behavior:
+- Stage 1 timeout penalty: -3 Player HP.
+- Stage 2 timeout penalty: admin configurable default -1 Player HP
+  (`stage2TimeoutPenalty`), range 0-3.
+- Per-round penalty cap: admin configurable default -3 Player HP
+  (`perRoundPenaltyCap`), range 0-6.
+- If both stages missed, total penalty = min(stage1 + stage2, cap).
+- Public penalty event includes total applied and breakdown.
+- Timeout warning toasts at 5s and 3s remaining; explicit text shows penalty
+  value and auto-assign behavior.
+
+Acceptance:
+- Both missed with defaults = -3 total (3+1 capped to 3).
+- Stage 2 alone = -1.
+- Events show breakdown.
+
+================================================================================
+FIX 15 — DRAW RULE WITH CLAMPED HP (MEDIUM / LOGIC BUG)
+================================================================================
+Problem: HP clamped at 0 makes "compare remaining HP" always equal.
+
+Required behavior:
+- Maintain rawHp (can be negative) and displayHp = max(0, rawHp) for UI.
+- Match-end evaluation uses:
+  - A player is defeated if displayHp <= 0.
+  - If both displayHp <= 0 in same resolution:
+    * Compare rawHp; higher rawHp (less negative) wins; equal rawHp -> DRAW.
+  - If one displayHp <= 0 and other > 0: other wins (HP_ZERO).
+- All HP UI displays clamp at 0; rawHp never shown.
+- Admin toggle `compareRawHpOnMutualZero` default true; if false, both zero
+  always DRAW.
+
+Acceptance:
+- Both at 0 display: rawHp comparison decides winner or DRAW.
+- No negative numbers visible in UI.
+
+================================================================================
+FIX 16 — ELEMENT EDGE APPLICATION POINT (MEDIUM)
+================================================================================
+Problem: Element Edge target (attack vs defense) unclear.
+
+Required behavior:
+- Element Edge applies as +1 to attacker's FinalATK BEFORE damage formula,
+  capped by `elementEdgeBonus` (default 1), only if attacker element has
+  advantage over defender element per soft cycle.
+- Cards without element tag are neutral; no bonus either direction.
+- Soft cycle (admin configurable order): Ember>Frost, Frost>Void,
+  Void>Arcane, Arcane>Steel, Steel>Nature, Nature>Ember.
+- Appears as tactical plaque "ELEMENT EDGE +1" in math log.
+- Included in total bonus cap (default +3 per attack).
+
+Acceptance:
+- Edge never modifies defender DEF.
+- Edge never applies without advantage.
+- Plaque appears in clash_resolved.
+
+================================================================================
+FIX 17 — AUTO-ASSIGN NEVER PLACES SUPPORT IN FRONT (MEDIUM)
+================================================================================
+Problem: Auto-assign Support→Mage if available; leftover Support undefined.
+
+Required behavior:
+- Auto-assign only fills Mage with one Support if available and Mage empty.
+- Remaining Supports stay in hand; never placed in front slots.
+- Front slots only accept ATK-major or DEF-major cards.
+- Illegal drop attempt client-side disabled with tooltip
+  "Mage chamber: Support only" (already present); server rejects with error
+  event and anticheat log.
+- Auto-assign deterministic per Fix 4.
+
+Acceptance:
+- 2 Supports + 1 Front: one Support in Mage, one Support in hand, Front in front.
+- No Support ever in front via auto-assign or manual.
+
+================================================================================
+FIX 18 — SERIAL UNIQUENESS CLARIFICATION (MINOR)
+================================================================================
+Required behavior:
+- Serial unique per OwnedCardInstance, format ASC-<incrementing int>,
+  atomic generation, immutable after mint.
+- Template has templateId; serial not part of template.
+- Audit log records serial on mint/burn/destroy.
+
+================================================================================
+FIX 19 — SVG NODE BUDGET FOR MEDALLIONS (MINOR)
+================================================================================
+Required behavior:
+- Graveyard medallion skull SVG max 40 path nodes; pre-render if larger.
+- Center clash medallion max 60 nodes; memoize static layers.
+- HP liquid ring max 30 nodes; animate only transform/opacity of fill and
+  meniscus tip, not path regeneration.
+- Admin/perf doc lists node budgets; lite mode may swap to simplified sprite.
+
+================================================================================
+FIX 20 — HAND CAP AND OVERFLOW RULE (MINOR)
+================================================================================
+Required behavior:
+- Hand cap admin configurable `maxHandSize` default 5.
+- Starting hand 4 (or config); going second +1 energy or 0-cost token per
+  existing rule (preserve).
+- Draw at start of turn if hand < cap; if hand at cap, draw is skipped (no
+  burn) unless admin config `burnOnOverdraw` true, in which case drawn card
+  is burned with audit log and supply decrement.
+- UI hand fan displays up to 3 active cards with horizontal scroll or paged
+  fan for more; waiting hand cards greyed; safe bottom padding preserved.
+
+Acceptance:
+- Hand never exceeds maxHandSize.
+- Overdraw behavior matches config.
+
+================================================================================
+FIX 21 — REVEAL DURATION AND MATH PLAQUE READABILITY (MINOR)
+================================================================================
+Required behavior:
+- Default reveal duration 2.0-2.2s (see Fix 10 phases).
+- Math plaque remains static and readable until next round starts or player
+  taps to dismiss; not animated away at Phase E.
+- Player can tap during reveal to fast-forward to final state (skips remaining
+  phases; final state rendered immediately; FX cleared).
+- Admin config `revealDurationMs` default 2100, range 1500-3000.
+
+Acceptance:
+- Plaque readable at least 1.5s.
+- Tap-to-skip clears FX and shows final state.
+
+================================================================================
+FIX 22 — OPPONENT_MOVE DEBOUNCE (MINOR)
+================================================================================
+Required behavior:
+- Server coalesces opponent_move broadcasts per player to max 4 per second;
+  if more, batch latest occupancy delta with 200ms window.
+- Client applies latest sanitized occupancy state; no re-render per individual
+  swap beyond 4/sec.
+- Uniform card back style and animation; no type-color leak.
+
+Acceptance:
+- 20 swaps in 5s produce <= 20 messages but client renders <= 4/sec.
+- Opponent sees only face-down occupancy changes.
+
+================================================================================
+FIX 23 — VISIBILITY RESUME RESYNC (MINOR)
+================================================================================
+Required behavior:
+- On visibilitychange to visible or Telegram WebView resume:
+  1. Immediately send resync over WS if open; else start reconnect.
+  2. Render loading skeleton over battle UI; never show stale HP/timer.
+  3. On snapshot received, render and resume countdowns from server deadlines.
+- Pause timers locally while hidden; server continues.
+- If WS unhealthy on resume, follow Fix 8 fallback polling rules.
+
+Acceptance:
+- No stale UI shown after suspend/resume.
+- Countdowns correct from server deadlines.
+
+================================================================================
+FIX 24 — HAPTIC FEEDBACK POLICY (MINOR)
+================================================================================
+Required behavior:
+- Visual-only remains default; "no sound" preserved.
+- Optional haptic feedback via Telegram WebApp.HapticFeedback allowed:
+  light impact on card place/swap; medium on END PHASE lock; light on clash
+  reveal start; disabled automatically in lite mode unless admin enables
+  `hapticsOnLite` default false.
+- No audio APIs used anywhere.
+- Admin toggle `hapticsEnabled` default true.
+
+Acceptance:
+- No audio; haptics only where specified; lite respects toggle.
+
+================================================================================
+FIX 25 — WS CONTRACT ADDITIONS (ALL)
+================================================================================
+Extend existing WS messages and payloads:
+- penalty_applied: { playerId, stage, penaltyApplied, breakdown, total, cap }
+- clash_resolved additions:
+  - clashStartAt, rawHpBefore/After per player, displayHp per player
+  - snapshotUsed: { frontCards post-buff stats, mageBuffs active }
+  - destroyed[] with killedBy and cause (Fix 7)
+  - tacticalPlaques[] per attack (existing) plus elementEdge flag
+  - matchEnd: { reason: HP_ZERO|EXHAUSTION|DRAW|OPPONENT_DISCONNECTED|
+    STALEMATE|ROUND_CAP, winnerId, isDraw, rawHpComparison? }
+- battle_end includes new reasons and draw handling.
+- resync snapshot includes all new fields and pending penalty events.
+- opponent_move coalesced per Fix 22 with seq and batched occupancy delta.
+- All new fields sanitized for opponent (pairing hidden until reveal).
+
+================================================================================
+FIX 26 — ADMIN CONFIG ADDITIONS (PLAIN LANGUAGE)
+================================================================================
+Add to Admin Bot Global Rules panel with 1-line explanations, examples,
+inline buttons, numeric prompts, validation, normalized preview, confirmation
+for destructive, append-only audit log:
+- stage2TimeoutPenalty (default 1, range 0-3): "HP lost if you miss Battle
+  Declaration."
+- perRoundPenaltyCap (default 3, range 0-6): "Max total HP lost per round from
+  missed stages."
+- maxBuffPerStatPerClash (default 4): "Max Mage buff added to one stat in one
+  clash."
+- elementEdgeBonus (default 1): "Extra ATK when element has advantage."
+- stalemateGuardEnabled (default true), stalemateConsecutiveRounds (default 2).
+- hardRoundCapEnabled (default true), hardRoundCap (default 25).
+- fallbackPollingEnabled (default true), fallbackPollingThreshold (default 2).
+- pingIntervalMs (default 1000), pongTimeoutMs (default 3000),
+  litePingIntervalMs (default 1500), litePongTimeoutMs (default 4500).
+- compareRawHpOnMutualZero (default true).
+- maxHandSize (default 5), burnOnOverdraw (default false).
+- revealDurationMs (default 2100, range 1500-3000).
+- hapticsEnabled (default true), hapticsOnLite (default false).
+- Delete-All sections soft-delete templates only; never hard-delete referenced
+  rows; double confirmation; audit log.
+
+================================================================================
+FIX 27 — VERIFICATION CHECKLIST (AI MUST RUN)
+================================================================================
+Before returning patched code, verify:
+1. Simultaneous attack: killing card still attacks from snapshot stats.
+2. Two attackers same opening: P1 Left, P1 Right, P2 Left, P2 Right order;
+   overkill to Mage then Player HP; Mage 0 flows to Player HP.
+3. Mage buff snapshot: buff persists this clash if Mage dies; expires next
+   round; additive capped.
+4. Timeout auto-assign deterministic; no Support in front; no swaps; pairing
+   default Aligned, single-front targets higher DEF enemy opening.
+5. Stalemate guard triggers after 2 rounds no front + no front-capable hand;
+   hard cap 25 ends with higher HP winner or DRAW.
+6. Hand cards render currentHP/tears; swap preserves.
+7. clash_resolved destroyed[] includes killedBy + cause; Graveyard matches.
+8. No polling during healthy WS; fallback 1s only after 2 failed reconnects;
+   stops on WS open.
+9. Ping 1000/3000 default; lite 1500/4500; no 100ms anywhere.
+10. Reveal phases respect simultaneous budget 12/6; math plaque persists
+    >= 1.5s; tap-to-skip clears FX; temp nodes cleared.
+11. CardTemplate vs OwnedCardInstance separation; supply atomic; serial
+    unique; soft-delete safe for active battles.
+12. Tear SVG pre-generated; no runtime path generation.
+13. Draw uses rawHp compare when both display 0; no negative UI.
+14. Element Edge adds +1 FinalATK before formula; capped; plaque shown.
+15. maxHandSize enforced; overdraw per config.
+16. opponent_move <= 4/sec client renders.
+17. Visibility resume resync before render; no stale UI.
+18. Haptics optional; no audio APIs.
+19. Admin config entries present with plain-language explanations and audit.
+20. Performance guardrails intact: no blur/backdrop-filter/WebGL/canvas loops/
+    sound; animate transform/opacity only; memoized static layers; 100dvh
+    zero scroll at 390x844; safe bottom padding.
+
+Return:
+- Updated engine spec sections for Fixes 1-25 with inline comments.
+- Updated WS contract schemas.
+- Updated Admin config list.
+- Updated pseudocode for resolution, auto-assign, match-end evaluation.
+- A short changelog mapping each fix number to files/functions changed.
+================================================================================
+END OF FIX PATCH PROMPT
+================================================================================

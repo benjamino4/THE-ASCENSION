@@ -1532,7 +1532,7 @@ export const CardBackFoilSvg: React.FC<IconProps> = ({ className = 'w-full h-ful
   <TcgCardBackSvg side="pack" className={className} />
 );
 
-export const GraveyardSkullIcon: React.FC<IconProps & { activeGlow?: boolean }> = ({
+export const GraveyardSkullIcon: React.FC<IconProps & { activeGlow?: boolean }> = React.memo(({
   className = 'w-6 h-6',
   activeGlow = false,
 }) => {
@@ -1607,7 +1607,7 @@ export const GraveyardSkullIcon: React.FC<IconProps & { activeGlow?: boolean }> 
       <path d="M11 22H21" stroke="#05020A" strokeWidth="1" />
     </svg>
   );
-};
+});
 
 export const CardTearDamageSvg: React.FC<IconProps & { hpPct?: number }> = React.memo(({
   className = 'w-full h-full',

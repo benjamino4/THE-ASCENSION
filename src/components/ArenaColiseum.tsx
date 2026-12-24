@@ -40,6 +40,7 @@ import {
   getRankTierInfo,
   getTelegramPhotoUrl,
   sanitizeTelegramPhotoUrl,
+  setHapticPolicy,
   triggerHaptic,
   type ArenaMode,
   type DynamicSkillDef,
@@ -47,6 +48,7 @@ import {
   type PlayerState,
   type SkillBoostStat,
 } from '../gameState';
+import { resolveIsLiteFx } from '../perfMode';
 import {
   activateServerSkill,
   assignServerBattleSlots,
@@ -120,8 +122,8 @@ interface ArenaColiseumProps {
 const DEFAULT_ACTIVATION_SECONDS = 20;
 const DEFAULT_BATTLE_DECLARE_SECONDS = 10;
 const TURN_TIMER_SECONDS = DEFAULT_ACTIVATION_SECONDS;
-const REVEAL_DURATION_MS = 160;
-const CLASH_DURATION_MS = 1080;
+const FLIP_REVEAL_MS = 220;
+const DEFAULT_REVEAL_DURATION_MS = 2_100;
 
 interface LiveOppSlotVisual {
   occupied: boolean;
@@ -865,6 +867,7 @@ function buildSocketClashVisuals(
   clash: ClashSummary,
   sub: ClashSubPhase,
   lungePulse: boolean,
+  isLiteFx = false,
 ): SocketClashVisualProps {
   const preCard =
     side === 'PLAYER' ? clash.prePlayerFormation[role] : clash.preOpponentFormation[role];
@@ -940,7 +943,7 @@ function buildSocketClashVisuals(
     : '';
 
   const lungeAfterimage =
-    (role === 'WARRIOR' || role === 'SENTINEL') && sub === 'LUNGE';
+    !isLiteFx && (role === 'WARRIOR' || role === 'SENTINEL') && sub === 'LUNGE';
   const lungeAfterimageOffset =
     side === 'OPPONENT'
       ? role === 'WARRIOR'
@@ -1024,9 +1027,7 @@ const GraveyardOverlay: React.FC<{
           <button
             type="button"
             onClick={() => {
-              if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                navigator.vibrate(10);
-              }
+              triggerHaptic('soft');
               onClose();
             }}
             aria-label="Close Graveyard"
@@ -1213,6 +1214,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     MAGE: 0,
   });
   const isLivePvp = !isPractice && opponent?.type === 'PLAYER' && Boolean(matchedBattle?.battleId);
+  const isLiteFx = resolveIsLiteFx(player.performanceMode);
+  const [resyncPending, setResyncPending] = useState<boolean>(false);
   const activationSecondsCap = duel.balanceConfigSnapshot?.activationTimerSeconds ?? DEFAULT_ACTIVATION_SECONDS;
   const battleDeclareSecondsCap = duel.balanceConfigSnapshot?.battleDeclareTimerSeconds ?? DEFAULT_BATTLE_DECLARE_SECONDS;
   const serverTurnEndsAtRef = useRef<number | null>(null);
@@ -1220,6 +1223,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const lastTimeoutCheckAtRef = useRef<number>(0);
   const lastOppSeqRef = useRef<number>(0);
   const clashStartTimerRef = useRef<number | null>(null);
+  const clashPhaseTimersRef = useRef<number[]>([]);
+  const warnedCountdownRef = useRef<Set<string>>(new Set());
   const skillFxTimerRef = useRef<number | null>(null);
   const penaltyTimerRef = useRef<number | null>(null);
   const prevGraveCountRef = useRef({ player: 0, opponent: 0 });
@@ -1231,6 +1236,15 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const outcomeAppliedRef = useRef(false);
   const duelRef = useRef(duel);
   duelRef.current = duel;
+
+  useEffect(() => {
+    const cfg = duel.balanceConfigSnapshot;
+    setHapticPolicy({
+      isLiteMode: resolveIsLiteFx(player.performanceMode),
+      ...(typeof cfg?.hapticsEnabled === 'boolean' ? { hapticsEnabled: cfg.hapticsEnabled } : {}),
+      ...(typeof cfg?.hapticsOnLite === 'boolean' ? { hapticsOnLite: cfg.hapticsOnLite } : {}),
+    });
+  }, [player.performanceMode, duel.balanceConfigSnapshot]);
 
   const triggerPenaltyBanner = (text: string) => {
     setPenaltyFlashText(text);
@@ -1436,10 +1450,60 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       }
     };
 
+    const unsubResyncPending = wsClient.on('resync_pending', () => {
+      if (isLivePvp) {
+        setResyncPending(true);
+      }
+    });
+
+    const unsubResyncSnap = wsClient.on('resync_snapshot', (ev) => {
+      const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
+      const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
+      if (curBid && bid && bid !== curBid) return;
+      setResyncPending(false);
+      if (typeof ev.serverNowMs === 'number') {
+        serverClockOffsetRef.current = ev.serverNowMs - Date.now();
+      }
+      if (typeof ev.countdownEndsAt === 'number') {
+        serverTurnEndsAtRef.current = ev.countdownEndsAt;
+      }
+      if (
+        ev.turnStage === 'CLASH_REVEAL' ||
+        ev.turnStage === 'ACTIVATION' ||
+        ev.turnStage === 'BATTLE_DECLARATION' ||
+        ev.turnStage === 'FIRST_PLAYER_TURN' ||
+        ev.turnStage === 'SECOND_PLAYER_TURN' ||
+        ev.turnStage === 'CLASH_ANIM' ||
+        ev.turnStage === 'FINISHED'
+      ) {
+        setWsTurnStage(ev.turnStage);
+      }
+      if (ev.opponentSlotState) {
+        syncOppSlotsFromSnapshot(ev.opponentSlotState, typeof ev.opponentMoveSeq === 'number' ? ev.opponentMoveSeq : undefined);
+      }
+      if (typeof ev.opponentLocked === 'boolean') setWsOppLocked(ev.opponentLocked);
+      if (typeof ev.selfLocked === 'boolean') setWsSelfLocked(ev.selfLocked);
+      if (ev.duel && typeof ev.duel === 'object') {
+        setDuel(ev.duel as ColiseumDuelState);
+      }
+      if (Array.isArray(ev.pendingPenaltyEvents)) {
+        const myId = wsClient.getSelfPlayerId();
+        for (const pe of ev.pendingPenaltyEvents as Array<Record<string, unknown>>) {
+          const hpDelta = typeof pe.hpDelta === 'number' ? pe.hpDelta : -3;
+          const isSelf = pe.isSelf !== undefined ? Boolean(pe.isSelf) : pe.playerId === myId;
+          if (isSelf) {
+            triggerPenaltyBanner(`TIMEOUT PENALTY ${hpDelta} HP`);
+            onNotice(`Timeout penalty applied (${hpDelta} HP)`);
+          }
+        }
+      }
+    });
+
     const unsubPhaseStart = wsClient.on('phase_start', (ev) => {
       const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
       const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
       if (curBid && bid && bid !== curBid) return;
+      setResyncPending(false);
       if (typeof ev.serverNowMs === 'number') {
         serverClockOffsetRef.current = ev.serverNowMs - Date.now();
       }
@@ -1486,6 +1550,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
       const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
       if (curBid && bid && bid !== curBid) return;
+      setResyncPending(false);
       if (typeof ev.serverNowMs === 'number') {
         serverClockOffsetRef.current = ev.serverNowMs - Date.now();
       }
@@ -1662,6 +1727,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
       const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
       if (curBid && bid && bid !== curBid) return;
+      setResyncPending(false);
       if (typeof ev.serverNowMs === 'number') {
         serverClockOffsetRef.current = ev.serverNowMs - Date.now();
       }
@@ -1724,6 +1790,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
       const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
       if (curBid && bid && bid !== curBid) return;
+      setResyncPending(false);
       startSynchronizedClash(ev);
     });
 
@@ -1731,6 +1798,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       const bid = typeof ev.battleId === 'string' ? ev.battleId : '';
       const curBid = matchedBattle?.battleId ?? serverSessionRef.current?.battleId;
       if (curBid && bid && bid !== curBid) return;
+      setResyncPending(false);
       setWsTurnStage('FINISHED');
       const reason = typeof ev.reason === 'string' ? ev.reason : '';
       if (ev.nextDuel) {
@@ -1741,18 +1809,25 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           nextDuel: {
             ...nextDuel,
             phase: 'DUEL_END',
+            ...(reason && !nextDuel.endReason ? { endReason: reason as ColiseumDuelState['endReason'] } : {}),
             ...(reason && !nextDuel.defeatReason
               ? {
                   defeatReason:
                     reason === 'EXHAUSTION'
                       ? 'Vessel Exhaustion — no cards left in hand or slots.'
-                      : reason === 'OPPONENT_DISCONNECTED'
-                        ? (ev.winnerId === wsClient.getSelfPlayerId()
-                            ? 'Victory — opponent disconnected and failed all 5 reconnect retries.'
-                            : 'Defeat — failed to reconnect within 5 retries.')
-                        : reason === 'FORFEIT'
-                          ? 'Victory by opponent disconnect forfeit.'
-                          : 'KO — Player HP reached 0.',
+                      : reason === 'ROUND_CAP'
+                        ? 'Round 25 cap reached — higher HP wins, equal HP draws.'
+                        : reason === 'STALEMATE'
+                          ? 'Stalemate — 2 consecutive zero-damage rounds.'
+                          : reason === 'DRAW'
+                            ? 'Draw — Mutual KO or equal stalemate finish.'
+                            : reason === 'OPPONENT_DISCONNECTED'
+                              ? (ev.winnerId === wsClient.getSelfPlayerId()
+                                  ? 'Victory — opponent disconnected and failed all 5 reconnect retries.'
+                                  : 'Defeat — failed to reconnect within 5 retries.')
+                              : reason === 'FORFEIT'
+                                ? 'Victory by opponent disconnect forfeit.'
+                                : 'KO — Player HP reached 0.',
                 }
               : {}),
           },
@@ -1819,6 +1894,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     });
 
     return () => {
+      unsubResyncPending();
+      unsubResyncSnap();
       unsubPhaseStart();
       unsubStageChange();
       unsubActivationLocked();
@@ -2142,22 +2219,42 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       const serverNow = Date.now() + serverClockOffsetRef.current;
       const remaining = Math.max(0, Math.ceil((endsAt - serverNow) / 1000));
       setSecondsLeft(remaining);
+      if (
+        !(duel.isPractice || isPractice) &&
+        duelRef.current.phase === 'PLANNING' &&
+        (remaining === 5 || remaining === 3)
+      ) {
+        const curCfg = duelRef.current.balanceConfigSnapshot;
+        const warnKey = `${duelRef.current.turn}-${currentStage}-${remaining}`;
+        if (!warnedCountdownRef.current.has(warnKey)) {
+          warnedCountdownRef.current.add(warnKey);
+          const s1Pen = curCfg?.timeoutPenaltyHp ?? 3;
+          const s2Pen = curCfg?.stage2TimeoutPenalty ?? 1;
+          onNotice(
+            currentStage === 'BATTLE_DECLARATION'
+              ? `Stage 2 timeout in ${remaining}s (−${s2Pen} HP)`
+              : `Stage 1 timeout in ${remaining}s (−${s1Pen} HP)`,
+          );
+        }
+      }
       if (!isLivePvp && !(duel.isPractice || isPractice) && remaining <= 0 && duelRef.current.phase === 'PLANNING') {
         const cur = duelRef.current;
         const cfg = cur.balanceConfigSnapshot;
-        const penaltyHp = Math.min(cfg?.maxPenaltyHpPerRound ?? 3, cfg?.timeoutPenaltyHp ?? 3);
+        const penaltyCap = cfg?.perRoundPenaltyCap ?? cfg?.maxPenaltyHpPerRound ?? 3;
+        const stage1Pen = cfg?.timeoutPenaltyHp ?? 3;
+        const stage2Pen = cfg?.stage2TimeoutPenalty ?? 1;
         const exemptNoCards = cfg?.exemptTimeoutPenaltyIfNoCards ?? true;
         const hasUnusedCards = cur.playerHand.some((c) => isCardAssignedToSlot(cur.playerSlots, c.id) === null);
         const hasEmptySlot = ROLE_SLOTS.some((r) => cur.playerSlots[r] === null);
 
         if (localStage === 'ACTIVATION') {
           let updated = cur;
-          // Auto-fill unassigned playable cards honoring Mage Support-only rule
+          // Auto-fill unassigned playable cards deterministically (zero RNG/swaps, Support never in Front)
           if (hasUnusedCards && hasEmptySlot) {
             const avail = cur.playerHand.filter((c) => isCardAssignedToSlot(cur.playerSlots, c.id) === null);
             for (const c of avail) {
               const tryOrder: RoleSlot[] = isSupportCard(c)
-                ? ['MAGE', 'WARRIOR', 'SENTINEL']
+                ? ['MAGE']
                 : getNativeRoleSlot(c) === 'SENTINEL'
                   ? ['SENTINEL', 'WARRIOR']
                   : ['WARRIOR', 'SENTINEL'];
@@ -2172,19 +2269,20 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               }
             }
           }
-          const applyPenalty = !(exemptNoCards && (!hasUnusedCards || !hasEmptySlot) && !hasEmptySlot ? false : !hasUnusedCards);
+          const roundSoFar = cur.playerRoundPenaltyHp ?? 0;
+          const remainingCap = Math.max(0, penaltyCap - roundSoFar);
           const actualPenalty =
-            applyPenalty && (!exemptNoCards || hasUnusedCards) && (cur.playerRoundPenaltyHp ?? 0) < (cfg?.maxPenaltyHpPerRound ?? 3)
-              ? penaltyHp
+            (!exemptNoCards || (hasUnusedCards && hasEmptySlot)) && remainingCap > 0
+              ? Math.min(stage1Pen, remainingCap)
               : 0;
           if (actualPenalty > 0) {
             updated = {
               ...updated,
               playerHp: Math.max(0, updated.playerHp - actualPenalty),
-              playerRoundPenaltyHp: (updated.playerRoundPenaltyHp ?? 0) + actualPenalty,
+              playerRoundPenaltyHp: roundSoFar + actualPenalty,
             };
             triggerPenaltyBanner(`ACTIVATION TIMEOUT −${actualPenalty} HP`);
-            onNotice(`Activation timed out — auto-filled (${`−${actualPenalty} HP`})`);
+            onNotice(`Activation timed out — auto-filled (−${actualPenalty} HP)`);
           } else {
             onNotice('Activation complete — enter Secret Battle Declaration.');
           }
@@ -2192,20 +2290,42 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           serverTurnEndsAtRef.current = Date.now() + serverClockOffsetRef.current + battleDeclareSecondsCap * 1000;
           setLocalStage('BATTLE_DECLARATION');
         } else {
+          const hasLivingFront = Boolean(
+            (cur.playerSlots.WARRIOR && !cur.playerSlots.WARRIOR.defeated) ||
+              (cur.playerSlots.SENTINEL && !cur.playerSlots.SENTINEL.defeated),
+          );
+          const oppLeftDef = cur.opponentSlots.WARRIOR?.def ?? -1;
+          const oppRightDef = cur.opponentSlots.SENTINEL?.def ?? -1;
+          const singleFront =
+            (cur.playerSlots.WARRIOR && !cur.playerSlots.WARRIOR.defeated) !==
+            (cur.playerSlots.SENTINEL && !cur.playerSlots.SENTINEL.defeated);
+          const defaultPairing: PairingDeclaration = singleFront
+            ? oppRightDef > oppLeftDef
+              ? 'SINGLE_RIGHT'
+              : 'SINGLE_LEFT'
+            : 'ALIGNED';
+          const roundSoFar = cur.playerRoundPenaltyHp ?? 0;
+          const remainingCap = Math.max(0, penaltyCap - roundSoFar);
           const applyPen =
-            !(exemptNoCards && !cur.playerSlots.WARRIOR && !cur.playerSlots.SENTINEL) &&
-            (cur.playerRoundPenaltyHp ?? 0) === 0;
-          if (applyPen && penaltyHp > 0) {
+            hasLivingFront &&
+            (!exemptNoCards || remainingCap > 0) &&
+            remainingCap > 0;
+          const actualStage2Pen = applyPen ? Math.min(stage2Pen, remainingCap) : 0;
+          if (actualStage2Pen > 0) {
             setDuel((prev) => ({
               ...prev,
-              playerHp: Math.max(0, prev.playerHp - penaltyHp),
-              playerPairing: prev.playerPairing ?? 'ALIGNED',
-              playerRoundPenaltyHp: (prev.playerRoundPenaltyHp ?? 0) + penaltyHp,
+              playerHp: Math.max(0, prev.playerHp - actualStage2Pen),
+              playerPairing: prev.playerPairing ?? defaultPairing,
+              playerRoundPenaltyHp: (prev.playerRoundPenaltyHp ?? 0) + actualStage2Pen,
             }));
-            triggerPenaltyBanner(`DECLARATION TIMEOUT −${penaltyHp} HP`);
-            onNotice(`Battle Declaration timed out — Aligned (${`−${penaltyHp} HP`})`);
+            triggerPenaltyBanner(`DECLARATION TIMEOUT −${actualStage2Pen} HP`);
+            onNotice(`Battle Declaration timed out — paired (−${actualStage2Pen} HP)`);
           } else {
-            onNotice('Time out — defaulting to Aligned pairing.');
+            setDuel((prev) => ({
+              ...prev,
+              playerPairing: prev.playerPairing ?? defaultPairing,
+            }));
+            onNotice('Battle Declaration locked automatically.');
           }
           void submitEndPhaseToServer(true);
         }
@@ -2264,12 +2384,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     return () => window.clearTimeout(timer);
   }, [isLivePvp, wsOppDisconnected, wsOppRetryInfo?.attempt, wsOppRetryInfo?.nextRetryAt, matchedBattle?.battleId]);
 
-  // Stage A: Simultaneous 3D flip upon entering REVEAL
+  // Stage A: Simultaneous flip upon entering REVEAL (Phase A start)
   useEffect(() => {
     if (duel.phase !== 'REVEAL') {
       setFlipReady(false);
       return;
     }
+    triggerHaptic('light');
     setFlipReady(false);
     const raf = window.setTimeout(() => setFlipReady(true), 24);
     const resolveTimer = window.setTimeout(() => {
@@ -2277,15 +2398,17 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       if (pending) {
         setDuel(pending.clashedDuel);
       }
-    }, REVEAL_DURATION_MS);
+    }, FLIP_REVEAL_MS);
     return () => {
       window.clearTimeout(raf);
       window.clearTimeout(resolveTimer);
     };
   }, [duel.phase]);
 
-  // Tight 1080ms Pure-2D 6-Beat Visual Clash Choreography (unmounts immediately after settle)
+  // Fix 10 & 21: 5-Phase Sequenced Reveal Choreography (~2100ms default, configurable 1500-3000ms)
   useEffect(() => {
+    clashPhaseTimersRef.current.forEach((id) => window.clearTimeout(id));
+    clashPhaseTimersRef.current = [];
     if (duel.phase !== 'CLASH_RESOLVE') {
       setClashSubPhase('MAGE_CHANNEL');
       setLungePulse(false);
@@ -2293,23 +2416,34 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
       return;
     }
 
+    const totalBudget = Math.max(
+      1500,
+      Math.min(3000, duelRef.current.balanceConfigSnapshot?.revealDurationMs ?? DEFAULT_REVEAL_DURATION_MS),
+    );
+    const clashWindow = Math.max(1280, totalBudget - FLIP_REVEAL_MS);
+    const scale = clashWindow / 1880;
+    const at = (ms: number) => Math.round(ms * scale);
+
     setClashSubPhase('MAGE_CHANNEL');
     setLungePulse(false);
     setFadeMathPlaque(false);
 
     const timers = [
-      window.setTimeout(() => setClashSubPhase('LUNGE'), 120),
-      window.setTimeout(() => setLungePulse(true), 200),
+      // Phase B: Attack vector lines + Warrior lunge + Element Edge pre-formula (~250-700ms overall)
+      window.setTimeout(() => setClashSubPhase('LUNGE'), at(160)),
+      window.setTimeout(() => setLungePulse(true), at(320)),
+      // Phase C: Impact + Damage numbers + Torn paper card shatter -> Graveyard counter (~700-1400ms overall)
       window.setTimeout(() => {
         setLungePulse(false);
         setClashSubPhase('IMPACT');
-      }, 280),
-      window.setTimeout(() => setClashSubPhase('DRAIN_SENTINEL'), 420),
-      window.setTimeout(() => setClashSubPhase('DRAIN_WARRIOR'), 580),
-      window.setTimeout(() => setFadeMathPlaque(true), 680),
-      window.setTimeout(() => setClashSubPhase('DRAIN_MAGE'), 740),
-      window.setTimeout(() => setClashSubPhase('DRAIN_CORE'), 860),
-      window.setTimeout(() => setClashSubPhase('RECOIL'), 960),
+      }, at(480)),
+      window.setTimeout(() => setClashSubPhase('DRAIN_SENTINEL'), at(720)),
+      window.setTimeout(() => setClashSubPhase('DRAIN_WARRIOR'), at(960)),
+      // Phase D: Overflow -> Mage -> Player HP liquid drop + recoil (~1400-1800ms overall)
+      window.setTimeout(() => setClashSubPhase('DRAIN_MAGE'), at(1180)),
+      window.setTimeout(() => setClashSubPhase('DRAIN_CORE'), at(1320)),
+      // Phase E: Settle with math plaque legible >=1.5s until clash window completes or user skips
+      window.setTimeout(() => setClashSubPhase('RECOIL'), at(1560)),
       window.setTimeout(() => {
         const pending = pendingTurnRef.current;
         if (pending) {
@@ -2320,11 +2454,13 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           };
           setDuel(pending.nextDuel);
         }
-      }, CLASH_DURATION_MS),
+      }, clashWindow),
     ];
+    clashPhaseTimersRef.current = timers;
 
     return () => {
       timers.forEach((id) => window.clearTimeout(id));
+      clashPhaseTimersRef.current = [];
     };
   }, [duel.phase]);
 
@@ -2754,8 +2890,16 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
 
   const handleContinueAfterClash = () => {
     if (duel.phase !== 'CLASH_RESOLVE') return;
+    clashPhaseTimersRef.current.forEach((id) => window.clearTimeout(id));
+    clashPhaseTimersRef.current = [];
+    setFadeMathPlaque(true);
     const pending = pendingTurnRef.current;
     if (pending) {
+      prevSyncedSlotsRef.current = {
+        WARRIOR: pending.nextDuel.playerSlots.WARRIOR?.id ?? null,
+        SENTINEL: pending.nextDuel.playerSlots.SENTINEL?.id ?? null,
+        MAGE: pending.nextDuel.playerSlots.MAGE?.id ?? null,
+      };
       setDuel(pending.nextDuel);
     }
   };
@@ -2930,7 +3074,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const readyToEndPhase = isPlanning && !initializingBattle && (!isLivePvp || isMyPvpTurn);
   const assignedCount = ROLE_SLOTS.filter((r) => duel.playerSlots[r] !== null).length;
 
-  const visibleHandCards = duel.playerHand.slice(0, 3);
+  const maxHandCap = Math.max(3, duel.balanceConfigSnapshot?.maxHandSize ?? 5);
+  const visibleHandCards = duel.playerHand.slice(0, maxHandCap);
   const flexCards = duel.playerReserve.slice(0, 2);
   const activeReserveCount = duel.playerReserve.length;
 
@@ -2943,10 +3088,14 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
     activeClash !== null &&
     (clashSubPhase === 'DRAIN_CORE' || clashSubPhase === 'RECOIL');
 
-  const displayedOpponentHp =
-    activeClash && !coreDrainReached ? activeClash.preOpponentCoreHp : duel.opponentHp;
-  const displayedPlayerHp =
-    activeClash && !coreDrainReached ? activeClash.prePlayerCoreHp : duel.playerHp;
+  const displayedOpponentHp = Math.max(
+    0,
+    activeClash && !coreDrainReached ? activeClash.preOpponentCoreHp : duel.opponentHp,
+  );
+  const displayedPlayerHp = Math.max(
+    0,
+    activeClash && !coreDrainReached ? activeClash.prePlayerCoreHp : duel.playerHp,
+  );
 
   const oppHit =
     isResolving &&
@@ -3249,7 +3398,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   liveSlot={wsOppSlotState.MAGE}
                   clashFx={
                     activeClash
-                      ? buildSocketClashVisuals('OPPONENT', 'MAGE', activeClash, clashSubPhase, lungePulse)
+                      ? buildSocketClashVisuals('OPPONENT', 'MAGE', activeClash, clashSubPhase, lungePulse, isLiteFx)
                       : undefined
                   }
                 />
@@ -3268,7 +3417,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   liveSlot={wsOppSlotState.WARRIOR}
                   clashFx={
                     activeClash
-                      ? buildSocketClashVisuals('OPPONENT', 'WARRIOR', activeClash, clashSubPhase, lungePulse)
+                      ? buildSocketClashVisuals('OPPONENT', 'WARRIOR', activeClash, clashSubPhase, lungePulse, isLiteFx)
                       : undefined
                   }
                 />
@@ -3287,7 +3436,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   liveSlot={wsOppSlotState.SENTINEL}
                   clashFx={
                     activeClash
-                      ? buildSocketClashVisuals('OPPONENT', 'SENTINEL', activeClash, clashSubPhase, lungePulse)
+                      ? buildSocketClashVisuals('OPPONENT', 'SENTINEL', activeClash, clashSubPhase, lungePulse, isLiteFx)
                       : undefined
                   }
                 />
@@ -3330,23 +3479,25 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 phasePillTone = 'cyan';
                 turnDirection = 'OPPONENT';
               } else if (isDeclareStage) {
+                const s2Pen = duel.balanceConfigSnapshot?.stage2TimeoutPenalty ?? 1;
                 phasePillText = `Stage 2 · Declare Secret Pairing (${secondsLeft}s)`;
                 phasePillTone = secondsLeft <= 4 && !(duel.isPractice || isPractice) ? 'crimson' : 'amber';
                 secondaryPillText =
                   penaltyFlashText ??
                   (secondsLeft <= 4 && !(duel.isPractice || isPractice)
-                    ? 'Timeout: Aligned + −3 HP'
+                    ? `Timeout: Auto-pair + −${s2Pen} HP`
                     : wsOppLocked
                       ? `${duel.opponentName} locked pairing!`
                       : 'Secret until Clash reveal');
                 turnDirection = 'PLAYER';
               } else if (isLivePvp && isActivationStage) {
+                const s1Pen = duel.balanceConfigSnapshot?.timeoutPenaltyHp ?? 3;
                 phasePillText = `R${wsPhaseNumber} · Activation (${secondsLeft}s)`;
                 phasePillTone = secondsLeft <= 5 ? 'crimson' : 'emerald';
                 secondaryPillText =
                   penaltyFlashText ??
                   (secondsLeft <= 5
-                    ? 'Timeout: auto-fill + −3 HP'
+                    ? `Timeout: auto-fill + −${s1Pen} HP`
                     : wsPhaseBanner ?? (wsOppAssignedCount > 0 ? `Opp slotted ${wsOppAssignedCount}/3` : 'Simultaneous stage'));
                 turnDirection = 'PLAYER';
               } else if (duel.isPractice || isPractice) {
@@ -3355,14 +3506,24 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 secondaryPillText = penaltyFlashText;
                 turnDirection = 'PLAYER';
               } else if (secondsLeft <= 5) {
+                const s1Pen = duel.balanceConfigSnapshot?.timeoutPenaltyHp ?? 3;
                 phasePillTone = 'crimson';
-                secondaryPillText = penaltyFlashText ?? 'Timeout: auto-fill + −3 HP';
+                secondaryPillText = penaltyFlashText ?? `Timeout: auto-fill + −${s1Pen} HP`;
               } else if (escalationActive) {
                 secondaryPillText = penaltyFlashText ?? 'Anti-stalemate: Chip 1 & DEF decay';
               }
 
               return (
                 <>
+                  {resyncPending ? (
+                    <div
+                      data-testid="resync-skeleton-overlay"
+                      className="rounded-full px-3.5 py-2 bg-[#141416] border border-[#f5c451]/65 flex items-center gap-2 text-[9.5px] font-bold text-[#fde68a]"
+                    >
+                      <span className="w-2 h-2 rounded-full bg-[#f5c451] animate-dash-dot-pulse" />
+                      <span>Synchronizing match state…</span>
+                    </div>
+                  ) : null}
                   <CenterClashMedallion
                     secondsLeft={secondsLeft}
                     maxSeconds={isDeclareStage ? battleDeclareSecondsCap : activationSecondsCap}
@@ -3465,7 +3626,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                         summonShockwaveKey={slotSummonKeys.WARRIOR}
                         clashFx={
                           activeClash
-                            ? buildSocketClashVisuals('PLAYER', 'WARRIOR', activeClash, clashSubPhase, lungePulse)
+                            ? buildSocketClashVisuals('PLAYER', 'WARRIOR', activeClash, clashSubPhase, lungePulse, isLiteFx)
                             : undefined
                         }
                         onTap={() => handleSocketTap('WARRIOR')}
@@ -3504,7 +3665,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                         summonShockwaveKey={slotSummonKeys.SENTINEL}
                         clashFx={
                           activeClash
-                            ? buildSocketClashVisuals('PLAYER', 'SENTINEL', activeClash, clashSubPhase, lungePulse)
+                            ? buildSocketClashVisuals('PLAYER', 'SENTINEL', activeClash, clashSubPhase, lungePulse, isLiteFx)
                             : undefined
                         }
                         onTap={() => handleSocketTap('SENTINEL')}
@@ -3528,7 +3689,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                         summonShockwaveKey={slotSummonKeys.MAGE}
                         clashFx={
                           activeClash
-                            ? buildSocketClashVisuals('PLAYER', 'MAGE', activeClash, clashSubPhase, lungePulse)
+                            ? buildSocketClashVisuals('PLAYER', 'MAGE', activeClash, clashSubPhase, lungePulse, isLiteFx)
                             : undefined
                         }
                         onTap={() => handleSocketTap('MAGE')}
@@ -3840,20 +4001,28 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               )
             )}
 
-            <div className="flex items-end justify-center -space-x-2.5 px-2 overflow-visible pt-2 pb-1">
+            <div
+              data-scrollable={visibleHandCards.length > 3 ? 'true' : undefined}
+              className={
+                visibleHandCards.length > 3
+                  ? 'w-full flex items-end justify-start gap-1.5 px-2 overflow-x-auto snap-x scrollbar-none pt-2 pb-1'
+                  : 'flex items-end justify-center -space-x-2.5 px-2 overflow-visible pt-2 pb-1'
+              }
+            >
               {visibleHandCards.map((card, idx, arr) => {
                 const assignedRole = isCardAssignedToSlot(duel.playerSlots, card.id);
                 const isSelected = isActivationStage && duel.selectedHandCardId === card.id && !assignedRole;
                 const selectedIdx = isActivationStage
                   ? arr.findIndex((c) => c.id === duel.selectedHandCardId && !isCardAssignedToSlot(duel.playerSlots, c.id))
                   : -1;
+                const isOverflowDimmed = visibleHandCards.length > 3 && idx >= 3 && !isSelected && !assignedRole;
                 const isOpponentWaitingTurn = (isLivePvp && !isMyPvpTurn) || isDeclareStage;
                 const center = (arr.length - 1) / 2;
                 const delta = idx - center;
-                const rotDeg = isSelected ? 0 : Math.round(delta * 6);
-                const dropPx = isSelected ? 0 : Math.round(Math.abs(delta) * 5);
+                const rotDeg = isSelected || visibleHandCards.length > 3 ? 0 : Math.round(delta * 6);
+                const dropPx = isSelected || visibleHandCards.length > 3 ? 0 : Math.round(Math.abs(delta) * 5);
                 const nudgeX =
-                  selectedIdx !== -1 && idx !== selectedIdx
+                  selectedIdx !== -1 && idx !== selectedIdx && visibleHandCards.length <= 3
                     ? idx < selectedIdx
                       ? -10
                       : 10
@@ -3863,7 +4032,9 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 const cardTransform = assignedRole
                   ? `translateX(${nudgeX}px) translateY(6px) scale(0.88)`
                   : isSelected
-                    ? 'translateY(-28px) scale(1.22) rotate(0deg)'
+                    ? visibleHandCards.length > 3
+                      ? 'translateY(-14px) scale(1.08) rotate(0deg)'
+                      : 'translateY(-28px) scale(1.22) rotate(0deg)'
                     : `translateX(${nudgeX}px) rotate(${rotDeg}deg) translateY(${dropPx}px)`;
 
                 return (
@@ -3875,8 +4046,8 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     aria-label={`${card.name} ${palaceRoleTag} ATK ${card.atk} DEF ${card.def} HP ${card.currentHp}`}
                     aria-pressed={isSelected}
                     onClick={() => handleCardTap(card.id)}
-                    className={`pointer-events-auto relative cursor-pointer text-left origin-bottom will-change-transform ${
-                      assignedRole ? 'opacity-45' : isOpponentWaitingTurn ? 'opacity-60' : ''
+                    className={`pointer-events-auto relative shrink-0 snap-center cursor-pointer text-left origin-bottom will-change-transform ${
+                      assignedRole ? 'opacity-45' : isOpponentWaitingTurn || isOverflowDimmed ? 'opacity-60' : ''
                     } ${isSelected ? 'rounded-[13px] ring-2 ring-[#f5c451]' : ''}`}
                     style={{
                       zIndex: isSelected ? 30 : 10 + idx,
@@ -3934,6 +4105,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                 clash={activeClash}
                 subPhase={clashSubPhase}
                 fadeMathPlaque={fadeMathPlaque}
+                isLiteFx={isLiteFx}
               />
             )}
         </ArenaBoard25D>
@@ -4030,9 +4202,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                    navigator.vibrate(10);
-                  }
+                  triggerHaptic('soft');
                   setFlexDrawerOpen(false);
                 }}
                 aria-label="Close Tactical Flex"

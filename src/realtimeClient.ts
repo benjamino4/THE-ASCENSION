@@ -4,10 +4,10 @@ import { detectLitePingMode, resolveWsUrl } from './wsClient';
 type Handler = (data: Record<string, unknown>) => void;
 
 export const REALTIME_TIMINGS = {
-  PING_NORMAL_MS: 100,
-  PING_LITE_MS: 500,
-  PONG_TIMEOUT_NORMAL_MS: 500,
-  PONG_TIMEOUT_LITE_MS: 1_500,
+  PING_NORMAL_MS: 1_000,
+  PING_LITE_MS: 1_500,
+  PONG_TIMEOUT_NORMAL_MS: 3_000,
+  PONG_TIMEOUT_LITE_MS: 4_500,
   RECONNECT_BACKOFF_MS: [300, 600, 1_200, 2_400, 4_800] as const,
   POLL_UNHEALTHY_DELAY_MS: 2_000,
   POLL_INTERVAL_MS: 1_000,
@@ -15,7 +15,7 @@ export const REALTIME_TIMINGS = {
 
 /**
  * Final real-time multiplayer WebSocket client matching realtime-multiplayer-spec.
- * 100ms keepalive (500ms lite), 500ms pong timeout, 300->4800ms backoff,
+ * 1000ms keepalive (1500ms lite), 3000ms/4500ms pong timeout, 300->4800ms backoff,
  * REST polling fallback after >2s unhealthy, and POST /realtime/action send fallback.
  * Pure JS, zero blur/WebGL/loops on hidden tabs (2GB RAM friendly).
  */
