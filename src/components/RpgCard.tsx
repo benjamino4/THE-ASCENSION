@@ -291,7 +291,7 @@ export const ROLE_BODY_THEME: Record<
     borderTop: 'rgba(255, 246, 233, 0.85)',
     borderBot: '#132864',
     haloGradient: 'linear-gradient(180deg, #ECFEFF 0%, #6BCBEF 55%, #1E40AF 100%)',
-    subtitle: 'SENTINEL',
+    subtitle: 'WARDEN',
   },
   CHANNEL: {
     gradient: 'linear-gradient(155deg, #B56BF2 0%, #7C3AED 58%, #4C1D95 100%)',
@@ -464,20 +464,20 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const isCompact = isAnyHand || isProjection || isSlot;
 
   const outerSizeClass = isSlot
-    ? 'w-[76px] h-[94px]'
+    ? 'w-[96px] h-[134px]'
     : isHand6
-      ? 'w-[76px] h-[112px]'
+      ? 'w-[78px] h-[109px]'
       : isHand
-        ? 'w-[102px] h-[134px]'
+        ? 'w-[114px] h-[159px]'
         : isProjection
-          ? 'w-[96px] h-[136px]'
+          ? 'w-[96px] h-[134px]'
           : isClash
-            ? 'w-[116px] h-[166px]'
+            ? 'w-[116px] h-[162px]'
             : isPack
-              ? 'w-[152px] h-[214px]'
+              ? 'w-[152px] h-[212px]'
               : isCarousel
-                ? 'w-[196px] h-[270px]'
-                : 'w-[224px] h-[308px]';
+                ? 'w-[196px] h-[274px]'
+                : 'w-[224px] h-[313px]';
 
   const selectedStateClass = isHand6
     ? selected
@@ -528,10 +528,14 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   // Full-Bleed Modern Foil Card palette (Pokémon ex inspired)
   const isHoloFocal = selected || isLegendary || isMythic || isRare || isShadow;
 
-  // Razor-thin 2px brushed silver-chrome holographic rim
+  // Dark metallic 2px beveled outer frame tinted by archetype color (crimson WARRIOR, emerald/steel WARDEN, violet/cyan MAGE)
   const chromeRimBg = selected
-    ? 'linear-gradient(135deg, #ffffff 0%, #bae6fd 24%, #f8fafc 48%, #f472b6 70%, #e2e8f0 100%)'
-    : 'linear-gradient(135deg, #f8fafc 0%, #94a3b8 35%, #e2e8f0 65%, #64748b 100%)';
+    ? 'linear-gradient(135deg, #ffffff 0%, #6ee7b7 30%, #22d3ee 65%, #f8fafc 100%)'
+    : role === 'STRIKE'
+      ? 'linear-gradient(145deg, rgba(254,202,202,0.85) 0%, #b91c1c 36%, #291118 68%, #ef4444 100%)'
+      : role === 'GUARD'
+        ? 'linear-gradient(145deg, rgba(167,243,208,0.85) 0%, #0f766e 36%, #1e293b 68%, #34d399 100%)'
+        : 'linear-gradient(145deg, rgba(233,213,255,0.88) 0%, #7c3aed 38%, #0e7490 70%, #38bdf8 100%)';
 
   // Full-bleed edge-to-edge background canvas tinted by rarity / element
   const fullBleedCanvasBg = isShadow
@@ -684,16 +688,16 @@ export const RpgCard: React.FC<RpgCardProps> = ({
           ...(lcaActive && !isCompact ? { animationDelay: `${staggerDelaySec}s` } : {}),
           background: chromeRimBg,
           boxShadow: selected
-            ? '0 2px 0 rgba(226, 232, 240, 0.72), 0 12px 22px rgba(0, 0, 0, 0.78)'
-            : '0 2px 0 rgba(148, 163, 184, 0.55), 0 8px 16px rgba(0, 0, 0, 0.7)',
+            ? '0 2px 0 rgba(226, 232, 240, 0.78), 0 14px 28px rgba(0, 0, 0, 0.78)'
+            : '0 1.5px 0 rgba(148, 163, 184, 0.52), 0 12px 24px rgba(0, 0, 0, 0.65)',
         }}
       >
-        {/* 2. 100% FULL-BLEED ART CANVAS + 1px INNER SPECULAR CATCHLIGHT */}
+        {/* 2. 100% FULL-BLEED ART CANVAS + 1px INNER HIGHLIGHT BORDER */}
         <div
           className={`relative w-full h-full overflow-hidden flex flex-col justify-between ${innerRoundedClass}`}
           style={{
             background: fullBleedCanvasBg,
-            boxShadow: 'inset 0 0 0 1px rgba(255, 255, 255, 0.4)',
+            boxShadow: 'inset 0 0 0 1px rgba(255, 255, 255, 0.35)',
           }}
         >
           {/* Breathing atmospheric aura layer behind artwork */}
@@ -827,6 +831,16 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             }}
           />
 
+          {/* Rich inner vignette for depth and border contrast */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[6]"
+            style={{
+              boxShadow: 'inset 0 0 18px rgba(0, 0, 0, 0.72)',
+              borderRadius: 'inherit',
+            }}
+          />
+
           {/* 3. PRISMATIC IRIDESCENT HOLO FOIL SHEEN (Pure CSS, GPU translateX only) */}
           <span
             aria-hidden="true"
@@ -840,12 +854,14 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             }}
           />
 
-          {/* Specular white corner catchlight (top edge sheen) */}
+          {/* Glossy Top-Left Glass Reflection Overlay + Crisp 1px Inner Highlight */}
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-[9]"
             style={{
-              boxShadow: 'inset 0 0 0 1px rgba(255, 255, 255, 0.4)',
+              background:
+                'linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 26%, transparent 45%)',
+              boxShadow: 'inset 0 0 0 1px rgba(255, 255, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.58)',
               borderRadius: 'inherit',
             }}
           />
@@ -925,13 +941,13 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                 <div className="flex items-start justify-between gap-1">
                   <div className="min-w-0 flex-1 flex flex-col">
                     <p
-                      className={`font-extrabold tracking-tight text-white leading-[1.08] ${
+                      className={`font-extrabold tracking-tight text-white leading-[1.1] ${
                         isHand
-                          ? 'text-[9.5px] line-clamp-2'
+                          ? 'text-[11px] line-clamp-2'
                           : isHand6
-                            ? 'text-[7.5px] line-clamp-2'
+                            ? 'text-[8.2px] line-clamp-2'
                             : isSlot
-                              ? 'text-[6.8px] truncate'
+                              ? 'text-[9.2px] line-clamp-2'
                               : isProjection
                                 ? 'text-[8.6px] truncate'
                                 : isClash
@@ -942,9 +958,9 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                                       ? 'text-[13px] truncate'
                                       : 'text-[14.8px] truncate'
                       }`}
-                      style={{ textShadow: '0 1px 2px rgba(0, 0, 0, 0.92)' }}
+                      style={{ textShadow: '0 1px 3px rgba(0, 0, 0, 0.98), 0 0 8px rgba(0, 0, 0, 0.75)' }}
                     >
-                      {isLarge || isClash || isPack || isHand || isHand6 ? name : shortName}
+                      {shortName}
                     </p>
 
                     {starTier > 0 && (
@@ -1043,34 +1059,59 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   </div>
                 )}
 
-                {/* Floating Type & Keyword Micro-Line (single short keyword line on hand cards) */}
+                {/* Crisp Role Pill Badge + Micro Type Line */}
                 <div className="flex items-center justify-between gap-1 leading-none">
-                  <span
-                    data-testid="card-element-pill"
-                    className={`font-extrabold uppercase tracking-[0.08em] truncate ${
-                      isSlot
-                        ? 'text-[3.7px]'
-                        : isHand6
-                          ? 'text-[5.2px]'
-                          : isHand
-                            ? 'text-[6px]'
-                            : isProjection
-                              ? 'text-[4.8px]'
-                              : isClash
-                                ? 'text-[5.2px]'
-                                : isPack
-                                  ? 'text-[6px]'
-                                  : isCarousel
-                                    ? 'text-[7px]'
-                                    : 'text-[7.6px]'
-                    }`}
-                    style={{
-                      color: typeAccentColor,
-                      textShadow: '0 1px 2px rgba(0, 0, 0, 0.9)',
-                    }}
-                  >
-                    {cardTypeLine}
-                  </span>
+                  {isAnyHand || isSlot ? (
+                    <div className="flex items-center justify-between gap-1 min-w-0 w-full">
+                      <span
+                        data-testid="card-role-pill"
+                        className={`inline-flex items-center rounded-full border font-black uppercase tracking-[0.06em] leading-none shrink-0 ${
+                          isSlot ? 'px-1.5 py-[2px] text-[6px]' : 'px-2 py-[2px] text-[6.8px]'
+                        } ${
+                          role === 'STRIKE'
+                            ? 'bg-rose-500/35 border-rose-300/65 text-rose-50'
+                            : role === 'GUARD'
+                              ? 'bg-emerald-500/35 border-emerald-300/65 text-emerald-50'
+                              : 'bg-violet-500/35 border-cyan-300/65 text-violet-50'
+                        }`}
+                      >
+                        {roleStyle.subtitle}
+                      </span>
+                      <span
+                        data-testid="card-element-pill"
+                        className={`font-bold uppercase tracking-[0.05em] truncate ${
+                          isSlot ? 'text-[5.2px]' : 'text-[6px]'
+                        }`}
+                        style={{
+                          color: typeAccentColor,
+                          textShadow: '0 1px 2px rgba(0, 0, 0, 0.95)',
+                        }}
+                      >
+                        {microTag}
+                      </span>
+                    </div>
+                  ) : (
+                    <span
+                      data-testid="card-element-pill"
+                      className={`font-extrabold uppercase tracking-[0.08em] truncate ${
+                        isProjection
+                          ? 'text-[4.8px]'
+                          : isClash
+                            ? 'text-[5.2px]'
+                            : isPack
+                              ? 'text-[6px]'
+                              : isCarousel
+                                ? 'text-[7px]'
+                                : 'text-[7.6px]'
+                      }`}
+                      style={{
+                        color: typeAccentColor,
+                        textShadow: '0 1px 2px rgba(0, 0, 0, 0.9)',
+                      }}
+                    >
+                      {cardTypeLine}
+                    </span>
+                  )}
 
                   {!isSlot && !isAnyHand && (
                     <span
@@ -1089,21 +1130,19 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   )}
                 </div>
 
-                {/* Floating Ability / Effect Text (omitted on hand cards — available via Inspect) */}
-                {!isAnyHand && (
+                {/* Floating Ability / Effect Text (omitted on slot & hand cards for crisp readability) */}
+                {!isAnyHand && !isSlot && (
                   <p
                     className={`font-semibold text-white/95 ${
-                      isSlot
-                        ? 'text-[4px] leading-[1.06] line-clamp-2'
-                        : isProjection
-                          ? 'text-[5.5px] leading-[1.14]'
-                          : isClash
-                            ? 'text-[6.7px] leading-[1.18]'
-                            : isPack
-                              ? 'text-[7.9px] leading-[1.22]'
-                              : isCarousel
-                                ? 'text-[9.1px] leading-[1.24]'
-                                : 'text-[10.2px] leading-[1.26]'
+                      isProjection
+                        ? 'text-[5.5px] leading-[1.14]'
+                        : isClash
+                          ? 'text-[6.7px] leading-[1.18]'
+                          : isPack
+                            ? 'text-[7.9px] leading-[1.22]'
+                            : isCarousel
+                              ? 'text-[9.1px] leading-[1.24]'
+                              : 'text-[10.2px] leading-[1.26]'
                     }`}
                     style={{ textShadow: '0 1px 2px rgba(0, 0, 0, 0.92)' }}
                   >
@@ -1139,38 +1178,55 @@ export const RpgCard: React.FC<RpgCardProps> = ({
               </>
             )}
 
-            {/* Bottom Stat Dock: Unified 3-Slot Metal Divider Rail on Hand/Slot cards, Die-Stamped Badges on Large cards */}
+            {/* Bottom Stat Dock: High-Contrast Pill Badges (Crimson ATK, Emerald HP, Blue/Gold ARM) */}
             {isAnyHand || isSlot ? (
               <div
                 data-testid="card-stat-rail"
-                className="w-full rounded-[5px] p-[1.5px] grid grid-cols-3 overflow-hidden"
-                style={{
-                  background: 'linear-gradient(180deg, #2c3545 0%, #151a24 55%, #080a0f 100%)',
-                  boxShadow: 'inset 0 1px 0 rgba(226, 232, 240, 0.42), 0 2px 0 #040508',
-                }}
+                className="w-full grid grid-cols-3 gap-[3px] pt-[1.5px]"
               >
-                <div className="bg-[#12090d] rounded-l-[3.5px] py-[2px] flex flex-col items-center justify-center leading-none border-r border-[#2c3545]">
-                  <span className={`font-black tabular-nums leading-none text-[#fca5a5] ${isSlot || isHand6 ? 'text-[6.2px]' : 'text-[8px]'}`}>
+                <div
+                  className="rounded-full py-[3px] px-1 flex flex-col items-center justify-center leading-none border border-rose-400/55"
+                  style={{
+                    background: 'linear-gradient(180deg, rgba(159, 18, 57, 0.78) 0%, rgba(76, 5, 25, 0.95) 100%)',
+                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)',
+                  }}
+                >
+                  <span className={`font-black tabular-nums leading-none text-rose-50 ${isSlot ? 'text-[10px]' : isHand6 ? 'text-[8.5px]' : 'text-[11.5px]'}`}>
                     {atk}
                   </span>
-                  <span className={`font-bold uppercase tracking-[0.06em] text-white/65 leading-none mt-[1px] ${isSlot || isHand6 ? 'text-[3.3px]' : 'text-[4.2px]'}`}>
+                  <span className={`font-extrabold uppercase tracking-[0.06em] text-rose-200/90 leading-none mt-[1px] ${isSlot || isHand6 ? 'text-[4.8px]' : 'text-[5.4px]'}`}>
                     ATK
                   </span>
                 </div>
-                <div className="bg-[#091220] py-[2px] flex flex-col items-center justify-center leading-none border-r border-[#2c3545]">
-                  <span className={`font-black tabular-nums leading-none text-[#93c5fd] ${isSlot || isHand6 ? 'text-[6.2px]' : 'text-[8px]'}`}>
-                    {def}
-                  </span>
-                  <span className={`font-bold uppercase tracking-[0.06em] text-white/65 leading-none mt-[1px] ${isSlot || isHand6 ? 'text-[3.3px]' : 'text-[4.2px]'}`}>
-                    DEF
-                  </span>
-                </div>
-                <div className={`${isLowHp || isWounded ? 'bg-[#1c090d]' : 'bg-[#081713]'} rounded-r-[3.5px] py-[2px] flex flex-col items-center justify-center leading-none`}>
-                  <span className={`font-black tabular-nums leading-none ${isLowHp || isWounded ? 'text-[#fb7185]' : 'text-[#6ee7b7]'} ${isSlot || isHand6 ? 'text-[6.2px]' : 'text-[8px]'}`}>
+                <div
+                  className="rounded-full py-[3px] px-1 flex flex-col items-center justify-center leading-none border"
+                  style={{
+                    borderColor: isLowHp || isWounded ? 'rgba(251, 113, 133, 0.7)' : 'rgba(52, 211, 153, 0.55)',
+                    background: isLowHp || isWounded
+                      ? 'linear-gradient(180deg, rgba(190, 18, 60, 0.82) 0%, rgba(88, 12, 31, 0.95) 100%)'
+                      : 'linear-gradient(180deg, rgba(6, 95, 70, 0.78) 0%, rgba(2, 44, 34, 0.95) 100%)',
+                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)',
+                  }}
+                >
+                  <span className={`font-black tabular-nums leading-none ${isLowHp || isWounded ? 'text-rose-100' : 'text-emerald-50'} ${isSlot ? 'text-[10px]' : isHand6 ? 'text-[8.5px]' : 'text-[11.5px]'}`}>
                     {displayHp}
                   </span>
-                  <span className={`font-bold uppercase tracking-[0.06em] text-white/65 leading-none mt-[1px] ${isSlot || isHand6 ? 'text-[3.3px]' : 'text-[4.2px]'}`}>
+                  <span className={`font-extrabold uppercase tracking-[0.06em] leading-none mt-[1px] ${isLowHp || isWounded ? 'text-rose-200/90' : 'text-emerald-200/90'} ${isSlot || isHand6 ? 'text-[4.8px]' : 'text-[5.4px]'}`}>
                     HP
+                  </span>
+                </div>
+                <div
+                  className="rounded-full py-[3px] px-1 flex flex-col items-center justify-center leading-none border border-sky-400/55"
+                  style={{
+                    background: 'linear-gradient(180deg, rgba(3, 105, 161, 0.78) 0%, rgba(12, 45, 72, 0.95) 100%)',
+                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)',
+                  }}
+                >
+                  <span className={`font-black tabular-nums leading-none text-sky-50 ${isSlot ? 'text-[10px]' : isHand6 ? 'text-[8.5px]' : 'text-[11.5px]'}`}>
+                    {def}
+                  </span>
+                  <span className={`font-extrabold uppercase tracking-[0.06em] text-sky-200/90 leading-none mt-[1px] ${isSlot || isHand6 ? 'text-[4.8px]' : 'text-[5.4px]'}`}>
+                    ARM
                   </span>
                 </div>
               </div>

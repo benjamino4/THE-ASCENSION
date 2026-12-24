@@ -53,7 +53,8 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { PlayerMascotPortraitSvg, RankCrestShield } from './icons';
+import { PlayerMascotPortraitSvg } from './icons';
+import { TappingHandLoader } from './components/TappingHandLoader';
 import {
   CrimsonGateIllustration,
   LivingCardFanIllustration,
@@ -835,8 +836,8 @@ export default function App() {
           </div>
         )}
         {!authBootReady ? (
-          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 px-6 text-center bg-[#000000]">
-            <RankCrestShield rank={player.rank} className="w-11 h-13" />
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-4 px-6 text-center bg-[#000000]">
+            <TappingHandLoader scale={0.9} label="Synchronizing Arsenal" />
             <p className="text-[12px] font-semibold tracking-[0.12em] uppercase text-[#f5c451]">
               Synchronizing Arsenal
             </p>

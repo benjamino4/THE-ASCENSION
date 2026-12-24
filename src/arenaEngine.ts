@@ -149,7 +149,7 @@ export interface ArenaBalanceConfig extends Partial<GlobalGameConfig> {
 
 export const DEFAULT_ARENA_BALANCE_CONFIG: ArenaBalanceConfig = {
   ...DEFAULT_GAME_CONFIG,
-  baseCoreHp: 12,
+  baseCoreHp: 15,
   perfectFitWarriorAtk: 1,
   perfectFitSentinelDef: 1,
   perfectFitMageSpecial: 1,
@@ -553,6 +553,8 @@ export interface ColiseumDuelState {
   opponentFrontTargets?: Partial<Record<'WARRIOR' | 'SENTINEL', 'WARRIOR' | 'SENTINEL'>>;
   playerMageTarget?: 'FRONT_LEFT' | 'FRONT_RIGHT' | 'ALL';
   opponentMageTarget?: 'FRONT_LEFT' | 'FRONT_RIGHT' | 'ALL';
+  playerMageMode?: 'BUFF' | 'NERF';
+  opponentMageMode?: 'BUFF' | 'NERF';
   playerCarryOverMods?: PalaceCarryOverMods;
   opponentCarryOverMods?: PalaceCarryOverMods;
   playerRoundPenaltyHp?: number;
@@ -1477,6 +1479,8 @@ export function createInitialColiseumState(
     opponentPairing: defaultPairing,
     playerMageTarget: 'ALL',
     opponentMageTarget: 'ALL',
+    playerMageMode: 'BUFF',
+    opponentMageMode: 'BUFF',
     playerCarryOverMods: { atkBuffs: {}, defBuffs: {}, defDecay: {} },
     opponentCarryOverMods: { atkBuffs: {}, defBuffs: {}, defDecay: {} },
     playerRoundPenaltyHp: 0,
@@ -1732,6 +1736,23 @@ export function selectMageTargetSlot(
       target === 'ALL'
         ? 'Mage support targeting both front openings.'
         : `Mage support focused on ${target.replace('_', '-')}.`,
+      state.combatLog[1],
+    ],
+  };
+}
+
+export function selectMageMode(
+  state: ColiseumDuelState,
+  mode: 'BUFF' | 'NERF',
+): ColiseumDuelState {
+  return {
+    ...state,
+    playerMageMode: mode,
+    playerMageTarget: 'ALL',
+    combatLog: [
+      mode === 'NERF'
+        ? 'Mage stance set to NERF (debuffs enemy frontline).'
+        : 'Mage stance set to BUFF (empowers allied frontline).',
       state.combatLog[1],
     ],
   };
@@ -2140,8 +2161,38 @@ export function resolveFormationClash(
   const clampBuff = (v: number): number => Math.max(-maxBuffCap, Math.min(maxBuffCap, v));
 
   if (pMage && pMage.currentHp > 0 && !pMage.defeated && cardHasActiveEffect(pMage) && (cfg.mageSupportOnly === false || isSupportCard(pMage))) {
+    const pMageMode = state.playerMageMode ?? 'BUFF';
     const tgtLabel = pMageTarget === 'ALL' ? 'Front Line' : pMageTarget === 'FRONT_LEFT' ? 'Front-Left' : 'Front-Right';
-    if (pMage.special === 'Heal') {
+    if (pMageMode === 'NERF') {
+      if (pMage.special === 'Steal') {
+        applyToTargetFront(oAtkBuffSlot, 'ALL', -1);
+        applyToTargetFront(oDefBuffSlot, 'ALL', -2);
+        triggeredEffects.push({
+          side: 'PLAYER',
+          badge: 'NERF',
+          text: `${pMage.name}: -1 ATK / -2 ARM on enemy frontline`,
+          tone: 'violet',
+        });
+      } else if (pMage.special === 'Heal') {
+        applyToTargetFront(oAtkBuffSlot, 'ALL', -1);
+        applyToTargetFront(oDefBuffSlot, 'ALL', -1);
+        pHeal += 1;
+        triggeredEffects.push({
+          side: 'PLAYER',
+          badge: 'NERF',
+          text: `${pMage.name}: -1 ATK / -1 ARM enemy & +1 Palace HP`,
+          tone: 'violet',
+        });
+      } else {
+        applyToTargetFront(oAtkBuffSlot, 'ALL', -2);
+        triggeredEffects.push({
+          side: 'PLAYER',
+          badge: 'NERF',
+          text: `${pMage.name}: -2 ATK debuff on enemy frontline`,
+          tone: 'violet',
+        });
+      }
+    } else if (pMage.special === 'Heal') {
       pHeal += Math.min(maxBuffCap, 2);
       const cHeal = Math.min(maxBuffCap, 2);
       if (pMageTarget === 'FRONT_LEFT') pCardHealLeft += cHeal;

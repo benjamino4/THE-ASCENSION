@@ -20,6 +20,7 @@ import {
 } from '../icons';
 import { LiquidGlassOverlay, useEdgeSwipeBack } from './LiquidGlassSurface';
 import { RpgCard } from './RpgCard';
+import { TappingHandLoader } from './TappingHandLoader';
 
 type PackStage = 'idle' | 'requesting' | 'tearing' | 'deal' | 'flipping' | 'revealed' | 'summary';
 type TearPhase = 'shake' | 'split';
@@ -420,30 +421,6 @@ const ObsidianRunePackGraphic: React.FC<{
   );
 };
 
-const SculptedProgressRingSvg: React.FC = () => (
-  <svg viewBox="0 0 64 64" fill="none" className="w-12 h-12 animate-pack-ring-spin" aria-hidden="true">
-    <circle cx="32" cy="32" r="25" stroke="#261C31" strokeWidth="5" />
-    <circle
-      cx="32"
-      cy="32"
-      r="25"
-      stroke="#FFD479"
-      strokeWidth="4.5"
-      strokeLinecap="round"
-      strokeDasharray="68 92"
-    />
-    <circle
-      cx="32"
-      cy="32"
-      r="19"
-      stroke="#6BCBEF"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeDasharray="34 86"
-    />
-  </svg>
-);
-
 export const PackOpenerView: React.FC<{
   player: PlayerState;
   setPlayer: React.Dispatch<React.SetStateAction<PlayerState>>;
@@ -779,9 +756,9 @@ export const PackOpenerView: React.FC<{
 
             {stage === 'requesting' && (
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2">
-                <div className="apple-card relative overflow-hidden rounded-[22px] border border-[#FFD479]/65 px-4 py-3 flex flex-col items-center gap-1.5">
+                <div className="apple-card relative overflow-hidden rounded-[22px] border border-[#FFD479]/65 px-5 py-3.5 flex flex-col items-center gap-2">
                   <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-[22px]" />
-                  <SculptedProgressRingSvg />
+                  <TappingHandLoader scale={0.62} label="Unsealing pack" />
                   <span className="relative z-10 text-[10px] font-black tracking-[0.16em] text-[#FFF6E9] uppercase">
                     Unsealing...
                   </span>

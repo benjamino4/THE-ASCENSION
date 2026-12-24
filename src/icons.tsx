@@ -1255,126 +1255,8 @@ export const TcgCardBackSvg: React.FC<{
   const isPlayer = side === 'player';
   const isOpponent = side === 'opponent';
 
-  if (isOpponent) {
-    return (
-      <svg
-        viewBox="0 0 152 214"
-        fill="none"
-        data-testid="tcg-card-back-opponent"
-        className={className}
-        aria-hidden="true"
-      >
-        <defs>
-          <linearGradient id={`oppPaper-${uid}`} x1="6" y1="6" x2="144" y2="208" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#F5EAD6" />
-            <stop offset="0.52" stopColor="#EAD6B7" />
-            <stop offset="100%" stopColor="#D7BD97" />
-          </linearGradient>
-          <pattern id={`oppPaperGrain-${uid}`} width="8" height="8" patternUnits="userSpaceOnUse">
-            <circle cx="2" cy="2" r="0.65" fill="#7D5C3E" fillOpacity="0.11" />
-            <circle cx="6" cy="5.5" r="0.55" fill="#FFFFFF" fillOpacity="0.18" />
-            <path d="M0 7H8" stroke="#8C6746" strokeOpacity="0.06" strokeWidth="0.6" />
-          </pattern>
-          <linearGradient id={`oppBrass-${uid}`} x1="42" y1="64" x2="104" y2="144" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FFF6E9" />
-            <stop offset="0.35" stopColor="#F5B94A" />
-            <stop offset="100%" stopColor="#8E5418" />
-          </linearGradient>
-        </defs>
-
-        {/* Solid cast shadow */}
-        <rect x="7" y="8" width="141" height="202" rx="16" fill="#0F0B13" fillOpacity="0.88" />
-        {/* Warm sepia card thickness edge */}
-        <rect x="4.5" y="4.5" width="141" height="202" rx="16" fill="#8D6B48" stroke="#241914" strokeWidth="1.4" />
-        {/* Beige tactile paper cardstock body */}
-        <rect
-          x="2.5"
-          y="2.5"
-          width="141"
-          height="202"
-          rx="16"
-          fill={`url(#oppPaper-${uid})`}
-          stroke="#2B1E1A"
-          strokeWidth="2.1"
-        />
-        <rect x="2.5" y="2.5" width="141" height="202" rx="16" fill={`url(#oppPaperGrain-${uid})`} />
-
-        {/* Double-bezel embossed inner border */}
-        <rect
-          x="10.5"
-          y="10.5"
-          width="125"
-          height="186"
-          rx="11"
-          stroke="#5C4030"
-          strokeOpacity="0.56"
-          strokeWidth="1.35"
-        />
-        {!compact && (
-          <rect
-            x="15"
-            y="15"
-            width="116"
-            height="177"
-            rx="8.5"
-            stroke="#8C6746"
-            strokeOpacity="0.32"
-            strokeWidth="0.9"
-            strokeDasharray="3 3"
-          />
-        )}
-
-        {/* Corner wax rivets */}
-        <circle cx="17" cy="17" r="2.1" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
-        <circle cx="129" cy="17" r="2.1" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
-        <circle cx="17" cy="190" r="2.1" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
-        <circle cx="129" cy="190" r="2.1" fill="#C4535C" stroke="#2B1E1A" strokeWidth="1" />
-
-        {/* Central Tactile Paper Seal & Astral Gate Emblem (zero eyes) */}
-        <circle cx="73" cy="103.5" r="41" fill="#F8EFE0" stroke="#2B1E1A" strokeWidth="2.2" />
-        <circle cx="73" cy="103.5" r="34.5" fill="#DFC6A1" stroke="#5C4030" strokeWidth="1.1" strokeDasharray="3 3" />
-
-        {/* Engraved Gate Diamond & Compass Seal */}
-        <polygon
-          points="73,63 107,103.5 73,144 39,103.5"
-          fill="#261B23"
-          stroke={`url(#oppBrass-${uid})`}
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-        <polygon points="73,67 73,103.5 43,103.5" fill="#F5B94A" fillOpacity="0.24" />
-        <polygon points="73,67 103,103.5 73,103.5" fill="#C4535C" fillOpacity="0.24" />
-
-        {/* Central Embossed Gate Crest & Twin Crossed Blades */}
-        <path d="M55 119 L91 88 M91 119 L55 88" stroke={`url(#oppBrass-${uid})`} strokeWidth="2.4" strokeLinecap="round" />
-        <polygon points="73,77 83,103.5 73,130 63,103.5" fill="#F5EAD6" stroke="#2B1E1A" strokeWidth="1.6" strokeLinejoin="round" />
-        <polygon points="73,83 78.5,103.5 73,124 67.5,103.5" fill="#C4535C" />
-        <circle cx="73" cy="103.5" r="4.2" fill="#FFF8EC" stroke="#2B1E1A" strokeWidth="1.2" />
-
-        {!compact && (
-          <>
-            <path d="M50 42 H96" stroke="#5C4030" strokeOpacity="0.45" strokeWidth="1.4" strokeLinecap="round" />
-            <path d="M50 165 H96" stroke="#5C4030" strokeOpacity="0.45" strokeWidth="1.4" strokeLinecap="round" />
-          </>
-        )}
-
-        {/* Top-left cream highlight */}
-        <path
-          d="M16 4.2 H125 M4.2 16 V184"
-          stroke="#FFFFFF"
-          strokeOpacity="0.68"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-        />
-      </svg>
-    );
-  }
-
-  const nebulaCore = isPlayer ? '#1E5B52' : '#4E2C5E';
-  const nebulaRim = isPlayer ? '#1F3647' : '#2C1D3A';
-  const innerGem = isPlayer ? '#3DDC97' : '#FFD479';
-  const filigreeGold = '#FFD479';
-  const accentRing = isPlayer ? '#6BCBEF' : '#FFD479';
+  const crestAccent = isPlayer ? '#34d399' : isOpponent ? '#f59e0b' : '#a78bfa';
+  const crestGlow = isPlayer ? 'rgba(16, 185, 129, 0.22)' : isOpponent ? 'rgba(245, 158, 11, 0.22)' : 'rgba(139, 92, 246, 0.24)';
 
   return (
     <svg
@@ -1385,144 +1267,115 @@ export const TcgCardBackSvg: React.FC<{
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={`tcgObsidian-${uid}`} x1="6" y1="6" x2="144" y2="208" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2D2337" />
-          <stop offset="0.5" stopColor="#201828" />
-          <stop offset="100%" stopColor="#16111D" />
+        <linearGradient id={`obsBody-${uid}`} x1="12" y1="6" x2="140" y2="208" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#131620" />
+          <stop offset="48%" stopColor="#0c0e15" />
+          <stop offset="100%" stopColor="#06070b" />
         </linearGradient>
-        <radialGradient id={`tcgNebula-${uid}`} cx="48%" cy="46%" r="58%">
-          <stop offset="0%" stopColor={nebulaCore} stopOpacity="0.62" />
-          <stop offset="0.55" stopColor={nebulaRim} stopOpacity="0.34" />
-          <stop offset="100%" stopColor="#16111D" stopOpacity="0" />
+        <radialGradient id={`obsAura-${uid}`} cx="50%" cy="48%" r="54%">
+          <stop offset="0%" stopColor={crestGlow} />
+          <stop offset="55%" stopColor="rgba(139, 92, 246, 0.08)" />
+          <stop offset="100%" stopColor="#06070b" stopOpacity="0" />
         </radialGradient>
-        <pattern id={`tcgGrain-${uid}`} width="6" height="6" patternUnits="userSpaceOnUse">
-          <path d="M0 3H6M3 0V6" stroke="#FFF6E9" strokeOpacity="0.035" strokeWidth="0.6" />
-          <circle cx="1.5" cy="1.5" r="0.45" fill="#FFD479" fillOpacity="0.05" />
-          <circle cx="4.5" cy="4.5" r="0.45" fill="#FF8FA3" fillOpacity="0.035" />
-        </pattern>
-        <linearGradient id={`tcgSigilGold-${uid}`} x1="42" y1="54" x2="108" y2="156" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFF6E9" />
-          <stop offset="0.25" stopColor="#FFD479" />
-          <stop offset="0.62" stopColor="#F5B94A" />
-          <stop offset="100%" stopColor="#9A5B1A" />
+        <linearGradient id={`obsGold-${uid}`} x1="40" y1="54" x2="112" y2="160" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fde68a" />
+          <stop offset="0.45" stopColor="#f5c451" />
+          <stop offset="100%" stopColor="#8b5cf6" />
         </linearGradient>
-        <linearGradient id={`tcgCurveSheen-${uid}`} x1="8" y1="8" x2="124" y2="118" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFF6E9" stopOpacity="0.2" />
-          <stop offset="0.55" stopColor="#FFD479" stopOpacity="0.06" />
-          <stop offset="100%" stopColor="#FFF6E9" stopOpacity="0" />
+        <linearGradient id={`obsSheen-${uid}`} x1="10" y1="4" x2="110" y2="110" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.14" />
+          <stop offset="0.6" stopColor="#ffffff" stopOpacity="0.02" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
         </linearGradient>
       </defs>
 
-      {/* Solid cast shadow */}
-      <rect x="7" y="8" width="141" height="202" rx="16" fill="#0F0B13" fillOpacity="0.92" />
+      {/* Soft cast shadow */}
+      <rect x="4" y="6" width="144" height="204" rx="16" fill="#030407" fillOpacity="0.86" />
 
-      {/* Clean 2px dark cardstock thickness edge */}
-      <rect x="4.5" y="4.5" width="141" height="202" rx="16" fill="#18121F" stroke="#141117" strokeWidth="1" />
-
-      {/* Warm deep cocoa cardstock body */}
+      {/* Sleek Dark-Obsidian Card Body */}
       <rect
         x="2.5"
         y="2.5"
-        width="141"
-        height="202"
-        rx="16"
-        fill={`url(#tcgObsidian-${uid})`}
-        stroke="#4B3B59"
-        strokeOpacity="0.82"
+        width="145"
+        height="205"
+        rx="15"
+        fill={`url(#obsBody-${uid})`}
+        stroke="rgba(255, 255, 255, 0.14)"
         strokeWidth="1.2"
       />
-      <rect x="2.5" y="2.5" width="141" height="202" rx="16" fill={`url(#tcgNebula-${uid})`} />
-      <rect x="2.5" y="2.5" width="141" height="202" rx="16" fill={`url(#tcgGrain-${uid})`} />
+      <rect x="2.5" y="2.5" width="145" height="205" rx="15" fill={`url(#obsAura-${uid})`} />
 
-      {/* Top-left cream highlight rim */}
+      {/* Top specular glass rim */}
       <path
-        d="M16 3.6H126 M3.6 16V186"
-        stroke="#FFF6E9"
-        strokeOpacity="0.38"
-        strokeWidth="1.1"
+        d="M18 3.5H132"
+        stroke="#ffffff"
+        strokeOpacity="0.28"
+        strokeWidth="1"
         strokeLinecap="round"
       />
 
-      {/* Decorative watermark rings */}
-      <circle cx="73" cy="103.5" r="56" stroke={accentRing} strokeOpacity="0.16" strokeWidth="1" />
-      <circle cx="73" cy="103.5" r="47" stroke={filigreeGold} strokeOpacity="0.18" strokeWidth="0.9" strokeDasharray="3 4" />
+      {/* Subtle inner embossed frame */}
+      <rect
+        x="11"
+        y="11"
+        width="128"
+        height="188"
+        rx="10"
+        stroke="rgba(255, 255, 255, 0.07)"
+        strokeWidth="1"
+      />
+      {!compact && (
+        <rect
+          x="16"
+          y="16"
+          width="118"
+          height="178"
+          rx="7"
+          stroke={`url(#obsGold-${uid})`}
+          strokeOpacity="0.18"
+          strokeWidth="0.9"
+        />
+      )}
+
+      {/* Embossed Gold & Violet Astral Crest */}
+      <circle cx="75" cy="105" r="40" fill="#080a10" stroke={`url(#obsGold-${uid})`} strokeOpacity="0.45" strokeWidth="1.4" />
+      <circle cx="75" cy="105" r="32" fill="#0b0d15" stroke="rgba(255, 255, 255, 0.08)" strokeWidth="1" />
+
+      {/* Embossed Diamond Seal */}
+      <polygon
+        points="75,61 108,105 75,149 42,105"
+        fill="#10131e"
+        stroke={`url(#obsGold-${uid})`}
+        strokeOpacity="0.72"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <polygon points="75,66 75,105 46,105" fill="#f5c451" fillOpacity="0.14" />
+      <polygon points="75,66 104,105 75,105" fill="#8b5cf6" fillOpacity="0.18" />
+
+      {/* Inner Crossed Crest */}
+      <path d="M58 120 L92 90 M92 120 L58 90" stroke={`url(#obsGold-${uid})`} strokeOpacity="0.72" strokeWidth="1.8" strokeLinecap="round" />
+      <polygon
+        points="75,77 84,105 75,133 66,105"
+        fill="#080a10"
+        stroke={`url(#obsGold-${uid})`}
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <polygon points="75,85 80,105 75,125 70,105" fill={crestAccent} fillOpacity="0.88" />
+      <circle cx="75" cy="105" r="3.4" fill="#fef3c7" />
+
       {!compact && (
         <>
-          <circle cx="73" cy="103.5" r="65" stroke="#B8A9C9" strokeOpacity="0.1" strokeWidth="0.8" />
-          <path
-            d="M73 20V44 M73 163V187 M14 103.5H27 M119 103.5H132"
-            stroke={filigreeGold}
-            strokeOpacity="0.26"
-            strokeWidth="1"
-            strokeLinecap="round"
-          />
-          <polygon points="73,30 124,103.5 73,177 22,103.5" stroke={accentRing} strokeOpacity="0.14" strokeWidth="0.9" />
+          <circle cx="75" cy="33" r="2" fill="#f5c451" fillOpacity="0.45" />
+          <circle cx="75" cy="177" r="2" fill="#8b5cf6" fillOpacity="0.45" />
         </>
       )}
 
-      {/* Corner filigree */}
-      <path d="M12 27V16C12 12.6 13.4 11.5 16.5 11.5H27" stroke={filigreeGold} strokeOpacity="0.78" strokeWidth="1.2" strokeLinecap="round" />
-      <circle cx="15.5" cy="15.5" r="1.4" fill="#FFF6E9" fillOpacity="0.9" />
-
-      <path d="M134 27V16C134 12.6 132.6 11.5 129.5 11.5H119" stroke={filigreeGold} strokeOpacity="0.68" strokeWidth="1.2" strokeLinecap="round" />
-      <circle cx="130.5" cy="15.5" r="1.4" fill={filigreeGold} fillOpacity="0.85" />
-
-      <path d="M12 180V191C12 194.4 13.4 195.5 16.5 195.5H27" stroke={filigreeGold} strokeOpacity="0.68" strokeWidth="1.2" strokeLinecap="round" />
-      <circle cx="15.5" cy="191.5" r="1.4" fill={filigreeGold} fillOpacity="0.85" />
-
-      <path d="M134 180V191C134 194.4 132.6 195.5 129.5 195.5H119" stroke={filigreeGold} strokeOpacity="0.78" strokeWidth="1.2" strokeLinecap="round" />
-      <circle cx="130.5" cy="191.5" r="1.4" fill="#FFF6E9" fillOpacity="0.9" />
-
-      {/* Central Crowned Gate & Crossed Blades Emblem */}
-      <circle cx="75.8" cy="106.8" r="39.5" fill="#141117" fillOpacity="0.88" />
-      <polygon points="75.8,51 113.5,106.8 75.8,162.5 38.2,106.8" fill="#141117" fillOpacity="0.82" />
-
-      <circle cx="73" cy="103.5" r="39" fill="#231C2A" stroke={`url(#tcgSigilGold-${uid})`} strokeWidth="2.8" />
-      <circle cx="73" cy="103.5" r="34.5" fill="#1A1420" stroke="#3D314A" strokeWidth="1.2" />
-      <path d="M40 80A39 39 0 0 1 101 71" stroke="#FFF6E9" strokeOpacity="0.84" strokeWidth="1.3" strokeLinecap="round" />
-
-      <polygon points="73,50 110,103.5 73,157 36,103.5" fill="#2A2034" stroke={filigreeGold} strokeOpacity="0.82" strokeWidth="1.5" strokeLinejoin="round" />
-      <polygon points="73,50 73,103.5 36,103.5" fill="#FFD479" fillOpacity="0.22" />
-      <polygon points="73,50 110,103.5 73,103.5" fill={accentRing} fillOpacity="0.18" />
-
-      {/* Crown */}
+      {/* Subtle glass surface sheen */}
       <path
-        d="M44 83L54 55L65.5 73L73 53L80.5 73L92 55L102 83L89 94H57L44 83Z"
-        fill="#322540"
-        stroke={`url(#tcgSigilGold-${uid})`}
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-      <polygon points="54,55 65.5,73 57.5,86" fill="#FFF6E9" fillOpacity="0.82" />
-      <polygon points="92,55 80.5,73 88.5,86" fill="#D67A34" fillOpacity="0.86" />
-      <polygon points="73,53 77.5,71 73,79 68.5,71" fill={innerGem} fillOpacity="0.92" />
-
-      {/* Twin Archways */}
-      <path
-        d="M52 130V94C52 84 61 77 73 77C85 77 94 84 94 94V130L73 145L52 130Z"
-        fill="#1A1420"
-        stroke={`url(#tcgSigilGold-${uid})`}
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-
-      {/* Vertical Gate Blade */}
-      <polygon points="73,42 78.5,96 73,164 67.5,96" fill="#141117" stroke="#141117" strokeWidth="1.2" />
-      <polygon points="73,45 77.2,96 73,159" fill={accentRing} fillOpacity="0.92" />
-      <polygon points="73,45 68.8,96 73,159" fill="#FFF6E9" fillOpacity="0.96" />
-      <polygon points="54,96 73,90.5 92,96 73,101.5" fill={`url(#tcgSigilGold-${uid})`} stroke="#141117" strokeWidth="1.1" />
-      <polygon points="73,153 77.5,161 73,168 68.5,161" fill={`url(#tcgSigilGold-${uid})`} stroke="#141117" strokeWidth="1" />
-
-      {/* Core Gem at Crossguard */}
-      <circle cx="73" cy="96" r="8.2" fill="#2A2034" stroke="#FFD479" strokeWidth="1.6" />
-      <polygon points="73,88.5 79.5,96 73,103.5 66.5,96" fill={innerGem} />
-      <polygon points="73,90.2 76.5,96 73,101.8 69.5,96" fill="#FFF6E9" fillOpacity="0.95" />
-      <circle cx="71.2" cy="93.8" r="1.4" fill="#FFF6E9" />
-
-      {/* Upper Curve Specular Sheen */}
-      <path
-        d="M3 78C36 52 84 30 143 17V16C143 8.5 137 2.5 129.5 2.5H16C8.5 2.5 2.5 8.5 2.5 16V78Z"
-        fill={`url(#tcgCurveSheen-${uid})`}
+        d="M3 80C40 50 92 28 147 16V17.5C147 9.2 140.5 2.5 132 2.5H17.5C9.2 2.5 2.5 9.2 2.5 17.5V80Z"
+        fill={`url(#obsSheen-${uid})`}
       />
     </svg>
   );

@@ -670,8 +670,8 @@ function buildHpSnapshot(db: DatabaseState, meta: PvpBattleMeta) {
   return {
     [meta.player_a_id]: {
       username: pA?.username ?? 'Player',
-      hp: dA?.playerHp ?? 12,
-      maxHp: dA?.playerMaxHp ?? 12,
+      hp: dA?.playerHp ?? 15,
+      maxHp: dA?.playerMaxHp ?? 15,
       shield: dA?.playerShield ?? 0,
       handCount: dA?.playerHand.length ?? 0,
       reserveCount: dA?.playerReserve.length ?? 0,
@@ -679,8 +679,8 @@ function buildHpSnapshot(db: DatabaseState, meta: PvpBattleMeta) {
     },
     [meta.player_b_id]: {
       username: pB?.username ?? 'Opponent',
-      hp: dB?.playerHp ?? 12,
-      maxHp: dB?.playerMaxHp ?? 12,
+      hp: dB?.playerHp ?? 15,
+      maxHp: dB?.playerMaxHp ?? 15,
       shield: dB?.playerShield ?? 0,
       handCount: dB?.playerHand.length ?? 0,
       reserveCount: dB?.playerReserve.length ?? 0,

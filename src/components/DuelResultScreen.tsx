@@ -221,16 +221,10 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
   };
 
   const glassStatStyle: React.CSSProperties = {
-    background: isVictory
-      ? 'linear-gradient(165deg, rgba(46, 37, 54, 0.94) 0%, rgba(28, 22, 34, 0.98) 100%)'
-      : 'linear-gradient(165deg, rgba(42, 30, 44, 0.94) 0%, rgba(24, 18, 29, 0.98) 100%)',
-    borderTop: '1.5px solid rgba(255, 246, 233, 0.34)',
-    borderLeft: '1px solid rgba(255, 246, 233, 0.16)',
-    borderRight: isVictory
-      ? '1px solid rgba(245, 185, 74, 0.28)'
-      : '1px solid rgba(242, 107, 122, 0.26)',
-    borderBottom: '2px solid #100C14',
-    boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.16), 0 4px 0 rgba(12, 9, 16, 0.85)',
+    background: 'rgba(18, 20, 28, 0.78)',
+    backdropFilter: 'blur(16px)',
+    border: '1px solid rgba(255, 255, 255, 0.1)',
+    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08)',
   };
 
   return (
@@ -238,13 +232,15 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
       data-testid="victory-screen"
       data-outcome={outcome}
       {...swipeHandlers}
-      className={`absolute inset-0 z-50 h-[100dvh] flex flex-col justify-between px-3.5 pt-3 pb-3 overflow-hidden animate-window-enter ${
-        isVictory
-          ? 'realm-victory-aurora'
+      className="absolute inset-0 z-50 h-[100dvh] flex flex-col justify-between px-4 pt-4 pb-4 overflow-hidden animate-window-enter"
+      style={{
+        background: isVictory
+          ? 'radial-gradient(ellipse 90% 45% at 50% 15%, rgba(16, 185, 129, 0.18), transparent 70%), rgba(16, 18, 24, 0.88)'
           : isDraw
-            ? 'realm-abyssal-rift'
-            : 'realm-defeat-dusk'
-      }`}
+            ? 'radial-gradient(ellipse 90% 45% at 50% 15%, rgba(56, 189, 248, 0.15), transparent 70%), rgba(16, 18, 24, 0.88)'
+            : 'radial-gradient(ellipse 90% 45% at 50% 15%, rgba(244, 63, 94, 0.18), transparent 70%), rgba(16, 18, 24, 0.88)',
+        backdropFilter: 'blur(20px)',
+      }}
     >
       {/* Top Result Banner + Live Rank & Animated Liquid RP Progress */}
       <div className="relative z-10 flex flex-col gap-2 shrink-0">
@@ -633,25 +629,29 @@ export const DuelResultScreen: React.FC<DuelResultScreenProps> = ({
           <button
             type="button"
             onClick={handleShareClick}
-            className="apple-card apple-btn-press relative overflow-hidden min-h-[44px] h-11 rounded-full text-[12px] font-extrabold text-[#FFF6E9] cursor-pointer"
+            className="min-h-[44px] h-11 rounded-full border border-white/12 text-[12px] font-bold text-white/90 cursor-pointer active:scale-[0.96] transition-transform duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]"
+            style={{ background: 'rgba(255, 255, 255, 0.08)' }}
           >
-            <LiquidGlassOverlay tone="warm" compact showCaustic={false} roundedClass="rounded-full" />
-            <span className="relative z-10">{shareCopied ? 'Copied!' : 'Share'}</span>
+            {shareCopied ? 'Copied!' : 'Share'}
           </button>
 
           <button
             type="button"
             onClick={onRetry}
-            className="apple-cta-coral apple-cta-sheen apple-btn-press min-h-[44px] h-11 rounded-full text-[12px] font-extrabold cursor-pointer"
+            className="min-h-[44px] h-11 rounded-full border border-white/15 bg-white text-[#08090d] text-[12px] font-extrabold cursor-pointer active:scale-[0.96] transition-transform duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]"
           >
-            {isPractice ? 'Reset Practice' : 'Retry Duel'}
+            {isPractice ? 'Reset' : 'Play Again'}
           </button>
 
           <button
             type="button"
             data-testid="result-base-btn"
             onClick={onBase}
-            className="apple-cta-green apple-cta-sheen apple-btn-press min-h-[44px] h-11 rounded-full text-[12px] font-extrabold cursor-pointer"
+            className="min-h-[44px] h-11 rounded-full text-[12px] font-extrabold text-[#04120c] cursor-pointer active:scale-[0.96] transition-transform duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]"
+            style={{
+              background: 'linear-gradient(135deg, #10b981 0%, #34d399 100%)',
+              boxShadow: '0 6px 20px rgba(16, 185, 129, 0.32)',
+            }}
           >
             {isPractice ? 'Return' : 'Base'}
           </button>

@@ -573,7 +573,7 @@ test('Telegram Stars Store catalog, Living Card Art unlock, Founder Bundle, and 
 });
 
 test('Card Star System (0-5 stars) rolls within rarity ranges, scales stats within caps, and populates DEFAULT_GAME_CONFIG', () => {
-  assert.equal(DEFAULT_GAME_CONFIG.baseCoreHp, 12);
+  assert.equal(DEFAULT_GAME_CONFIG.baseCoreHp, 15);
   assert.equal(DEFAULT_GAME_CONFIG.packPrice, 40);
   assert.equal(getDefaultStarTierForRarity('COMMON'), 0);
   assert.equal(getDefaultStarTierForRarity('LEGENDARY'), 5);

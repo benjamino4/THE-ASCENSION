@@ -4,6 +4,7 @@ import { CloseRuneIcon, MailboxEnvelopeIcon } from '../icons';
 import { CardVectorIllustration } from './CardIllustrations';
 import { LiquidGlassOverlay, useEdgeSwipeBack } from './LiquidGlassSurface';
 import { RpgCard } from './RpgCard';
+import { TappingHandLoader } from './TappingHandLoader';
 
 interface MailboxOverlayProps {
   open: boolean;
@@ -449,14 +450,11 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
             aria-hidden="true"
             className="flex items-center justify-center gap-2 overflow-hidden transition-[height,opacity] duration-150 shrink-0"
             style={{
-              height: pullRefreshing ? 30 : Math.max(18, Math.round(pullOffset * 0.6)),
+              height: pullRefreshing ? 34 : Math.max(22, Math.round(pullOffset * 0.68)),
               opacity: pullRefreshing ? 1 : Math.min(1, pullOffset / 28),
             }}
           >
-            <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4 animate-pack-ring-spin">
-              <circle cx="12" cy="12" r="9" stroke="#2BE0C8" strokeOpacity="0.25" strokeWidth="2.5" />
-              <circle cx="12" cy="12" r="9" stroke="#2BE0C8" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="24 34" />
-            </svg>
+            <TappingHandLoader scale={0.3} label="Syncing Vault" />
             <span className="text-[11px] font-bold text-[#2BE0C8]">
               {pullRefreshing ? 'Syncing Vault...' : pullOffset >= 32 ? 'Release to Sync' : 'Pull to Refresh'}
             </span>

@@ -12,7 +12,6 @@ import {
   type RoleSlot,
 } from '../arenaEngine';
 import { SkillEffectIconSvg } from '../icons';
-import { LiquidGlassOverlay } from './LiquidGlassSurface';
 
 interface ArenaSkillBubblesProps {
   skills: DynamicSkillDef[];
@@ -187,20 +186,22 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                 aria-label={`${skill.name} (${skill.effect_type})${cd.onCooldown ? ` cooldown ${cd.label}` : ''}`}
                 disabled={activatingSkillId === skill.skill_id}
                 onClick={() => openPickerFor(skill)}
-                className="btn-orb-tap relative w-[38px] h-[38px] rounded-full flex items-center justify-center cursor-pointer"
+                className="relative w-[36px] h-[36px] rounded-full flex items-center justify-center cursor-pointer active:scale-[0.96] transition-transform duration-150 ease-[cubic-bezier(0.32,0.72,0,1)]"
                 style={{
-                  background: `radial-gradient(circle at 30% 24%, rgba(255,246,233,0.22), #2A2133 58%, #16111B 100%)`,
+                  background: 'rgba(18, 20, 28, 0.72)',
+                  backdropFilter: 'blur(16px)',
+                  border: `1px solid ${dimmed ? 'rgba(255, 255, 255, 0.08)' : rim}`,
                   boxShadow: dimmed
-                    ? 'inset 0 2px 4px rgba(15,10,18,0.85), 0 3px 0 #0F0B13'
-                    : `inset 0 2px 3px rgba(255,246,233,0.3), inset 0 -3px 6px rgba(15,10,18,0.72), 0 0 0 2px ${rim}, 0 4px 0 #0F0B13`,
-                  opacity: dimmed ? 0.62 : 1,
+                    ? 'inset 0 1px 0 rgba(255, 255, 255, 0.06)'
+                    : `0 4px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14)`,
+                  opacity: dimmed ? 0.55 : 1,
                 }}
               >
                 {isPopping && (
                   <span
                     key={poppedSlot?.tick}
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 rounded-full border-2 animate-skill-shockwave"
+                    className="pointer-events-none absolute inset-0 rounded-full border animate-skill-shockwave"
                     style={{ borderColor: rim }}
                   />
                 )}
@@ -210,23 +211,23 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
                   iconKey={skill.icon_key}
                   originType={skill.type}
                   level={lv}
-                  className="w-7 h-7"
+                  className="w-6 h-6"
                 />
 
-                {/* Thick tapered gradient cooldown ring overlay */}
+                {/* Cooldown ring overlay */}
                 {cd.onCooldown && (
                   <svg
                     viewBox="0 0 44 44"
                     className="pointer-events-none absolute inset-0 w-full h-full -rotate-90"
                     aria-hidden="true"
                   >
-                    <circle cx="22" cy="22" r="19" stroke="rgba(20,17,23,0.8)" strokeWidth="4.5" fill="none" />
+                    <circle cx="22" cy="22" r="19" stroke="rgba(16,18,24,0.8)" strokeWidth="4" fill="none" />
                     <circle
                       cx="22"
                       cy="22"
                       r="19"
-                      stroke="#FFD479"
-                      strokeWidth="3.6"
+                      stroke="#f59e0b"
+                      strokeWidth="3.2"
                       strokeLinecap="round"
                       fill="none"
                       strokeDasharray={ringCirc}
@@ -237,30 +238,36 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
 
                 {/* Slot badge */}
                 <span
-                  className="pointer-events-none absolute -top-1 -right-1 rounded-full bg-[#1C1524] px-1 py-[1px] text-[6.5px] font-black text-[#FFD479] leading-none"
-                  style={{ boxShadow: '0 0 0 1px rgba(255,246,233,0.45)' }}
+                  className="pointer-events-none absolute -top-1 -right-1 rounded-full bg-[#12141c] border border-white/15 px-1 py-[1px] text-[6px] font-bold text-white/85 leading-none"
                 >
                   S{idx + 1}
                 </span>
               </button>
 
-              {/* Tiny label strictly BELOW bubble */}
+              {/* Micro label below */}
               {cd.onCooldown ? (
                 <span
                   data-testid={`skill-cd-${skill.skill_id}`}
-                  className="rounded-md bg-[#1C1524] px-1.5 py-[1.5px] text-[7.5px] font-black text-[#FFD479] tabular-nums leading-none whitespace-nowrap"
-                  style={{ boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.18), 0 1.5px 0 #0F0B13' }}
+                  className="rounded-full px-1.5 py-[1.5px] border border-white/8 text-[7px] font-bold text-amber-300 tabular-nums leading-none whitespace-nowrap"
+                  style={{ background: 'rgba(18, 20, 28, 0.72)', backdropFilter: 'blur(12px)' }}
                 >
                   {cd.label}
                 </span>
               ) : exhausted ? (
-                <span className="rounded-md bg-[#1C1524] px-1.5 py-[1.5px] text-[7px] font-black text-[#B8A9C9] uppercase leading-none">
+                <span
+                  className="rounded-full px-1.5 py-[1.5px] border border-white/8 text-[6.5px] font-bold text-white/40 uppercase leading-none"
+                  style={{ background: 'rgba(18, 20, 28, 0.72)' }}
+                >
                   USED
                 </span>
               ) : (
                 <span
-                  className="rounded-md bg-[#1C1524] px-1.5 py-[1.5px] text-[7px] font-black uppercase leading-none whitespace-nowrap"
-                  style={{ color: rim, boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.18), 0 1.5px 0 #0F0B13' }}
+                  className="rounded-full px-1.5 py-[1.5px] border border-white/8 text-[6.5px] font-bold uppercase leading-none whitespace-nowrap"
+                  style={{
+                    color: rim,
+                    background: 'rgba(18, 20, 28, 0.72)',
+                    backdropFilter: 'blur(12px)',
+                  }}
                 >
                   {skill.effect_type === 'HEALING'
                     ? 'HEAL'
@@ -276,32 +283,22 @@ export const ArenaSkillBubbles: React.FC<ArenaSkillBubblesProps> = ({
         })}
       </div>
 
-      {/* Compact inline target picker */}
+      {/* Compact Frosted-Glass Skill Target Picker */}
       {pickerSkill && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={`Activate ${pickerSkill.name}`}
           data-testid="skill-target-picker"
-          className="apple-card fixed inset-x-3 z-[65] rounded-[22px] p-3 flex flex-col gap-2 animate-window-enter overflow-hidden"
+          className="fixed inset-x-3 z-[65] rounded-[24px] p-4 flex flex-col gap-3 animate-window-enter overflow-hidden"
           style={{
-            bottom: 188,
-            border: `2px solid ${EFFECT_RIM[pickerSkill.effect_type]}`,
+            bottom: 196,
+            background: 'rgba(16, 18, 24, 0.88)',
+            backdropFilter: 'blur(20px)',
+            border: '1px solid rgba(255, 255, 255, 0.1)',
+            boxShadow: '0 24px 48px rgba(0, 0, 0, 0.65)',
           }}
         >
-          <LiquidGlassOverlay
-            tone={
-              pickerSkill.effect_type === 'HEALING'
-                ? 'emerald'
-                : pickerSkill.effect_type === 'BOOSTER'
-                  ? 'gold'
-                  : pickerSkill.effect_type === 'STANCE_SWAP'
-                    ? 'cyan'
-                    : 'crimson'
-            }
-            compact
-            roundedClass="rounded-[22px]"
-          />
           <div className="relative z-10 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <SkillEffectIconSvg

@@ -40,6 +40,7 @@ import {
   HoodedRivalSilhouetteSvg,
   SculptedVsClashCrest,
 } from './MatchmakingArtwork';
+import { TappingHandLoader } from './TappingHandLoader';
 
 interface MatchmakingScreenProps {
   player: PlayerState;
@@ -1468,16 +1469,19 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             >
               {formatSearchClock(elapsedMs)}
             </span>
-            <p
-              data-testid="matchmaking-status-subtitle"
-              className="text-[12.5px] font-medium text-[#a1a1aa] tracking-[-0.01em] text-center"
-            >
-              {stage === 'ripple_burst'
-                ? activeOpp.type === 'BOT'
-                  ? `Gate Bot Matched — ${activeOpp.name}`
-                  : `Opponent Found — ${activeOpp.name}`
-                : activeSearchSubtitle}
-            </p>
+            <div className="flex items-center justify-center gap-2">
+              {stage === 'searching' && <TappingHandLoader scale={0.34} label="Searching for rival" />}
+              <p
+                data-testid="matchmaking-status-subtitle"
+                className="text-[12.5px] font-medium text-[#a1a1aa] tracking-[-0.01em] text-center"
+              >
+                {stage === 'ripple_burst'
+                  ? activeOpp.type === 'BOT'
+                    ? `Gate Bot Matched — ${activeOpp.name}`
+                    : `Opponent Found — ${activeOpp.name}`
+                  : activeSearchSubtitle}
+              </p>
+            </div>
           </div>
 
           {/* BOTTOM PLAYER SLOT (.liquid-glass squircle card + equipped lineup chips) */}

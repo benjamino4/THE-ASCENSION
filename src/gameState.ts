@@ -522,7 +522,7 @@ export interface GlobalGameConfig {
 }
 
 export const DEFAULT_GAME_CONFIG: GlobalGameConfig = {
-  baseCoreHp: 12,
+  baseCoreHp: 15,
   packPrice: 40,
   perfectFitWarriorAtk: 1,
   perfectFitSentinelDef: 1,

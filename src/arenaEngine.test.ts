@@ -60,8 +60,8 @@ test('1v1 starts with strictly 3 active hand cards + 3 reserve cards (6 total) a
     mode: '1v1',
     playerRank: 'E',
   });
-  assert.equal(state.playerHp, 12);
-  assert.equal(state.opponentHp, 12);
+  assert.equal(state.playerHp, 15);
+  assert.equal(state.opponentHp, 15);
   assert.equal(state.unlimitedTurns, true);
   assert.equal(state.maxTurns, 999);
   assert.equal(state.phase, 'PLANNING');
@@ -180,8 +180,8 @@ test('1v1 Coliseum starts immediately in PLANNING with 3-hand + 3-reserve and ca
   });
   assert.equal(state.mode, '1v1');
   assert.equal(state.phase, 'PLANNING');
-  assert.equal(state.playerHp, 12);
-  assert.equal(state.opponentHp, 12);
+  assert.equal(state.playerHp, 15);
+  assert.equal(state.opponentHp, 15);
   assert.equal(state.playerHand.length, 3);
   assert.equal(state.playerReserve.length, 3);
 
@@ -264,7 +264,7 @@ test('Arena resolveFormationClash wires effectRegistry and card effectParams int
   };
   const revealed = endPlanningPhase(boostedState, { allowAutoFill: false });
   const clashed = resolveFormationClash(revealed);
-  assert.ok(clashed.opponentHp <= 9);
+  assert.ok(clashed.opponentHp <= base.opponentMaxHp - 3);
   assert.ok(
     clashed.lastClash?.triggeredEffects.some(
       (ef) => ef.text.includes('3') || ef.badge.toUpperCase().includes('ASTRAL'),
