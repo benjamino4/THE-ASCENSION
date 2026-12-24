@@ -1,5 +1,5 @@
-import React from 'react';
-import type { ClashSummary } from '../arenaEngine';
+import React, { useId } from 'react';
+import type { ClashSummary, RoleSlot } from '../arenaEngine';
 
 export interface ArenaActiveSlotsMap {
   WARRIOR?: boolean;
@@ -21,14 +21,99 @@ interface ArenaBoardProps {
   activePlayerSlots?: ArenaActiveSlotsMap;
   activeOppSlots?: ArenaActiveSlotsMap;
   prioritySide?: 'OPPONENT' | 'PLAYER' | 'CLASH' | 'IDLE';
+  isLiteFx?: boolean;
   contentClassName?: string;
   children?: React.ReactNode;
 }
 
+export const ROLE_HARDWARE_COLORS: Record<
+  RoleSlot,
+  {
+    label: string;
+    primary: string;
+    secondary: string;
+    dark: string;
+    glow: string;
+  }
+> = {
+  WARRIOR: {
+    label: 'FRONT-L',
+    primary: '#ff3b5c',
+    secondary: '#fda4af',
+    dark: '#4c0d1c',
+    glow: 'rgba(255, 59, 92, 0.34)',
+  },
+  MAGE: {
+    label: 'MAGE',
+    primary: '#a855f7',
+    secondary: '#e9d5ff',
+    dark: '#311254',
+    glow: 'rgba(168, 85, 247, 0.36)',
+  },
+  SENTINEL: {
+    label: 'FRONT-R',
+    primary: '#00e5a0',
+    secondary: '#a7f3d0',
+    dark: '#083b2d',
+    glow: 'rgba(0, 229, 160, 0.34)',
+  },
+};
+
+function hexBoltPoints(cx: number, cy: number, r: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i - Math.PI / 6;
+    pts.push(`${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`);
+  }
+  return pts.join(' ');
+}
+
+function octagonPoints(cx: number, cy: number, r: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (Math.PI / 4) * i + Math.PI / 8;
+    pts.push(`${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`);
+  }
+  return pts.join(' ');
+}
+
+const HexBolt: React.FC<{ cx: number; cy: number; r?: number; accent?: string }> = ({
+  cx,
+  cy,
+  r = 3.4,
+  accent = '#7e8da3',
+}) => (
+  <g>
+    <polygon points={hexBoltPoints(cx, cy + 0.8, r)} fill="#040508" />
+    <polygon points={hexBoltPoints(cx, cy, r)} fill="#2c3545" />
+    <polygon points={hexBoltPoints(cx, cy, r * 0.65)} fill="#111620" />
+    <circle cx={cx} cy={cy} r={r * 0.28} fill={accent} />
+  </g>
+);
+
+const ChamferedBoltedBracket: React.FC<{
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  accent?: string;
+}> = ({ x, y, w, h, accent = '#f5c451' }) => {
+  const c = Math.min(4, w * 0.25, h * 0.25);
+  const pts = `${x + c},${y} ${x + w - c},${y} ${x + w},${y + c} ${x + w},${y + h - c} ${x + w - c},${y + h} ${x + c},${y + h} ${x},${y + h - c} ${x},${y + c}`;
+  const innerPts = `${x + c + 1.5},${y + 2} ${x + w - c - 1.5},${y + 2} ${x + w - 2},${y + c + 1.5} ${x + w - 2},${y + h - c - 1.5} ${x + w - c - 1.5},${y + h - 2} ${x + c + 1.5},${y + h - 2} ${x + 2},${y + h - c - 1.5} ${x + 2},${y + c + 1.5}`;
+  return (
+    <g>
+      <polygon points={pts} transform="translate(0, 2)" fill="#040508" />
+      <polygon points={pts} fill="#2c3545" />
+      <polygon points={innerPts} fill="#141923" />
+      <rect x={x + c} y={y} width={Math.max(2, w - 2 * c)} height="1" fill="#c5d0e0" fillOpacity="0.65" />
+      <HexBolt cx={x + w * 0.5} cy={y + h * 0.5} r={Math.min(3.2, w * 0.24, h * 0.28)} accent={accent} />
+    </g>
+  );
+};
+
 /**
- * Pure-SVG Ornate Holographic Summon Projector Circle rendered beneath each of the 6 card slots.
- * Concentric segmented bezels, hexagram compass points, fine radial rune ticks, and dual
- * GPU-composited rotation rings. Strictly zero <filter> blurs — animates only transform & opacity.
+ * Under-bay recessed plasma emitter & summon impact shockwave (zero wireframe strokes).
  */
 export const SlotSummonRingSvg: React.FC<{
   side: 'player' | 'opponent';
@@ -38,183 +123,584 @@ export const SlotSummonRingSvg: React.FC<{
   className?: string;
 }> = ({ side, role, active, shockwaveKey = 0, className = '' }) => {
   const isOpp = side === 'opponent';
-  const primary = isOpp
-    ? '#f43f5e'
-    : role === 'MAGE'
-      ? '#a855f7'
-      : role === 'SENTINEL'
-        ? '#3ddc97'
-        : '#f26b7a';
-  const secondary = isOpp
-    ? '#fda4af'
-    : role === 'MAGE'
-      ? '#d8b4fe'
-      : role === 'SENTINEL'
-        ? '#a7f3d0'
-        : '#fecdd3';
-  const coreTint = isOpp
-    ? '#be123c'
-    : role === 'MAGE'
-      ? '#6b21a8'
-      : role === 'SENTINEL'
-        ? '#059669'
-        : '#9f1239';
+  const palette = ROLE_HARDWARE_COLORS[role];
+  const primary = isOpp && role !== 'MAGE' ? '#ff3b5c' : palette.primary;
 
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none absolute -inset-x-5 -inset-y-3.5 flex items-center justify-center z-0 ${className}`}
+      className={`pointer-events-none absolute -inset-2 flex items-center justify-center z-0 ${className}`}
     >
-      {/* Expanding Yu-Gi-Oh! Summon Impact Shockwave Ring (scale 0.7 -> 1.55, opacity 0.85 -> 0) */}
       {shockwaveKey > 0 && (
         <span
           key={`sw-${side}-${role}-${shockwaveKey}`}
-          className="animate-summon-shockwave absolute w-[92px] h-[92px] rounded-full border-2"
+          className="animate-summon-shockwave absolute w-[88px] h-[88px] rounded-full border-2"
           style={{ borderColor: primary }}
         />
       )}
 
-      {/* Layered Ornate Holographic Projector Circle */}
-      <svg
-        viewBox="0 0 124 124"
-        fill="none"
-        className="w-[114px] h-[114px] overflow-visible transition-transform duration-200"
-        style={{
-          opacity: active ? 1 : 0.28,
-          transform: active ? 'scale(1.07)' : 'scale(0.94)',
-        }}
-      >
-        {/* Subtle translucent inner energy field (zero blur) */}
-        <circle
-          cx="62"
-          cy="62"
-          r="46"
-          fill={coreTint}
-          fillOpacity={active ? 0.14 : 0.03}
-        />
-
-        {/* Ignited plasma blade rim crescent directly beneath slot projector */}
-        <path
-          d="M22 92 A49 49 0 0 0 102 92"
-          stroke={secondary}
-          strokeWidth={active ? 2.2 : 1}
-          strokeOpacity={active ? 0.92 : 0.25}
-          strokeLinecap="round"
-        />
-
-        {/* Static segmented projector bezel */}
-        <g style={{ transformOrigin: '62px 62px' }}>
-          {/* 4 thick chamfered outer arc brackets */}
-          <path
-            d="M35 12 A56 56 0 0 1 89 12"
-            stroke={primary}
-            strokeWidth={active ? 2.2 : 1.3}
-            strokeLinecap="round"
-          />
-          <path
-            d="M112 35 A56 56 0 0 1 112 89"
-            stroke={primary}
-            strokeWidth={active ? 2.2 : 1.3}
-            strokeLinecap="round"
-          />
-          <path
-            d="M89 112 A56 56 0 0 1 35 112"
-            stroke={primary}
-            strokeWidth={active ? 2.2 : 1.3}
-            strokeLinecap="round"
-          />
-          <path
-            d="M12 89 A56 56 0 0 1 12 35"
-            stroke={primary}
-            strokeWidth={active ? 2.2 : 1.3}
-            strokeLinecap="round"
-          />
-
-          {/* Fine hairline outer telemetry track */}
-          <circle
-            cx="62"
-            cy="62"
-            r="51"
-            stroke={secondary}
-            strokeOpacity={active ? 0.6 : 0.3}
-            strokeWidth="0.85"
-            strokeDasharray="2 5"
-          />
-
-          {/* 4 cardinal diamond lock studs */}
-          <polygon points="62,3 65.2,7.2 62,11.4 58.8,7.2" fill={secondary} />
-          <polygon points="62,112.6 65.2,116.8 62,121 58.8,116.8" fill={primary} />
-          <polygon points="3,62 7.2,58.8 11.4,62 7.2,65.2" fill={secondary} />
-          <polygon points="112.6,62 116.8,58.8 121,62 116.8,65.2" fill={primary} />
-
-          {/* Diagonal degree rune ticks */}
-          <path
-            d="M27 27 L31.5 31.5 M97 27 L92.5 31.5 M27 97 L31.5 92.5 M97 97 L92.5 92.5"
-            stroke={secondary}
-            strokeOpacity={active ? 0.8 : 0.38}
-            strokeWidth="1.2"
-            strokeLinecap="round"
-          />
-        </g>
-
-        {/* Static inner hexagram & compass star seal */}
-        <g style={{ transformOrigin: '62px 62px' }}>
-          {/* Overlapping dual equilateral triangles (classic arcane summon seal) */}
+      {active && (
+        <svg viewBox="0 0 96 114" fill="none" className="w-full h-full overflow-visible">
           <polygon
-            points="62,19 99.2,83.5 24.8,83.5"
-            stroke={secondary}
-            strokeOpacity={active ? 0.68 : 0.34}
-            strokeWidth={active ? 1.15 : 0.85}
-            fill="none"
+            points="10,2 86,2 94,10 94,104 86,112 10,112 2,104 2,10"
+            fill={primary}
+            fillOpacity="0.14"
           />
-          <polygon
-            points="62,105 24.8,40.5 99.2,40.5"
-            stroke={primary}
-            strokeOpacity={active ? 0.72 : 0.34}
-            strokeWidth={active ? 1.15 : 0.85}
-            fill="none"
-          />
-
-          {/* 12 precision inner rune ticks */}
-          <circle
-            cx="62"
-            cy="62"
-            r="39"
-            stroke={primary}
-            strokeOpacity={active ? 0.52 : 0.25}
-            strokeWidth="1"
-            strokeDasharray="6 4 1.5 4"
-          />
-
-          {/* Small orbital lock dots on vertices */}
-          <circle cx="62" cy="19" r="1.9" fill={secondary} />
-          <circle cx="99.2" cy="83.5" r="1.7" fill={primary} />
-          <circle cx="24.8" cy="83.5" r="1.7" fill={primary} />
-          <circle cx="62" cy="105" r="1.9" fill={secondary} />
-        </g>
-
-        {/* Static inner 8-point triangular compass reticle */}
-        <circle
-          cx="62"
-          cy="62"
-          r="26"
-          stroke={secondary}
-          strokeOpacity={active ? 0.5 : 0.26}
-          strokeWidth="0.9"
-        />
-        <polygon
-          points="62,32 65.5,58.5 92,62 65.5,65.5 62,92 58.5,65.5 32,62 58.5,58.5"
-          stroke={secondary}
-          strokeOpacity={active ? 0.55 : 0.22}
-          strokeWidth="0.85"
-          fill={primary}
-          fillOpacity={active ? 0.16 : 0.04}
-        />
-        <circle cx="62" cy="62" r="3" fill={secondary} fillOpacity={active ? 0.95 : 0.45} />
-      </svg>
+        </svg>
+      )}
     </div>
   );
 };
+
+/* -------------------------------------------------------------------------- */
+/* SOLID MULTI-LAYER ARMORED RACK WINGS (TOP OPPONENT & BOTTOM PLAYER)        */
+/* Mandatory 6-Layer Stack: Drop Shadow -> Dark 3D Extrusion -> Brushed Metal */
+/* Plate -> Recessed Cavity/Conduit -> Corner Gussets -> Top 1px Specular     */
+/* -------------------------------------------------------------------------- */
+
+export const TournamentRackWingSvg: React.FC<{
+  side: 'opponent' | 'player';
+  activeSlots?: ArenaActiveSlotsMap;
+  highlighted?: boolean;
+  isLiteFx?: boolean;
+}> = ({ side, activeSlots, highlighted = false, isLiteFx = false }) => {
+  const uid = useId().replace(/:/g, '');
+  const isOpp = side === 'opponent';
+  const hasW = Boolean(activeSlots?.WARRIOR);
+  const hasS = Boolean(activeSlots?.SENTINEL);
+  const hasM = Boolean(activeSlots?.MAGE);
+  const anyActive = hasW || hasS || hasM;
+
+  const ambientPrimary = isOpp ? '#ff3b5c' : '#00e5a0';
+  const ambientSecondary = isOpp ? '#ff6b4a' : '#f5c451';
+
+  // Thick solid Duel Disk curved/faceted armor wing silhouette (44-62px vertical plate depth)
+  const wingOuterPath = isOpp
+    ? 'M 2,26 L 26,8 H 124 L 146,0 H 230 L 252,8 H 350 L 374,26 V 126 L 350,144 H 254 L 232,128 H 144 L 122,144 H 26 L 2,126 Z'
+    : 'M 2,24 L 26,6 H 122 L 144,22 H 232 L 254,6 H 350 L 374,24 V 124 L 350,142 H 252 L 230,150 H 146 L 124,142 H 26 L 2,124 Z';
+
+  // Inner machined deck bevel plate
+  const wingBevelPath = isOpp
+    ? 'M 8,30 L 30,14 H 128 L 149,5 H 227 L 248,14 H 346 L 368,30 V 121 L 346,138 H 258 L 236,122 H 140 L 118,138 H 30 L 8,121 Z'
+    : 'M 8,28 L 30,12 H 118 L 140,28 H 236 L 258,12 H 346 L 368,28 V 119 L 346,136 H 248 L 227,145 H 149 L 128,136 H 30 L 8,119 Z';
+
+  // Thick solid raised central spine plate behind MAGE bay
+  const centerSpinePlate = isOpp
+    ? 'M 134,12 L 150,4 H 226 L 242,12 L 246,122 L 228,132 H 148 L 130,122 Z'
+    : 'M 130,28 L 148,18 H 228 L 246,28 L 242,138 L 226,146 H 150 L 134,138 Z';
+
+  // Solid side shoulder armor blocks behind FRONT-L and FRONT-R bays
+  const leftShoulderBlock = isOpp
+    ? 'M 4,32 L 26,14 H 108 L 122,38 L 112,138 H 28 L 4,120 Z'
+    : 'M 4,28 L 28,10 H 112 L 122,110 L 108,134 H 26 L 4,116 Z';
+
+  const rightShoulderBlock = isOpp
+    ? 'M 372,32 L 350,14 H 268 L 254,38 L 264,138 H 348 L 372,120 Z'
+    : 'M 372,28 L 348,10 H 264 L 254,110 L 268,134 H 350 L 372,116 Z';
+
+  // Solid 18px-wide diagonal armor struts bridging shoulders to central spine
+  const leftStrutPoly = isOpp ? '90,56 144,24 144,44 90,76' : '90,72 144,104 144,124 90,92';
+  const rightStrutPoly = isOpp ? '286,56 232,24 232,44 286,76' : '286,72 232,104 232,124 286,92';
+
+  // Solid 14px-wide recessed energy conduit path (rendered via filled polygons, zero thin lines)
+  const conduitTrenchPath = isOpp
+    ? 'M 86,86 H 124 L 146,112 H 230 L 252,86 H 290 V 100 H 258 L 236,126 H 140 L 118,100 H 86 Z'
+    : 'M 86,48 H 118 L 140,22 H 236 L 258,48 H 290 V 62 H 252 L 230,36 H 146 L 124,62 H 86 Z';
+
+  const conduitCorePath = isOpp
+    ? 'M 88,90 H 122 L 144,116 H 232 L 254,90 H 288 V 96 H 256 L 234,122 H 142 L 120,96 H 88 Z'
+    : 'M 88,52 H 120 L 142,26 H 234 L 256,52 H 288 V 58 H 254 L 232,32 H 144 L 122,58 H 88 Z';
+
+  const bays = isOpp
+    ? [
+        { role: 'MAGE' as const, x: 147, y: 2, w: 82, h: 104 },
+        { role: 'WARRIOR' as const, x: 6, y: 31, w: 82, h: 104 },
+        { role: 'SENTINEL' as const, x: 288, y: 31, w: 82, h: 104 },
+      ]
+    : [
+        { role: 'WARRIOR' as const, x: 6, y: 12, w: 82, h: 104 },
+        { role: 'SENTINEL' as const, x: 288, y: 12, w: 82, h: 104 },
+        { role: 'MAGE' as const, x: 147, y: 41, w: 82, h: 104 },
+      ];
+
+  return (
+    <svg
+      viewBox="0 0 376 150"
+      fill="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 w-full h-full overflow-visible select-none"
+    >
+      <defs>
+        <linearGradient id={`chassis-${uid}`} x1="0" y1="0" x2="376" y2="150" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#2c3545" />
+          <stop offset="48%" stopColor="#1b212c" />
+          <stop offset="100%" stopColor="#0b0e14" />
+        </linearGradient>
+
+        <linearGradient id={`bevelPlate-${uid}`} x1="0" y1={isOpp ? '150' : '0'} x2="0" y2={isOpp ? '0' : '150'} gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#273040" />
+          <stop offset="55%" stopColor="#161b24" />
+          <stop offset="100%" stopColor="#090c12" />
+        </linearGradient>
+
+        <linearGradient id={`shoulderMetal-${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#2c3545" />
+          <stop offset="50%" stopColor="#1a202c" />
+          <stop offset="100%" stopColor="#0c1017" />
+        </linearGradient>
+
+        <linearGradient id={`conduit-${uid}`} x1="86" y1="0" x2="290" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ff3b5c" />
+          <stop offset="50%" stopColor="#a855f7" />
+          <stop offset="100%" stopColor="#00e5a0" />
+        </linearGradient>
+
+        <pattern id={`hextex-${uid}`} width="12" height="10.4" patternUnits="userSpaceOnUse">
+          <polygon
+            points="6,0.6 11.2,3.6 11.2,7.8 6,9.8 0.8,7.8 0.8,3.6"
+            fill="#c5d0e0"
+            fillOpacity="0.03"
+          />
+        </pattern>
+
+        <pattern id={`brush-${uid}`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+          <rect x="0" y="0" width="1.2" height="6" fill="#c5d0e0" fillOpacity="0.045" />
+        </pattern>
+
+        <clipPath id={`wingclip-${uid}`}>
+          <path d={wingOuterPath} />
+        </clipPath>
+
+        {!isLiteFx && (
+          <>
+            <filter id={`drop-${uid}`} x="-8%" y="-12%" width="116%" height="132%">
+              <feDropShadow dx="0" dy="6" stdDeviation="4.5" floodColor="#000000" floodOpacity="0.9" />
+            </filter>
+            <filter id={`spec-${uid}`} x="-5%" y="-5%" width="110%" height="110%">
+              <feSpecularLighting
+                result="specOut"
+                specularExponent="20"
+                specularConstant="0.4"
+                lightingColor="#c5d0e0"
+              >
+                <feDistantLight azimuth="225" elevation="44" />
+              </feSpecularLighting>
+              <feComposite in="specOut" in2="SourceAlpha" operator="in" />
+            </filter>
+          </>
+        )}
+      </defs>
+
+      {/* LAYER 1: Solid Filled Drop-Shadow Silhouette */}
+      <path
+        d={wingOuterPath}
+        transform="translate(0, 14)"
+        fill="#000000"
+        fillOpacity="0.82"
+        filter={!isLiteFx ? `url(#drop-${uid})` : undefined}
+      />
+
+      {/* LAYER 2: Solid Filled Dark Underside Extrusion (12px downward 3D plate thickness) */}
+      <path d={wingOuterPath} transform="translate(0, 10)" fill="#040508" />
+      <path d={wingOuterPath} transform="translate(0, 5)" fill="#0a0d13" />
+
+      {/* LAYER 3: Solid Filled Brushed-Metal Chassis Plate + Carbon/Hex Texture */}
+      <path d={wingOuterPath} fill={`url(#chassis-${uid})`} />
+
+      <g clipPath={`url(#wingclip-${uid})`}>
+        <rect x="0" y="0" width="376" height="150" fill={`url(#hextex-${uid})`} />
+        <rect x="0" y="0" width="376" height="150" fill={`url(#brush-${uid})`} />
+        {!isLiteFx && (
+          <path d={wingOuterPath} fill="#7e8da3" opacity="0.14" filter={`url(#spec-${uid})`} />
+        )}
+
+        {/* Solid Inner Deck Armor Plate */}
+        <path d={wingBevelPath} fill="#05070a" transform="translate(0, 2.5)" />
+        <path d={wingBevelPath} fill={`url(#bevelPlate-${uid})`} />
+
+        {/* Solid Side Shoulder Armor Blocks & Raised Center Spine (with 3D Extrusion) */}
+        <path d={leftShoulderBlock} transform="translate(0, 4)" fill="#040508" />
+        <path d={leftShoulderBlock} fill={`url(#shoulderMetal-${uid})`} />
+        <path d={rightShoulderBlock} transform="translate(0, 4)" fill="#040508" />
+        <path d={rightShoulderBlock} fill={`url(#shoulderMetal-${uid})`} />
+        <path d={centerSpinePlate} transform="translate(0, 4)" fill="#040508" />
+        <path d={centerSpinePlate} fill="#1b212c" />
+
+        {/* Solid Filled 18px-Wide Diagonal Structural Strut Plates + Bolted Joint Gussets */}
+        <polygon points={leftStrutPoly} transform="translate(0, 3)" fill="#040508" />
+        <polygon points={leftStrutPoly} fill="#2c3545" />
+        <polygon points={rightStrutPoly} transform="translate(0, 3)" fill="#040508" />
+        <polygon points={rightStrutPoly} fill="#2c3545" />
+
+        {/* Chamfered Joint Brackets & Solid Hexagonal Bolt Plates at Strut-Wing & Strut-Spine Joints */}
+        <ChamferedBoltedBracket x={86} y={isOpp ? 54 : 72} w={16} h={20} accent={ambientPrimary} />
+        <ChamferedBoltedBracket x={132} y={isOpp ? 24 : 104} w={16} h={20} accent="#f5c451" />
+        <ChamferedBoltedBracket x={274} y={isOpp ? 54 : 72} w={16} h={20} accent={ambientSecondary} />
+        <ChamferedBoltedBracket x={228} y={isOpp ? 24 : 104} w={16} h={20} accent="#f5c451" />
+
+        {/* Solid Machined Cooling Louvre Blocks */}
+        {[0, 1, 2].map((i) => {
+          const lx = 98 + i * 10;
+          const rx = 278 - i * 10;
+          const vy = isOpp ? 98 : 40;
+          return (
+            <g key={i}>
+              <rect x={lx} y={vy} width="7" height="14" rx="1.5" fill="#05070a" />
+              <rect x={lx + 1.5} y={vy + 2} width="4" height="10" rx="0.8" fill={isOpp ? '#ff3b5c' : '#f5c451'} fillOpacity={hasW ? 0.88 : 0.35} />
+              <rect x={rx - 7} y={vy} width="7" height="14" rx="1.5" fill="#05070a" />
+              <rect x={rx - 5.5} y={vy + 2} width="4" height="10" rx="0.8" fill={isOpp ? '#ff6b4a' : '#00e5a0'} fillOpacity={hasS ? 0.88 : 0.35} />
+            </g>
+          );
+        })}
+
+        {/* LAYER 4: Solid Filled 14px Conduit Trench & Glowing Plasma Bus */}
+        <path d={conduitTrenchPath} fill="#05070a" />
+        <path
+          d={conduitCorePath}
+          fill={isOpp ? '#ff3b5c' : `url(#conduit-${uid})`}
+          fillOpacity={anyActive ? '0.88' : '0.45'}
+        />
+
+        {/* Center Mage Conduit Plate (20px wide housing + 8px glowing violet bar) */}
+        <rect x="178" y={isOpp ? '104' : '0'} width="20" height="46" fill="#05070a" />
+        <rect x="184" y={isOpp ? '104' : '0'} width="8" height="46" fill="#a855f7" fillOpacity={hasM ? '0.92' : '0.42'} />
+
+        {/* Solid Milled Bay Housings inside Rack Body */}
+        {bays.map((bay) => (
+          <g key={bay.role}>
+            {/* Thick outer bay housing bezel (#1b212c) */}
+            <rect x={bay.x - 4} y={bay.y - 3} width={bay.w + 8} height={bay.h + 7} rx="8" fill="#1b212c" />
+            {/* Beveled inner lip (#2c3545) */}
+            <rect x={bay.x - 1.5} y={bay.y - 1} width={bay.w + 3} height={bay.h + 3} rx="6.5" fill="#2c3545" />
+            {/* Deep milled bay cavity (#05070a) */}
+            <rect x={bay.x + 1} y={bay.y + 1.5} width={bay.w - 2} height={bay.h - 2} rx="5" fill="#05070a" />
+          </g>
+        ))}
+      </g>
+
+      {/* LAYER 5: Solid Bolted Corner Gussets + Hexagonal Screw Heads */}
+      <polygon
+        points={isOpp ? '2,26 26,8 54,8 46,20 18,36 2,48' : '2,24 26,6 54,6 46,18 18,34 2,46'}
+        fill="#2c3545"
+      />
+      <polygon
+        points={isOpp ? '374,26 350,8 322,8 330,20 358,36 374,48' : '374,24 350,6 322,6 330,18 358,34 374,46'}
+        fill="#2c3545"
+      />
+      <HexBolt cx={22} cy={isOpp ? 22 : 18} accent={ambientSecondary} />
+      <HexBolt cx={354} cy={isOpp ? 22 : 18} accent={ambientSecondary} />
+      <HexBolt cx={128} cy={isOpp ? 132 : 18} accent="#f5c451" />
+      <HexBolt cx={248} cy={isOpp ? 132 : 18} accent="#f5c451" />
+      <HexBolt cx={22} cy={isOpp ? 128 : 124} accent={ambientPrimary} />
+      <HexBolt cx={354} cy={isOpp ? 128 : 124} accent={ambientPrimary} />
+
+      {/* LAYER 6: Crisp 1px Specular Highlight Strictly Along Top Plate Edge */}
+      <path
+        d={isOpp ? 'M 26,8.5 H 124 L 146,0.5 H 230 L 252,8.5 H 350' : 'M 26,6.5 H 122 L 144,22.5 H 232 L 254,6.5 H 350'}
+        fill="none"
+        stroke={highlighted ? '#f5c451' : '#c5d0e0'}
+        strokeOpacity={highlighted ? '0.88' : '0.62'}
+        strokeWidth="1"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+};
+
+/**
+ * Overlapping Solid Metallic Rack Retention Lips rendered above card bay edges (`z-20`).
+ */
+export const RackBayLipsOverlaySvg: React.FC<{
+  side: 'opponent' | 'player';
+}> = ({ side }) => {
+  const isOpp = side === 'opponent';
+  const bays = isOpp
+    ? [
+        { role: 'MAGE' as const, x: 147, y: 2, w: 82, h: 104 },
+        { role: 'WARRIOR' as const, x: 6, y: 31, w: 82, h: 104 },
+        { role: 'SENTINEL' as const, x: 288, y: 31, w: 82, h: 104 },
+      ]
+    : [
+        { role: 'WARRIOR' as const, x: 6, y: 12, w: 82, h: 104 },
+        { role: 'SENTINEL' as const, x: 288, y: 12, w: 82, h: 104 },
+        { role: 'MAGE' as const, x: 147, y: 41, w: 82, h: 104 },
+      ];
+
+  return (
+    <svg
+      viewBox="0 0 376 150"
+      fill="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 w-full h-full overflow-visible z-20"
+    >
+      {bays.map((bay) => {
+        const col = ROLE_HARDWARE_COLORS[bay.role].primary;
+        return (
+          <g key={bay.role}>
+            {/* Solid Dark Extrusion under Retention Brackets */}
+            <path
+              d={`M ${bay.x - 3},${bay.y + 18} V ${bay.y + 3} L ${bay.x + 14},${bay.y - 2} H ${bay.x + 20} L ${bay.x + 6},${bay.y + 6} V ${bay.y + 18} Z`}
+              transform="translate(0, 2)"
+              fill="#040508"
+            />
+            <path
+              d={`M ${bay.x + bay.w + 3},${bay.y + 18} V ${bay.y + 3} L ${bay.x + bay.w - 14},${bay.y - 2} H ${bay.x + bay.w - 20} L ${bay.x + bay.w - 6},${bay.y + 6} V ${bay.y + 18} Z`}
+              transform="translate(0, 2)"
+              fill="#040508"
+            />
+            {/* Solid Brushed-Steel Retention Lips */}
+            <path
+              d={`M ${bay.x - 3},${bay.y + 18} V ${bay.y + 3} L ${bay.x + 14},${bay.y - 2} H ${bay.x + 20} L ${bay.x + 6},${bay.y + 6} V ${bay.y + 18} Z`}
+              fill="#2c3545"
+            />
+            <path
+              d={`M ${bay.x + bay.w + 3},${bay.y + 18} V ${bay.y + 3} L ${bay.x + bay.w - 14},${bay.y - 2} H ${bay.x + bay.w - 20} L ${bay.x + bay.w - 6},${bay.y + 6} V ${bay.y + 18} Z`}
+              fill="#2c3545"
+            />
+            {/* Solid Top Bay Accent Bar */}
+            <rect x={bay.x + 18} y={bay.y - 2.5} width={bay.w - 36} height="3" rx="1" fill={col} fillOpacity="0.88" />
+          </g>
+        );
+      })}
+    </svg>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/* DEEP MILLED CARD BAYS & SOLID NAMEPLATE BARS (FRONT-L / MAGE / FRONT-R)    */
+/* -------------------------------------------------------------------------- */
+
+export const TacticalRoleBadgeSvg: React.FC<{
+  role: RoleSlot;
+  muted?: boolean;
+}> = ({ role, muted = false }) => {
+  const uid = useId().replace(/:/g, '');
+  const meta = ROLE_HARDWARE_COLORS[role];
+
+  return (
+    <div
+      className={`relative z-25 -mt-1 w-[76px] h-[19px] flex items-center justify-center select-none transition-opacity ${
+        muted ? 'opacity-50' : ''
+      }`}
+    >
+      <svg viewBox="0 0 76 19" fill="none" aria-hidden="true" className="absolute inset-0 w-full h-full overflow-visible">
+        <defs>
+          <linearGradient id={`plate-${uid}`} x1="0" y1="0" x2="0" y2="19" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#2c3545" />
+            <stop offset="52%" stopColor="#1b212c" />
+            <stop offset="100%" stopColor="#0b0e14" />
+          </linearGradient>
+        </defs>
+        {/* Solid drop shadow & 3D extrusion */}
+        <polygon points="5,3 71,3 76,8 76,15 71,19 5,19 0,15 0,8" fill="#040508" />
+        {/* Solid machined gunmetal outer nameplate housing */}
+        <polygon points="5,1 71,1 75,5 75,13 71,17 5,17 1,13 1,5" fill={`url(#plate-${uid})`} />
+        {/* Solid recessed role color bar */}
+        <polygon points="8,3.5 68,3.5 71,6.5 71,11.5 68,14.5 8,14.5 5,11.5 5,6.5" fill={meta.dark} />
+        <polygon points="10,4.5 66,4.5 68.5,7 68.5,11 66,13.5 10,13.5 7.5,11 7.5,7" fill={meta.primary} fillOpacity="0.28" />
+        {/* Solid top 1px specular highlight */}
+        <rect x="9" y="1" width="58" height="1" fill="#c5d0e0" fillOpacity="0.55" />
+        {/* Micro bolts */}
+        <circle cx="4" cy="9" r="1.2" fill={meta.primary} />
+        <circle cx="72" cy="9" r="1.2" fill={meta.primary} />
+      </svg>
+      <span
+        className="relative z-10 text-[7.5px] font-black tracking-[0.11em] uppercase leading-none whitespace-nowrap"
+        style={{ color: '#f8fafc' }}
+      >
+        {meta.label}
+      </span>
+    </div>
+  );
+};
+
+export const TacticalCardClampOverlaySvg: React.FC<{
+  role: RoleSlot;
+  highlighted?: boolean;
+}> = ({ role, highlighted = false }) => {
+  const accent = highlighted ? '#f5c451' : ROLE_HARDWARE_COLORS[role].primary;
+  return (
+    <svg
+      viewBox="0 0 78 96"
+      fill="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute -inset-[1px] w-[calc(100%+2px)] h-[calc(100%+2px)] z-20 overflow-visible"
+    >
+      {/* Solid dark extrusion beneath corner clamps */}
+      <path d="M 0,16 V 1 H 16 L 12,7 H 6 V 13 Z" transform="translate(0, 1.5)" fill="#040508" />
+      <path d="M 78,16 V 1 H 62 L 66,7 H 72 V 13 Z" transform="translate(0, 1.5)" fill="#040508" />
+      <path d="M 0,80 V 95 H 16 L 12,89 H 6 V 83 Z" transform="translate(0, 1.5)" fill="#040508" />
+      <path d="M 78,80 V 95 H 62 L 66,89 H 72 V 83 Z" transform="translate(0, 1.5)" fill="#040508" />
+
+      {/* 4 Solid Metallic Corner Clamps overlapping card corners */}
+      <path d="M 0,16 V 1 H 16 L 12,7 H 6 V 13 Z" fill="#2c3545" />
+      <path d="M 78,16 V 1 H 62 L 66,7 H 72 V 13 Z" fill="#2c3545" />
+      <path d="M 0,80 V 95 H 16 L 12,89 H 6 V 83 Z" fill="#2c3545" />
+      <path d="M 78,80 V 95 H 62 L 66,89 H 72 V 83 Z" fill="#2c3545" />
+
+      {/* Colored corner accent bars & gold pin rivets */}
+      <rect x="2" y="1.5" width="12" height="1.5" fill={accent} />
+      <rect x="64" y="1.5" width="12" height="1.5" fill={accent} />
+      <circle cx="3.8" cy="3.8" r="1.1" fill="#f5c451" />
+      <circle cx="74.2" cy="3.8" r="1.1" fill="#f5c451" />
+      <circle cx="3.8" cy="92.2" r="1.1" fill="#f5c451" />
+      <circle cx="74.2" cy="92.2" r="1.1" fill="#f5c451" />
+    </svg>
+  );
+};
+
+export const TacticalEmptySlotSvg: React.FC<{
+  role: RoleSlot;
+  highlighted?: boolean;
+  isPerfect?: boolean;
+  invalid?: boolean;
+  torn?: boolean;
+  isLiteFx?: boolean;
+}> = ({ role, highlighted = false, isPerfect = false, invalid = false, torn = false, isLiteFx = false }) => {
+  const uid = useId().replace(/:/g, '');
+  const meta = ROLE_HARDWARE_COLORS[role];
+  const rimAccent = invalid ? '#fb7185' : highlighted && isPerfect ? '#f5c451' : meta.primary;
+  const secondaryAccent = invalid ? '#fda4af' : highlighted && isPerfect ? '#fff3c4' : meta.secondary;
+
+  return (
+    <svg
+      viewBox="0 0 80 98"
+      fill="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
+    >
+      <defs>
+        <linearGradient id={`slfr-${uid}`} x1="0" y1="0" x2="80" y2="98" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#2c3545" />
+          <stop offset="48%" stopColor="#1b212c" />
+          <stop offset="100%" stopColor="#0b0e14" />
+        </linearGradient>
+        <radialGradient id={`slglow-${uid}`} cx="50%" cy="48%" r="55%">
+          <stop offset="0%" stopColor={rimAccent} stopOpacity={highlighted ? '0.36' : '0.16'} />
+          <stop offset="68%" stopColor={meta.dark} stopOpacity="0.1" />
+          <stop offset="100%" stopColor="#05070a" stopOpacity="0" />
+        </radialGradient>
+        {!isLiteFx && (
+          <filter id={`sldrop-${uid}`} x="-10%" y="-10%" width="120%" height="124%">
+            <feDropShadow dx="0" dy="4" stdDeviation="2.6" floodColor="#000000" floodOpacity="0.9" />
+          </filter>
+        )}
+      </defs>
+
+      {/* LAYER 1: Solid Drop Shadow Silhouette */}
+      <path
+        d="M 8,3 H 72 L 79,10 V 91 L 72,98 H 8 L 1,91 V 10 Z"
+        fill="#000000"
+        fillOpacity="0.9"
+        filter={!isLiteFx ? `url(#sldrop-${uid})` : undefined}
+      />
+
+      {/* LAYER 2: Solid Dark Underside Extrusion (5px 3D depth) */}
+      <path d="M 8,1 H 72 L 79,8 V 89 L 72,96 H 8 L 1,89 V 8 Z" transform="translate(0, 4)" fill="#040508" />
+
+      {/* LAYER 3: Thick Outer Housing Bezel (#1b212c) & Beveled Inner Lip (#2c3545) */}
+      <path d="M 8,1 H 72 L 79,8 V 89 L 72,96 H 8 L 1,89 V 8 Z" fill="#1b212c" />
+      <path d="M 9.5,2.5 H 70.5 L 77,9 V 87.5 L 70.5,94 H 9.5 L 3,87.5 V 9 Z" fill={highlighted ? rimAccent : '#2c3545'} fillOpacity={highlighted ? '0.85' : '1'} />
+      <path d="M 11,4.5 H 69 L 75,10.5 V 85.5 L 69,91.5 H 11 L 5,85.5 V 10.5 Z" fill={`url(#slfr-${uid})`} />
+
+      {/* LAYER 4: Deep Dark Milled Cavity (#05070a) + Recessed Stepped Floor */}
+      <rect x="7" y="6.5" width="66" height="83" rx="4.5" fill="#05070a" />
+      <rect x="9" y="9" width="62" height="78" rx="3.5" fill="#090c12" />
+      <rect x="9" y="9" width="62" height="78" rx="3.5" fill={`url(#slglow-${uid})`} />
+
+      {/* Embossed Metal Slot Crest Watermarks (Crossed Blade / Arcane Orb / Chevron Shield) */}
+      <g className={!isLiteFx && !invalid ? 'animate-slot-reticle-pulse' : undefined}>
+        {/* Outer Embossed Diamond Base Plate */}
+        <polygon points="40,18 60,44 40,70 20,44" transform="translate(0, 2)" fill="#040508" />
+        <polygon points="40,18 60,44 40,70 20,44" fill="#171d28" />
+        <polygon points="40,21 56.5,44 40,67 23.5,44" fill="#070a10" />
+        <polygon points="40,22 53,44 40,44 27,44" fill="#c5d0e0" fillOpacity="0.06" />
+
+        {role === 'WARRIOR' ? (
+          /* Embossed Crossed Blades Crest */
+          <g>
+            {/* Dark recessed inner shadow */}
+            <polygon points="26,56 29,59 54,31 55,27 50,28" transform="translate(0, 2)" fill="#040508" />
+            <polygon points="54,56 51,59 26,31 25,27 30,28" transform="translate(0, 2)" fill="#040508" />
+            {/* Blade 1 */}
+            <polygon points="26,56 29,59 54,31 55,27 50,28" fill="#2c3545" />
+            <polygon points="27.5,57.5 29,59 54,31 55,27 52.5,29" fill="#94a3b8" />
+            <polygon points="24,52 31,58 29,60 22,54" fill={rimAccent} />
+            {/* Blade 2 */}
+            <polygon points="54,56 51,59 26,31 25,27 30,28" fill="#1f2735" />
+            <polygon points="54,56 52.5,57.5 27.5,29 25,27 30,28" fill={secondaryAccent} fillOpacity="0.88" />
+            <polygon points="56,52 49,58 51,60 58,54" fill="#f5c451" />
+            {/* Central Boss & Top Highlight */}
+            <polygon points="40,38 45,44 40,50 35,44" fill="#040508" />
+            <polygon points="40,39.5 43.5,44 40,48.5 36.5,44" fill={rimAccent} fillOpacity="0.92" />
+            <polygon points="40,39.5 43.5,44 40,44 36.5,44" fill="#fff3c4" fillOpacity="0.45" />
+          </g>
+        ) : role === 'MAGE' ? (
+          /* Embossed Arcane Orb Crest */
+          <g>
+            {/* Extruded Octagonal Cradle */}
+            <polygon points={octagonPoints(40, 45.8, 16)} fill="#040508" />
+            <polygon points={octagonPoints(40, 44, 16)} fill="#2c3545" />
+            <polygon points={octagonPoints(40, 44, 13)} fill="#05070a" />
+            {/* Embossed Orbital Gimbal Fins */}
+            <polygon points="21,44 26,40 26,48" fill={rimAccent} />
+            <polygon points="59,44 54,40 54,48" fill={rimAccent} />
+            <polygon points="40,25 44,30 36,30" fill="#00e5a0" />
+            <polygon points="40,63 44,58 36,58" fill="#00e5a0" />
+            {/* Faceted Arcane Orb Core */}
+            <circle cx="40" cy="44" r="9.5" fill="#1e0b38" />
+            <polygon points="40,34.5 48,40 48,48 40,53.5 32,48 32,40" fill={rimAccent} fillOpacity="0.72" />
+            <polygon points="40,34.5 48,40 40,44 32,40" fill="#e9d5ff" fillOpacity="0.65" />
+            <polygon points="40,40.5 43.5,44 40,47.5 36.5,44" fill="#ffffff" fillOpacity="0.92" />
+          </g>
+        ) : (
+          /* Embossed Chevron Shield Crest */
+          <g>
+            {/* Extruded Heater Shield Base */}
+            <path d="M 40,26 L 54,31 V 46 C 54,54 47,60 40,63 C 33,60 26,54 26,46 V 31 Z" transform="translate(0, 2)" fill="#040508" />
+            <path d="M 40,26 L 54,31 V 46 C 54,54 47,60 40,63 C 33,60 26,54 26,46 V 31 Z" fill="#2c3545" />
+            <path d="M 40,28.5 L 51.5,32.5 V 45.5 C 51.5,52 46,57 40,59.8 C 34,57 28.5,52 28.5,45.5 V 32.5 Z" fill="#05070a" />
+            {/* Top Bevel Highlight Bar */}
+            <polygon points="40,26 54,31 51,32.4 40,28.4 29,32.4 26,31" fill="#c5d0e0" fillOpacity="0.65" />
+            {/* Embossed Dual Chevron Plates */}
+            <polygon points="40,34 49,38.5 49,43 40,38.5 31,43 31,38.5" fill={rimAccent} fillOpacity="0.88" />
+            <polygon points="40,43 48,47 48,51 40,47 32,51 32,47" fill={secondaryAccent} fillOpacity="0.72" />
+            <polygon points="40,51 44,53.5 40,56.5 36,53.5" fill="#f5c451" />
+          </g>
+        )}
+      </g>
+
+      {torn && (
+        <polygon
+          points="26,20 34,28 29,37 38,46 31,56 36,64 28,60 22,49 27,38 20,28"
+          fill="#ff3b5c"
+          fillOpacity="0.24"
+        />
+      )}
+
+      {/* LAYER 5: 4 Solid Metallic Corner Clamps */}
+      <path d="M 1,16 V 1 H 16 L 12,7 H 6 V 13 Z" fill="#2c3545" />
+      <path d="M 79,16 V 1 H 64 L 68,7 H 74 V 13 Z" fill="#2c3545" />
+      <path d="M 1,82 V 97 H 16 L 12,91 H 6 V 85 Z" fill="#2c3545" />
+      <path d="M 79,82 V 97 H 64 L 68,91 H 74 V 85 Z" fill="#2c3545" />
+
+      <rect x="2" y="1.5" width="12" height="1.5" fill={rimAccent} />
+      <rect x="66" y="1.5" width="12" height="1.5" fill={rimAccent} />
+      <circle cx="4" cy="4" r="1.1" fill="#f5c451" />
+      <circle cx="76" cy="4" r="1.1" fill="#f5c451" />
+      <circle cx="4" cy="94" r="1.1" fill="#f5c451" />
+      <circle cx="76" cy="94" r="1.1" fill="#f5c451" />
+
+      {/* LAYER 6: Crisp 1px Specular Highlight Strictly on Top Edge */}
+      <rect x="14" y="1" width="52" height="1" fill="#c5d0e0" fillOpacity="0.58" />
+    </svg>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/* FULL-STAGE ARENA CHASSIS: SOLID 28PX VERTICAL BRIDGE & HYDRAULIC RAILS     */
+/* ZERO CROSSHAIR LINES, ZERO FLOATING WIRES, ZERO 1PX STROKE-ONLY PATHS      */
+/* -------------------------------------------------------------------------- */
 
 export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
   escalationActive,
@@ -224,9 +710,11 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
   activePlayerSlots,
   activeOppSlots,
   prioritySide = 'PLAYER',
+  isLiteFx = false,
   contentClassName = 'px-2',
   children,
 }) => {
+  const uid = useId().replace(/:/g, '');
   const oppW = Boolean(activeOppSlots?.WARRIOR);
   const oppS = Boolean(activeOppSlots?.SENTINEL);
   const oppM = Boolean(activeOppSlots?.MAGE);
@@ -239,11 +727,11 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
   return (
     <div
       data-testid="arena-playmat"
-      className={`rpg-contain relative w-full h-full flex flex-col items-center justify-between overflow-hidden bg-[#000000] ${
+      className={`rpg-contain relative w-full h-full flex flex-col items-center justify-between overflow-hidden bg-[#05070b] ${
         shattering ? 'animate-arena-shatter' : ''
       }`}
     >
-      {/* 100% Pure-SVG Sculpted Dual-Wing Duel Disk & Central Mechanical Reactor Core (ZERO blurs, ZERO images) */}
+      {/* Solid Machined Metal Vertical Spine Bridge, Armored Side Hydraulic Rails & Reactor Mount */}
       <svg
         viewBox="0 0 390 844"
         fill="none"
@@ -252,383 +740,163 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
         aria-hidden="true"
       >
         <defs>
-          {/* Ambient Territory Radial Auras (deeper contrast backlight, zero blur filters) */}
-          <radialGradient id="ddCoreAura" cx="50%" cy="42.5%" r="54%">
-            <stop offset="0%" stopColor={prioritySide === 'OPPONENT' ? '#f43f5e' : '#f5c451'} stopOpacity="0.26" />
-            <stop offset="30%" stopColor={prioritySide === 'OPPONENT' ? '#f97316' : '#10b981'} stopOpacity="0.16" />
-            <stop offset="68%" stopColor={prioritySide === 'OPPONENT' ? '#881337' : '#065f46'} stopOpacity="0.06" />
-            <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+          <radialGradient id={`coreAura-${uid}`} cx="50%" cy="42.5%" r="54%">
+            <stop offset="0%" stopColor={prioritySide === 'OPPONENT' ? '#ff3b5c' : '#00e5a0'} stopOpacity="0.24" />
+            <stop offset="34%" stopColor="#f5c451" stopOpacity="0.1" />
+            <stop offset="70%" stopColor="#1a202c" stopOpacity="0.06" />
+            <stop offset="100%" stopColor="#05070b" stopOpacity="0" />
           </radialGradient>
-          <radialGradient id="ddOppAura" cx="50%" cy="17%" r="50%">
-            <stop offset="0%" stopColor="#f43f5e" stopOpacity={opponentAwakened || escalationActive ? 0.34 : 0.24} />
-            <stop offset="48%" stopColor="#f97316" stopOpacity="0.09" />
-            <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+          <radialGradient id={`oppAura-${uid}`} cx="50%" cy="18%" r="52%">
+            <stop offset="0%" stopColor="#ff3b5c" stopOpacity={opponentAwakened || escalationActive ? 0.28 : 0.18} />
+            <stop offset="48%" stopColor="#ff6b4a" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#05070b" stopOpacity="0" />
           </radialGradient>
-          <radialGradient id="ddPlAura" cx="50%" cy="72%" r="50%">
-            <stop offset="0%" stopColor="#10b981" stopOpacity={playerAwakened ? 0.34 : 0.24} />
-            <stop offset="50%" stopColor="#f5c451" stopOpacity="0.11" />
-            <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+          <radialGradient id={`plAura-${uid}`} cx="50%" cy="68%" r="52%">
+            <stop offset="0%" stopColor="#00e5a0" stopOpacity={playerAwakened ? 0.28 : 0.18} />
+            <stop offset="48%" stopColor="#f5c451" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#05070b" stopOpacity="0" />
           </radialGradient>
 
-          {/* High-Contrast 3D Metallic Armor Plate Gradients (#2d303e -> #161821 -> #090a0e) */}
-          <linearGradient id="ddPlArmor" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#2d303e" />
-            <stop offset="38%" stopColor="#161821" />
-            <stop offset="100%" stopColor="#090a0e" />
-          </linearGradient>
-          <linearGradient id="ddPlArmorSide" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#35394a" />
-            <stop offset="46%" stopColor="#1a1c26" />
-            <stop offset="100%" stopColor="#090a0e" />
-          </linearGradient>
-          <linearGradient id="ddGoldBevel" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#926314" />
-            <stop offset="22%" stopColor="#f5c451" />
-            <stop offset="50%" stopColor="#fff7d6" />
-            <stop offset="78%" stopColor="#f5c451" />
-            <stop offset="100%" stopColor="#926314" />
-          </linearGradient>
-          <linearGradient id="ddPlPlasma" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#047857" />
-            <stop offset="30%" stopColor="#10b981" />
-            <stop offset="50%" stopColor="#d1fae5" />
-            <stop offset="70%" stopColor="#34d399" />
-            <stop offset="100%" stopColor="#f5c451" />
-          </linearGradient>
-          <linearGradient id="ddSpecularRim" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.06" />
-            <stop offset="25%" stopColor="#e2e8f0" stopOpacity="0.38" />
-            <stop offset="50%" stopColor="#ffffff" stopOpacity="0.55" />
-            <stop offset="75%" stopColor="#e2e8f0" stopOpacity="0.38" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0.06" />
+          <linearGradient id={`bridgeMetal-${uid}`} x1="178" y1="0" x2="212" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#0b0e14" />
+            <stop offset="22%" stopColor="#2c3545" />
+            <stop offset="50%" stopColor="#1b212c" />
+            <stop offset="78%" stopColor="#2c3545" />
+            <stop offset="100%" stopColor="#0b0e14" />
           </linearGradient>
 
-          {/* Opponent Gunmetal-Obsidian & Crimson-Amber Armor Plate Gradients */}
-          <linearGradient id="ddOppArmor" x1="0%" y1="100%" x2="0%" y2="0%">
-            <stop offset="0%" stopColor="#2d303e" />
-            <stop offset="40%" stopColor="#18141e" />
-            <stop offset="100%" stopColor="#090a0e" />
-          </linearGradient>
-          <linearGradient id="ddOppArmorSide" x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#36242f" />
-            <stop offset="48%" stopColor="#17141d" />
-            <stop offset="100%" stopColor="#090a0e" />
-          </linearGradient>
-          <linearGradient id="ddCrimsonBevel" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#9a3412" />
-            <stop offset="24%" stopColor="#f43f5e" />
-            <stop offset="50%" stopColor="#ffe4e6" />
-            <stop offset="76%" stopColor="#f97316" />
-            <stop offset="100%" stopColor="#881337" />
-          </linearGradient>
-          <linearGradient id="ddOppPlasma" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#9f1239" />
-            <stop offset="30%" stopColor="#f43f5e" />
-            <stop offset="50%" stopColor="#fed7aa" />
-            <stop offset="72%" stopColor="#f97316" />
-            <stop offset="100%" stopColor="#9a3412" />
+          <linearGradient id={`sideRailMetal-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#2c3545" />
+            <stop offset="50%" stopColor="#1b212c" />
+            <stop offset="100%" stopColor="#0b0e14" />
           </linearGradient>
 
-          {/* Central Reactor Core Metallic Turbine Gradients */}
-          <linearGradient id="ddTurbineBlade" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#4c5266" />
-            <stop offset="46%" stopColor="#1d2029" />
-            <stop offset="100%" stopColor="#090a0e" />
+          <linearGradient id={`vertConduit-${uid}`} x1="0" y1="160" x2="0" y2="560" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#ff3b5c" />
+            <stop offset="32%" stopColor="#a855f7" />
+            <stop offset="50%" stopColor="#f5c451" />
+            <stop offset="68%" stopColor="#a855f7" />
+            <stop offset="100%" stopColor="#00e5a0" />
           </linearGradient>
-          <linearGradient id="ddHorizonGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#f43f5e" stopOpacity="0" />
-            <stop offset="18%" stopColor="#f97316" stopOpacity="0.6" />
-            <stop offset="34%" stopColor="#f43f5e" stopOpacity="0.72" />
-            <stop offset="50%" stopColor="#fff4cf" stopOpacity="0.95" />
-            <stop offset="68%" stopColor="#10b981" stopOpacity="0.72" />
-            <stop offset="82%" stopColor="#f5c451" stopOpacity="0.58" />
-            <stop offset="100%" stopColor="#10b981" stopOpacity="0" />
-          </linearGradient>
+
+          <pattern id={`bgHex-${uid}`} width="24" height="20.78" patternUnits="userSpaceOnUse">
+            <polygon
+              points="12,1 22.8,7.2 22.8,16.8 12,19.8 1.2,16.8 1.2,7.2"
+              fill="#111622"
+              fillOpacity="0.28"
+            />
+          </pattern>
+
+          {!isLiteFx && (
+            <filter id={`conduitGlow-${uid}`} x="-20%" y="-10%" width="140%" height="120%">
+              <feGaussianBlur stdDeviation="2.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          )}
         </defs>
 
-        {/* True OLED Ambient Territory Glows */}
-        <rect x="0" y="0" width="390" height="844" fill="url(#ddCoreAura)" />
-        <ellipse cx="195" cy="176" rx="225" ry="155" fill="url(#ddOppAura)" />
-        <ellipse cx="195" cy="596" rx="225" ry="170" fill="url(#ddPlAura)" />
+        {/* Layer 1 & 2: Deep Obsidian Deck Base, Micro-Hex Carbon Pattern & Ambient Glows */}
+        <rect x="0" y="0" width="390" height="844" fill="#05070b" />
+        <rect x="0" y="0" width="390" height="844" fill={`url(#bgHex-${uid})`} />
+        <rect x="0" y="0" width="390" height="844" fill={`url(#coreAura-${uid})`} />
+        <ellipse cx="195" cy="176" rx="225" ry="155" fill={`url(#oppAura-${uid})`} />
+        <ellipse cx="195" cy="596" rx="225" ry="170" fill={`url(#plAura-${uid})`} />
 
-        {/* Subtle Architectural Star-Field / Blueprint Horizon Frame */}
-        <g stroke="#ffffff" strokeOpacity="0.06" strokeWidth="1">
-          <path d="M22 140 V54 Q195 26 368 54 V140" />
-          <path d="M22 620 V688 Q195 724 368 688 V620" />
-          <line x1="195" y1="68" x2="195" y2="698" strokeDasharray="3 7" strokeOpacity="0.06" />
-        </g>
-
-        {/* ================================================================= */}
-        {/* 1. SCULPTED CURVED ENERGY BRIDGES (Wings <-> Central Reactor Core) */}
-        {/* ================================================================= */}
+        {/* SOLID 18PX WIDE SIDE HYDRAULIC ARMOR BRACKETS + BOLTED JOINT GUSSETS */}
         <g>
-          {/* Opponent Left / Right / Center curved crimson-amber plasma feeds into Reactor */}
-          <path
-            d="M84 226 C84 294, 146 312, 174 342"
-            stroke="url(#ddOppPlasma)"
-            strokeWidth={oppW ? 3.2 : 1.6}
-            strokeOpacity={oppW ? 0.88 : 0.28}
-            strokeLinecap="round"
-          />
-          <path
-            d="M306 226 C306 294, 244 312, 216 342"
-            stroke="url(#ddOppPlasma)"
-            strokeWidth={oppS ? 3.2 : 1.6}
-            strokeOpacity={oppS ? 0.88 : 0.28}
-            strokeLinecap="round"
-          />
-          <path
-            d="M195 204 V316"
-            stroke="url(#ddOppPlasma)"
-            strokeWidth={oppM ? 3.2 : 1.6}
-            strokeOpacity={oppM ? 0.88 : 0.28}
-            strokeLinecap="round"
-          />
+          {/* Left Upper Hydraulic Bracket (Opp Wing -> Central Mount) */}
+          <polygon points="44,224 62,224 148,320 132,334 44,244" transform="translate(0, 5)" fill="#040508" />
+          <polygon points="44,224 62,224 148,320 132,334 44,244" fill={`url(#sideRailMetal-${uid})`} />
+          <polygon points="50,231 58,231 138,320 131,326 50,239" fill="#05070a" />
+          <polygon points="52,233 56,233 135,320 132,323 52,236" fill="#ff3b5c" fillOpacity={oppW ? '0.85' : '0.32'} />
 
-          {/* Player Left / Right / Center curved coral/emerald/arcane plasma feeds into Reactor */}
-          <path
-            d="M84 484 C84 424, 146 406, 174 374"
-            stroke="#f26b7a"
-            strokeWidth={plW ? 3.2 : 1.6}
-            strokeOpacity={plW ? 0.88 : 0.3}
-            strokeLinecap="round"
-          />
-          <path
-            d="M306 484 C306 424, 244 406, 216 374"
-            stroke="#3ddc97"
-            strokeWidth={plS ? 3.2 : 1.6}
-            strokeOpacity={plS ? 0.88 : 0.3}
-            strokeLinecap="round"
-          />
-          <path
-            d="M195 526 V400"
-            stroke={plM ? '#c084fc' : '#a855f7'}
-            strokeWidth={plM ? 3.2 : 1.6}
-            strokeOpacity={plM ? 0.88 : 0.3}
-            strokeLinecap="round"
-          />
+          {/* Right Upper Hydraulic Bracket */}
+          <polygon points="346,224 328,224 242,320 258,334 346,244" transform="translate(0, 5)" fill="#040508" />
+          <polygon points="346,224 328,224 242,320 258,334 346,244" fill={`url(#sideRailMetal-${uid})`} />
+          <polygon points="340,231 332,231 252,320 259,326 340,239" fill="#05070a" />
+          <polygon points="338,233 334,233 255,320 258,323 338,236" fill="#ff6b4a" fillOpacity={oppS ? '0.85' : '0.32'} />
 
-          {/* Outer swept energy tether arcs cradling the Reactor */}
-          <path
-            d="M28 240 C36 318, 86 350, 128 358"
-            stroke="#f97316"
-            strokeOpacity={anyOppActive ? 0.42 : 0.16}
-            strokeWidth="1.2"
-            strokeDasharray="6 6"
-          />
-          <path
-            d="M362 240 C354 318, 304 350, 262 358"
-            stroke="#f43f5e"
-            strokeOpacity={anyOppActive ? 0.42 : 0.16}
-            strokeWidth="1.2"
-            strokeDasharray="6 6"
-          />
-          <path
-            d="M28 476 C36 398, 86 366, 128 358"
-            stroke="#f5c451"
-            strokeOpacity={anyPlActive ? 0.44 : 0.18}
-            strokeWidth="1.2"
-            strokeDasharray="6 6"
-          />
-          <path
-            d="M362 476 C354 398, 304 366, 262 358"
-            stroke="#10b981"
-            strokeOpacity={anyPlActive ? 0.44 : 0.18}
-            strokeWidth="1.2"
-            strokeDasharray="6 6"
-          />
+          {/* Left Lower Hydraulic Bracket (Player Wing -> Central Mount) */}
+          <polygon points="44,492 62,492 148,396 132,382 44,472" transform="translate(0, 5)" fill="#040508" />
+          <polygon points="44,492 62,492 148,396 132,382 44,472" fill={`url(#sideRailMetal-${uid})`} />
+          <polygon points="50,485 58,485 138,396 131,390 50,477" fill="#05070a" />
+          <polygon points="52,483 56,483 135,396 132,393 52,480" fill="#ff3b5c" fillOpacity={plW ? '0.85' : '0.32'} />
+
+          {/* Right Lower Hydraulic Bracket */}
+          <polygon points="346,492 328,492 242,396 258,382 346,472" transform="translate(0, 5)" fill="#040508" />
+          <polygon points="346,492 328,492 242,396 258,382 346,472" fill={`url(#sideRailMetal-${uid})`} />
+          <polygon points="340,485 332,485 252,396 259,390 340,477" fill="#05070a" />
+          <polygon points="338,483 334,483 255,396 258,393 338,480" fill="#00e5a0" fillOpacity={plS ? '0.85' : '0.32'} />
+
+          {/* Solid Chamfered Joint Brackets & Hexagonal Bolt Plates at Wing & Reactor Junctions */}
+          <ChamferedBoltedBracket x={42} y={222} w={22} h={22} accent="#ff3b5c" />
+          <ChamferedBoltedBracket x={326} y={222} w={22} h={22} accent="#ff6b4a" />
+          <ChamferedBoltedBracket x={42} y={472} w={22} h={22} accent="#ff3b5c" />
+          <ChamferedBoltedBracket x={326} y={472} w={22} h={22} accent="#00e5a0" />
+          <ChamferedBoltedBracket x={128} y={316} w={20} h={20} accent="#f5c451" />
+          <ChamferedBoltedBracket x={242} y={316} w={20} h={20} accent="#f5c451" />
+          <ChamferedBoltedBracket x={128} y={380} w={20} h={20} accent="#f5c451" />
+          <ChamferedBoltedBracket x={242} y={380} w={20} h={20} accent="#f5c451" />
         </g>
 
-        {/* ================================================================= */}
-        {/* 2. TOP OPPONENT DUEL DISK WING (3D Crimson-Amber & Obsidian)      */}
-        {/* ================================================================= */}
-        <g id="opp-duel-disk-wing">
-          {/* Outer sharp swept-forward gunmetal wing fins */}
-          <path
-            d="M-6 206 L30 132 L118 96 L195 76 L272 96 L360 132 L396 206 L362 252 Q278 214 195 206 Q112 214 28 252 Z"
-            fill="url(#ddOppArmor)"
-            stroke="#4c1d2e"
-            strokeWidth="1.5"
+        {/* SOLID 30PX WIDE CENTRAL VERTICAL ARMORED BRIDGE / CONDUIT PLATE */}
+        <g>
+          {/* Layer 1 & 2: Drop shadow & underside extrusion */}
+          <rect x="178" y="172" width="34" height="378" fill="#040508" />
+          {/* Layer 3: Brushed-metal bridge chassis */}
+          <rect x="180" y="172" width="30" height="378" fill={`url(#bridgeMetal-${uid})`} />
+          {/* Layer 4: 14px wide deep milled inner conduit trough */}
+          <rect x="188" y="172" width="14" height="378" fill="#05070a" />
+          {/* Layer 5: Solid 6px wide glowing energy core bar inside trough */}
+          <rect
+            x="192"
+            y="172"
+            width="6"
+            height="378"
+            fill={`url(#vertConduit-${uid})`}
+            fillOpacity={anyOppActive || anyPlActive ? '0.9' : '0.52'}
+            filter={!isLiteFx ? `url(#conduitGlow-${uid})` : undefined}
           />
-          {/* Crisp 1.5px specular lower/outer rim highlight */}
-          <path
-            d="M28 252 Q112 214 195 206 Q278 214 362 252"
-            stroke="url(#ddSpecularRim)"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-
-          {/* Secondary layered dorsal armor plates (L & R gunmetal bevels) */}
-          <path
-            d="M12 198 L44 140 L124 114 L154 176 Q104 196 42 232 Z"
-            fill="url(#ddOppArmorSide)"
-            stroke={oppW ? '#fb7185' : '#572838'}
-            strokeWidth="1.5"
-          />
-          <path
-            d="M378 198 L346 140 L266 114 L236 176 Q286 196 348 232 Z"
-            fill="url(#ddOppArmorSide)"
-            stroke={oppS ? '#f97316' : '#572838'}
-            strokeWidth="1.5"
-          />
-
-          {/* Center Mage Crown armor crest housing */}
-          <path
-            d="M138 98 L195 80 L252 98 L242 184 L195 204 L148 184 Z"
-            fill="url(#ddOppArmorSide)"
-            stroke={oppM ? '#f97316' : '#6e2d3f'}
-            strokeWidth="1.5"
-          />
-
-          {/* Recessed crimson-ruby & amber plasma channels */}
-          <path
-            d="M32 236 Q112 198 195 194 Q278 198 358 236"
-            stroke="url(#ddCrimsonBevel)"
-            strokeWidth="2.6"
-            strokeOpacity={anyOppActive ? 0.94 : 0.56}
-            strokeLinecap="round"
-          />
-          <path
-            d="M52 222 Q122 188 195 184 Q268 188 338 222"
-            stroke="url(#ddOppPlasma)"
-            strokeWidth={anyOppActive ? 3.2 : 1.9}
-            strokeOpacity={anyOppActive ? 0.85 : 0.42}
-            strokeDasharray="16 5 10 5"
-          />
-
-          {/* Recessed shark-fin crimson & amber vents (Left & Right wings) */}
-          <g strokeWidth="2.1" strokeLinecap="round">
-            <line x1="48" y1="168" x2="66" y2="152" stroke="#f43f5e" strokeOpacity={oppW ? 0.92 : 0.42} />
-            <line x1="58" y1="176" x2="78" y2="158" stroke="#f97316" strokeOpacity={oppW ? 0.92 : 0.42} />
-            <line x1="69" y1="184" x2="90" y2="165" stroke="#f43f5e" strokeOpacity={oppW ? 0.92 : 0.42} />
-            <line x1="342" y1="168" x2="324" y2="152" stroke="#f97316" strokeOpacity={oppS ? 0.92 : 0.42} />
-            <line x1="332" y1="176" x2="312" y2="158" stroke="#f43f5e" strokeOpacity={oppS ? 0.92 : 0.42} />
-            <line x1="321" y1="184" x2="300" y2="165" stroke="#f97316" strokeOpacity={oppS ? 0.92 : 0.42} />
-          </g>
-
-          {/* Center Opp core vent diamond */}
-          <g>
-            <polygon points="195,186 203,195 195,204 187,195" fill="#1a0d14" stroke="url(#ddCrimsonBevel)" strokeWidth="1.4" />
-            <polygon points="195,190 199,195 195,200 191,195" fill={oppM ? '#fed7aa' : '#f43f5e'} fillOpacity={oppM ? 0.95 : 0.55} />
-          </g>
+          {/* Segmented solid metal ribs clamping across the 30px bridge */}
+          {[226, 256, 286, 430, 460, 490].map((ry) => (
+            <g key={ry}>
+              <rect x="175" y={ry + 2} width="40" height="9" rx="2" fill="#040508" />
+              <rect x="175" y={ry} width="40" height="9" rx="2" fill="#2c3545" />
+              <rect x="177" y={ry} width="36" height="1" fill="#c5d0e0" fillOpacity="0.55" />
+              <circle cx="180" cy={ry + 4.5} r="1.3" fill="#f5c451" />
+              <circle cx="210" cy={ry + 4.5} r="1.3" fill="#f5c451" />
+            </g>
+          ))}
         </g>
 
-        {/* ================================================================= */}
-        {/* 3. CENTRAL MECHANICAL DUEL REACTOR CORE (Clean, Zero Distracting Bubbles) */}
-        {/* ================================================================= */}
-        <g id="central-duel-reactor">
-          {/* Ambient radial reactor backlight halo (static gradient, zero blur) */}
-          <circle cx="195" cy="358" r="94" fill={prioritySide === 'OPPONENT' ? '#f43f5e' : '#10b981'} fillOpacity="0.08" />
-
-          {/* Horizontal Energy Horizon Line */}
-          <line x1="16" y1="358" x2="374" y2="358" stroke="url(#ddHorizonGrad)" strokeWidth="1.4" strokeOpacity="0.72" />
-
-          {/* Multi-layered chamfered metallic housing rings (static, calm backdrop behind medallion) */}
-          <circle cx="195" cy="358" r="84" stroke="#f5c451" strokeOpacity="0.18" strokeWidth="1" strokeDasharray="8 6" />
-          <circle cx="195" cy="358" r="74" fill="#090a0e" fillOpacity="0.72" stroke="#2d303e" strokeWidth="4" />
-          <circle cx="195" cy="358" r="70" stroke="url(#ddGoldBevel)" strokeOpacity="0.45" strokeWidth="1.2" />
-          <circle cx="195" cy="358" r="56" stroke="#ffffff" strokeOpacity="0.12" strokeWidth="1" />
-        </g>
-
-        {/* ================================================================= */}
-        {/* 4. BOTTOM PLAYER DUEL DISK WING (3D Titanium, Gold & Emerald)     */}
-        {/* ================================================================= */}
-        <g id="player-duel-disk-wing">
-          {/* Outer swept-back mechanical Duel Disk blade wing spanning under all 3 slots */}
-          <path
-            d="M-8 504 L32 458 Q112 492 195 498 Q278 492 358 458 L398 504 L366 592 L268 626 L195 648 L122 626 L24 592 Z"
-            fill="url(#ddPlArmor)"
-            stroke="#43485c"
-            strokeWidth="1.5"
+        {/* SOLID OCTAGONAL CENTRAL REACTOR BASE MOUNT + VERTICAL BRIDGE ANCHOR GUSSETS */}
+        <g>
+          <ChamferedBoltedBracket x={172} y={291} w={46} h={14} accent="#a855f7" />
+          <ChamferedBoltedBracket x={172} y={417} w={46} h={14} accent="#00e5a0" />
+          <polygon
+            points="162,302 228,302 266,340 266,382 228,420 162,420 124,382 124,340"
+            transform="translate(0, 6)"
+            fill="#040508"
           />
-          {/* Crisp 1.5px lit top bevel specular edge */}
-          <path
-            d="M-4 501 L32 458 Q112 492 195 498 Q278 492 358 458 L394 501"
-            stroke="url(#ddSpecularRim)"
-            strokeWidth="1.5"
-            strokeLinecap="round"
+          <polygon
+            points="162,302 228,302 266,340 266,382 228,420 162,420 124,382 124,340"
+            fill="#1b212c"
           />
-
-          {/* Swept-back secondary titanium-slate armor plates (L Attack & R Defense wings) */}
-          <path
-            d="M10 512 L42 478 Q96 508 152 528 L124 606 L38 576 Z"
-            fill="url(#ddPlArmorSide)"
-            stroke={plW ? '#f5c451' : '#4a5066'}
-            strokeWidth="1.5"
+          <polygon
+            points="166,308 224,308 258,342 258,380 224,414 166,414 132,380 132,342"
+            fill="#2c3545"
           />
-          <path
-            d="M380 512 L348 478 Q294 508 238 528 L266 606 L352 576 Z"
-            fill="url(#ddPlArmorSide)"
-            stroke={plS ? '#10b981' : '#4a5066'}
-            strokeWidth="1.5"
+          <polygon
+            points="170,314 220,314 252,346 252,376 220,408 170,408 138,376 138,346"
+            fill="#05070a"
           />
-
-          {/* Center Mage Sanctuary cradle plate */}
-          <path
-            d="M148 526 L195 508 L242 526 L252 612 L195 636 L138 612 Z"
-            fill="url(#ddPlArmorSide)"
-            stroke={plM ? '#38bdf8' : '#f5c451'}
-            strokeOpacity={plM ? 0.92 : 0.48}
-            strokeWidth="1.5"
-          />
-
-          {/* Vibrant Champagne-Gold leading blade trim bevel */}
-          <path
-            d="M28 472 Q112 508 195 512 Q278 508 362 472"
-            stroke="url(#ddGoldBevel)"
-            strokeWidth="2.8"
-            strokeOpacity={anyPlActive ? 0.98 : 0.64}
-            strokeLinecap="round"
-          />
-
-          {/* Bright Electric-Emerald recessed plasma channels along the sweeping curve */}
-          <path
-            d="M46 490 Q122 522 195 526 Q268 522 344 490"
-            stroke="url(#ddPlPlasma)"
-            strokeWidth={anyPlActive ? 3.4 : 2}
-            strokeOpacity={anyPlActive ? 0.9 : 0.44}
-            strokeDasharray="18 5 10 5"
-          />
-
-          {/* Ignited plasma side blade edges beneath Left Warrior & Right Sentinel slots */}
-          <path
-            d="M36 568 L118 598"
-            stroke="#f26b7a"
-            strokeWidth={plW ? 3.2 : 1.6}
-            strokeOpacity={plW ? 0.9 : 0.36}
-            strokeLinecap="round"
-          />
-          <path
-            d="M354 568 L272 598"
-            stroke="#3ddc97"
-            strokeWidth={plS ? 3.2 : 1.6}
-            strokeOpacity={plS ? 0.9 : 0.36}
-            strokeLinecap="round"
-          />
-
-          {/* Swept-back mechanical cooling louvres / coral & emerald plasma vents */}
-          <g strokeWidth="2.2" strokeLinecap="round">
-            <line x1="42" y1="538" x2="64" y2="554" stroke="#f26b7a" strokeOpacity={plW ? 0.92 : 0.44} />
-            <line x1="54" y1="530" x2="78" y2="548" stroke="#f5c451" strokeOpacity={plW ? 0.92 : 0.44} />
-            <line x1="68" y1="524" x2="92" y2="542" stroke="#f26b7a" strokeOpacity={plW ? 0.92 : 0.44} />
-            <line x1="348" y1="538" x2="326" y2="554" stroke="#3ddc97" strokeOpacity={plS ? 0.92 : 0.44} />
-            <line x1="336" y1="530" x2="312" y2="548" stroke="#f5c451" strokeOpacity={plS ? 0.92 : 0.44} />
-            <line x1="322" y1="524" x2="298" y2="542" stroke="#3ddc97" strokeOpacity={plS ? 0.92 : 0.44} />
-          </g>
-
-          {/* Lower chassis lock emblem diamond */}
-          <g>
-            <polygon points="195,504 204,513 195,522 186,513" fill="#0f1116" stroke="url(#ddGoldBevel)" strokeWidth="1.5" />
-            <polygon points="195,508.5 199.5,513 195,517.5 190.5,513" fill={plM ? '#c084fc' : '#a855f7'} />
-          </g>
-        </g>
-
-        {/* Crisp Corner L-Brackets framing the Duel Stage */}
-        <g strokeOpacity="0.34" strokeWidth="1.5" strokeLinecap="round">
-          <path d="M16 112 V88 H40" stroke="#f43f5e" />
-          <path d="M374 112 V88 H350" stroke="#f97316" />
-          <path d="M16 664 V688 H40" stroke="#10b981" />
-          <path d="M374 664 V688 H350" stroke="#f5c451" />
+          <HexBolt cx={142} cy={346} r={3.2} accent="#f5c451" />
+          <HexBolt cx={248} cy={346} r={3.2} accent="#f5c451" />
+          <HexBolt cx={142} cy={376} r={3.2} accent="#00e5a0" />
+          <HexBolt cx={248} cy={376} r={3.2} accent="#00e5a0" />
         </g>
       </svg>
 
@@ -640,7 +908,7 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
 };
 
 /* -------------------------------------------------------------------------- */
-/* CENTER HOLOGRAPHIC PHASE CORE: ROTATING DUAL-ARC SVG + COUNTDOWN + PILL    */
+/* CENTRAL REACTOR HOUSING: SOLID ARMORED RING + EMERALD CORE + GOLD CAP      */
 /* -------------------------------------------------------------------------- */
 
 export interface CenterClashMedallionProps {
@@ -651,14 +919,30 @@ export interface CenterClashMedallionProps {
   revealing: boolean;
   resolving: boolean;
   impactNow: boolean;
-  phasePillText: string;
+  phasePillText?: string;
   phasePillTone?: 'emerald' | 'amber' | 'cyan' | 'gold' | 'crimson';
   secondaryPillText?: string | null;
+  hideTopPhasePill?: boolean;
   isLiteFx?: boolean;
+  dockedFooter?: React.ReactNode;
 }
 
-const MEDALLION_RADIUS = 26;
-const MEDALLION_CIRC = 2 * Math.PI * MEDALLION_RADIUS;
+const CORE_RING_RADIUS = 32;
+const CORE_RING_CIRC = 2 * Math.PI * CORE_RING_RADIUS;
+
+function octSectorWedgePath(cx: number, cy: number, rIn: number, rOut: number, startDeg: number, endDeg: number): string {
+  const s = ((startDeg - 90) * Math.PI) / 180;
+  const e = ((endDeg - 90) * Math.PI) / 180;
+  const x1 = cx + rOut * Math.cos(s);
+  const y1 = cy + rOut * Math.sin(s);
+  const x2 = cx + rOut * Math.cos(e);
+  const y2 = cy + rOut * Math.sin(e);
+  const x3 = cx + rIn * Math.cos(e);
+  const y3 = cy + rIn * Math.sin(e);
+  const x4 = cx + rIn * Math.cos(s);
+  const y4 = cy + rIn * Math.sin(s);
+  return `M ${x1.toFixed(2)},${y1.toFixed(2)} L ${x2.toFixed(2)},${y2.toFixed(2)} L ${x3.toFixed(2)},${y3.toFixed(2)} L ${x4.toFixed(2)},${y4.toFixed(2)} Z`;
+}
 
 export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.memo(({
   secondsLeft,
@@ -668,158 +952,465 @@ export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.m
   revealing,
   resolving,
   impactNow,
-  phasePillText,
-  phasePillTone = 'gold',
+  phasePillText = '',
+  phasePillTone = 'emerald',
   secondaryPillText,
+  hideTopPhasePill = false,
   isLiteFx = false,
+  dockedFooter,
 }) => {
+  const uid = useId().replace(/:/g, '');
   const safeMax = Math.max(1, maxSeconds);
   const ratio = countdownActive ? Math.max(0, Math.min(1, secondsLeft / safeMax)) : 1;
-  const dashOffset = MEDALLION_CIRC * (1 - ratio);
+  const dashOffset = CORE_RING_CIRC * (1 - ratio);
 
-  const ringStroke =
+  const reactorRingStroke =
     !countdownActive
-      ? 'rgba(245, 196, 81, 0.45)'
-      : secondsLeft <= 7
-        ? '#fb7185'
-        : secondsLeft <= 15
-          ? '#fde68a'
-          : '#f5c451';
+      ? '#00e5a0'
+      : secondsLeft <= 6
+        ? '#ff3b5c'
+        : secondsLeft <= 12
+          ? '#f5c451'
+          : '#00e5a0';
 
-  const pillColors: Record<NonNullable<CenterClashMedallionProps['phasePillTone']>, string> = {
-    emerald: 'border-emerald-400/55 text-[#d1fae5] bg-[#141416]/95',
-    amber: 'border-[#f5c451]/55 text-[#fef3c7] bg-[#141416]/95',
-    cyan: 'border-sky-400/55 text-[#e0f2fe] bg-[#141416]/95',
-    gold: 'border-[#f5c451]/55 text-white bg-[#141416]/95',
-    crimson: 'border-rose-500/60 text-[#ffe4e6] bg-[#141416]/95',
+  const toneAccents: Record<NonNullable<CenterClashMedallionProps['phasePillTone']>, string> = {
+    emerald: '#00e5a0',
+    amber: '#f5c451',
+    cyan: '#38bdf8',
+    gold: '#f5c451',
+    crimson: '#ff3b5c',
   };
+  const plaqueAccent = toneAccents[phasePillTone];
 
-  const dotColor =
-    phasePillTone === 'emerald'
-      ? '#34d399'
-      : phasePillTone === 'crimson'
-        ? '#fb7185'
-        : phasePillTone === 'cyan'
-          ? '#38bdf8'
-          : '#f5c451';
+  // 8 solid faceted armor wedges around the octagonal housing ring
+  const wedges = Array.from({ length: 8 }, (_, idx) => {
+    const startDeg = idx * 45 - 19;
+    const endDeg = idx * 45 + 19;
+    const midRad = ((idx * 45 - 90) * Math.PI) / 180;
+    return {
+      idx,
+      d: octSectorWedgePath(58, 58, 37.5, 53.5, startDeg, endDeg),
+      bx: 58 + 45.5 * Math.cos(midRad),
+      by: 58 + 45.5 * Math.sin(midRad),
+    };
+  });
+
+  const outerOct = octagonPoints(58, 58, 56);
+  const innerArmorOct = octagonPoints(58, 58, 52.5);
+  const wellOct = octagonPoints(58, 58, 37);
+  const goldRingOct = octagonPoints(58, 58, 29.5);
+  const capRimOct = octagonPoints(58, 58, 25);
+  const capFloorOct = octagonPoints(58, 58, 21.5);
 
   return (
-    <div className="relative flex flex-col items-center justify-center w-full gap-1.5 select-none">
-      {/* Stage & Round Label Pill Positioned Cleanly ABOVE the Medallion */}
-      <div
-        className={`relative z-20 rounded-full px-3 py-1 border border-t-white/25 text-[10px] font-extrabold tracking-[0.02em] leading-none max-w-[340px] flex items-center justify-center gap-1.5 ${pillColors[phasePillTone]}`}
-        style={{ boxShadow: '0 2px 0 rgba(10, 6, 14, 0.8)' }}
-      >
-        <span
-          aria-hidden="true"
-          className="w-1.5 h-1.5 rounded-full shrink-0"
-          style={{ backgroundColor: dotColor }}
-        />
-        <span className="truncate">{phasePillText}</span>
-      </div>
+    <div className="relative flex flex-col items-center justify-center w-full gap-1 select-none">
+      {!hideTopPhasePill && phasePillText && (
+        <div className="relative z-20 flex items-center justify-center max-w-[332px]">
+          <div
+            className="relative px-4 py-[4px] flex items-center justify-center gap-1.5"
+            style={{
+              clipPath: 'polygon(8px 0%, calc(100% - 8px) 0%, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0% 50%)',
+              background: 'linear-gradient(180deg, #2c3545 0%, #1b212c 48%, #0b0e14 100%)',
+              boxShadow: 'inset 0 1px 0 rgba(197, 208, 224, 0.52), 0 4px 0 #040508',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              className="w-2 h-2 rotate-45 shrink-0"
+              style={{ backgroundColor: plaqueAccent }}
+            />
+            <span className="text-[9.5px] font-extrabold tracking-[0.04em] text-[#f8fafc] leading-none truncate tabular-nums">
+              {phasePillText}
+            </span>
+          </div>
+        </div>
+      )}
 
-      {/* Clean Center Medallion: Countdown Ring + Crossed Swords Emblem (No Stray Bubbles) */}
-      <div className="relative z-10 flex items-center justify-center">
+      {/* Solid Octagonal Armored Core + Thick Gold Bevel Ring + Deep Recessed Well + Double-Edged Blades */}
+      <div className="relative z-20 flex flex-col items-center justify-center">
         <div
           data-testid="clash-center-emblem"
-          className={`liquid-glass relative w-[58px] h-[58px] rounded-full flex items-center justify-center shrink-0 transition-transform duration-150 ${
+          className={`relative z-20 w-[76px] h-[76px] flex items-center justify-center shrink-0 transition-transform duration-150 ${
             impactNow ? 'scale-[1.1]' : revealing || resolving ? 'scale-[1.04]' : 'scale-100'
           }`}
-          style={{
-            borderColor:
-              turnDirection === 'OPPONENT'
-                ? 'rgba(244, 63, 94, 0.5)'
-                : turnDirection === 'PLAYER'
-                  ? 'rgba(16, 185, 129, 0.5)'
-                  : 'rgba(245, 196, 81, 0.55)',
-          }}
         >
           {impactNow && (
             <span
               aria-hidden="true"
-              className="animate-summon-shockwave pointer-events-none absolute -inset-3 rounded-full border-2 border-[#f5c451]"
+              className="animate-summon-shockwave pointer-events-none absolute -inset-2.5 rounded-full border-2 border-[#f5c451]"
             />
           )}
 
-          <svg viewBox="0 0 64 64" fill="none" className="relative z-10 w-full h-full overflow-visible">
+          <svg viewBox="0 0 116 116" fill="none" className="relative z-10 w-full h-full overflow-visible">
             <defs>
-              <linearGradient id="pc-arc-em" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#a7f3d0" />
-                <stop offset="100%" stopColor="#10b981" />
+              <radialGradient id={`coreGlow-${uid}`} cx="50%" cy="50%" r="50%">
+                <stop
+                  offset="0%"
+                  stopColor={
+                    turnDirection === 'OPPONENT'
+                      ? '#ff3b5c'
+                      : turnDirection === 'CLASH'
+                        ? '#f5c451'
+                        : '#00e5a0'
+                  }
+                  stopOpacity="0.34"
+                />
+                <stop offset="68%" stopColor="#0b0e14" stopOpacity="0.08" />
+                <stop offset="100%" stopColor="#05070b" stopOpacity="0" />
+              </radialGradient>
+
+              <linearGradient id={`armorRing-${uid}`} x1="8" y1="6" x2="108" y2="110" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#354054" />
+                <stop offset="50%" stopColor="#1b212c" />
+                <stop offset="100%" stopColor="#0b0e14" />
               </linearGradient>
-              <linearGradient id="pc-arc-gold" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#fff8dc" />
+
+              <linearGradient id={`goldCap-${uid}`} x1="24" y1="22" x2="92" y2="94" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#fff3c4" />
+                <stop offset="32%" stopColor="#f5c451" />
+                <stop offset="72%" stopColor="#8a5e10" />
                 <stop offset="100%" stopColor="#f5c451" />
               </linearGradient>
+
+              <linearGradient id={`bladeSteel-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="48%" stopColor="#c5d0e0" />
+                <stop offset="100%" stopColor="#64748b" />
+              </linearGradient>
+
+              {!isLiteFx && (
+                <filter id={`coreDrop-${uid}`} x="-15%" y="-15%" width="130%" height="135%">
+                  <feDropShadow dx="0" dy="5" stdDeviation="3.5" floodColor="#000000" floodOpacity="0.92" />
+                </filter>
+              )}
             </defs>
 
-            {/* Countdown ring track + server-deadline gauge */}
-            <circle cx="32" cy="32" r={MEDALLION_RADIUS} stroke="rgba(255,255,255,0.10)" strokeWidth="3.4" />
-            <g transform="rotate(-90 32 32)">
+            {/* Layer 1: Ambient Glow + Solid Octagonal Drop Shadow */}
+            <circle cx="58" cy="58" r="64" fill={`url(#coreGlow-${uid})`} />
+            <polygon
+              points={outerOct}
+              transform="translate(0, 6)"
+              fill="#000000"
+              fillOpacity="0.92"
+              filter={!isLiteFx ? `url(#coreDrop-${uid})` : undefined}
+            />
+
+            {/* Layer 2: Solid Dark Underside Extrusion (5px 3D housing thickness) */}
+            <polygon points={outerOct} transform="translate(0, 4.5)" fill="#040508" />
+
+            {/* Layer 3: Solid Machined Octagonal Armor Chassis + 8 Bolted Armor Wedges */}
+            <polygon points={outerOct} fill={`url(#armorRing-${uid})`} />
+            <polygon points={innerArmorOct} fill="#05070a" />
+
+            {wedges.map((w) => (
+              <g key={w.idx}>
+                <path d={w.d} transform="translate(0, 1.5)" fill="#040508" />
+                <path d={w.d} fill="#263042" />
+                <polygon points={hexBoltPoints(w.bx, w.by, 2.3)} fill="#0b0e14" />
+                <circle cx={w.bx.toFixed(2)} cy={w.by.toFixed(2)} r="1.05" fill="#f5c451" />
+              </g>
+            ))}
+
+            {/* Layer 4: Deep Recessed Well (#05070a) + Reactor Countdown Arc */}
+            <polygon points={wellOct} fill="#05070a" />
+            <circle cx="58" cy="58" r={CORE_RING_RADIUS} stroke="#141a24" strokeWidth="5.2" />
+            <g transform="rotate(-90 58 58)">
               <circle
-                cx="32"
-                cy="32"
-                r={MEDALLION_RADIUS}
-                stroke={ringStroke}
-                strokeWidth="3.4"
+                cx="58"
+                cy="58"
+                r={CORE_RING_RADIUS}
+                stroke={reactorRingStroke}
+                strokeWidth="4.8"
                 strokeLinecap="round"
-                strokeDasharray={MEDALLION_CIRC}
+                strokeDasharray={CORE_RING_CIRC}
                 strokeDashoffset={dashOffset}
-                style={{ transition: 'opacity 180ms ease' }}
+                className={!isLiteFx ? 'animate-core-reactor-pulse' : undefined}
               />
             </g>
 
-            {/* Subtle rotating outer sheen ONLY during reveal/clash when not lite */}
+            {/* Layer 5: Thick Gold Bevel Ring + Deep Recessed Center Cap */}
+            <polygon points={goldRingOct} transform="translate(0, 2.5)" fill="#040508" />
+            <polygon points={goldRingOct} fill={`url(#goldCap-${uid})`} />
+            <polygon points={capRimOct} fill="#05070a" />
+            <polygon points={capFloorOct} fill="#101520" />
+
+            {/* Solid Tapered Orbital Energy Wedge during reveal / clash (zero stroke-only path) */}
             {(revealing || resolving) && !isLiteFx && (
-              <g className="animate-radar-cw" style={{ transformOrigin: '32px 32px' }}>
-                <path
-                  d="M32 3 A29 29 0 0 1 56 16"
-                  stroke="#f5c451"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
+              <g className="animate-radar-cw" style={{ transformOrigin: '58px 58px' }}>
+                <path d={octSectorWedgePath(58, 58, 35.5, 40.5, 0, 52)} fill="#f5c451" fillOpacity="0.9" />
               </g>
             )}
 
-            {/* Crisp crossed blades center emblem (unobstructed) */}
+            {/* Double-Edged Crossed Blade Emblem (faceted steel & gold dual edges + fuller grooves) */}
             <g
-              style={{ transformOrigin: '32px 32px' }}
+              style={{ transformOrigin: '58px 58px' }}
               className={revealing || resolving ? 'animate-sword-left-clash' : ''}
             >
-              <polygon points="22,41 25,43 42,23 39,21" fill="url(#pc-arc-em)" stroke="#08090c" strokeWidth="1" />
+              {/* Shadow blade */}
+              <polygon points="41,70 46,75 74,45 75,38 68,39" transform="translate(0, 1.5)" fill="#040508" />
+              {/* Left & Right Double-Edge Bevels */}
+              <polygon points="41,70 43.5,72.5 75,38 68,39" fill="#f8fafc" />
+              <polygon points="43.5,72.5 46,75 74,45 75,38" fill="#64748b" />
+              {/* Guard + Pommel */}
+              <polygon points="39,65 49,75 47,77 37,67" fill="#f5c451" />
+              <polygon points="37,75 41,79 44,76 40,72" fill="#94a3b8" />
             </g>
             <g
-              style={{ transformOrigin: '32px 32px' }}
+              style={{ transformOrigin: '58px 58px' }}
               className={revealing || resolving ? 'animate-sword-right-clash' : ''}
             >
-              <polygon points="42,41 39,43 22,23 25,21" fill="url(#pc-arc-gold)" stroke="#08090c" strokeWidth="1" />
+              <polygon points="75,70 70,75 42,45 41,38 48,39" transform="translate(0, 1.5)" fill="#040508" />
+              <polygon points="75,70 72.5,72.5 41,38 48,39" fill="#fff3c4" />
+              <polygon points="72.5,72.5 70,75 42,45 41,38" fill="#b45309" />
+              <polygon points="77,65 67,75 69,77 79,67" fill="#c5d0e0" />
+              <polygon points="79,75 75,79 72,76 76,72" fill="#f5c451" />
             </g>
 
-            {/* Impact glint or crisp diamond core */}
+            {/* Center Gold Core Jewel / Impact Glint */}
             {impactNow ? (
               <polygon
-                points="32,20 34.5,29.5 44,32 34.5,34.5 32,44 29.5,34.5 20,32 29.5,29.5"
+                points="58,39 62,54 77,58 62,62 58,77 54,62 39,58 54,54"
                 fill="#fffbeb"
-                stroke="#f5c451"
-                strokeWidth="1"
                 className="animate-clash-glint"
-                style={{ transformOrigin: '32px 32px' }}
+                style={{ transformOrigin: '58px 58px' }}
               />
             ) : (
-              <polygon points="32,28.5 35.5,32 32,35.5 28.5,32" fill="#f5c451" stroke="#08090c" strokeWidth="0.9" />
+              <>
+                <polygon points="58,51 65,58 58,65 51,58" fill="#040508" />
+                <polygon points="58,52.5 63.5,58 58,63.5 52.5,58" fill="#f5c451" />
+                <polygon points="58,52.5 63.5,58 58,58 52.5,58" fill="#fff3c4" />
+              </>
             )}
+
+            {/* Layer 6: Crisp Top-Edge 1px Specular Highlight on Octagonal Housing */}
+            <polygon points="36.5,6.5 79.5,6.5 78,7.6 38,7.6" fill="#e2e8f0" fillOpacity="0.68" />
           </svg>
         </div>
+
+        {/* Docked Solid Machined Lower Bezel Plate (Phase Controls attached flush under Reactor) */}
+        {dockedFooter && (
+          <div className="relative z-15 -mt-2 w-full max-w-[372px] flex flex-col items-center">
+            <div
+              className="relative w-full px-2 pt-2.5 pb-1.5 flex items-center justify-center gap-1"
+              style={{
+                clipPath: 'polygon(10px 0%, calc(100% - 10px) 0%, 100% 10px, calc(100% - 6px) 100%, 6px 100%, 0% 10px)',
+                background: 'linear-gradient(180deg, #222a38 0%, #151a24 52%, #0a0d13 100%)',
+                boxShadow: 'inset 0 1px 0 rgba(197, 208, 224, 0.45), 0 4px 0 #040508',
+              }}
+            >
+              {/* Left & Right Brass Anchor Rivets */}
+              <span
+                aria-hidden="true"
+                className="w-1.5 h-1.5 rotate-45 bg-[#f5c451]/80 shrink-0"
+              />
+              <div className="flex items-center justify-center gap-1 flex-wrap">
+                {dockedFooter}
+              </div>
+              <span
+                aria-hidden="true"
+                className="w-1.5 h-1.5 rotate-45 bg-[#f5c451]/80 shrink-0"
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {secondaryPillText && (
-        <span className="relative z-20 rounded-full px-2.5 py-[2px] bg-[#141416]/95 border border-white/[0.14] text-[8.5px] font-semibold text-[#e4e4e7] truncate max-w-[320px]">
+        <div
+          className="relative z-20 px-3 py-[3px] text-[8.5px] font-bold text-[#f1f5f9] truncate max-w-[320px]"
+          style={{
+            clipPath: 'polygon(6px 0%, calc(100% - 6px) 0%, 100% 50%, calc(100% - 6px) 100%, 6px 100%, 0% 50%)',
+            background: 'linear-gradient(180deg, #1b212c 0%, #0b0e14 100%)',
+            boxShadow: 'inset 0 1px 0 rgba(197, 208, 224, 0.3), 0 2px 0 #040508',
+          }}
+        >
           {secondaryPillText}
-        </span>
+        </div>
       )}
     </div>
   );
 });
+
+/* -------------------------------------------------------------------------- */
+/* MACHINED HUD BADGES: 12-SEGMENT HP BAR, FLUX CAPACITOR & MECHANICAL KEYCAP */
+/* -------------------------------------------------------------------------- */
+
+export const SegmentedHpBarSvg: React.FC<{
+  hp: number;
+  maxHp: number;
+  side: 'player' | 'opponent';
+}> = ({ hp, maxHp, side }) => {
+  const safeMax = Math.max(1, maxHp);
+  const clamped = Math.max(0, Math.min(safeMax, hp));
+  const filledCount = Math.round((clamped / safeMax) * 12);
+  const isDanger = clamped > 0 && (clamped <= 3 || clamped / safeMax <= 0.25);
+  const activeColor = isDanger
+    ? '#ff3b5c'
+    : side === 'opponent'
+      ? '#f59e0b'
+      : '#00e5a0';
+  const topHighlight = isDanger
+    ? '#fda4af'
+    : side === 'opponent'
+      ? '#fde68a'
+      : '#a7f3d0';
+
+  return (
+    <svg
+      viewBox="0 0 88 9"
+      fill="none"
+      aria-hidden="true"
+      className="w-full h-[8px] overflow-visible"
+    >
+      {/* Milled dark trough */}
+      <rect x="0" y="0" width="88" height="9" rx="1.5" fill="#05070a" />
+      {Array.from({ length: 12 }, (_, idx) => {
+        const segX = 2 + idx * 7.1;
+        const lit = idx < filledCount;
+        return (
+          <g key={idx}>
+            <rect
+              x={segX}
+              y="1.5"
+              width="5.6"
+              height="6"
+              rx="0.8"
+              fill={lit ? activeColor : '#151b26'}
+            />
+            {lit && (
+              <rect
+                x={segX}
+                y="1.5"
+                width="5.6"
+                height="1.2"
+                rx="0.5"
+                fill={topHighlight}
+                fillOpacity="0.85"
+              />
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+};
+
+export const FluxCapacitorBadgeSvg: React.FC<{
+  value: number;
+  label?: string;
+}> = ({ value, label = 'Flux' }) => {
+  const uid = useId().replace(/:/g, '');
+  return (
+    <div
+      title={`${value} ${label}`}
+      aria-label={`${value} ${label}`}
+      className="inline-flex items-center gap-0.5 shrink-0 select-none"
+    >
+      <svg viewBox="0 0 22 22" fill="none" aria-hidden="true" className="w-[15px] h-[15px] shrink-0 overflow-visible">
+        <defs>
+          <linearGradient id={`fluxRim-${uid}`} x1="0" y1="0" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#354054" />
+            <stop offset="55%" stopColor="#1b212c" />
+            <stop offset="100%" stopColor="#0b0e14" />
+          </linearGradient>
+        </defs>
+        <polygon points={hexBoltPoints(11, 12.4, 10)} fill="#040508" />
+        <polygon points={hexBoltPoints(11, 11, 10)} fill={`url(#fluxRim-${uid})`} />
+        <polygon points={hexBoltPoints(11, 11, 7.8)} fill="#05070a" />
+        {/* 3-Prong Solid Flux Capacitor Core */}
+        <polygon points="11,11 6.5,6.8 8,5.4 11,8.8 14,5.4 15.5,6.8" fill="#38bdf8" />
+        <rect x="10" y="10.5" width="2" height="6.2" rx="0.6" fill="#f5c451" />
+        <circle cx="11" cy="11" r="2.1" fill="#fff3c4" />
+      </svg>
+      <span className="text-[8.5px] font-black text-[#bae6fd] tabular-nums leading-none">
+        {value}
+      </span>
+    </div>
+  );
+};
+
+export const MachinedKeycapButton: React.FC<{
+  label: string;
+  active?: boolean;
+  tone?: 'emerald' | 'amber' | 'gold' | 'crimson' | 'steel';
+  disabled?: boolean;
+  testId?: string;
+  onClick?: () => void;
+}> = ({
+  label,
+  active = false,
+  tone = 'steel',
+  disabled = false,
+  testId,
+  onClick,
+}) => {
+  const palette =
+    tone === 'emerald'
+      ? {
+          bg: active
+            ? 'linear-gradient(180deg, #10b981 0%, #059669 55%, #064e3b 100%)'
+            : 'linear-gradient(180deg, #1c2928 0%, #11181a 100%)',
+          led: active ? '#a7f3d0' : '#00e5a0',
+          text: active ? '#04120c' : '#a7f3d0',
+          glow: active ? '0 0 10px rgba(0, 229, 160, 0.48)' : 'none',
+        }
+      : tone === 'amber'
+        ? {
+            bg: active
+              ? 'linear-gradient(180deg, #f5c451 0%, #d97706 58%, #78350f 100%)'
+              : 'linear-gradient(180deg, #292319 0%, #16130f 100%)',
+            led: active ? '#fef3c7' : '#f5c451',
+            text: active ? '#140c02' : '#fde68a',
+            glow: active ? '0 0 10px rgba(245, 196, 81, 0.48)' : 'none',
+          }
+        : tone === 'gold'
+          ? {
+              bg: active
+                ? 'linear-gradient(180deg, #f5c451 0%, #10b981 100%)'
+                : 'linear-gradient(180deg, #262e3d 0%, #141923 100%)',
+              led: '#f5c451',
+              text: active ? '#050709' : '#fde68a',
+              glow: active ? '0 0 10px rgba(245, 196, 81, 0.45)' : 'none',
+            }
+          : tone === 'crimson'
+            ? {
+                bg: active
+                  ? 'linear-gradient(180deg, #f43f5e 0%, #9f1239 100%)'
+                  : 'linear-gradient(180deg, #2b1820 0%, #170d12 100%)',
+                led: '#ff3b5c',
+                text: '#ffe4e6',
+                glow: active ? '0 0 10px rgba(255, 59, 92, 0.42)' : 'none',
+              }
+            : {
+                bg: 'linear-gradient(180deg, #2c3545 0%, #1b212c 55%, #0f141d 100%)',
+                led: '#60a5fa',
+                text: '#e2e8f0',
+                glow: 'none',
+              };
+
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      disabled={disabled}
+      onClick={onClick}
+      className="relative px-2 py-[4px] flex items-center justify-center gap-1 text-[7.5px] font-black tracking-[0.05em] uppercase whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-[2px] transition-transform select-none"
+      style={{
+        clipPath: 'polygon(4px 0%, calc(100% - 4px) 0%, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0% calc(100% - 4px), 0% 4px)',
+        background: palette.bg,
+        color: palette.text,
+        boxShadow: `inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 3px 0 #040508${palette.glow !== 'none' ? `, ${palette.glow}` : ''}`,
+      }}
+    >
+      <span
+        aria-hidden="true"
+        className="w-1.5 h-[3px] rounded-[1px] shrink-0"
+        style={{ backgroundColor: palette.led }}
+      />
+      <span>{label}</span>
+    </button>
+  );
+};
 
 /* -------------------------------------------------------------------------- */
 /* LIGHTWEIGHT PURE-2D CLASH OVERLAYS (ZERO STARBURSTS, MAX 1 RIPPLE)         */
@@ -968,7 +1559,6 @@ export const ImpactIndicatorOverlay: React.FC<{
       data-testid="clash-impact-fx"
       className="pointer-events-none absolute inset-0 z-35 overflow-hidden"
     >
-      {/* Pure 2D SVG Pairing Target Vectors on Lunge / Impact (Zero Blur, Non-Looping) */}
       {showPairingVectors && (
         <svg
           viewBox="0 0 390 440"
@@ -992,7 +1582,6 @@ export const ImpactIndicatorOverlay: React.FC<{
         </svg>
       )}
 
-      {/* Floating -Z DMG Rising from Center Clash Seam */}
       {showImpactRing && (
         <div className="animate-float-dmg absolute inset-x-0 top-[44%] flex items-center justify-center gap-10">
           <span
@@ -1020,7 +1609,6 @@ export const ImpactIndicatorOverlay: React.FC<{
         </div>
       )}
 
-      {/* Clean Floating Math Plaque + Tactical Bonus Plaques */}
       <div
         data-testid="clash-calculation-plaque"
         className="absolute top-[28%] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 transition-opacity duration-200"
@@ -1071,74 +1659,28 @@ export const ImpactIndicatorOverlay: React.FC<{
   );
 };
 
-export const TornEmptySocket: React.FC<{ roleLabel?: string }> = ({ roleLabel }) => {
-  const displayLabel =
-    roleLabel === 'WARRIOR'
-      ? 'FRONT-L'
-      : roleLabel === 'SENTINEL'
-        ? 'FRONT-R'
-        : roleLabel ?? 'SLOT';
-  const rimGrad =
-    roleLabel === 'WARRIOR'
-      ? 'linear-gradient(145deg, #FF8FA3 0%, #8C273A 48%, #2D1822 100%)'
-      : roleLabel === 'SENTINEL'
-        ? 'linear-gradient(145deg, #3DDC97 0%, #168058 48%, #10241D 100%)'
-        : 'linear-gradient(145deg, #C084FC 0%, #7C3AED 48%, #1A1426 100%)';
-  const pillStyle =
-    roleLabel === 'WARRIOR'
-      ? { background: 'linear-gradient(180deg, #E14B61 0%, #8E2538 100%)', color: '#FFF6E9' }
-      : roleLabel === 'SENTINEL'
-        ? { background: 'linear-gradient(180deg, #27B87D 0%, #146B48 100%)', color: '#FFF6E9' }
-        : { background: 'linear-gradient(180deg, #9333EA 0%, #5B21B6 100%)', color: '#FFF6E9' };
-  const runeColor =
-    roleLabel === 'WARRIOR' ? '#F26B7A' : roleLabel === 'SENTINEL' ? '#3DDC97' : '#A855F7';
+export const TornEmptySocket: React.FC<{ roleLabel?: string; isLiteFx?: boolean }> = ({
+  roleLabel,
+  isLiteFx = false,
+}) => {
+  const role: RoleSlot =
+    roleLabel === 'WARRIOR' || roleLabel === 'SENTINEL' || roleLabel === 'MAGE'
+      ? roleLabel
+      : 'WARRIOR';
 
   return (
-    <div
-      data-testid="torn-empty-socket"
-      className="relative w-[76px] h-[94px] rounded-[16px] p-[2.5px] flex flex-col items-center justify-center"
-      style={{
-        background: rimGrad,
-        boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.28), 0 4px 0 #100C14',
-      }}
-    >
-      <div
-        className="relative w-full h-full rounded-[13px] flex flex-col items-center justify-between p-1.5 overflow-hidden"
-        style={{
-          background: 'linear-gradient(165deg, #16111C 0%, #110D16 60%, #0C0910 100%)',
-          boxShadow: 'inset 0 4px 10px rgba(0,0,0,0.92), inset 0 -1px 0 rgba(255,246,233,0.08)',
-        }}
-      >
-        {/* Torn Paper Silhouette Inside Empty Defeated Well (Zero Cracks/Shards) */}
-        <svg viewBox="0 0 60 82" fill="none" className="pointer-events-none absolute inset-0 w-full h-full" aria-hidden="true">
-          <rect x="11" y="12" width="38" height="52" rx="7" fill="#18121E" fillOpacity="0.9" stroke={runeColor} strokeOpacity="0.4" strokeWidth="1.1" />
-          <path
-            d="M15 22 L20 26 L17 31 L22 35 L18 41 L23 47"
-            stroke="#EAD6B7"
-            strokeOpacity="0.36"
-            strokeWidth="1.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <polygon points="30,27 37,39 30,50 23,39" fill={runeColor} fillOpacity="0.16" stroke={runeColor} strokeOpacity="0.45" strokeWidth="1" />
-        </svg>
-
-        <span className="relative z-10 text-[6px] font-black tracking-[0.12em] text-[#B8A9C9] uppercase">
-          OPENING
+    <div data-testid="torn-empty-socket" className="flex flex-col items-center">
+      <div className="relative w-[80px] h-[98px] flex flex-col items-center justify-between py-2.5 px-2">
+        <TacticalEmptySlotSvg role={role} torn isLiteFx={isLiteFx} />
+        <span className="relative z-10 text-[6px] font-black tracking-[0.14em] text-[#c5d0e0]/65 uppercase">
+          SHATTERED
         </span>
-        <span className="relative z-10 rounded-md px-2 py-[2px] bg-[#141117]/95 text-[6.5px] font-black tracking-widest text-[#FFF6E9] uppercase leading-none">
+        <span className="relative z-10 px-2 py-[2px] bg-[#0b0e14]/90 text-[6.5px] font-black tracking-[0.16em] text-[#f8fafc] uppercase leading-none">
           EMPTY
         </span>
-        <span
-          className="relative z-10 rounded-md px-2.5 py-[2.5px] text-[8px] font-black tracking-[0.09em] uppercase leading-none whitespace-nowrap"
-          style={{
-            ...pillStyle,
-            boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.32), 0 1.5px 0 #100C14',
-          }}
-        >
-          {displayLabel}
-        </span>
+        <span className="relative z-10 h-1" />
       </div>
+      <TacticalRoleBadgeSvg role={role} muted />
     </div>
   );
 };

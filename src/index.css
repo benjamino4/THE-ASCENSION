@@ -5179,7 +5179,258 @@ html[data-perf-mode="lite"] .lg-caustic-b {
     0 -0.5px 0 rgba(255, 235, 200, 0.24);
 }
 
+/* Apple Liquid Glass Optical Material (Blur-Free & 120fps GPU Optimized) */
+.apple-liquid-card {
+  position: relative;
+  background-color: rgba(24, 24, 28, 0.78);
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(255, 255, 255, 0.01) 40%,
+    rgba(0, 0, 0, 0.2) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-top-color: rgba(255, 255, 255, 0.22);
+  border-left-color: rgba(255, 255, 255, 0.14);
+  border-bottom-color: rgba(0, 0, 0, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.apple-liquid-pill {
+  position: relative;
+  background-color: rgba(34, 34, 40, 0.76);
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.03) 45%,
+    rgba(0, 0, 0, 0.18) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top-color: rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition:
+    transform 100ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 100ms ease-out;
+}
+
+.apple-liquid-pill:active:not(:disabled) {
+  transform: scale(0.96);
+  opacity: 0.9;
+}
+
+.apple-glass-press {
+  transition:
+    transform 100ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 100ms ease-out;
+}
+
+.apple-glass-press:active:not(:disabled) {
+  transform: scale(0.96);
+  opacity: 0.92;
+}
+
+@keyframes appleSpringOpen {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scaleY(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+}
+
+.animate-spring-drawer {
+  transform-origin: top center;
+  will-change: transform, opacity;
+  animation: appleSpringOpen 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes dockIconBounce {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-dock-icon-bounce {
+  will-change: transform;
+  animation: dockIconBounce 320ms cubic-bezier(0.32, 0.72, 0, 1) 1;
+}
+
+@keyframes passTracePulse {
+  0% {
+    stroke-dashoffset: 180;
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.45;
+  }
+}
+
+.animate-pass-trace {
+  stroke-dasharray: 28 18;
+  animation: passTracePulse 3.6s linear infinite;
+}
+
+@keyframes passNodeBlink {
+  0%, 100% {
+    opacity: 0.28;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.animate-pass-node-a {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: passNodeBlink 1.8s ease-in-out infinite;
+}
+
+.animate-pass-node-b {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: passNodeBlink 1.8s ease-in-out 0.9s infinite;
+}
+
+@keyframes passShardFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(var(--sx, 0px), var(--sy, -3px), 0);
+  }
+}
+
+.animate-pass-shard {
+  will-change: transform;
+  animation: passShardFloat 4.2s ease-in-out infinite;
+}
+
+@keyframes passRuneCCW {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-pass-rune-ccw {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+  animation: passRuneCCW 18s linear infinite;
+}
+
+@keyframes passRuneCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-pass-rune-cw {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+  animation: passRuneCW 22s linear infinite;
+}
+
+@keyframes passRimBreathe {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.animate-pass-rim-breathe {
+  animation: passRimBreathe 3.2s ease-in-out infinite;
+}
+
+@keyframes coreReactorPulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.992);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.015);
+  }
+}
+
+.animate-core-reactor-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: coreReactorPulse 2.8s ease-in-out infinite;
+}
+
+@keyframes slotReticlePulse {
+  0%, 100% {
+    opacity: 0.54;
+  }
+  50% {
+    opacity: 0.96;
+  }
+}
+
+.animate-slot-reticle-pulse {
+  will-change: opacity;
+  animation: slotReticlePulse 2.4s ease-in-out infinite;
+}
+
+@keyframes rackConduitFlow {
+  0% {
+    stroke-dashoffset: 36;
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.92;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.42;
+  }
+}
+
+.animate-rack-conduit-flow {
+  stroke-dasharray: 12 8;
+  will-change: opacity;
+  animation: rackConduitFlow 3.2s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .animate-pass-trace,
+  .animate-pass-node-a,
+  .animate-pass-node-b,
+  .animate-pass-shard,
+  .animate-pass-rune-ccw,
+  .animate-pass-rune-cw,
+  .animate-pass-rim-breathe,
+  .animate-core-reactor-pulse,
+  .animate-slot-reticle-pulse,
+  .animate-rack-conduit-flow,
+  .animate-spring-drawer,
+  .animate-dock-icon-bounce,
   .animate-apex-mote,
   .animate-socket-pulse,
   .animate-mail-caustic,
@@ -5208,6 +5459,16 @@ html[data-perf-mode="lite"] .lg-caustic-b {
   }
 }
 
+html[data-perf-mode="lite"] .animate-pass-trace,
+html[data-perf-mode="lite"] .animate-pass-node-a,
+html[data-perf-mode="lite"] .animate-pass-node-b,
+html[data-perf-mode="lite"] .animate-pass-shard,
+html[data-perf-mode="lite"] .animate-pass-rune-ccw,
+html[data-perf-mode="lite"] .animate-pass-rune-cw,
+html[data-perf-mode="lite"] .animate-pass-rim-breathe,
+html[data-perf-mode="lite"] .animate-core-reactor-pulse,
+html[data-perf-mode="lite"] .animate-slot-reticle-pulse,
+html[data-perf-mode="lite"] .animate-rack-conduit-flow,
 html[data-perf-mode="lite"] .animate-apex-mote,
 html[data-perf-mode="lite"] .animate-hp-ring-danger,
 html[data-perf-mode="lite"] .animate-supply-tick,

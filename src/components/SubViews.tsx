@@ -79,6 +79,7 @@ import { ArenaColiseum } from './ArenaColiseum';
 import { CardDetailModal } from './CardDetailModal';
 import { CardVectorIllustration } from './CardIllustrations';
 import { DuelistIdCard } from './DuelistIdCard';
+import { RANK_PASS_PREVIEW_ORDER, type RankPassThemeKey } from './rankPassThemes';
 import { LiquidGlassOverlay, useEdgeSwipeBack } from './LiquidGlassSurface';
 import { MatchmakingScreen } from './MatchmakingScreen';
 import { PackOpenerView } from './PackOpenerView';
@@ -1905,77 +1906,18 @@ const RARITY_SCORE: Record<ShadowCard['rarity'], number> = {
   COMMON: 120,
 };
 
-const AccordionDetailDrawer: React.FC<{
+const SpringDrawer: React.FC<{
   open: boolean;
-  heightPx: number;
   testId?: string;
   children: React.ReactNode;
-}> = ({ open, heightPx, testId, children }) => {
-  const [rendered, setRendered] = useState(open);
-  const [heightStyle, setHeightStyle] = useState<string | undefined>(
-    open ? undefined : '0px',
-  );
-  const [revealed, setRevealed] = useState(open);
-
-  useEffect(() => {
-    if (open) {
-      setRendered(true);
-      setHeightStyle('0px');
-      setRevealed(false);
-      let doneTimer = 0;
-      const raf = requestAnimationFrame(() => {
-        setHeightStyle(`${heightPx}px`);
-        setRevealed(true);
-        doneTimer = window.setTimeout(() => {
-          setHeightStyle(undefined);
-        }, 190);
-      });
-      return () => {
-        cancelAnimationFrame(raf);
-        if (doneTimer) window.clearTimeout(doneTimer);
-      };
-    } else {
-      if (!rendered) return;
-      setHeightStyle(`${heightPx}px`);
-      let closeTimer = 0;
-      const raf = requestAnimationFrame(() => {
-        setHeightStyle('0px');
-        setRevealed(false);
-        closeTimer = window.setTimeout(() => {
-          setRendered(false);
-          setHeightStyle(undefined);
-        }, 170);
-      });
-      return () => {
-        cancelAnimationFrame(raf);
-        if (closeTimer) window.clearTimeout(closeTimer);
-      };
-    }
-  }, [open, heightPx]);
-
-  if (!rendered) return null;
-
+}> = ({ open, testId, children }) => {
+  if (!open) return null;
   return (
     <div
       data-testid={testId}
-      style={{
-        height: heightStyle,
-        overflow: 'hidden',
-        transition: open ? 'height 180ms ease-out' : 'height 160ms ease-in',
-      }}
+      className="animate-spring-drawer relative z-10 overflow-hidden"
     >
-      <div
-        style={{
-          height: `${heightPx}px`,
-          opacity: revealed ? 1 : 0,
-          transform: revealed ? 'translateY(0)' : 'translateY(-6px)',
-          transition: open
-            ? 'opacity 180ms ease-out, transform 180ms ease-out'
-            : 'opacity 160ms ease-in, transform 160ms ease-in',
-        }}
-      >
-        {children}
-      </div>
+      {children}
     </div>
   );
 };
@@ -1985,7 +1927,7 @@ function getCardTearTierLabel(card: ShadowCard): { label: string; color: string 
   const curHp = getCardCurrentHp(card);
   const ratio = curHp / maxHp;
   if (ratio >= 0.999) return { label: 'Pristine', color: '#5BF0A4' };
-  if (ratio >= 0.65) return { label: 'Chipped Edge', color: '#F5C451' };
+  if (ratio >= 0.65) return { label: 'Chipped Edge', color: '#F5D061' };
   if (ratio >= 0.3) return { label: 'Frayed Foil', color: '#FB923C' };
   return { label: 'Critical Tear', color: '#FB7185' };
 }
@@ -1999,7 +1941,7 @@ const ProfileStatusWindow: React.FC<{
   onProfileScrollChange?: (scrolled: boolean) => void;
 }> = ({ player, setPlayer, onOpenWindow, onClose, onNotice, onProfileScrollChange }) => {
   const [expandedPanel, setExpandedPanel] = useState<'id' | 'achievements' | 'ace' | null>(null);
-  const [ladderPreviewOpen, setLadderPreviewOpen] = useState(false);
+  const [previewPassTheme, setPreviewPassTheme] = useState<RankPassThemeKey | null>(null);
   const [inspectedCardId, setInspectedCardId] = useState<string | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
   const [aceTilt, setAceTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
@@ -2030,10 +1972,10 @@ const ProfileStatusWindow: React.FC<{
   };
 
   const rankIdx = getRankOrderIndex(player.rank);
+  const rankInfo = getRankTierInfo(player.rank);
   const eliteAuraActive =
     Boolean(player.eliteAuraUnlocked) || rankIdx >= getRankOrderIndex('B');
   const equippedCount = getNormalizedDeckSlots(player).filter((s) => s !== null).length;
-  const topContenders = getS_RankLeaderboard(player).slice(0, 3);
 
   const bestCard =
     player.deck.length > 0
@@ -2067,7 +2009,7 @@ const ProfileStatusWindow: React.FC<{
       label: 'Arena Striker',
       desc: 'Reach 5+ wins',
       unlocked: player.wins >= 5,
-      accent: '#F5B94A',
+      accent: '#F5D061',
     },
     {
       id: 'streak-master',
@@ -2109,7 +2051,7 @@ const ProfileStatusWindow: React.FC<{
       label: 'Monarch Path',
       desc: 'Reach S-Rank+',
       unlocked: rankIdx >= getRankOrderIndex('S'),
-      accent: '#F5B94A',
+      accent: '#F5D061',
     },
   ];
   const unlockedAchCount = achievements.filter((a) => a.unlocked).length;
@@ -2149,6 +2091,7 @@ const ProfileStatusWindow: React.FC<{
   const swipeHandlers = useEdgeSwipeBack(onClose, !inspectedCardId);
   const achExpanded = expandedPanel === 'achievements';
   const aceExpanded = expandedPanel === 'ace';
+  const livingArtActive = isLivingCardArtActive(player);
 
   return (
     <div
@@ -2156,7 +2099,7 @@ const ProfileStatusWindow: React.FC<{
       aria-modal="true"
       aria-label={`Profile ${player.username}`}
       {...swipeHandlers}
-      className="rpg-contain absolute inset-0 z-40 pb-[calc(74px+env(safe-area-inset-bottom))] pt-1.5 px-2 flex flex-col justify-end bg-black/94"
+      className="rpg-contain absolute inset-0 z-40 flex flex-col bg-[#070709]"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           triggerHaptic('soft');
@@ -2164,104 +2107,341 @@ const ProfileStatusWindow: React.FC<{
         }
       }}
     >
+      {/* Subtle Ambient Obsidian Depth Layer (no blur, zero backdrop-filter) */}
       <div
-        className="animate-sheet-spring relative w-full h-full max-h-[calc(100dvh-80px-env(safe-area-inset-bottom))] rounded-[26px] flex flex-col overflow-hidden"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 90% 30% at 24% 0%, rgba(212, 164, 76, 0.12), transparent 58%), linear-gradient(180deg, #121218 0%, #09090d 62%, #040406 100%)',
-          border: '1px solid rgba(255, 255, 255, 0.12)',
-          borderTopColor: 'rgba(245, 196, 81, 0.34)',
-          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.14)',
+            'radial-gradient(ellipse 92% 38% at 24% 0%, rgba(245, 208, 97, 0.07) 0%, transparent 58%), radial-gradient(ellipse 75% 42% at 88% 28%, rgba(107, 203, 239, 0.04) 0%, transparent 64%)',
         }}
-      >
-        {/* Scrollable Sheet Body (Zero-scroll collapsed at 390x844; scrolls cleanly when expanded) */}
-        <div
-          data-scrollable="true"
-          onScroll={handleProfileScroll}
-          className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3 pt-2.5 pb-2.5 flex flex-col gap-[10px]"
-        >
-          {/* 1. DUELIST ID PASS (Rank Hierarchy + Tap-to-Expand +210px) */}
-          <DuelistIdCard
-            player={player}
-            bestCard={bestCard}
-            expanded={expandedPanel === 'id'}
-            onToggle={() => togglePanel('id')}
-            onInspectAceCard={bestCard ? () => setInspectedCardId(bestCard.id) : undefined}
-            onOpenLadder={() => onOpenWindow({ type: 'ladder' })}
-            isLiteFx={isLiteFx}
-          />
+      />
 
-          {/* 2. ACHIEVEMENTS STRIP (Tap-to-Expand +160px revealing all 8 slots) */}
+      {/* Scrollable iOS Canvas (Zero-scroll collapsed at 390x844; scrolls cleanly beneath floating dock when expanded) */}
+      <div
+        data-scrollable="true"
+        onScroll={handleProfileScroll}
+        className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3.5 pt-[max(24px,env(safe-area-inset-top))] pb-[calc(86px+env(safe-area-inset-bottom))] flex flex-col gap-[10px]"
+      >
+        {/* SECTION 1 — ARTIFACT SVG DUELIST ID PASS */}
+        <DuelistIdCard
+          player={player}
+          bestCard={bestCard}
+          expanded={expandedPanel === 'id'}
+          onToggle={() => togglePanel('id')}
+          onInspectAceCard={bestCard ? () => setInspectedCardId(bestCard.id) : undefined}
+          onOpenLadder={() => onOpenWindow({ type: 'ladder' })}
+          isLiteFx={isLiteFx}
+          variant="full"
+          previewThemeOverride={previewPassTheme}
+        />
+
+        {/* DEV-ONLY RANK PASS SILHOUETTE & MOTION PREVIEW SWITCHER */}
+        {import.meta.env.DEV && (
           <div
-            data-testid="profile-achievements"
-            className="relative overflow-hidden shrink-0 rounded-[16px]"
-            style={{
-              background:
-                'linear-gradient(180deg, rgba(26, 25, 34, 0.96) 0%, rgba(13, 13, 18, 0.98) 100%)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.14)',
-              transform: achExpanded ? 'translateY(-2px)' : 'translateY(0)',
-              transition: achExpanded ? 'transform 180ms ease-out' : 'transform 160ms ease-in',
-            }}
+            data-testid="rank-pass-preview-strip"
+            className="apple-liquid-card shrink-0 rounded-full px-2 py-1 flex items-center justify-between gap-1 overflow-x-auto scrollbar-none"
           >
-            {/* Dynamic Inner Rim Highlight */}
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-[1px] rounded-[15px] border border-[#f3d28b]/70"
-              style={{
-                opacity: achExpanded ? 0.85 : 0.45,
-                transition: achExpanded ? 'opacity 180ms ease-out' : 'opacity 160ms ease-in',
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic('soft');
+                setPreviewPassTheme(null);
               }}
-            />
+              className={`px-2 py-1 rounded-full text-[9.5px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                previewPassTheme === null
+                  ? 'bg-white/18 text-white'
+                  : 'text-white/50 hover:text-white/80'
+              }`}
+            >
+              Live
+            </button>
+            <div className="flex items-center gap-1">
+              {RANK_PASS_PREVIEW_ORDER.map((item) => {
+                const active = previewPassTheme === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    data-testid={`preview-rank-${item.key}`}
+                    onClick={() => {
+                      triggerHaptic('soft');
+                      setPreviewPassTheme(item.key);
+                    }}
+                    className={`px-2 py-1 rounded-full text-[9.5px] font-extrabold whitespace-nowrap cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#f2c14e]/25 text-[#fff2b2] border border-[#f2c14e]/55'
+                        : 'text-white/60 hover:text-white border border-transparent'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* SECTION 2 — SEASON & EQUIPPED ACE GLASS MODULE */}
+        <div className="apple-liquid-card shrink-0 rounded-[18px] overflow-hidden flex flex-col">
+          {/* Top Tier: Season Progress + Deck & Ladder Liquid Glass Pills */}
+          <div className="px-3.5 py-2.5 border-b-[0.5px] border-white/10 flex items-center justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <p className="text-[12.5px] font-semibold text-white leading-tight truncate">
+                {rankInfo.title} · Season {player.seasonNumber}
+              </p>
+              <p className="text-[10.5px] font-medium text-white/55 tabular-nums mt-0.5 leading-tight truncate">
+                Day {player.seasonDay}/{player.seasonTotalDays} · {player.ladderRank} ·{' '}
+                {player.cores.toLocaleString()} Cores
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                data-testid="profile-open-deck-btn"
+                onClick={() => {
+                  triggerHaptic('soft');
+                  onOpenWindow({ type: 'deck' });
+                }}
+                className="apple-liquid-pill h-[28px] px-2.5 rounded-full inline-flex items-center gap-1 text-[10.5px] font-semibold text-white/85 tabular-nums cursor-pointer"
+              >
+                <ShadowDeckEmblem className="w-3.5 h-3.5 shrink-0" />
+                <span>{equippedCount}/5</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="open-ladder-btn"
+                onClick={() => {
+                  triggerHaptic('soft');
+                  onOpenWindow({ type: 'ladder' });
+                }}
+                className="apple-liquid-pill h-[28px] px-3 rounded-full inline-flex items-center justify-center text-[11px] font-semibold text-[#F5D061] cursor-pointer"
+              >
+                Ladder
+              </button>
+            </div>
+          </div>
+
+          {/* Bottom Tier: Equipped Ace + Inspect Liquid Glass Pill */}
+          <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-white/45 leading-none">
+                EQUIPPED ACE
+              </p>
+              <p className="text-[13px] font-semibold text-white leading-snug mt-0.5 truncate">
+                {bestCard ? bestCard.name : 'No Ace Card'}
+              </p>
+            </div>
 
             <button
               type="button"
-              data-testid="profile-achievements-toggle"
-              aria-expanded={achExpanded}
-              onClick={() => togglePanel('achievements')}
-              className="relative z-10 w-full min-h-[54px] px-3.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer"
+              onClick={() => {
+                triggerHaptic('soft');
+                if (bestCard) {
+                  setInspectedCardId(bestCard.id);
+                } else {
+                  onOpenWindow({ type: 'packs' });
+                }
+              }}
+              className="apple-liquid-pill h-[28px] px-3.5 rounded-full shrink-0 inline-flex items-center justify-center text-[11px] font-semibold text-white cursor-pointer"
             >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-7 h-7 rounded-full bg-[#241f2e] border border-[#f5c451]/35 flex items-center justify-center shrink-0">
-                  <TrophySolidIcon className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[13.5px] font-bold text-[#FFF6E9] leading-tight">
-                    Achievements{' '}
-                    <span className="text-[11px] font-semibold text-[#f3d28b] tabular-nums ml-1">
-                      {unlockedAchCount}/{achievements.length}
+              {bestCard ? 'Inspect' : 'Packs'}
+            </button>
+          </div>
+        </div>
+
+        {/* SECTION 4 — ACHIEVEMENTS GLASS PILL */}
+        <div
+          data-testid="profile-achievements"
+          className="apple-liquid-card shrink-0 rounded-[24px] overflow-hidden"
+        >
+          <button
+            type="button"
+            data-testid="profile-achievements-toggle"
+            aria-expanded={achExpanded}
+            onClick={() => togglePanel('achievements')}
+            className="apple-glass-press relative z-10 w-full h-[46px] px-3.5 flex items-center justify-between gap-2.5 text-left cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="relative w-6 h-6 rounded-full bg-white/[0.06] border border-white/14 flex items-center justify-center shrink-0">
+                <TrophySolidIcon className="w-3.5 h-3.5" />
+              </span>
+              <span className="text-[13px] font-semibold text-white truncate">
+                Achievements
+              </span>
+              <span
+                className="rounded-full px-2 py-[2px] text-[10.5px] font-bold tabular-nums leading-none border"
+                style={{
+                  background:
+                    unlockedAchCount === achievements.length
+                      ? 'radial-gradient(circle, rgba(59, 232, 160, 0.24), rgba(16, 185, 129, 0.12))'
+                      : 'radial-gradient(circle, rgba(245, 208, 97, 0.20), rgba(212, 175, 55, 0.08))',
+                  borderColor:
+                    unlockedAchCount === achievements.length
+                      ? 'rgba(59, 232, 160, 0.35)'
+                      : 'rgba(245, 208, 97, 0.28)',
+                  color: unlockedAchCount === achievements.length ? '#6EE7B7' : '#F5D061',
+                }}
+              >
+                {unlockedAchCount}/{achievements.length}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1" aria-hidden="true">
+                {achievements.map((ach) => (
+                  <span
+                    key={ach.id}
+                    className="w-1.5 h-1.5 rounded-full"
+                    style={{
+                      backgroundColor: ach.unlocked ? ach.accent : 'rgba(255,255,255,0.16)',
+                    }}
+                  />
+                ))}
+              </div>
+              <svg
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+                className="w-3.5 h-3.5 text-white/55 shrink-0"
+                style={{
+                  transform: achExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
+                  transition: 'transform 320ms cubic-bezier(0.32, 0.72, 0, 1)',
+                }}
+              >
+                <path
+                  d="M6 4L10 8L6 12"
+                  stroke="currentColor"
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
+          </button>
+
+          <SpringDrawer open={achExpanded} testId="profile-achievements-expanded">
+            <div className="px-3 pb-3 pt-2.5 border-t-[0.5px] border-white/10 grid grid-cols-4 gap-x-1.5 gap-y-2.5">
+              {achievements.map((ach, idx) => {
+                const pct = achievementProgress[idx] ?? 0;
+                const circ = 2 * Math.PI * 14;
+                const dashOffset = circ * (1 - pct);
+                return (
+                  <div
+                    key={ach.id}
+                    className={`flex flex-col items-center text-center gap-0.5 min-w-0 ${
+                      ach.unlocked ? 'opacity-100' : 'opacity-65'
+                    }`}
+                  >
+                    <div className="relative w-8 h-8 flex items-center justify-center shrink-0">
+                      <svg
+                        viewBox="0 0 34 34"
+                        className="absolute inset-0 w-8 h-8 -rotate-90"
+                        aria-hidden="true"
+                      >
+                        <circle
+                          cx="17"
+                          cy="17"
+                          r="14"
+                          fill="none"
+                          stroke="rgba(255,255,255,0.12)"
+                          strokeWidth="2.5"
+                        />
+                        <circle
+                          cx="17"
+                          cy="17"
+                          r="14"
+                          fill="none"
+                          stroke={ach.unlocked ? ach.accent : '#F5D061'}
+                          strokeWidth="2.5"
+                          strokeDasharray={circ}
+                          strokeDashoffset={ach.unlocked ? 0 : dashOffset}
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      <span
+                        className="w-6 h-6 rounded-full border border-[#141117] flex items-center justify-center"
+                        style={{
+                          background: ach.unlocked
+                            ? `linear-gradient(150deg, ${ach.accent} 0%, #231C2A 130%)`
+                            : '#211c2a',
+                        }}
+                      >
+                        {ach.unlocked ? (
+                          <TrophySolidIcon className="w-3.5 h-3.5" />
+                        ) : (
+                          <LockedRunePadlockIcon className="w-3 h-3 text-[#C4B7D6]" />
+                        )}
+                      </span>
+                    </div>
+                    <span className="text-[9.5px] font-semibold text-white leading-tight truncate w-full">
+                      {ach.label}
                     </span>
+                    <span className="text-[8px] font-medium text-white/45 leading-none truncate w-full">
+                      {ach.desc}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </SpringDrawer>
+        </div>
+
+        {/* SECTION 5 — iOS GROUPED INSET LOADOUT STACK (5 rows, 0.5px inset dividers) */}
+        <div className="apple-liquid-card shrink-0 rounded-[18px] overflow-hidden divide-y-[0.5px] divide-white/[0.08]">
+          {/* Row 1: Ace Card (Spring Accordion revealing RpgCard + Inspect & Equip) */}
+          <div>
+            <button
+              type="button"
+              data-testid="profile-best-card-btn"
+              aria-expanded={aceExpanded}
+              onClick={() => togglePanel('ace')}
+              className="apple-glass-press w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2.5 text-left cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="w-[26px] h-[30px] rounded-[6px] shrink-0 overflow-hidden bg-[#101016] border border-white/15 flex items-center justify-center">
+                  {bestCard ? (
+                    <CardVectorIllustration
+                      name={bestCard.artSourceName ?? bestCard.name}
+                      special={bestCard.special}
+                      rarity={bestCard.rarity}
+                      livingCardArt={livingArtActive}
+                      className="w-full h-full"
+                    />
+                  ) : (
+                    <SpecialIcon special="Double Attack" className="w-3.5 h-3.5 opacity-60" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12.5px] font-semibold text-white leading-tight truncate">
+                    Ace Card: {bestCard ? bestCard.name : 'Unsealed'}
                   </p>
-                  <p className="text-[10px] font-medium text-white/50 leading-tight truncate">
-                    {achExpanded ? 'Tap to collapse badges' : 'Tap to inspect all 8 milestones'}
+                  <p className="text-[10px] font-medium text-white/50 tabular-nums leading-tight truncate">
+                    {bestCard
+                      ? `${bestCard.atk} ATK · ${bestCard.def} DEF · ${getCardCurrentHp(bestCard)}/${getCardMaxHp(bestCard)} HP`
+                      : 'Open Obsidian Packs to claim'}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                <div className="flex items-center gap-1" aria-hidden="true">
-                  {achievements.map((ach) => (
-                    <span
-                      key={ach.id}
-                      className="w-2 h-2 rounded-full border border-black/60"
-                      style={{
-                        backgroundColor: ach.unlocked ? ach.accent : 'rgba(255,255,255,0.14)',
-                      }}
-                    />
-                  ))}
-                </div>
+                <span className="text-[10.5px] font-semibold text-[#F5D061]">
+                  {aceExpanded ? 'Close' : 'Details'}
+                </span>
                 <svg
                   viewBox="0 0 16 16"
                   fill="none"
                   aria-hidden="true"
-                  className="w-3.5 h-3.5 text-[#f3d28b]/80 shrink-0 ml-0.5"
+                  className="w-3.5 h-3.5 text-white/45 shrink-0"
                   style={{
-                    transform: achExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                    transition: achExpanded ? 'transform 180ms ease-out' : 'transform 160ms ease-in',
+                    transform: aceExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
+                    transition: 'transform 320ms cubic-bezier(0.32, 0.72, 0, 1)',
                   }}
                 >
                   <path
-                    d="M4 6L8 10L12 6"
+                    d="M6 4L10 8L6 12"
                     stroke="currentColor"
                     strokeWidth="1.75"
                     strokeLinecap="round"
@@ -2271,176 +2451,14 @@ const ProfileStatusWindow: React.FC<{
               </div>
             </button>
 
-            <AccordionDetailDrawer
-              open={achExpanded}
-              heightPx={160}
-              testId="profile-achievements-expanded"
-            >
-              <div className="h-[160px] px-3 pb-2.5 pt-2 border-t border-white/10 grid grid-cols-4 gap-x-1.5 gap-y-2">
-                {achievements.map((ach, idx) => {
-                  const pct = achievementProgress[idx] ?? 0;
-                  const circ = 2 * Math.PI * 14;
-                  const dashOffset = circ * (1 - pct);
-                  return (
-                    <div
-                      key={ach.id}
-                      className={`flex flex-col items-center text-center gap-0.5 min-w-0 ${
-                        ach.unlocked ? 'opacity-100' : 'opacity-65'
-                      }`}
-                    >
-                      <div className="relative w-8 h-8 flex items-center justify-center shrink-0">
-                        <svg
-                          viewBox="0 0 34 34"
-                          className="absolute inset-0 w-8 h-8 -rotate-90"
-                          aria-hidden="true"
-                        >
-                          <circle
-                            cx="17"
-                            cy="17"
-                            r="14"
-                            fill="none"
-                            stroke="rgba(255,255,255,0.12)"
-                            strokeWidth="2.5"
-                          />
-                          <circle
-                            cx="17"
-                            cy="17"
-                            r="14"
-                            fill="none"
-                            stroke={ach.unlocked ? ach.accent : '#F5B94A'}
-                            strokeWidth="2.5"
-                            strokeDasharray={circ}
-                            strokeDashoffset={ach.unlocked ? 0 : dashOffset}
-                            strokeLinecap="round"
-                          />
-                        </svg>
-                        <span
-                          className="w-6 h-6 rounded-full border border-[#141117] flex items-center justify-center"
-                          style={{
-                            background: ach.unlocked
-                              ? `linear-gradient(150deg, ${ach.accent} 0%, #231C2A 130%)`
-                              : '#211c2a',
-                          }}
-                        >
-                          {ach.unlocked ? (
-                            <TrophySolidIcon className="w-3.5 h-3.5" />
-                          ) : (
-                            <LockedRunePadlockIcon className="w-3 h-3 text-[#C4B7D6]" />
-                          )}
-                        </span>
-                      </div>
-                      <span className="text-[9.5px] font-bold text-[#FFF6E9] leading-tight truncate w-full">
-                        {ach.label}
-                      </span>
-                      <span className="text-[8px] font-medium text-white/50 leading-none truncate w-full">
-                        {ach.desc}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </AccordionDetailDrawer>
-          </div>
-
-          {/* 3. ACE CARD PANEL (Tap-to-Expand +190px revealing 120x160 max art, stats, keywords, tear tier & Inspect/Equip) */}
-          <div
-            className="relative overflow-hidden shrink-0 rounded-[16px]"
-            style={{
-              background:
-                'radial-gradient(ellipse 64% 90% at 86% 48%, rgba(245, 196, 81, 0.14), transparent 64%), linear-gradient(180deg, rgba(26, 25, 34, 0.96) 0%, rgba(13, 13, 18, 0.98) 100%)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.14)',
-              transform: aceExpanded ? 'translateY(-2px)' : 'translateY(0)',
-              transition: aceExpanded ? 'transform 180ms ease-out' : 'transform 160ms ease-in',
-            }}
-          >
-            {/* Dynamic Inner Rim Highlight */}
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-[1px] rounded-[15px] border border-[#f3d28b]/70"
-              style={{
-                opacity: aceExpanded ? 0.85 : 0.45,
-                transition: aceExpanded ? 'opacity 180ms ease-out' : 'opacity 160ms ease-in',
-              }}
-            />
-
-            <button
-              type="button"
-              data-testid="profile-best-card-btn"
-              aria-expanded={aceExpanded}
-              onClick={() => togglePanel('ace')}
-              className="relative z-10 w-full min-h-[60px] px-3.5 py-2 flex items-center justify-between gap-2.5 text-left cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <div className="w-[34px] h-[44px] rounded-[6px] shrink-0 overflow-hidden bg-[#101016] border border-[#f5c451]/35 flex items-center justify-center">
-                  {bestCard ? (
-                    <CardVectorIllustration
-                      name={bestCard.artSourceName ?? bestCard.name}
-                      special={bestCard.special}
-                      rarity={bestCard.rarity}
-                      livingCardArt={Boolean(player.livingCardArt)}
-                      className="w-full h-full"
-                    />
-                  ) : (
-                    <SpecialIcon special="Double Attack" className="w-4 h-4 opacity-60" />
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-[#f3d28b]">
-                      Ace Card
-                    </span>
-                    {bestCard && (
-                      <span className="text-[9px] font-semibold text-white/45 truncate">
-                        · {bestCard.special}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[13.5px] font-bold text-white leading-tight truncate">
-                    {bestCard ? bestCard.name : 'No Cards in Deck'}
-                  </p>
-                  {bestCard && (
-                    <p className="text-[10px] font-semibold text-white/60 tabular-nums leading-tight">
-                      ATK {bestCard.atk} · DEF {bestCard.def} · HP {getCardCurrentHp(bestCard)}/{getCardMaxHp(bestCard)}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <svg
-                viewBox="0 0 16 16"
-                fill="none"
-                aria-hidden="true"
-                className="w-3.5 h-3.5 text-[#f3d28b]/80 shrink-0"
-                style={{
-                  transform: aceExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                  transition: aceExpanded ? 'transform 180ms ease-out' : 'transform 160ms ease-in',
-                }}
-              >
-                <path
-                  d="M4 6L8 10L12 6"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-
-            <AccordionDetailDrawer
-              open={aceExpanded}
-              heightPx={190}
-              testId="profile-ace-expanded"
-            >
+            <SpringDrawer open={aceExpanded} testId="profile-ace-expanded">
               {bestCard ? (
-                <div className="h-[190px] px-3.5 pb-3 pt-2.5 border-t border-white/10 flex items-center justify-between gap-3">
-                  {/* Larger Art Stage (<= 120x160 max) */}
+                <div className="px-3.5 pb-3 pt-2.5 border-t-[0.5px] border-white/[0.08] flex items-center justify-between gap-3">
                   <div
                     onPointerMove={handleAcePointerMove}
                     onPointerLeave={handleAcePointerLeave}
                     onPointerCancel={handleAcePointerLeave}
-                    className="relative w-[112px] h-[156px] max-w-[120px] max-h-[160px] shrink-0 flex items-center justify-center touch-none"
+                    className="relative w-[112px] h-[156px] shrink-0 flex items-center justify-center touch-none"
                   >
                     <div
                       className="will-change-transform"
@@ -2449,7 +2467,7 @@ const ProfileStatusWindow: React.FC<{
                           aceTilt.rx === 0 && aceTilt.ry === 0
                             ? 'perspective(500px) rotateY(-4deg)'
                             : `perspective(500px) rotateX(${aceTilt.rx.toFixed(1)}deg) rotateY(${aceTilt.ry.toFixed(1)}deg)`,
-                        transition: 'transform 180ms ease-out',
+                        transition: 'transform 180ms cubic-bezier(0.32, 0.72, 0, 1)',
                       }}
                     >
                       <RpgCard
@@ -2470,7 +2488,7 @@ const ProfileStatusWindow: React.FC<{
                         serialNumber={bestCard.serialNumber}
                         existingCount={bestCard.existingCount}
                         maxSupply={bestCard.maxSupply}
-                        livingCardArt={Boolean(player.livingCardArt)}
+                        livingCardArt={livingArtActive}
                         animationsPaused
                         compact
                         selected
@@ -2479,46 +2497,43 @@ const ProfileStatusWindow: React.FC<{
                     </div>
                   </div>
 
-                  {/* Stats, Keywords, Persistent HP & Tear Tier, Inspect/Equip CTA */}
-                  <div className="min-w-0 flex-1 h-full flex flex-col justify-between py-0.5">
-                    <div className="flex flex-col gap-1.5">
-                      <div className="grid grid-cols-3 gap-1 text-center">
-                        <div className="rounded-lg py-1 bg-rose-500/12 border border-rose-400/28">
-                          <span className="block text-[8px] font-bold text-rose-300/80 uppercase">ATK</span>
-                          <span className="text-[12.5px] font-extrabold text-rose-200 tabular-nums">{bestCard.atk}</span>
-                        </div>
-                        <div className="rounded-lg py-1 bg-sky-500/12 border border-sky-400/28">
-                          <span className="block text-[8px] font-bold text-sky-300/80 uppercase">DEF</span>
-                          <span className="text-[12.5px] font-extrabold text-sky-200 tabular-nums">{bestCard.def}</span>
-                        </div>
-                        <div className="rounded-lg py-1 bg-emerald-500/12 border border-emerald-400/28">
-                          <span className="block text-[8px] font-bold text-emerald-300/80 uppercase">HP</span>
-                          <span className="text-[12.5px] font-extrabold text-emerald-200 tabular-nums">
-                            {getCardCurrentHp(bestCard)}/{getCardMaxHp(bestCard)}
-                          </span>
-                        </div>
+                  <div className="min-w-0 flex-1 flex flex-col gap-2">
+                    <div className="grid grid-cols-3 gap-1 text-center">
+                      <div className="rounded-[10px] py-1 bg-rose-500/12 border border-rose-400/22">
+                        <span className="block text-[8px] font-bold text-rose-300/80 uppercase">ATK</span>
+                        <span className="text-[12px] font-extrabold text-rose-200 tabular-nums">{bestCard.atk}</span>
                       </div>
+                      <div className="rounded-[10px] py-1 bg-sky-500/12 border border-sky-400/22">
+                        <span className="block text-[8px] font-bold text-sky-300/80 uppercase">DEF</span>
+                        <span className="text-[12px] font-extrabold text-sky-200 tabular-nums">{bestCard.def}</span>
+                      </div>
+                      <div className="rounded-[10px] py-1 bg-emerald-500/12 border border-emerald-400/22">
+                        <span className="block text-[8px] font-bold text-emerald-300/80 uppercase">HP</span>
+                        <span className="text-[12px] font-extrabold text-emerald-200 tabular-nums">
+                          {getCardCurrentHp(bestCard)}/{getCardMaxHp(bestCard)}
+                        </span>
+                      </div>
+                    </div>
 
-                      <div className="rounded-lg px-2.5 py-1.5 bg-black/45 border border-white/10 flex flex-col gap-0.5 text-[10px]">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="font-bold text-[#f3d28b] truncate">
-                            {bestCard.rarity} · {bestCard.special}
+                    <div className="rounded-[10px] px-2.5 py-1.5 bg-white/[0.04] border border-white/10 flex flex-col gap-0.5 text-[10px]">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-bold text-[#F5D061] truncate">
+                          {bestCard.rarity} · {bestCard.special}
+                        </span>
+                        {bestCard.element && (
+                          <span className="text-white/55 font-semibold shrink-0">
+                            {bestCard.element}
                           </span>
-                          {bestCard.element && (
-                            <span className="text-white/60 font-semibold shrink-0">
-                              {bestCard.element}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center justify-between gap-1.5 text-white/65">
-                          <span>Condition</span>
-                          <span
-                            className="font-bold"
-                            style={{ color: getCardTearTierLabel(bestCard).color }}
-                          >
-                            {getCardTearTierLabel(bestCard).label}
-                          </span>
-                        </div>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-1.5 text-white/60">
+                        <span>Condition</span>
+                        <span
+                          className="font-bold"
+                          style={{ color: getCardTearTierLabel(bestCard).color }}
+                        >
+                          {getCardTearTierLabel(bestCard).label}
+                        </span>
                       </div>
                     </div>
 
@@ -2529,33 +2544,33 @@ const ProfileStatusWindow: React.FC<{
                         triggerHaptic('light');
                         setInspectedCardId(bestCard.id);
                       }}
-                      className="w-full h-9 rounded-full bg-gradient-to-r from-[#10b981] to-[#f5c451] text-[#07110c] text-[11.5px] font-extrabold tracking-wide cursor-pointer"
+                      className="apple-liquid-pill w-full h-8 rounded-full text-[11px] font-bold text-[#F5D061] cursor-pointer"
                     >
                       Inspect &amp; Equip
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="h-[190px] px-4 border-t border-white/10 flex flex-col items-center justify-center text-center gap-2">
-                  <p className="text-[12px] font-semibold text-white/65">
+                <div className="px-4 py-4 border-t-[0.5px] border-white/[0.08] flex flex-col items-center justify-center text-center gap-2">
+                  <p className="text-[11.5px] font-medium text-white/60">
                     Unseal Obsidian Packs to claim your signature Ace Card.
                   </p>
                   <button
                     type="button"
                     onClick={() => onOpenWindow({ type: 'packs' })}
-                    className="h-9 px-4 rounded-full bg-[#f5c451]/18 border border-[#f5c451]/45 text-[11px] font-bold text-[#f3d28b] cursor-pointer"
+                    className="apple-liquid-pill h-8 px-4 rounded-full text-[11px] font-semibold text-[#F5D061] cursor-pointer"
                   >
                     Open Packs
                   </button>
                 </div>
               )}
-            </AccordionDetailDrawer>
+            </SpringDrawer>
           </div>
 
-          {/* 4. SKILL SLOTS (Compact 2-Row Block) */}
+          {/* Rows 2 & 3: Passive Skill Slot 1 & Skill Slot 2 */}
           <div
             data-testid="profile-skill-rows"
-            className="shrink-0 flex flex-col gap-1.5"
+            className="divide-y-[0.5px] divide-white/[0.08]"
           >
             {[0, 1].map((slotIdx) => {
               const eqId = equippedSkillIds[slotIdx];
@@ -2567,246 +2582,152 @@ const ProfileStatusWindow: React.FC<{
                 <button
                   key={slotIdx}
                   type="button"
-                  onClick={() => onOpenWindow({ type: 'skills' })}
-                  className="apple-btn-press relative overflow-hidden w-full min-h-[46px] rounded-[16px] px-3 py-1.5 flex items-center justify-between gap-2.5 text-left cursor-pointer"
-                  style={{
-                    background:
-                      'linear-gradient(180deg, rgba(24, 24, 32, 0.94) 0%, rgba(12, 12, 17, 0.98) 100%)',
-                    border: '1px solid rgba(255, 255, 255, 0.11)',
+                  onClick={() => {
+                    triggerHaptic('soft');
+                    onOpenWindow({ type: 'skills' });
                   }}
+                  className="apple-glass-press w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2.5 text-left cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <span
-                      className="w-8 h-8 rounded-full border border-white/16 flex items-center justify-center shrink-0"
-                      style={{
-                        background: dynSkill
-                          ? 'radial-gradient(circle at 35% 30%, rgba(245, 185, 74, 0.24), #221B2B)'
-                          : '#211b2a',
-                      }}
-                    >
+                    <span className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/12 flex items-center justify-center shrink-0">
                       {dynSkill ? (
                         <SkillEffectIconSvg
                           effectType={dynSkill.effect_type}
                           iconKey={dynSkill.icon_key}
                           originType={dynSkill.type}
                           level={level}
-                          className="w-5 h-5 shrink-0"
+                          className="w-4.5 h-4.5 shrink-0"
                         />
                       ) : (
-                        <LockedRuneChainMedallion unlocked={!slotSealed} className="w-5 h-5 shrink-0" />
+                        <LockedRuneChainMedallion unlocked={!slotSealed} className="w-4.5 h-4.5 shrink-0" />
                       )}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[12.5px] font-semibold text-[#FFF6E9] leading-tight truncate">
+                      <p className="text-[12.5px] font-semibold text-white leading-tight truncate">
                         {dynSkill
                           ? dynSkill.name
                           : slotSealed
                             ? 'Skill Slot 2'
                             : `Passive Skill Slot ${slotIdx + 1}`}
                       </p>
-                      <p className="text-[10px] font-medium text-white/55 leading-tight truncate">
+                      <p className="text-[10px] font-medium text-white/50 leading-tight truncate">
                         {dynSkill
                           ? `Tier ${level} · ${getSkillEffectSummary(dynSkill)}`
                           : slotSealed
-                            ? 'Unlocks at D-Rank Awakened (500 RP)'
-                            : 'Empty · Tap to equip a passive skill'}
+                            ? 'Unlocks at D-Rank (500 RP)'
+                            : 'Empty · Tap to equip passive'}
                       </p>
                     </div>
                   </div>
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-[10px] font-bold shrink-0 border ${
-                      dynSkill
-                        ? 'bg-[#143728] border-[#2BD37F]/45 text-[#5BF0A4]'
-                        : slotSealed
-                          ? 'bg-[#211b2a] border-white/12 text-white/55'
-                          : 'bg-[#362815] border-[#F5B94A]/45 text-[#FFD479]'
-                    }`}
-                  >
-                    {dynSkill ? `Lv.${level}` : slotSealed ? 'Sealed' : 'Equip'}
-                  </span>
+
+                  {dynSkill ? (
+                    <span className="apple-liquid-pill h-[26px] px-2.5 rounded-full inline-flex items-center text-[10px] font-bold text-emerald-300 shrink-0">
+                      Lv.{level}
+                    </span>
+                  ) : slotSealed ? (
+                    <span className="h-[26px] px-2.5 rounded-full bg-white/[0.04] border border-white/10 inline-flex items-center gap-1 text-[10px] font-semibold text-white/45 shrink-0">
+                      <LockedRunePadlockIcon className="w-2.5 h-2.5 text-white/45" />
+                      <span>Locked</span>
+                    </span>
+                  ) : (
+                    <span
+                      className="apple-liquid-pill h-[26px] px-3 rounded-full inline-flex items-center text-[10px] font-bold text-[#F5D061] shrink-0"
+                      style={{
+                        backgroundImage:
+                          'radial-gradient(circle, rgba(245, 208, 97, 0.22), rgba(212, 175, 55, 0.08))',
+                        borderColor: 'rgba(245, 208, 97, 0.34)',
+                      }}
+                    >
+                      Equip
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
 
-          {/* 5. MONARCH'S ELITE AURA */}
-          <div
-            className="relative overflow-hidden shrink-0 min-h-[46px] rounded-[16px] px-3 py-1.5 flex items-center justify-between gap-2.5"
-            style={{
-              background:
-                'linear-gradient(180deg, rgba(24, 24, 32, 0.94) 0%, rgba(12, 12, 17, 0.98) 100%)',
-              border: '1px solid rgba(255, 255, 255, 0.11)',
-            }}
-          >
+          {/* Row 4: Monarch's Elite Aura */}
+          <div className="min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <span
-                className="w-8 h-8 rounded-full border border-[#C4B7D6]/35 flex items-center justify-center shrink-0"
-                style={{
-                  background: eliteAuraActive
-                    ? 'radial-gradient(circle at 35% 30%, rgba(245, 185, 74, 0.30), #2A1E38)'
-                    : 'radial-gradient(circle at 35% 30%, rgba(196, 183, 214, 0.2), #241d2e)',
-                }}
-              >
-                <AuraRingEmblemIcon unlocked={eliteAuraActive} className="w-5 h-5 shrink-0" />
+              <span className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/12 flex items-center justify-center shrink-0">
+                <AuraRingEmblemIcon unlocked={eliteAuraActive} className="w-4.5 h-4.5 shrink-0" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-[12.5px] font-semibold text-[#FFF6E9] leading-tight truncate">
+                <p className="text-[12.5px] font-semibold text-white leading-tight truncate">
                   Monarch&apos;s Elite Aura
                 </p>
-                <p className="text-[10px] font-medium text-white/55 leading-tight truncate">
-                  {eliteAuraActive ? 'B-Rank Aura Unlocked' : 'Unlocks at B-Rank (2,200 RP)'}
+                <p className="text-[10px] font-medium text-white/50 leading-tight truncate">
+                  {eliteAuraActive ? 'B-Rank Aura Active' : 'Unlocks at B-Rank (2,200 RP)'}
                 </p>
               </div>
             </div>
+
             {eliteAuraActive ? (
-              <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#362815] border border-[#F5B94A]/50 text-[#FFD479] text-[10px] font-bold shrink-0">
+              <span
+                className="apple-liquid-pill h-[26px] px-2.5 rounded-full inline-flex items-center gap-1 text-[10px] font-bold text-[#F5D061] shrink-0"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(circle, rgba(245, 208, 97, 0.22), rgba(212, 175, 55, 0.08))',
+                  borderColor: 'rgba(245, 208, 97, 0.34)',
+                }}
+              >
                 <CheckRuneIcon className="w-3 h-3" />
                 <span>Active</span>
               </span>
             ) : (
-              <span className="rounded-full px-2.5 py-1 bg-[#211b2a] border border-white/12 text-[10px] font-semibold text-white/55 shrink-0">
-                Sealed
+              <span className="h-[26px] px-2.5 rounded-full bg-white/[0.04] border border-white/10 inline-flex items-center gap-1 text-[10px] font-semibold text-white/45 shrink-0">
+                <LockedRunePadlockIcon className="w-2.5 h-2.5 text-white/45" />
+                <span>Locked</span>
               </span>
             )}
           </div>
 
-          {/* 6. LIVING CARD ART PASS */}
+          {/* Row 5: Living Card Art Pass */}
           <div
             data-testid="profile-living-art-status"
-            className="relative overflow-hidden shrink-0 min-h-[46px] rounded-[16px] px-3 py-1.5 flex items-center justify-between gap-2.5"
-            style={{
-              background:
-                'linear-gradient(180deg, rgba(24, 24, 32, 0.94) 0%, rgba(12, 12, 17, 0.98) 100%)',
-              border: '1px solid rgba(255, 255, 255, 0.11)',
-            }}
+            className="min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2.5"
           >
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <span
-                className="w-8 h-8 rounded-full border border-[#2BD37F]/40 flex items-center justify-center shrink-0"
-                style={{
-                  background: isLivingCardArtActive(player)
-                    ? 'radial-gradient(circle at 35% 30%, rgba(43, 211, 127, 0.28), #1B2D26)'
-                    : 'radial-gradient(circle at 35% 30%, rgba(245, 185, 74, 0.22), #251e2c)',
-                }}
-              >
-                <AuraRingEmblemIcon unlocked={isLivingCardArtActive(player)} className="w-5 h-5 shrink-0" />
+              <span className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/12 flex items-center justify-center shrink-0">
+                <AuraRingEmblemIcon unlocked={livingArtActive} className="w-4.5 h-4.5 shrink-0" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-[12.5px] font-semibold text-[#FFF6E9] leading-tight truncate">
+                <p className="text-[12.5px] font-semibold text-white leading-tight truncate">
                   Living Card Art Pass
                 </p>
                 <p
-                  className={`text-[10px] font-semibold leading-tight truncate ${
-                    isLivingCardArtActive(player) ? 'text-[#5BF0A4]' : 'text-white/55'
+                  className={`text-[10px] font-medium leading-tight truncate ${
+                    livingArtActive ? 'text-emerald-300' : 'text-white/50'
                   }`}
                 >
-                  {isLivingCardArtActive(player)
+                  {livingArtActive
                     ? formatLivingArtExpiry(player.livingCardArtExpiresAt).label
                     : 'Inactive · Renew in Store'}
                 </p>
               </div>
             </div>
-            {isLivingCardArtActive(player) ? (
-              <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 bg-[#143728] border border-[#2BD37F]/50 text-[#5BF0A4] text-[10px] font-bold shrink-0">
+
+            {livingArtActive ? (
+              <span className="apple-liquid-pill h-[26px] px-2.5 rounded-full inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300 shrink-0">
                 <CheckRuneIcon className="w-3 h-3" />
                 <span>On</span>
               </span>
             ) : (
               <button
                 type="button"
-                onClick={() => onOpenWindow({ type: 'store' })}
-                className="apple-btn-press rounded-full px-3 py-1 bg-[#362815] border border-[#F5B94A]/50 text-[10px] font-bold text-[#FFD479] cursor-pointer shrink-0"
+                onClick={() => {
+                  triggerHaptic('soft');
+                  onOpenWindow({ type: 'store' });
+                }}
+                className="apple-liquid-pill h-[26px] px-3 rounded-full inline-flex items-center text-[10px] font-bold text-[#F5D061] cursor-pointer shrink-0"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(circle, rgba(245, 208, 97, 0.22), rgba(212, 175, 55, 0.08))',
+                  borderColor: 'rgba(245, 208, 97, 0.34)',
+                }}
               >
                 Store
               </button>
-            )}
-          </div>
-
-          {/* 7. SEASON FOOTER (Cores + Deck + Season / Ladder) */}
-          <div className="shrink-0 flex flex-col gap-1.5">
-            <div className="grid grid-cols-2 gap-2">
-              <div
-                className="min-h-[36px] rounded-full px-3 flex items-center justify-center gap-1.5"
-                style={{
-                  background: 'rgba(20, 19, 27, 0.92)',
-                  border: '1px solid rgba(245, 196, 81, 0.22)',
-                }}
-              >
-                <CoreCoinIcon className="w-4 h-4 shrink-0" />
-                <span className="text-[13px] font-extrabold text-[#FFF6E9] tabular-nums">{player.cores}</span>
-                <span className="text-[11px] font-medium text-white/55">Cores</span>
-              </div>
-
-              <button
-                type="button"
-                data-testid="profile-open-deck-btn"
-                onClick={() => onOpenWindow({ type: 'deck' })}
-                className="apple-btn-press min-h-[36px] rounded-full px-3 flex items-center justify-center gap-1.5 text-[12.5px] font-bold text-[#f3d28b] cursor-pointer"
-                style={{
-                  background: 'rgba(20, 19, 27, 0.92)',
-                  border: '1px solid rgba(245, 196, 81, 0.22)',
-                }}
-              >
-                <ShadowDeckEmblem className="w-4 h-4 shrink-0" />
-                <span className="tabular-nums">Deck {equippedCount}/5</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              data-testid="open-ladder-btn"
-              aria-expanded={ladderPreviewOpen}
-              onClick={() => setLadderPreviewOpen((v) => !v)}
-              className="apple-btn-press w-full min-h-[38px] rounded-[14px] px-3.5 py-1.5 flex items-center justify-between gap-2 text-[11.5px] font-bold text-[#f3d28b] cursor-pointer"
-              style={{
-                background: 'rgba(22, 20, 28, 0.94)',
-                border: '1px solid rgba(212, 164, 76, 0.26)',
-              }}
-            >
-              <span className="truncate tabular-nums">
-                Season {player.seasonNumber} · Day {player.seasonDay}/{player.seasonTotalDays} · {player.ladderRank}
-              </span>
-              <span className="text-[10.5px] text-[#f3d28b] shrink-0">
-                {ladderPreviewOpen ? '▲' : '▼'}
-              </span>
-            </button>
-
-            {ladderPreviewOpen && (
-              <div
-                className="rounded-[16px] p-3 flex flex-col gap-2"
-                style={{
-                  background: 'rgba(18, 17, 24, 0.96)',
-                  border: '1px solid rgba(212, 164, 76, 0.26)',
-                }}
-              >
-                <div className="flex items-center justify-between text-[11px] font-bold text-white/70">
-                  <span>Top S-Rank Monarchs</span>
-                  <span className="text-[#2BE0C8] tabular-nums">Est. {player.ladderRank}</span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  {topContenders.map((row, idx) => (
-                    <div
-                      key={row.username}
-                      className="rounded-lg px-2.5 py-1.5 bg-black/45 border border-white/8 flex items-center justify-between text-[12px] font-semibold"
-                    >
-                      <span className="text-[#FFF6E9] truncate">
-                        #{idx + 1} {row.username}
-                      </span>
-                      <span className="text-[#f3d28b] tabular-nums shrink-0 font-bold">
-                        {row.rp.toLocaleString()} RP
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  data-testid="open-full-ladder-btn"
-                  onClick={() => onOpenWindow({ type: 'ladder' })}
-                  className="apple-cta-green w-full h-9 rounded-full text-[12px] font-extrabold cursor-pointer"
-                >
-                  Open Full S-Rank &amp; Pantheon
-                </button>
-              </div>
             )}
           </div>
         </div>
@@ -2865,6 +2786,7 @@ export const ActiveSystemWindowHost: React.FC<{
 }) => {
   const [ladderTab, setLadderTab] = useState<'LADDER' | 'PANTHEON'>('LADDER');
   const [ladderPreviewOpen, setLadderPreviewOpen] = useState(false);
+  const [expandedLadderPasses, setExpandedLadderPasses] = useState<Record<string, boolean>>({});
   const [serverBoard, setServerBoard] = useState<{
     entries: LeaderboardEntry[];
     seasonNewGodsAscended: number;
@@ -3219,38 +3141,90 @@ export const ActiveSystemWindowHost: React.FC<{
                 </span>
               </div>
 
-              {sRankBoard.map((entry, idx) => (
-                <div
-                  key={`${entry.username}-${idx}`}
-                  data-testid={entry.isPlayer ? 'ladder-player-row' : undefined}
-                  className={`relative overflow-hidden rounded-xl px-3 py-2 flex items-center justify-between gap-2 border ${
-                    entry.isPlayer
-                      ? 'apple-card border-[#6BCBEF]/70'
-                      : 'lg-well border-[#FFF6E9]/10'
-                  }`}
-                >
-                  {entry.isPlayer && (
-                    <LiquidGlassOverlay tone="cyan" compact showCaustic={false} roundedClass="rounded-xl" />
-                  )}
-                  <div className="relative z-10 flex items-center gap-2 min-w-0">
-                    <span className="w-6 text-xs font-black text-[#FFD479] tabular-nums">
-                      #{idx + 1}
-                    </span>
-                    <RankCrestShield rank={entry.rank} className="w-6 h-7 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-black text-[#FFF6E9] truncate">
-                        {entry.username} {entry.isPlayer ? '(YOU)' : ''}
-                      </p>
-                      <p className="text-[9.5px] font-bold text-[#B8A9C9] tabular-nums">
-                        {entry.wins}W / {entry.losses}L • Streak x{entry.streak}
-                      </p>
-                    </div>
+              {sRankBoard.map((entry, idx) => {
+                const rowKey = `${entry.username}-${idx}`;
+                const passOpen = expandedLadderPasses[rowKey] ?? (idx === 0);
+                const passSnapshot: PlayerState = entry.isPlayer
+                  ? {
+                      ...player,
+                      ladderRank: `#${idx + 1} ${entry.rank}-RANK`,
+                    }
+                  : {
+                      ...player,
+                      username: entry.username,
+                      rank: entry.rank,
+                      rp: entry.rp,
+                      wins: entry.wins,
+                      losses: entry.losses,
+                      streak: entry.streak,
+                      ladderRank: `#${idx + 1} ${entry.rank}-RANK`,
+                      godTier: null,
+                      avatarUrl: undefined,
+                    };
+
+                return (
+                  <div key={rowKey} className="flex flex-col gap-1.5">
+                    <button
+                      type="button"
+                      data-testid={entry.isPlayer ? 'ladder-player-row' : undefined}
+                      onClick={() => {
+                        triggerHaptic('soft');
+                        setExpandedLadderPasses((prev) => ({
+                          ...prev,
+                          [rowKey]: !passOpen,
+                        }));
+                      }}
+                      className={`relative overflow-hidden w-full rounded-xl px-3 py-2 flex items-center justify-between gap-2 border text-left cursor-pointer ${
+                        entry.isPlayer
+                          ? 'apple-card border-[#6BCBEF]/70'
+                          : 'lg-well border-[#FFF6E9]/10'
+                      }`}
+                    >
+                      {entry.isPlayer && (
+                        <LiquidGlassOverlay tone="cyan" compact showCaustic={false} roundedClass="rounded-xl" />
+                      )}
+                      <div className="relative z-10 flex items-center gap-2 min-w-0">
+                        <span className="w-6 text-xs font-black text-[#FFD479] tabular-nums">
+                          #{idx + 1}
+                        </span>
+                        <RankCrestShield rank={entry.rank} className="w-6 h-7 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-[#FFF6E9] truncate">
+                            {entry.username} {entry.isPlayer ? '(YOU)' : ''}
+                          </p>
+                          <p className="text-[9.5px] font-bold text-[#B8A9C9] tabular-nums">
+                            {entry.wins}W / {entry.losses}L • Streak x{entry.streak}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="relative z-10 flex items-center gap-2 shrink-0">
+                        <span className="text-xs font-black text-[#6BCBEF] tabular-nums">
+                          {entry.rp.toLocaleString()} RP
+                        </span>
+                        <span className="text-[9.5px] font-bold text-white/55">
+                          {passOpen ? '▲' : '▼'}
+                        </span>
+                      </div>
+                    </button>
+
+                    {passOpen && (
+                      <div className={`px-2 pb-1 ${idx === 0 ? 'pt-6' : 'pt-2'}`}>
+                        <DuelistIdCard
+                          player={passSnapshot}
+                          expanded={false}
+                          onToggle={() =>
+                            setExpandedLadderPasses((prev) => ({
+                              ...prev,
+                              [rowKey]: false,
+                            }))
+                          }
+                          variant="compact"
+                        />
+                      </div>
+                    )}
                   </div>
-                  <span className="relative z-10 text-xs font-black text-[#6BCBEF] tabular-nums shrink-0">
-                    {entry.rp.toLocaleString()} RP
-                  </span>
-                </div>
-              ))}
+                );
+              })}
 
               {player.seasonDay >= player.seasonTotalDays && (
                 <button

@@ -1139,36 +1139,72 @@ export const RpgCard: React.FC<RpgCardProps> = ({
               </>
             )}
 
-            {/* Bottom Stat Badges Row: ATK | DEF on left, HP on right */}
-            <div className="flex items-center justify-between gap-1 pt-[1px]">
-              <div className={`flex items-center ${isLarge ? 'gap-1' : 'gap-[2px]'}`}>
+            {/* Bottom Stat Dock: Unified 3-Slot Metal Divider Rail on Hand/Slot cards, Die-Stamped Badges on Large cards */}
+            {isAnyHand || isSlot ? (
+              <div
+                data-testid="card-stat-rail"
+                className="w-full rounded-[5px] p-[1.5px] grid grid-cols-3 overflow-hidden"
+                style={{
+                  background: 'linear-gradient(180deg, #2c3545 0%, #151a24 55%, #080a0f 100%)',
+                  boxShadow: 'inset 0 1px 0 rgba(226, 232, 240, 0.42), 0 2px 0 #040508',
+                }}
+              >
+                <div className="bg-[#12090d] rounded-l-[3.5px] py-[2px] flex flex-col items-center justify-center leading-none border-r border-[#2c3545]">
+                  <span className={`font-black tabular-nums leading-none text-[#fca5a5] ${isSlot || isHand6 ? 'text-[6.2px]' : 'text-[8px]'}`}>
+                    {atk}
+                  </span>
+                  <span className={`font-bold uppercase tracking-[0.06em] text-white/65 leading-none mt-[1px] ${isSlot || isHand6 ? 'text-[3.3px]' : 'text-[4.2px]'}`}>
+                    ATK
+                  </span>
+                </div>
+                <div className="bg-[#091220] py-[2px] flex flex-col items-center justify-center leading-none border-r border-[#2c3545]">
+                  <span className={`font-black tabular-nums leading-none text-[#93c5fd] ${isSlot || isHand6 ? 'text-[6.2px]' : 'text-[8px]'}`}>
+                    {def}
+                  </span>
+                  <span className={`font-bold uppercase tracking-[0.06em] text-white/65 leading-none mt-[1px] ${isSlot || isHand6 ? 'text-[3.3px]' : 'text-[4.2px]'}`}>
+                    DEF
+                  </span>
+                </div>
+                <div className={`${isLowHp || isWounded ? 'bg-[#1c090d]' : 'bg-[#081713]'} rounded-r-[3.5px] py-[2px] flex flex-col items-center justify-center leading-none`}>
+                  <span className={`font-black tabular-nums leading-none ${isLowHp || isWounded ? 'text-[#fb7185]' : 'text-[#6ee7b7]'} ${isSlot || isHand6 ? 'text-[6.2px]' : 'text-[8px]'}`}>
+                    {displayHp}
+                  </span>
+                  <span className={`font-bold uppercase tracking-[0.06em] text-white/65 leading-none mt-[1px] ${isSlot || isHand6 ? 'text-[3.3px]' : 'text-[4.2px]'}`}>
+                    HP
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-1 pt-[1px]">
+                <div className={`flex items-center ${isLarge ? 'gap-1' : 'gap-[2px]'}`}>
+                  <DieStampedBadge
+                    label="ATK"
+                    value={atk}
+                    tone="atk"
+                    sizeClass={badgeSizeClass}
+                    numClass={badgeNumClass}
+                    lblClass={badgeLblClass}
+                  />
+                  <DieStampedBadge
+                    label="DEF"
+                    value={def}
+                    tone="def"
+                    sizeClass={badgeSizeClass}
+                    numClass={badgeNumClass}
+                    lblClass={badgeLblClass}
+                  />
+                </div>
+
                 <DieStampedBadge
-                  label="ATK"
-                  value={atk}
-                  tone="atk"
-                  sizeClass={badgeSizeClass}
-                  numClass={badgeNumClass}
-                  lblClass={badgeLblClass}
-                />
-                <DieStampedBadge
-                  label="DEF"
-                  value={def}
-                  tone="def"
+                  label="HP"
+                  value={displayHp}
+                  tone={isLowHp || isWounded ? 'hp-low' : 'hp'}
                   sizeClass={badgeSizeClass}
                   numClass={badgeNumClass}
                   lblClass={badgeLblClass}
                 />
               </div>
-
-              <DieStampedBadge
-                label="HP"
-                value={displayHp}
-                tone={isLowHp || isWounded ? 'hp-low' : 'hp'}
-                sizeClass={badgeSizeClass}
-                numClass={badgeNumClass}
-                lblClass={badgeLblClass}
-              />
-            </div>
+            )}
 
             {/* Collector Serial Number line on larger cards */}
             {showSerialOnCard && !compact && (

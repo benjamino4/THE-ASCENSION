@@ -1501,7 +1501,7 @@ export default function App() {
           onClose={() => setMailboxOpen(false)}
         />
 
-        {/* FLOATING LIQUID GLASS 4-TAB CAPSULE: Home | Arena | Store | Profile (zero backdrop-blur) */}
+        {/* FLOATING APPLE LIQUID GLASS 4-TAB DOCK: Home | Arena | Store | Profile (zero backdrop-blur) */}
         {!hideBottomNav && (() => {
           const dockTabs = [
             { id: 'base', label: 'Home', Icon: Home, win: null },
@@ -1533,55 +1533,72 @@ export default function App() {
               <nav
                 aria-label="Main navigation"
                 data-scrolled={profileScrolled ? 'true' : 'false'}
-                className="relative overflow-hidden h-[60px] grid grid-cols-4 items-center px-2"
+                className="relative overflow-hidden h-[60px] grid grid-cols-4 items-center px-1.5"
                 style={{
-                  background:
-                    'linear-gradient(180deg, rgba(16,14,22,0.92), rgba(8,7,12,0.96))',
-                  border: '1px solid rgba(212,164,76,0.22)',
+                  backgroundColor: 'rgba(18, 18, 24, 0.88)',
+                  backgroundImage:
+                    'linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.02) 44%, rgba(0,0,0,0.28) 100%)',
+                  border: '1px solid rgba(255, 255, 255, 0.09)',
+                  borderTopColor: 'rgba(255, 255, 255, 0.24)',
+                  borderLeftColor: 'rgba(255, 255, 255, 0.14)',
+                  borderBottomColor: 'rgba(0, 0, 0, 0.55)',
                   borderRadius: '999px',
                   boxShadow:
-                    'inset 0 1px 0 rgba(255,235,200,0.22), 0 -4px 12px rgba(0,0,0,0.45)',
+                    'inset 0 1px 0 rgba(255,255,255,0.18), 0 10px 24px rgba(0,0,0,0.58)',
                 }}
               >
-                {/* Scroll-Reactive Rim & Top Highlight Layers (opacity-only 150ms, ZERO blur) */}
+                {/* Scroll-Reactive Optical Border Brightness (opacity-only 150ms, ZERO blur) */}
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-[999px] border border-[#d4a44c]"
+                  className="pointer-events-none absolute inset-0 rounded-[999px] border border-white/30"
                   style={{
-                    opacity: profileScrolled ? 0.35 : 0.22,
-                    transition: 'opacity 150ms ease-out',
-                  }}
-                />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-0 left-6 right-6 h-[1px]"
-                  style={{
-                    background:
-                      'linear-gradient(90deg, transparent 0%, #ffebc8 50%, transparent 100%)',
-                    opacity: profileScrolled ? 0.38 : 0.22,
+                    opacity: profileScrolled ? 0.52 : 0.14,
                     transition: 'opacity 150ms ease-out',
                   }}
                 />
 
-                {/* Single Sliding 1px Liquid Meniscus Line under Active Tab (translateX only) */}
+                {/* 1px Prismatic Top Rim (scroll-reactive opacity) */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 left-5 right-5 h-[1px]"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.55) 26%, rgba(245,208,97,0.52) 50%, rgba(107,203,239,0.42) 74%, transparent 100%)',
+                    opacity: profileScrolled ? 0.88 : 0.45,
+                    transition: 'opacity 150ms ease-out',
+                  }}
+                />
+
+                {/* Sliding Fluid Liquid-Droplet Meniscus Indicator (translateX only, 320ms spring) */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute bottom-[3px] left-2 right-2 flex items-center"
+                  className="pointer-events-none absolute inset-y-[6px] left-1.5 right-1.5 flex items-center"
                 >
                   <div
-                    className="w-1/4 flex justify-center will-change-transform"
+                    className="w-1/4 h-full px-0.5 will-change-transform"
                     style={{
                       transform: `translateX(${activeDockIdx * 100}%)`,
-                      transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      transition: 'transform 320ms cubic-bezier(0.32, 0.72, 0, 1)',
                     }}
                   >
-                    <span
-                      className="w-8 h-[1px] rounded-full"
+                    <div
+                      className="relative w-full h-full rounded-full overflow-hidden"
                       style={{
                         background:
-                          'linear-gradient(90deg, transparent 0%, #f3d28b 50%, transparent 100%)',
+                          'radial-gradient(ellipse 85% 70% at 50% 35%, rgba(245,208,97,0.20) 0%, rgba(255,255,255,0.08) 65%, rgba(255,255,255,0.03) 100%)',
+                        border: '1px solid rgba(255,255,255,0.16)',
+                        borderTopColor: 'rgba(255,255,255,0.34)',
+                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.24)',
                       }}
-                    />
+                    >
+                      <span
+                        className="absolute bottom-[2px] left-1/2 -translate-x-1/2 w-7 h-[1.5px] rounded-full"
+                        style={{
+                          background:
+                            'linear-gradient(90deg, transparent 0%, #F5D061 50%, transparent 100%)',
+                        }}
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -1598,29 +1615,24 @@ export default function App() {
                         triggerHaptic('soft');
                         navigateToWindow(win);
                       }}
-                      className="relative z-10 h-11 mx-0.5 flex flex-col items-center justify-center gap-1 rounded-full outline-none focus-visible:ring-1 focus-visible:ring-[#f3d28b]/60 cursor-pointer transition-transform duration-100 active:scale-95"
-                      style={
-                        active
-                          ? {
-                              background:
-                                'linear-gradient(180deg, rgba(243,210,139,0.22), rgba(184,134,45,0.12))',
-                              border: '1px solid rgba(243,210,139,0.45)',
-                              color: '#f3d28b',
-                            }
-                          : {
-                              border: '1px solid transparent',
-                              color: 'rgba(220,215,230,0.55)',
-                            }
-                      }
+                      className="apple-glass-press relative z-10 h-11 mx-0.5 flex flex-col items-center justify-center gap-0.5 rounded-full outline-none focus-visible:ring-1 focus-visible:ring-white/50 cursor-pointer"
+                      style={{
+                        color: active ? '#F5D061' : 'rgba(229, 229, 234, 0.56)',
+                      }}
                     >
-                      <Icon
-                        className="w-[20px] h-[20px]"
-                        style={{ color: active ? '#f3d28b' : 'rgba(220,215,230,0.55)' }}
-                        strokeWidth={active ? 2 : 1.5}
-                      />
                       <span
-                        className="text-[10.5px] font-semibold leading-none"
-                        style={{ color: active ? '#f3d28b' : 'rgba(220,215,230,0.55)' }}
+                        key={active ? `active-icon-${id}` : `idle-icon-${id}`}
+                        className={active ? 'animate-dock-icon-bounce inline-flex' : 'inline-flex'}
+                      >
+                        <Icon
+                          className="w-[19px] h-[19px]"
+                          style={{ color: active ? '#F5D061' : 'rgba(229, 229, 234, 0.56)' }}
+                          strokeWidth={active ? 2.1 : 1.6}
+                        />
+                      </span>
+                      <span
+                        className="text-[10.5px] font-semibold leading-none tracking-[-0.01em]"
+                        style={{ color: active ? '#F5D061' : 'rgba(229, 229, 234, 0.56)' }}
                       >
                         {label}
                       </span>
