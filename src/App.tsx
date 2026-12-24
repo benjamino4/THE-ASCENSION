@@ -223,6 +223,7 @@ export default function App() {
   const [liveFeedItems, setLiveFeedItems] = useState<LiveFeedItem[]>([]);
   const [liveFeedOpen, setLiveFeedOpen] = useState(false);
   const [clashRevealActive, setClashRevealActive] = useState(false);
+  const [profileScrolled, setProfileScrolled] = useState(false);
   const wsStatus = useWsStatus();
 
   const toastTimersRef = useRef<Map<string, number>>(new Map());
@@ -300,6 +301,9 @@ export default function App() {
       const nextType = nextWin?.type ?? 'base';
 
       setSeasonOpen(false);
+      if (nextType !== 'status') {
+        setProfileScrolled(false);
+      }
       if (fallTimerRef.current !== null) {
         window.clearTimeout(fallTimerRef.current);
         fallTimerRef.current = null;
@@ -1456,6 +1460,7 @@ export default function App() {
               onClose={handleCloseWindow}
               onNotice={flashNotice}
               onClashRevealChange={setClashRevealActive}
+              onProfileScrollChange={setProfileScrolled}
             />
           </div>
         )}
@@ -1497,70 +1502,135 @@ export default function App() {
         />
 
         {/* FLOATING LIQUID GLASS 4-TAB CAPSULE: Home | Arena | Store | Profile (zero backdrop-blur) */}
-        {!hideBottomNav && (
-          <div className="shrink-0 relative z-45 px-3 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] bg-transparent">
-            <nav
-              aria-label="Main navigation"
-              className="liquid-glass-pill rounded-[28px] h-[60px] grid grid-cols-4 items-center px-2"
-            >
-              {(
-                [
-                  { id: 'base', label: 'Home', Icon: Home, win: null },
-                  {
-                    id: 'arena',
-                    label: 'Arena',
-                    Icon: Swords,
-                    win: { type: 'arena' } as ActiveWindow,
-                  },
-                  {
-                    id: 'store',
-                    label: 'Store',
-                    Icon: ShoppingBag,
-                    win: { type: 'store' } as ActiveWindow,
-                  },
-                  {
-                    id: 'profile',
-                    label: 'Profile',
-                    Icon: User,
-                    win: { type: 'status' } as ActiveWindow,
-                  },
-                ] as const
-              ).map(({ id, label, Icon, win }) => {
-                const active = activeDock === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    data-testid={`dock-${id}`}
-                    aria-label={label}
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => {
-                      triggerHaptic('soft');
-                      navigateToWindow(win);
+        {!hideBottomNav && (() => {
+          const dockTabs = [
+            { id: 'base', label: 'Home', Icon: Home, win: null },
+            {
+              id: 'arena',
+              label: 'Arena',
+              Icon: Swords,
+              win: { type: 'arena' } as ActiveWindow,
+            },
+            {
+              id: 'store',
+              label: 'Store',
+              Icon: ShoppingBag,
+              win: { type: 'store' } as ActiveWindow,
+            },
+            {
+              id: 'profile',
+              label: 'Profile',
+              Icon: User,
+              win: { type: 'status' } as ActiveWindow,
+            },
+          ] as const;
+          const activeDockIdx = Math.max(
+            0,
+            dockTabs.findIndex((t) => t.id === activeDock),
+          );
+          return (
+            <div className="shrink-0 relative z-45 px-3 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] bg-transparent">
+              <nav
+                aria-label="Main navigation"
+                data-scrolled={profileScrolled ? 'true' : 'false'}
+                className="relative overflow-hidden h-[60px] grid grid-cols-4 items-center px-2"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(16,14,22,0.92), rgba(8,7,12,0.96))',
+                  border: '1px solid rgba(212,164,76,0.22)',
+                  borderRadius: '999px',
+                  boxShadow:
+                    'inset 0 1px 0 rgba(255,235,200,0.22), 0 -4px 12px rgba(0,0,0,0.45)',
+                }}
+              >
+                {/* Scroll-Reactive Rim & Top Highlight Layers (opacity-only 150ms, ZERO blur) */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-[999px] border border-[#d4a44c]"
+                  style={{
+                    opacity: profileScrolled ? 0.35 : 0.22,
+                    transition: 'opacity 150ms ease-out',
+                  }}
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 left-6 right-6 h-[1px]"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, transparent 0%, #ffebc8 50%, transparent 100%)',
+                    opacity: profileScrolled ? 0.38 : 0.22,
+                    transition: 'opacity 150ms ease-out',
+                  }}
+                />
+
+                {/* Single Sliding 1px Liquid Meniscus Line under Active Tab (translateX only) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-[3px] left-2 right-2 flex items-center"
+                >
+                  <div
+                    className="w-1/4 flex justify-center will-change-transform"
+                    style={{
+                      transform: `translateX(${activeDockIdx * 100}%)`,
+                      transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
                     }}
-                    className={`h-11 mx-0.5 flex flex-col items-center justify-center gap-1 rounded-2xl outline-none focus-visible:ring-1 focus-visible:ring-[#f5c451]/60 cursor-pointer transition-transform duration-100 active:scale-95 ${
-                      active
-                        ? 'bg-white/10 border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]'
-                        : 'border border-transparent'
-                    }`}
                   >
-                    <Icon
-                      className={`w-[20px] h-[20px] ${active ? 'text-[#f5c451]' : 'text-[#a1a1aa]'}`}
-                      strokeWidth={active ? 2 : 1.5}
-                    />
                     <span
-                      className={`text-[10.5px] font-semibold leading-none ${
-                        active ? 'text-[#f5c451]' : 'text-[#a1a1aa]'
-                      }`}
+                      className="w-8 h-[1px] rounded-full"
+                      style={{
+                        background:
+                          'linear-gradient(90deg, transparent 0%, #f3d28b 50%, transparent 100%)',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {dockTabs.map(({ id, label, Icon, win }) => {
+                  const active = activeDock === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      data-testid={`dock-${id}`}
+                      aria-label={label}
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => {
+                        triggerHaptic('soft');
+                        navigateToWindow(win);
+                      }}
+                      className="relative z-10 h-11 mx-0.5 flex flex-col items-center justify-center gap-1 rounded-full outline-none focus-visible:ring-1 focus-visible:ring-[#f3d28b]/60 cursor-pointer transition-transform duration-100 active:scale-95"
+                      style={
+                        active
+                          ? {
+                              background:
+                                'linear-gradient(180deg, rgba(243,210,139,0.22), rgba(184,134,45,0.12))',
+                              border: '1px solid rgba(243,210,139,0.45)',
+                              color: '#f3d28b',
+                            }
+                          : {
+                              border: '1px solid transparent',
+                              color: 'rgba(220,215,230,0.55)',
+                            }
+                      }
                     >
-                      {label}
-                    </span>
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-        )}
+                      <Icon
+                        className="w-[20px] h-[20px]"
+                        style={{ color: active ? '#f3d28b' : 'rgba(220,215,230,0.55)' }}
+                        strokeWidth={active ? 2 : 1.5}
+                      />
+                      <span
+                        className="text-[10.5px] font-semibold leading-none"
+                        style={{ color: active ? '#f3d28b' : 'rgba(220,215,230,0.55)' }}
+                      >
+                        {label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

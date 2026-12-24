@@ -464,11 +464,11 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const isCompact = isAnyHand || isProjection || isSlot;
 
   const outerSizeClass = isSlot
-    ? 'w-[78px] h-[102px]'
+    ? 'w-[76px] h-[94px]'
     : isHand6
-      ? 'w-[72px] h-[112px]'
+      ? 'w-[76px] h-[112px]'
       : isHand
-        ? 'w-[106px] h-[146px]'
+        ? 'w-[102px] h-[134px]'
         : isProjection
           ? 'w-[96px] h-[136px]'
           : isClash
@@ -592,7 +592,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const badgeSizeClass = isSlot || isHand6
     ? 'w-[17px] h-[17px]'
     : isHand || isProjection
-      ? 'w-[21px] h-[21px]'
+      ? 'w-[22px] h-[22px]'
       : isClash
         ? 'w-[23px] h-[23px]'
         : isPack
@@ -603,7 +603,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const badgeNumClass = isSlot || isHand6
     ? 'text-[5.8px]'
     : isHand || isProjection
-      ? 'text-[7.2px]'
+      ? 'text-[7.5px]'
       : isClash
         ? 'text-[8px]'
         : isPack
@@ -614,7 +614,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   const badgeLblClass = isSlot || isHand6
     ? 'text-[3.1px]'
     : isHand || isProjection
-      ? 'text-[3.7px]'
+      ? 'text-[4px]'
       : isClash
         ? 'text-[4px]'
         : isPack
@@ -733,7 +733,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
             className={`absolute inset-0 z-[2] flex items-center justify-center overflow-hidden transition-transform duration-200 ${
               isShadow ? 'contrast-125 saturate-110' : ''
             } ${
-              livingState === 'idle'
+              livingState === 'idle' && !animationsPaused && (lcaActive || isLarge || isPack || (isAnyHand && selected))
                 ? 'animate-art-breathe'
                 : livingState === 'attack' || livingState === 'cast'
                   ? 'scale-[1.24] -translate-y-[4px]'
@@ -925,24 +925,26 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                 <div className="flex items-start justify-between gap-1">
                   <div className="min-w-0 flex-1 flex flex-col">
                     <p
-                      className={`font-extrabold tracking-tight text-white leading-[1.06] truncate ${
-                        isSlot
-                          ? 'text-[6.8px]'
+                      className={`font-extrabold tracking-tight text-white leading-[1.08] ${
+                        isHand
+                          ? 'text-[9.5px] line-clamp-2'
                           : isHand6
-                            ? 'text-[6.8px]'
-                            : isHand || isProjection
-                              ? 'text-[8.6px]'
-                              : isClash
-                                ? 'text-[9.8px]'
-                                : isPack
-                                  ? 'text-[11.5px]'
-                                  : isCarousel
-                                    ? 'text-[13px]'
-                                    : 'text-[14.8px]'
+                            ? 'text-[7.5px] line-clamp-2'
+                            : isSlot
+                              ? 'text-[6.8px] truncate'
+                              : isProjection
+                                ? 'text-[8.6px] truncate'
+                                : isClash
+                                  ? 'text-[9.8px] truncate'
+                                  : isPack
+                                    ? 'text-[11.5px] truncate'
+                                    : isCarousel
+                                      ? 'text-[13px] truncate'
+                                      : 'text-[14.8px] truncate'
                       }`}
                       style={{ textShadow: '0 1px 2px rgba(0, 0, 0, 0.92)' }}
                     >
-                      {isLarge || isClash || isPack || isHand ? name : shortName}
+                      {isLarge || isClash || isPack || isHand || isHand6 ? name : shortName}
                     </p>
 
                     {starTier > 0 && (
@@ -1041,24 +1043,26 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   </div>
                 )}
 
-                {/* Floating Type & Rarity Micro-Line */}
+                {/* Floating Type & Keyword Micro-Line (single short keyword line on hand cards) */}
                 <div className="flex items-center justify-between gap-1 leading-none">
                   <span
                     data-testid="card-element-pill"
-                    className={`font-extrabold uppercase tracking-[0.1em] truncate ${
+                    className={`font-extrabold uppercase tracking-[0.08em] truncate ${
                       isSlot
                         ? 'text-[3.7px]'
                         : isHand6
-                          ? 'text-[4px]'
-                          : isHand || isProjection
-                            ? 'text-[4.6px]'
-                            : isClash
-                              ? 'text-[5.2px]'
-                              : isPack
-                                ? 'text-[6px]'
-                                : isCarousel
-                                  ? 'text-[7px]'
-                                  : 'text-[7.6px]'
+                          ? 'text-[5.2px]'
+                          : isHand
+                            ? 'text-[6px]'
+                            : isProjection
+                              ? 'text-[4.8px]'
+                              : isClash
+                                ? 'text-[5.2px]'
+                                : isPack
+                                  ? 'text-[6px]'
+                                  : isCarousel
+                                    ? 'text-[7px]'
+                                    : 'text-[7.6px]'
                     }`}
                     style={{
                       color: typeAccentColor,
@@ -1068,10 +1072,10 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                     {cardTypeLine}
                   </span>
 
-                  {!isSlot && !isHand6 && (
+                  {!isSlot && !isAnyHand && (
                     <span
                       className={`font-bold uppercase tracking-[0.08em] text-white/65 shrink-0 ${
-                        isHand || isProjection
+                        isProjection
                           ? 'text-[4.1px]'
                           : isClash
                             ? 'text-[4.8px]'
@@ -1085,14 +1089,13 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   )}
                 </div>
 
-                {/* Floating Ability / Effect Text */}
-                <p
-                  className={`font-semibold text-white/95 ${
-                    isSlot
-                      ? 'text-[4px] leading-[1.06] line-clamp-2'
-                      : isHand6
-                        ? 'text-[4.6px] leading-[1.08] line-clamp-2'
-                        : isHand || isProjection
+                {/* Floating Ability / Effect Text (omitted on hand cards — available via Inspect) */}
+                {!isAnyHand && (
+                  <p
+                    className={`font-semibold text-white/95 ${
+                      isSlot
+                        ? 'text-[4px] leading-[1.06] line-clamp-2'
+                        : isProjection
                           ? 'text-[5.5px] leading-[1.14]'
                           : isClash
                             ? 'text-[6.7px] leading-[1.18]'
@@ -1101,11 +1104,12 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                               : isCarousel
                                 ? 'text-[9.1px] leading-[1.24]'
                                 : 'text-[10.2px] leading-[1.26]'
-                  }`}
-                  style={{ textShadow: '0 1px 2px rgba(0, 0, 0, 0.92)' }}
-                >
-                  {effectText}
-                </p>
+                    }`}
+                    style={{ textShadow: '0 1px 2px rgba(0, 0, 0, 0.92)' }}
+                  >
+                    {effectText}
+                  </p>
+                )}
 
                 {/* Razor-slim live HP depletion hairline */}
                 <div

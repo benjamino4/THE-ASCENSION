@@ -41,24 +41,24 @@ export const SlotSummonRingSvg: React.FC<{
   const primary = isOpp
     ? '#f43f5e'
     : role === 'MAGE'
-      ? '#38bdf8'
+      ? '#a855f7'
       : role === 'SENTINEL'
-        ? '#10b981'
-        : '#f5c451';
+        ? '#3ddc97'
+        : '#f26b7a';
   const secondary = isOpp
     ? '#fda4af'
     : role === 'MAGE'
-      ? '#bae6fd'
+      ? '#d8b4fe'
       : role === 'SENTINEL'
-        ? '#6ee7b7'
-        : '#fef08a';
+        ? '#a7f3d0'
+        : '#fecdd3';
   const coreTint = isOpp
     ? '#be123c'
     : role === 'MAGE'
-      ? '#0284c7'
+      ? '#6b21a8'
       : role === 'SENTINEL'
         ? '#059669'
-        : '#b45309';
+        : '#9f1239';
 
   return (
     <div
@@ -102,11 +102,8 @@ export const SlotSummonRingSvg: React.FC<{
           strokeLinecap="round"
         />
 
-        {/* Outer rotating segmented projector bezel (CW) */}
-        <g
-          className={active ? 'animate-radar-cw' : ''}
-          style={{ transformOrigin: '62px 62px' }}
-        >
+        {/* Static segmented projector bezel */}
+        <g style={{ transformOrigin: '62px 62px' }}>
           {/* 4 thick chamfered outer arc brackets */}
           <path
             d="M35 12 A56 56 0 0 1 89 12"
@@ -160,11 +157,8 @@ export const SlotSummonRingSvg: React.FC<{
           />
         </g>
 
-        {/* Inner counter-rotating hexagram & compass star seal (CCW) */}
-        <g
-          className={active ? 'animate-radar-ccw' : ''}
-          style={{ transformOrigin: '62px 62px' }}
-        >
+        {/* Static inner hexagram & compass star seal */}
+        <g style={{ transformOrigin: '62px 62px' }}>
           {/* Overlapping dual equilateral triangles (classic arcane summon seal) */}
           <polygon
             points="62,19 99.2,83.5 24.8,83.5"
@@ -372,52 +366,46 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
           <path
             d="M84 226 C84 294, 146 312, 174 342"
             stroke="url(#ddOppPlasma)"
-            strokeWidth={oppW ? 3.4 : 1.7}
-            strokeOpacity={oppW ? 0.96 : 0.34}
+            strokeWidth={oppW ? 3.2 : 1.6}
+            strokeOpacity={oppW ? 0.88 : 0.28}
             strokeLinecap="round"
-            className={oppW ? 'animate-circuit-pulse' : ''}
           />
           <path
             d="M306 226 C306 294, 244 312, 216 342"
             stroke="url(#ddOppPlasma)"
-            strokeWidth={oppS ? 3.4 : 1.7}
-            strokeOpacity={oppS ? 0.96 : 0.34}
+            strokeWidth={oppS ? 3.2 : 1.6}
+            strokeOpacity={oppS ? 0.88 : 0.28}
             strokeLinecap="round"
-            className={oppS ? 'animate-circuit-pulse' : ''}
           />
           <path
             d="M195 204 V316"
             stroke="url(#ddOppPlasma)"
-            strokeWidth={oppM ? 3.4 : 1.8}
-            strokeOpacity={oppM ? 0.96 : 0.36}
+            strokeWidth={oppM ? 3.2 : 1.6}
+            strokeOpacity={oppM ? 0.88 : 0.28}
             strokeLinecap="round"
-            className={oppM ? 'animate-circuit-pulse' : ''}
           />
 
-          {/* Player Left / Right / Center curved emerald-gold plasma feeds into Reactor */}
+          {/* Player Left / Right / Center curved coral/emerald/arcane plasma feeds into Reactor */}
           <path
             d="M84 484 C84 424, 146 406, 174 374"
-            stroke="url(#ddGoldBevel)"
-            strokeWidth={plW ? 3.6 : 1.8}
-            strokeOpacity={plW ? 0.96 : 0.36}
+            stroke="#f26b7a"
+            strokeWidth={plW ? 3.2 : 1.6}
+            strokeOpacity={plW ? 0.88 : 0.3}
             strokeLinecap="round"
-            className={plW ? 'animate-circuit-pulse' : ''}
           />
           <path
             d="M306 484 C306 424, 244 406, 216 374"
-            stroke="url(#ddPlPlasma)"
-            strokeWidth={plS ? 3.6 : 1.8}
-            strokeOpacity={plS ? 0.96 : 0.36}
+            stroke="#3ddc97"
+            strokeWidth={plS ? 3.2 : 1.6}
+            strokeOpacity={plS ? 0.88 : 0.3}
             strokeLinecap="round"
-            className={plS ? 'animate-circuit-pulse' : ''}
           />
           <path
             d="M195 526 V400"
-            stroke={plM ? '#38bdf8' : '#10b981'}
-            strokeWidth={plM ? 3.4 : 1.8}
-            strokeOpacity={plM ? 0.96 : 0.36}
+            stroke={plM ? '#c084fc' : '#a855f7'}
+            strokeWidth={plM ? 3.2 : 1.6}
+            strokeOpacity={plM ? 0.88 : 0.3}
             strokeLinecap="round"
-            className={plM ? 'animate-circuit-pulse' : ''}
           />
 
           {/* Outer swept energy tether arcs cradling the Reactor */}
@@ -503,106 +491,43 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
           <path
             d="M52 222 Q122 188 195 184 Q268 188 338 222"
             stroke="url(#ddOppPlasma)"
-            strokeWidth={anyOppActive ? 3.6 : 2.1}
-            strokeOpacity={anyOppActive ? 0.96 : 0.46}
+            strokeWidth={anyOppActive ? 3.2 : 1.9}
+            strokeOpacity={anyOppActive ? 0.85 : 0.42}
             strokeDasharray="16 5 10 5"
-            className={anyOppActive ? 'animate-circuit-pulse' : ''}
           />
 
           {/* Recessed shark-fin crimson & amber vents (Left & Right wings) */}
           <g strokeWidth="2.1" strokeLinecap="round">
-            <line x1="48" y1="168" x2="66" y2="152" stroke="#f43f5e" strokeOpacity={oppW ? 0.96 : 0.48} />
-            <line x1="58" y1="176" x2="78" y2="158" stroke="#f97316" strokeOpacity={oppW ? 0.96 : 0.48} />
-            <line x1="69" y1="184" x2="90" y2="165" stroke="#f43f5e" strokeOpacity={oppW ? 0.96 : 0.48} />
-            <line x1="342" y1="168" x2="324" y2="152" stroke="#f97316" strokeOpacity={oppS ? 0.96 : 0.48} />
-            <line x1="332" y1="176" x2="312" y2="158" stroke="#f43f5e" strokeOpacity={oppS ? 0.96 : 0.48} />
-            <line x1="321" y1="184" x2="300" y2="165" stroke="#f97316" strokeOpacity={oppS ? 0.96 : 0.48} />
+            <line x1="48" y1="168" x2="66" y2="152" stroke="#f43f5e" strokeOpacity={oppW ? 0.92 : 0.42} />
+            <line x1="58" y1="176" x2="78" y2="158" stroke="#f97316" strokeOpacity={oppW ? 0.92 : 0.42} />
+            <line x1="69" y1="184" x2="90" y2="165" stroke="#f43f5e" strokeOpacity={oppW ? 0.92 : 0.42} />
+            <line x1="342" y1="168" x2="324" y2="152" stroke="#f97316" strokeOpacity={oppS ? 0.92 : 0.42} />
+            <line x1="332" y1="176" x2="312" y2="158" stroke="#f43f5e" strokeOpacity={oppS ? 0.92 : 0.42} />
+            <line x1="321" y1="184" x2="300" y2="165" stroke="#f97316" strokeOpacity={oppS ? 0.92 : 0.42} />
           </g>
 
-          {/* Mechanical Pivot Joints flanking Opp Mage housing */}
+          {/* Center Opp core vent diamond */}
           <g>
-            <circle cx="136" cy="148" r="10.5" fill="#0e0b12" stroke="#f43f5e" strokeOpacity="0.72" strokeWidth="1.4" />
-            <circle cx="136" cy="148" r="4.5" fill="#3a1622" stroke="#fdba74" strokeWidth="1.1" />
-            <circle cx="254" cy="148" r="10.5" fill="#0e0b12" stroke="#f97316" strokeOpacity="0.72" strokeWidth="1.4" />
-            <circle cx="254" cy="148" r="4.5" fill="#3a1622" stroke="#fda4af" strokeWidth="1.1" />
-            {/* Center Opp core vent diamond */}
             <polygon points="195,186 203,195 195,204 187,195" fill="#1a0d14" stroke="url(#ddCrimsonBevel)" strokeWidth="1.4" />
-            <polygon points="195,190 199,195 195,200 191,195" fill={oppM ? '#fed7aa' : '#f43f5e'} fillOpacity={oppM ? 0.98 : 0.58} />
+            <polygon points="195,190 199,195 195,200 191,195" fill={oppM ? '#fed7aa' : '#f43f5e'} fillOpacity={oppM ? 0.95 : 0.55} />
           </g>
         </g>
 
         {/* ================================================================= */}
-        {/* 3. CENTRAL MECHANICAL DUEL REACTOR CORE (Deep Layered Turbines)   */}
+        {/* 3. CENTRAL MECHANICAL DUEL REACTOR CORE (Clean, Zero Distracting Bubbles) */}
         {/* ================================================================= */}
         <g id="central-duel-reactor">
           {/* Ambient radial reactor backlight halo (static gradient, zero blur) */}
-          <circle cx="195" cy="358" r="98" fill={prioritySide === 'OPPONENT' ? '#f43f5e' : '#10b981'} fillOpacity="0.09" />
+          <circle cx="195" cy="358" r="94" fill={prioritySide === 'OPPONENT' ? '#f43f5e' : '#10b981'} fillOpacity="0.08" />
 
           {/* Horizontal Energy Horizon Line */}
-          <line x1="10" y1="358" x2="380" y2="358" stroke="url(#ddHorizonGrad)" strokeWidth="1.6" />
-          <polygon points="14,358 26,352 32,358 26,364" fill="#f97316" fillOpacity="0.82" />
-          <polygon points="376,358 364,352 358,358 364,364" fill="#10b981" fillOpacity="0.82" />
+          <line x1="16" y1="358" x2="374" y2="358" stroke="url(#ddHorizonGrad)" strokeWidth="1.4" strokeOpacity="0.72" />
 
-          {/* Top & Bottom Wing-Lock Clamps joining both Duel Disks */}
-          <path d="M172 282 L178 262 H212 L218 282 L206 298 H184 Z" fill="url(#ddOppArmorSide)" stroke="#f43f5e" strokeOpacity="0.72" strokeWidth="1.3" />
-          <path d="M172 434 L178 454 H212 L218 434 L206 418 H184 Z" fill="url(#ddPlArmorSide)" stroke="#10b981" strokeOpacity="0.72" strokeWidth="1.3" />
-
-          {/* Multi-layered chamfered metallic housing rings */}
-          <circle cx="195" cy="358" r="91" stroke="#f5c451" strokeOpacity="0.22" strokeWidth="1.1" strokeDasharray="8 6" />
-          <circle cx="195" cy="358" r="80" fill="#090a0e" fillOpacity="0.82" stroke="#2d303e" strokeWidth="5" />
-          <circle cx="195" cy="358" r="76" stroke="url(#ddGoldBevel)" strokeOpacity="0.62" strokeWidth="1.5" />
-          <circle cx="195" cy="358" r="69" stroke="#10b981" strokeOpacity="0.22" strokeWidth="1" />
-
-          {/* Layered Mechanical Turbine Rotor Blades (8 precision vanes, GPU CW rotation) */}
-          <g className="animate-radar-cw" style={{ transformOrigin: '195px 358px' }}>
-            {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
-              <path
-                key={deg}
-                d="M195 358 L185 291 L207 294 L203 358 Z"
-                fill="url(#ddTurbineBlade)"
-                stroke="#f5c451"
-                strokeOpacity="0.34"
-                strokeWidth="1"
-                transform={`rotate(${deg} 195 358)`}
-              />
-            ))}
-          </g>
-
-          {/* Counter-Rotating Opposing Emerald/Gold & Crimson/Amber Energy Arcs (CCW) */}
-          <g className="animate-radar-ccw" style={{ transformOrigin: '195px 358px' }}>
-            <path
-              d="M195 290 A68 68 0 0 1 260 338"
-              stroke="#f43f5e"
-              strokeWidth="3.2"
-              strokeOpacity={prioritySide === 'OPPONENT' || prioritySide === 'CLASH' ? 0.96 : 0.62}
-              strokeLinecap="round"
-            />
-            <path
-              d="M195 426 A68 68 0 0 1 130 378"
-              stroke="#10b981"
-              strokeWidth="3.2"
-              strokeOpacity={prioritySide === 'PLAYER' || prioritySide === 'CLASH' ? 0.96 : 0.62}
-              strokeLinecap="round"
-            />
-            <path
-              d="M256 388 A68 68 0 0 1 214 424"
-              stroke="#f5c451"
-              strokeWidth="2.8"
-              strokeOpacity="0.9"
-              strokeLinecap="round"
-            />
-            <path
-              d="M134 328 A68 68 0 0 1 176 292"
-              stroke="#f97316"
-              strokeWidth="2.6"
-              strokeOpacity="0.72"
-              strokeLinecap="round"
-            />
-          </g>
-
-          {/* Inner machined metallic stator ring */}
-          <circle cx="195" cy="358" r="54" stroke="#ffffff" strokeOpacity="0.16" strokeWidth="1.2" />
-          <circle cx="195" cy="358" r="46" stroke="url(#ddGoldBevel)" strokeOpacity="0.28" strokeWidth="1" strokeDasharray="3 5" />
+          {/* Multi-layered chamfered metallic housing rings (static, calm backdrop behind medallion) */}
+          <circle cx="195" cy="358" r="84" stroke="#f5c451" strokeOpacity="0.18" strokeWidth="1" strokeDasharray="8 6" />
+          <circle cx="195" cy="358" r="74" fill="#090a0e" fillOpacity="0.72" stroke="#2d303e" strokeWidth="4" />
+          <circle cx="195" cy="358" r="70" stroke="url(#ddGoldBevel)" strokeOpacity="0.45" strokeWidth="1.2" />
+          <circle cx="195" cy="358" r="56" stroke="#ffffff" strokeOpacity="0.12" strokeWidth="1" />
         </g>
 
         {/* ================================================================= */}
@@ -660,53 +585,41 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
           <path
             d="M46 490 Q122 522 195 526 Q268 522 344 490"
             stroke="url(#ddPlPlasma)"
-            strokeWidth={anyPlActive ? 3.8 : 2.2}
-            strokeOpacity={anyPlActive ? 0.98 : 0.5}
+            strokeWidth={anyPlActive ? 3.4 : 2}
+            strokeOpacity={anyPlActive ? 0.9 : 0.44}
             strokeDasharray="18 5 10 5"
-            className={anyPlActive ? 'animate-circuit-pulse' : ''}
           />
 
           {/* Ignited plasma side blade edges beneath Left Warrior & Right Sentinel slots */}
           <path
             d="M36 568 L118 598"
-            stroke="#f5c451"
-            strokeWidth={plW ? 3.4 : 1.7}
-            strokeOpacity={plW ? 0.96 : 0.4}
+            stroke="#f26b7a"
+            strokeWidth={plW ? 3.2 : 1.6}
+            strokeOpacity={plW ? 0.9 : 0.36}
             strokeLinecap="round"
-            className={plW ? 'animate-circuit-pulse' : ''}
           />
           <path
             d="M354 568 L272 598"
-            stroke="#10b981"
-            strokeWidth={plS ? 3.4 : 1.7}
-            strokeOpacity={plS ? 0.96 : 0.4}
+            stroke="#3ddc97"
+            strokeWidth={plS ? 3.2 : 1.6}
+            strokeOpacity={plS ? 0.9 : 0.36}
             strokeLinecap="round"
-            className={plS ? 'animate-circuit-pulse' : ''}
           />
 
-          {/* Swept-back mechanical cooling louvres / emerald & gold plasma vents */}
+          {/* Swept-back mechanical cooling louvres / coral & emerald plasma vents */}
           <g strokeWidth="2.2" strokeLinecap="round">
-            <line x1="42" y1="538" x2="64" y2="554" stroke="#f5c451" strokeOpacity={plW ? 0.98 : 0.5} />
-            <line x1="54" y1="530" x2="78" y2="548" stroke="#10b981" strokeOpacity={plW ? 0.98 : 0.5} />
-            <line x1="68" y1="524" x2="92" y2="542" stroke="#f5c451" strokeOpacity={plW ? 0.98 : 0.5} />
-            <line x1="348" y1="538" x2="326" y2="554" stroke="#10b981" strokeOpacity={plS ? 0.98 : 0.5} />
-            <line x1="336" y1="530" x2="312" y2="548" stroke="#f5c451" strokeOpacity={plS ? 0.98 : 0.5} />
-            <line x1="322" y1="524" x2="298" y2="542" stroke="#10b981" strokeOpacity={plS ? 0.98 : 0.5} />
+            <line x1="42" y1="538" x2="64" y2="554" stroke="#f26b7a" strokeOpacity={plW ? 0.92 : 0.44} />
+            <line x1="54" y1="530" x2="78" y2="548" stroke="#f5c451" strokeOpacity={plW ? 0.92 : 0.44} />
+            <line x1="68" y1="524" x2="92" y2="542" stroke="#f26b7a" strokeOpacity={plW ? 0.92 : 0.44} />
+            <line x1="348" y1="538" x2="326" y2="554" stroke="#3ddc97" strokeOpacity={plS ? 0.92 : 0.44} />
+            <line x1="336" y1="530" x2="312" y2="548" stroke="#f5c451" strokeOpacity={plS ? 0.92 : 0.44} />
+            <line x1="322" y1="524" x2="298" y2="542" stroke="#3ddc97" strokeOpacity={plS ? 0.92 : 0.44} />
           </g>
 
-          {/* Mechanical Pivot Joints flanking Mage Sanctuary */}
+          {/* Lower chassis lock emblem diamond */}
           <g>
-            <circle cx="136" cy="566" r="11" fill="#0d0e13" stroke="#f5c451" strokeOpacity="0.82" strokeWidth="1.5" />
-            <circle cx="136" cy="566" r="4.8" fill="#1c2229" stroke="#10b981" strokeWidth="1.2" />
-            <circle cx="136" cy="566" r="1.6" fill="#fef08a" />
-
-            <circle cx="254" cy="566" r="11" fill="#0d0e13" stroke="#f5c451" strokeOpacity="0.82" strokeWidth="1.5" />
-            <circle cx="254" cy="566" r="4.8" fill="#1c2229" stroke="#10b981" strokeWidth="1.2" />
-            <circle cx="254" cy="566" r="1.6" fill="#6ee7b7" />
-
-            {/* Lower chassis lock emblem diamond */}
             <polygon points="195,504 204,513 195,522 186,513" fill="#0f1116" stroke="url(#ddGoldBevel)" strokeWidth="1.5" />
-            <polygon points="195,508.5 199.5,513 195,517.5 190.5,513" fill={plM ? '#38bdf8' : '#10b981'} />
+            <polygon points="195,508.5 199.5,513 195,517.5 190.5,513" fill={plM ? '#c084fc' : '#a855f7'} />
           </g>
         </g>
 
@@ -741,9 +654,10 @@ export interface CenterClashMedallionProps {
   phasePillText: string;
   phasePillTone?: 'emerald' | 'amber' | 'cyan' | 'gold' | 'crimson';
   secondaryPillText?: string | null;
+  isLiteFx?: boolean;
 }
 
-const MEDALLION_RADIUS = 29;
+const MEDALLION_RADIUS = 26;
 const MEDALLION_CIRC = 2 * Math.PI * MEDALLION_RADIUS;
 
 export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.memo(({
@@ -757,6 +671,7 @@ export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.m
   phasePillText,
   phasePillTone = 'gold',
   secondaryPillText,
+  isLiteFx = false,
 }) => {
   const safeMax = Math.max(1, maxSeconds);
   const ratio = countdownActive ? Math.max(0, Math.min(1, secondsLeft / safeMax)) : 1;
@@ -764,7 +679,7 @@ export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.m
 
   const ringStroke =
     !countdownActive
-      ? 'rgba(245, 196, 81, 0.4)'
+      ? 'rgba(245, 196, 81, 0.45)'
       : secondsLeft <= 7
         ? '#fb7185'
         : secondsLeft <= 15
@@ -772,11 +687,11 @@ export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.m
           : '#f5c451';
 
   const pillColors: Record<NonNullable<CenterClashMedallionProps['phasePillTone']>, string> = {
-    emerald: 'border-emerald-400/45 text-[#d1fae5] bg-[#141416]/95',
-    amber: 'border-[#f5c451]/45 text-[#fef3c7] bg-[#141416]/95',
-    cyan: 'border-sky-400/45 text-[#e0f2fe] bg-[#141416]/95',
-    gold: 'border-[#f5c451]/45 text-white bg-[#141416]/95',
-    crimson: 'border-rose-500/50 text-[#ffe4e6] bg-[#141416]/95',
+    emerald: 'border-emerald-400/55 text-[#d1fae5] bg-[#141416]/95',
+    amber: 'border-[#f5c451]/55 text-[#fef3c7] bg-[#141416]/95',
+    cyan: 'border-sky-400/55 text-[#e0f2fe] bg-[#141416]/95',
+    gold: 'border-[#f5c451]/55 text-white bg-[#141416]/95',
+    crimson: 'border-rose-500/60 text-[#ffe4e6] bg-[#141416]/95',
   };
 
   const dotColor =
@@ -789,41 +704,34 @@ export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.m
           : '#f5c451';
 
   return (
-    <div className="relative flex flex-col items-center justify-center w-full select-none">
-      {/* Directional Priority Energy Pulse Arc toward active half */}
-      {turnDirection === 'OPPONENT' && (
-        <div
+    <div className="relative flex flex-col items-center justify-center w-full gap-1.5 select-none">
+      {/* Stage & Round Label Pill Positioned Cleanly ABOVE the Medallion */}
+      <div
+        className={`relative z-20 rounded-full px-3 py-1 border border-t-white/25 text-[10px] font-extrabold tracking-[0.02em] leading-none max-w-[340px] flex items-center justify-center gap-1.5 ${pillColors[phasePillTone]}`}
+        style={{ boxShadow: '0 2px 0 rgba(10, 6, 14, 0.8)' }}
+      >
+        <span
           aria-hidden="true"
-          className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 w-28 h-8 animate-circuit-pulse"
-          style={{
-            background: 'radial-gradient(ellipse 65% 82% at 50% 96%, rgba(244, 63, 94, 0.42), transparent 72%)',
-          }}
+          className="w-1.5 h-1.5 rounded-full shrink-0"
+          style={{ backgroundColor: dotColor }}
         />
-      )}
-      {turnDirection === 'PLAYER' && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-5 left-1/2 -translate-x-1/2 w-28 h-8 animate-circuit-pulse"
-          style={{
-            background: 'radial-gradient(ellipse 65% 82% at 50% 4%, rgba(16, 185, 129, 0.38), rgba(245, 196, 81, 0.14) 55%, transparent 74%)',
-          }}
-        />
-      )}
+        <span className="truncate">{phasePillText}</span>
+      </div>
 
-      {/* Center Row: Rotating Dual-Arc Holographic Phase Core + Liquid Glass Phase Pill */}
-      <div className="relative z-10 flex items-center justify-center gap-2.5">
+      {/* Clean Center Medallion: Countdown Ring + Crossed Swords Emblem (No Stray Bubbles) */}
+      <div className="relative z-10 flex items-center justify-center">
         <div
           data-testid="clash-center-emblem"
-          className={`liquid-glass relative w-[70px] h-[70px] rounded-full flex items-center justify-center shrink-0 transition-transform duration-150 ${
+          className={`liquid-glass relative w-[58px] h-[58px] rounded-full flex items-center justify-center shrink-0 transition-transform duration-150 ${
             impactNow ? 'scale-[1.1]' : revealing || resolving ? 'scale-[1.04]' : 'scale-100'
           }`}
           style={{
             borderColor:
               turnDirection === 'OPPONENT'
-                ? 'rgba(244, 63, 94, 0.48)'
+                ? 'rgba(244, 63, 94, 0.5)'
                 : turnDirection === 'PLAYER'
-                  ? 'rgba(16, 185, 129, 0.48)'
-                  : 'rgba(245, 196, 81, 0.5)',
+                  ? 'rgba(16, 185, 129, 0.5)'
+                  : 'rgba(245, 196, 81, 0.55)',
           }}
         >
           {impactNow && (
@@ -833,8 +741,7 @@ export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.m
             />
           )}
 
-          {/* Dual-Arc Rotating Holographic Phase Core SVG (transform-only rotation) */}
-          <svg viewBox="0 0 76 76" fill="none" className="relative z-10 w-full h-full overflow-visible">
+          <svg viewBox="0 0 64 64" fill="none" className="relative z-10 w-full h-full overflow-visible">
             <defs>
               <linearGradient id="pc-arc-em" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stopColor="#a7f3d0" />
@@ -844,51 +751,17 @@ export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.m
                 <stop offset="0%" stopColor="#fff8dc" />
                 <stop offset="100%" stopColor="#f5c451" />
               </linearGradient>
-              <linearGradient id="pc-arc-cr" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#fda4af" />
-                <stop offset="100%" stopColor="#f43f5e" />
-              </linearGradient>
             </defs>
 
-            {/* Outer clockwise rotating energy arcs */}
-            <g className="animate-radar-cw" style={{ transformOrigin: '38px 38px' }}>
-              <path
-                d="M38 3 A35 35 0 0 1 68.3 20.5"
-                stroke={turnDirection === 'OPPONENT' ? 'url(#pc-arc-cr)' : 'url(#pc-arc-gold)'}
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-              <path
-                d="M38 73 A35 35 0 0 1 7.7 55.5"
-                stroke={turnDirection === 'PLAYER' ? 'url(#pc-arc-em)' : 'url(#pc-arc-cr)'}
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-              <circle cx="68.3" cy="20.5" r="2" fill="#fef3c7" />
-              <circle cx="7.7" cy="55.5" r="2" fill="#6ee7b7" />
-            </g>
-
-            {/* Inner counter-rotating hairline rune ring */}
-            <g className="animate-radar-ccw" style={{ transformOrigin: '38px 38px' }}>
+            {/* Countdown ring track + server-deadline gauge */}
+            <circle cx="32" cy="32" r={MEDALLION_RADIUS} stroke="rgba(255,255,255,0.10)" strokeWidth="3.4" />
+            <g transform="rotate(-90 32 32)">
               <circle
-                cx="38"
-                cy="38"
-                r="24"
-                stroke="rgba(255,255,255,0.22)"
-                strokeWidth="1"
-                strokeDasharray="4 6"
-              />
-            </g>
-
-            {/* Countdown ring track + static dash gauge (transform/opacity only) */}
-            <circle cx="38" cy="38" r={MEDALLION_RADIUS} stroke="rgba(255,255,255,0.09)" strokeWidth="3.2" />
-            <g transform="rotate(-90 38 38)">
-              <circle
-                cx="38"
-                cy="38"
+                cx="32"
+                cy="32"
                 r={MEDALLION_RADIUS}
                 stroke={ringStroke}
-                strokeWidth="3.2"
+                strokeWidth="3.4"
                 strokeLinecap="round"
                 strokeDasharray={MEDALLION_CIRC}
                 strokeDashoffset={dashOffset}
@@ -896,68 +769,54 @@ export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.m
               />
             </g>
 
-            {/* Crisp crossed blades center emblem */}
+            {/* Subtle rotating outer sheen ONLY during reveal/clash when not lite */}
+            {(revealing || resolving) && !isLiteFx && (
+              <g className="animate-radar-cw" style={{ transformOrigin: '32px 32px' }}>
+                <path
+                  d="M32 3 A29 29 0 0 1 56 16"
+                  stroke="#f5c451"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
+              </g>
+            )}
+
+            {/* Crisp crossed blades center emblem (unobstructed) */}
             <g
-              style={{ transformOrigin: '38px 38px' }}
+              style={{ transformOrigin: '32px 32px' }}
               className={revealing || resolving ? 'animate-sword-left-clash' : ''}
             >
-              <polygon points="27,48 30,50 49,28 46,26" fill="url(#pc-arc-em)" stroke="#08090c" strokeWidth="1" />
+              <polygon points="22,41 25,43 42,23 39,21" fill="url(#pc-arc-em)" stroke="#08090c" strokeWidth="1" />
             </g>
             <g
-              style={{ transformOrigin: '38px 38px' }}
+              style={{ transformOrigin: '32px 32px' }}
               className={revealing || resolving ? 'animate-sword-right-clash' : ''}
             >
-              <polygon points="49,48 46,50 27,28 30,26" fill="url(#pc-arc-gold)" stroke="#08090c" strokeWidth="1" />
+              <polygon points="42,41 39,43 22,23 25,21" fill="url(#pc-arc-gold)" stroke="#08090c" strokeWidth="1" />
             </g>
 
             {/* Impact glint or crisp diamond core */}
             {impactNow ? (
               <polygon
-                points="38,26 40.8,35.2 50,38 40.8,40.8 38,50 35.2,40.8 26,38 35.2,35.2"
+                points="32,20 34.5,29.5 44,32 34.5,34.5 32,44 29.5,34.5 20,32 29.5,29.5"
                 fill="#fffbeb"
                 stroke="#f5c451"
                 strokeWidth="1"
                 className="animate-clash-glint"
-                style={{ transformOrigin: '38px 38px' }}
+                style={{ transformOrigin: '32px 32px' }}
               />
             ) : (
-              <polygon points="38,34 42,38 38,42 34,38" fill="#f5c451" stroke="#08090c" strokeWidth="0.9" />
+              <polygon points="32,28.5 35.5,32 32,35.5 28.5,32" fill="#f5c451" stroke="#08090c" strokeWidth="0.9" />
             )}
           </svg>
-
-          {/* Compact Liquid Glass Countdown Seconds Chip on Lower Rim */}
-          {countdownActive && (
-            <span
-              className={`pointer-events-none absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full px-1.5 py-[1px] border text-[8.5px] font-bold tabular-nums leading-none ${
-                secondsLeft <= 7
-                  ? 'bg-[#3b0f1b] border-rose-400/70 text-[#ffe4e6]'
-                  : 'bg-[#141416] border-[#f5c451]/60 text-[#fde68a]'
-              }`}
-            >
-              {secondsLeft}s
-            </span>
-          )}
-        </div>
-
-        {/* Crisp Apple Liquid Glass Phase & Priority Pill */}
-        <div className="flex flex-col items-start gap-1 max-w-[238px]">
-          <div
-            className={`rounded-full px-3 py-1 border border-t-white/25 text-[9.5px] font-bold tracking-[0.02em] leading-tight truncate max-w-full flex items-center gap-1.5 ${pillColors[phasePillTone]}`}
-          >
-            <span
-              aria-hidden="true"
-              className="w-1.5 h-1.5 rounded-full shrink-0 animate-dash-dot-pulse"
-              style={{ backgroundColor: dotColor }}
-            />
-            <span className="truncate">{phasePillText}</span>
-          </div>
-          {secondaryPillText && (
-            <span className="rounded-full px-2.5 py-[2px] bg-[#141416]/90 border border-white/[0.12] text-[8px] font-semibold text-[#d4d4d8] truncate max-w-full">
-              {secondaryPillText}
-            </span>
-          )}
         </div>
       </div>
+
+      {secondaryPillText && (
+        <span className="relative z-20 rounded-full px-2.5 py-[2px] bg-[#141416]/95 border border-white/[0.14] text-[8.5px] font-semibold text-[#e4e4e7] truncate max-w-[320px]">
+          {secondaryPillText}
+        </span>
+      )}
     </div>
   );
 });
@@ -1223,21 +1082,21 @@ export const TornEmptySocket: React.FC<{ roleLabel?: string }> = ({ roleLabel })
     roleLabel === 'WARRIOR'
       ? 'linear-gradient(145deg, #FF8FA3 0%, #8C273A 48%, #2D1822 100%)'
       : roleLabel === 'SENTINEL'
-        ? 'linear-gradient(145deg, #6BCBEF 0%, #1D628B 48%, #162230 100%)'
-        : 'linear-gradient(145deg, #C084FC 0%, #5B21B6 48%, #1A1426 100%)';
+        ? 'linear-gradient(145deg, #3DDC97 0%, #168058 48%, #10241D 100%)'
+        : 'linear-gradient(145deg, #C084FC 0%, #7C3AED 48%, #1A1426 100%)';
   const pillStyle =
     roleLabel === 'WARRIOR'
-      ? { background: 'linear-gradient(180deg, #C74456 0%, #6E2233 100%)', color: '#FFF6E9' }
+      ? { background: 'linear-gradient(180deg, #E14B61 0%, #8E2538 100%)', color: '#FFF6E9' }
       : roleLabel === 'SENTINEL'
-        ? { background: 'linear-gradient(180deg, #2C88BA 0%, #1D4D68 100%)', color: '#FFF6E9' }
-        : { background: 'linear-gradient(180deg, #7E3AF2 0%, #4C1D95 100%)', color: '#FFF6E9' };
+        ? { background: 'linear-gradient(180deg, #27B87D 0%, #146B48 100%)', color: '#FFF6E9' }
+        : { background: 'linear-gradient(180deg, #9333EA 0%, #5B21B6 100%)', color: '#FFF6E9' };
   const runeColor =
-    roleLabel === 'WARRIOR' ? '#F26B7A' : roleLabel === 'SENTINEL' ? '#6BCBEF' : '#C084FC';
+    roleLabel === 'WARRIOR' ? '#F26B7A' : roleLabel === 'SENTINEL' ? '#3DDC97' : '#A855F7';
 
   return (
     <div
       data-testid="torn-empty-socket"
-      className="relative w-[76px] h-[96px] rounded-[16px] p-[2.5px] flex flex-col items-center justify-center"
+      className="relative w-[76px] h-[94px] rounded-[16px] p-[2.5px] flex flex-col items-center justify-center"
       style={{
         background: rimGrad,
         boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.28), 0 4px 0 #100C14',
@@ -1246,13 +1105,13 @@ export const TornEmptySocket: React.FC<{ roleLabel?: string }> = ({ roleLabel })
       <div
         className="relative w-full h-full rounded-[13px] flex flex-col items-center justify-between p-1.5 overflow-hidden"
         style={{
-          background: 'linear-gradient(165deg, #231C2A 0%, #1A1420 60%, #141117 100%)',
-          boxShadow: 'inset 0 4px 8px rgba(15,10,18,0.9), inset 0 -1px 0 rgba(255,246,233,0.08)',
+          background: 'linear-gradient(165deg, #16111C 0%, #110D16 60%, #0C0910 100%)',
+          boxShadow: 'inset 0 4px 10px rgba(0,0,0,0.92), inset 0 -1px 0 rgba(255,246,233,0.08)',
         }}
       >
         {/* Torn Paper Silhouette Inside Empty Defeated Well (Zero Cracks/Shards) */}
         <svg viewBox="0 0 60 82" fill="none" className="pointer-events-none absolute inset-0 w-full h-full" aria-hidden="true">
-          <rect x="11" y="12" width="38" height="52" rx="7" fill="#18121E" fillOpacity="0.9" stroke={runeColor} strokeOpacity="0.34" strokeWidth="1.1" />
+          <rect x="11" y="12" width="38" height="52" rx="7" fill="#18121E" fillOpacity="0.9" stroke={runeColor} strokeOpacity="0.4" strokeWidth="1.1" />
           <path
             d="M15 22 L20 26 L17 31 L22 35 L18 41 L23 47"
             stroke="#EAD6B7"
@@ -1271,10 +1130,10 @@ export const TornEmptySocket: React.FC<{ roleLabel?: string }> = ({ roleLabel })
           EMPTY
         </span>
         <span
-          className="relative z-10 rounded-md px-2 py-[2px] text-[6.5px] font-black tracking-[0.08em] uppercase leading-none whitespace-nowrap"
+          className="relative z-10 rounded-md px-2.5 py-[2.5px] text-[8px] font-black tracking-[0.09em] uppercase leading-none whitespace-nowrap"
           style={{
             ...pillStyle,
-            boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.28), 0 1.5px 0 #100C14',
+            boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.32), 0 1.5px 0 #100C14',
           }}
         >
           {displayLabel}
