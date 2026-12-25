@@ -792,10 +792,10 @@ export default function App() {
 
   return (
     <div
-      className="fixed inset-0 h-[100dvh] w-screen flex flex-col overflow-hidden bg-[#000000] text-[#ffffff]"
+      className="fixed inset-0 h-[100dvh] w-screen flex flex-col overflow-hidden bg-[#0A0A0F] text-[#FFFFFF]"
       data-testid="locked-shell"
     >
-      <div className="w-full max-w-[430px] h-full mx-auto flex flex-col overflow-hidden relative bg-[#000000] md:border-x md:border-white/[0.08]">
+      <div className="w-full max-w-[430px] h-full mx-auto flex flex-col overflow-hidden relative bg-[#0A0A0F] md:border-x md:border-white/[0.08]">
         {authBootReady && !isWindowOpen && (
           <div
             aria-hidden="true"
@@ -1530,47 +1530,22 @@ export default function App() {
             dockTabs.findIndex((t) => t.id === activeDock),
           );
           return (
-            <div className="shrink-0 relative z-45 px-3 pt-1 pb-[max(10px,env(safe-area-inset-bottom))] bg-transparent">
+            <div className="shrink-0 relative z-45 px-4 pt-1 pb-[max(12px,env(safe-area-inset-bottom))] bg-transparent">
               <nav
                 aria-label="Main navigation"
                 data-scrolled={profileScrolled ? 'true' : 'false'}
-                className="relative overflow-hidden h-[60px] grid grid-cols-4 items-center px-1.5"
+                className="relative overflow-hidden h-[62px] grid grid-cols-4 items-center px-1.5 rounded-[28px]"
                 style={{
-                  backgroundColor: 'rgba(18, 18, 24, 0.88)',
-                  backgroundImage:
-                    'linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.02) 44%, rgba(0,0,0,0.28) 100%)',
-                  border: '1px solid rgba(255, 255, 255, 0.09)',
-                  borderTopColor: 'rgba(255, 255, 255, 0.24)',
-                  borderLeftColor: 'rgba(255, 255, 255, 0.14)',
-                  borderBottomColor: 'rgba(0, 0, 0, 0.55)',
-                  borderRadius: '999px',
+                  background:
+                    'linear-gradient(135deg, rgba(255,255,255,0.09), rgba(255,255,255,0.03) 45%, rgba(255,255,255,0.06))',
+                  backdropFilter: 'blur(24px) saturate(160%)',
+                  WebkitBackdropFilter: 'blur(24px) saturate(160%)',
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
                   boxShadow:
-                    'inset 0 1px 0 rgba(255,255,255,0.18), 0 10px 24px rgba(0,0,0,0.58)',
+                    'inset 0 1px 0 rgba(255,255,255,0.22), 0 12px 32px rgba(0,0,0,0.45)',
                 }}
               >
-                {/* Scroll-Reactive Optical Border Brightness (opacity-only 150ms, ZERO blur) */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-[999px] border border-white/30"
-                  style={{
-                    opacity: profileScrolled ? 0.52 : 0.14,
-                    transition: 'opacity 150ms ease-out',
-                  }}
-                />
-
-                {/* 1px Prismatic Top Rim (scroll-reactive opacity) */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-0 left-5 right-5 h-[1px]"
-                  style={{
-                    background:
-                      'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.55) 26%, rgba(245,208,97,0.52) 50%, rgba(107,203,239,0.42) 74%, transparent 100%)',
-                    opacity: profileScrolled ? 0.88 : 0.45,
-                    transition: 'opacity 150ms ease-out',
-                  }}
-                />
-
-                {/* Sliding Fluid Liquid-Droplet Meniscus Indicator (translateX only, 320ms spring) */}
+                {/* Sliding Liquid Gold Capsule Indicator */}
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-y-[6px] left-1.5 right-1.5 flex items-center"
@@ -1583,20 +1558,19 @@ export default function App() {
                     }}
                   >
                     <div
-                      className="relative w-full h-full rounded-full overflow-hidden"
+                      className="relative w-full h-full rounded-[22px] overflow-hidden"
                       style={{
                         background:
-                          'radial-gradient(ellipse 85% 70% at 50% 35%, rgba(245,208,97,0.20) 0%, rgba(255,255,255,0.08) 65%, rgba(255,255,255,0.03) 100%)',
-                        border: '1px solid rgba(255,255,255,0.16)',
-                        borderTopColor: 'rgba(255,255,255,0.34)',
-                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.24)',
+                          'linear-gradient(135deg, rgba(242,184,75,0.24) 0%, rgba(242,184,75,0.10) 60%, rgba(255,255,255,0.06) 100%)',
+                        border: '1px solid rgba(242,184,75,0.42)',
+                        boxShadow: 'inset 0 1px 0 rgba(255,244,214,0.34)',
                       }}
                     >
                       <span
-                        className="absolute bottom-[2px] left-1/2 -translate-x-1/2 w-7 h-[1.5px] rounded-full"
+                        className="absolute bottom-[2px] left-1/2 -translate-x-1/2 w-6 h-[1.5px] rounded-full"
                         style={{
                           background:
-                            'linear-gradient(90deg, transparent 0%, #F5D061 50%, transparent 100%)',
+                            'linear-gradient(90deg, transparent 0%, #F2B84B 50%, transparent 100%)',
                         }}
                       />
                     </div>
@@ -1618,7 +1592,7 @@ export default function App() {
                       }}
                       className="apple-glass-press relative z-10 h-11 mx-0.5 flex flex-col items-center justify-center gap-0.5 rounded-full outline-none focus-visible:ring-1 focus-visible:ring-white/50 cursor-pointer"
                       style={{
-                        color: active ? '#F5D061' : 'rgba(229, 229, 234, 0.56)',
+                        color: active ? '#F2B84B' : '#9A9AA8',
                       }}
                     >
                       <span
@@ -1627,13 +1601,13 @@ export default function App() {
                       >
                         <Icon
                           className="w-[19px] h-[19px]"
-                          style={{ color: active ? '#F5D061' : 'rgba(229, 229, 234, 0.56)' }}
-                          strokeWidth={active ? 2.1 : 1.6}
+                          style={{ color: active ? '#F2B84B' : '#9A9AA8' }}
+                          strokeWidth={active ? 2.15 : 1.7}
                         />
                       </span>
                       <span
                         className="text-[10.5px] font-semibold leading-none tracking-[-0.01em]"
-                        style={{ color: active ? '#F5D061' : 'rgba(229, 229, 234, 0.56)' }}
+                        style={{ color: active ? '#F2B84B' : '#9A9AA8' }}
                       >
                         {label}
                       </span>

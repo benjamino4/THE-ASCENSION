@@ -513,38 +513,38 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
           aria-modal="true"
           aria-label={`${previewCard.name} Preview`}
           data-testid="mailbox-card-preview-modal"
-          className="absolute inset-0 z-60 bg-[#141117]/94 flex items-center justify-center p-4 animate-window-enter"
+          className="absolute inset-0 z-60 flex items-center justify-center p-4 animate-window-enter"
+          style={{
+            background: 'rgba(0, 0, 0, 0.55)',
+            backdropFilter: 'blur(20px)',
+            WebkitBackdropFilter: 'blur(20px)',
+          }}
           onClick={(e) => {
             e.stopPropagation();
             setPreviewCard(null);
           }}
         >
           <div
-            className="apple-card relative overflow-hidden rounded-[28px] p-4 flex flex-col items-center gap-3 max-w-[314px] w-full animate-mail-stack-spring"
+            className="asc-liquid-glass relative overflow-hidden rounded-[28px] p-5 flex flex-col items-center gap-4 max-w-[330px] w-full animate-mail-stack-spring"
             onClick={(e) => e.stopPropagation()}
           >
-            <LiquidGlassOverlay tone="gold" roundedClass="rounded-[28px]" />
+            {/* Header: Gold glass pill top-left + single frosted X top-right */}
             <div className="relative z-10 w-full flex items-center justify-between gap-2">
-              <span className="rounded-full px-3 py-0.5 bg-[#F5B94A] text-[10px] font-extrabold text-[#1A1104] uppercase">
-                New Card Release
+              <span className="liquid-glass-pill-gold rounded-full px-3 py-1 text-[10px] font-extrabold tracking-[0.08em] uppercase">
+                NEW CARD RELEASE
               </span>
               <button
                 type="button"
                 aria-label="Close Card Preview"
                 onClick={() => setPreviewCard(null)}
-                className="apple-btn-press df-mini-well w-10 h-10 min-w-[44px] min-h-[44px] -mr-1 rounded-full border border-white/16 flex items-center justify-center cursor-pointer"
+                className="liquid-glass-pill apple-btn-press w-9 h-9 rounded-full flex items-center justify-center text-white/85 hover:text-white cursor-pointer"
               >
-                <CloseRuneIcon className="w-4.5 h-4.5" />
+                <CloseRuneIcon className="w-4 h-4" />
               </button>
             </div>
 
-            <div
-              className="relative z-10 w-full py-2 flex items-center justify-center rounded-2xl"
-              style={{
-                background:
-                  'radial-gradient(circle at 50% 50%, rgba(245,185,74,0.18) 0%, rgba(35,28,42,0.5) 60%, transparent 100%)',
-              }}
-            >
+            {/* Solid Card Art floating cleanly with subtle #F97316 outer glow (no competing grey box) */}
+            <div className="relative z-10 py-1 flex items-center justify-center">
               <RpgCard
                 cardId={previewCard.id}
                 name={previewCard.name}
@@ -561,27 +561,29 @@ export const MailboxOverlay: React.FC<MailboxOverlayProps> = ({
                 existingCount={previewCard.existingCount ?? 0}
                 maxSupply={previewCard.maxSupply}
                 effectSummary={previewCard.effectSummary}
+                outerGlowColor="rgba(249, 115, 22, 0.38)"
                 size="hero"
               />
             </div>
 
-            {previewCard.effectSummary && (
-              <p className="relative z-10 lg-well w-full rounded-xl border border-[#F5B94A]/30 px-3 py-1.5 text-[11px] font-bold text-[#FFD479] text-center">
-                {previewCard.effectSummary}
-              </p>
-            )}
-
-            <p className="relative z-10 text-[12px] font-semibold text-white/70 text-center">
-              {previewCard.rarity} · {previewCard.special} · Card HP {previewCard.hp} · Supply{' '}
-              <span className="text-[#F5B94A] tabular-nums">
-                {previewCard.existingCount ?? 0} / {previewCard.maxSupply ?? '∞'}
+            {/* Clean glass chips below card (no duplicate Card HP text) */}
+            <div className="relative z-10 w-full flex flex-wrap items-center justify-center gap-1.5">
+              <span className="liquid-glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#FFFFFF]">
+                {previewCard.rarity}
               </span>
-            </p>
+              <span className="liquid-glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#F2B84B]">
+                {previewCard.special}
+              </span>
+              <span className="liquid-glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#9A9AA8] tabular-nums">
+                SUPPLY {previewCard.existingCount ?? 0}/{previewCard.maxSupply ?? '∞'}
+              </span>
+            </div>
 
+            {/* Bottom Frosted Glass Capsule CTA */}
             <button
               type="button"
               onClick={() => setPreviewCard(null)}
-              className="relative z-10 apple-btn-press df-mini-well w-full min-h-[44px] h-11 rounded-full border border-white/18 text-[12px] font-extrabold text-[#FFF6E9] cursor-pointer"
+              className="liquid-glass-pill apple-btn-press relative z-10 w-full min-h-[44px] h-11 rounded-full text-[12.5px] font-bold tracking-[0.04em] text-[#FFFFFF] cursor-pointer"
             >
               Close Preview
             </button>

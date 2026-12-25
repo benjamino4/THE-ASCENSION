@@ -19,51 +19,49 @@ export function useConnectionStatusMeta(): StatusCapsuleMeta {
 
   if (pollingFallbackActive && fallbackHealthy) {
     return {
-      dotColor: '#F5B94A',
-      textColor: '#FFE8B6',
-      borderColor: 'rgba(245, 185, 74, 0.35)',
-      bgColor: 'rgba(34, 26, 20, 0.94)',
-      label: 'Fallback',
-      secondary: rttMs !== null ? `${rttMs}ms` : undefined,
+      dotColor: '#F2B84B',
+      textColor: '#FDE68A',
+      borderColor: 'rgba(242, 184, 75, 0.36)',
+      bgColor: 'rgba(255, 255, 255, 0.08)',
+      label: rttMs !== null ? `${rttMs}ms` : 'Fallback',
+      secondary: rttMs !== null ? 'Fallback' : undefined,
     };
   }
 
   if (status === 'connected') {
     if (rttMs !== null && rttMs >= 150) {
       return {
-        dotColor: '#F5B94A',
-        textColor: '#FFE8B6',
-        borderColor: 'rgba(245, 185, 74, 0.35)',
-        bgColor: 'rgba(34, 26, 20, 0.94)',
-        label: 'Live',
-        secondary: `${rttMs}ms`,
+        dotColor: '#F2B84B',
+        textColor: '#FDE68A',
+        borderColor: 'rgba(242, 184, 75, 0.34)',
+        bgColor: 'rgba(255, 255, 255, 0.08)',
+        label: `${rttMs}ms`,
       };
     }
     return {
-      dotColor: '#2BD37F',
-      textColor: '#CEFBE3',
-      borderColor: 'rgba(43, 211, 127, 0.34)',
-      bgColor: 'rgba(18, 32, 26, 0.94)',
-      label: 'Live',
-      secondary: rttMs !== null ? `${rttMs}ms` : undefined,
+      dotColor: '#3FB950',
+      textColor: '#D1FAE5',
+      borderColor: 'rgba(63, 185, 80, 0.34)',
+      bgColor: 'rgba(255, 255, 255, 0.08)',
+      label: rttMs !== null ? `${rttMs}ms` : 'Live',
     };
   }
 
   if (status === 'reconnecting' || status === 'connecting' || status === 'high_latency') {
     return {
-      dotColor: '#F5B94A',
-      textColor: '#FFE8B6',
-      borderColor: 'rgba(245, 185, 74, 0.34)',
-      bgColor: 'rgba(36, 27, 20, 0.94)',
-      label: 'Reconnecting…',
+      dotColor: '#F2B84B',
+      textColor: '#FDE68A',
+      borderColor: 'rgba(242, 184, 75, 0.34)',
+      bgColor: 'rgba(255, 255, 255, 0.08)',
+      label: 'Syncing…',
     };
   }
 
   return {
-    dotColor: '#F26B7A',
-    textColor: '#FFD5DC',
-    borderColor: 'rgba(242, 107, 122, 0.35)',
-    bgColor: 'rgba(38, 20, 26, 0.94)',
+    dotColor: '#F85149',
+    textColor: '#FECACA',
+    borderColor: 'rgba(248, 81, 73, 0.35)',
+    bgColor: 'rgba(248, 81, 73, 0.14)',
     label: status === 'idle' ? 'Connecting…' : 'Offline',
   };
 }
@@ -73,8 +71,7 @@ interface LatencyPillProps {
 }
 
 /**
- * Pure 2D single compact status capsule (zero blur, zero backdrop-filter, zero animation loops).
- * Used on secondary screens where LiveFeedPanel is not mounted.
+ * Compact Apple Liquid Glass ping capsule (● 243ms).
  */
 export const LatencyPill: React.FC<LatencyPillProps> = ({ className = '' }) => {
   const { status, pollingFallbackActive, fallbackHealthy } = useWsStatus();
@@ -89,12 +86,15 @@ export const LatencyPill: React.FC<LatencyPillProps> = ({ className = '' }) => {
       data-polling-fallback={pollingFallbackActive && fallbackHealthy ? 'true' : 'false'}
       role="status"
       aria-live="polite"
-      className={`inline-flex items-center gap-1.5 min-h-[28px] rounded-full px-3 text-[11px] font-bold tracking-tight leading-none whitespace-nowrap shrink-0 border ${className}`}
+      className={`inline-flex items-center gap-1.5 h-[30px] rounded-full px-3 text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap shrink-0 tabular-nums ${className}`}
       style={{
-        backgroundColor: meta.bgColor,
-        borderColor: meta.borderColor,
+        background:
+          'linear-gradient(135deg, rgba(255,255,255,0.11), rgba(255,255,255,0.04) 50%, rgba(255,255,255,0.07))',
+        backdropFilter: 'blur(20px) saturate(160%)',
+        WebkitBackdropFilter: 'blur(20px) saturate(160%)',
+        border: `1px solid ${meta.borderColor}`,
         color: meta.textColor,
-        boxShadow: 'inset 0 1px 0 rgba(255,246,233,0.12), 0 2px 0 #100C14',
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 16px rgba(0,0,0,0.38)',
       }}
     >
       <span
@@ -103,11 +103,6 @@ export const LatencyPill: React.FC<LatencyPillProps> = ({ className = '' }) => {
         style={{ backgroundColor: meta.dotColor }}
       />
       <span>{meta.label}</span>
-      {meta.secondary && (
-        <span className="tabular-nums opacity-75 text-[10px] font-semibold">
-          {meta.secondary}
-        </span>
-      )}
     </div>
   );
 };

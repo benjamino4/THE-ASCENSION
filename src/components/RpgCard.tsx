@@ -29,30 +29,39 @@ const DieStampedBadge: React.FC<{
 }> = ({ label, value, tone, sizeClass, numClass, lblClass }) => {
   const rimGradient =
     tone === 'atk'
-      ? 'linear-gradient(145deg, #fecaca 0%, #ef4444 45%, #7f1d1d 100%)'
+      ? 'linear-gradient(145deg, #FCA5A5 0%, #E05252 48%, #7F1D1D 100%)'
       : tone === 'def'
-        ? 'linear-gradient(145deg, #e0f2fe 0%, #38bdf8 45%, #1e3a8a 100%)'
+        ? 'linear-gradient(145deg, #93C5FD 0%, #3B82F6 48%, #1E3A8A 100%)'
         : tone === 'hp-low'
-          ? 'linear-gradient(145deg, #fee2e2 0%, #dc2626 48%, #450a0a 100%)'
-          : 'linear-gradient(145deg, #d1fae5 0%, #10b981 48%, #064e3b 100%)';
+          ? 'linear-gradient(145deg, #FCA5A5 0%, #F85149 48%, #7F1D1D 100%)'
+          : 'linear-gradient(145deg, #86EFAC 0%, #22C55E 48%, #14532D 100%)';
 
   const coreBg =
     tone === 'atk'
-      ? 'linear-gradient(180deg, rgba(42, 14, 18, 0.94) 0%, rgba(18, 7, 10, 0.96) 100%)'
+      ? 'radial-gradient(circle at 32% 28%, #3A1216 0%, #1C080B 68%, #100406 100%)'
       : tone === 'def'
-        ? 'linear-gradient(180deg, rgba(14, 28, 52, 0.94) 0%, rgba(8, 14, 28, 0.96) 100%)'
+        ? 'radial-gradient(circle at 32% 28%, #132544 0%, #0B1529 68%, #070D1A 100%)'
         : tone === 'hp-low'
-          ? 'linear-gradient(180deg, rgba(64, 14, 18, 0.96) 0%, rgba(28, 6, 8, 0.98) 100%)'
-          : 'linear-gradient(180deg, rgba(12, 34, 28, 0.94) 0%, rgba(6, 16, 14, 0.96) 100%)';
+          ? 'radial-gradient(circle at 32% 28%, #3B1014 0%, #1F070A 68%, #120406 100%)'
+          : 'radial-gradient(circle at 32% 28%, #0F2E1E 0%, #091B12 68%, #05100B 100%)';
 
   const numColor =
     tone === 'atk'
-      ? '#fecaca'
+      ? '#FFFFFF'
       : tone === 'def'
-        ? '#bae6fd'
+        ? '#FFFFFF'
         : tone === 'hp-low'
-          ? '#fca5a5'
-          : '#a7f3d0';
+          ? '#FECACA'
+          : '#FFFFFF';
+
+  const lblColor =
+    tone === 'atk'
+      ? '#FCA5A5'
+      : tone === 'def'
+        ? '#93C5FD'
+        : tone === 'hp-low'
+          ? '#FCA5A5'
+          : '#86EFAC';
 
   return (
     <div
@@ -73,7 +82,8 @@ const DieStampedBadge: React.FC<{
           {value}
         </span>
         <span
-          className={`font-bold uppercase tracking-[0.06em] leading-none text-white/75 mt-[0.5px] ${lblClass}`}
+          className={`font-bold uppercase tracking-[0.06em] leading-none mt-[0.5px] ${lblClass}`}
+          style={{ color: lblColor }}
         >
           {label}
         </span>
@@ -111,6 +121,7 @@ export interface RpgCardProps {
   maxSupply?: number | null;
   effectSummary?: string;
   compact?: boolean;
+  outerGlowColor?: string;
   className?: string;
 }
 
@@ -361,6 +372,7 @@ export const RpgCard: React.FC<RpgCardProps> = ({
   maxSupply,
   effectSummary,
   compact = false,
+  outerGlowColor,
   className = '',
 }) => {
   const isCommon = rarity === 'COMMON';
@@ -687,9 +699,11 @@ export const RpgCard: React.FC<RpgCardProps> = ({
         style={{
           ...(lcaActive && !isCompact ? { animationDelay: `${staggerDelaySec}s` } : {}),
           background: chromeRimBg,
-          boxShadow: selected
-            ? '0 2px 0 rgba(226, 232, 240, 0.78), 0 14px 28px rgba(0, 0, 0, 0.78)'
-            : '0 1.5px 0 rgba(148, 163, 184, 0.52), 0 12px 24px rgba(0, 0, 0, 0.65)',
+          boxShadow: outerGlowColor
+            ? `0 0 28px ${outerGlowColor}, 0 14px 32px rgba(0, 0, 0, 0.78)`
+            : selected
+              ? '0 2px 0 rgba(226, 232, 240, 0.78), 0 14px 28px rgba(0, 0, 0, 0.78)'
+              : '0 1.5px 0 rgba(148, 163, 184, 0.52), 0 12px 24px rgba(0, 0, 0, 0.65)',
         }}
       >
         {/* 2. 100% FULL-BLEED ART CANVAS + 1px INNER HIGHLIGHT BORDER */}
@@ -1130,21 +1144,20 @@ export const RpgCard: React.FC<RpgCardProps> = ({
                   )}
                 </div>
 
-                {/* Floating Ability / Effect Text (omitted on slot & hand cards for crisp readability) */}
+                {/* Floating Ability / Effect Text with dark backing pill for contrast over art */}
                 {!isAnyHand && !isSlot && (
                   <p
-                    className={`font-semibold text-white/95 ${
+                    className={`self-start font-semibold text-white/95 bg-[#0A0A0F]/85 border border-white/14 backdrop-blur-sm ${
                       isProjection
-                        ? 'text-[5.5px] leading-[1.14]'
+                        ? 'rounded px-1 py-[1px] text-[5.5px] leading-[1.14]'
                         : isClash
-                          ? 'text-[6.7px] leading-[1.18]'
+                          ? 'rounded-md px-1.5 py-[1.5px] text-[6.7px] leading-[1.18]'
                           : isPack
-                            ? 'text-[7.9px] leading-[1.22]'
+                            ? 'rounded-md px-1.5 py-0.5 text-[7.9px] leading-[1.22]'
                             : isCarousel
-                              ? 'text-[9.1px] leading-[1.24]'
-                              : 'text-[10.2px] leading-[1.26]'
+                              ? 'rounded-lg px-2 py-0.5 text-[9.1px] leading-[1.24]'
+                              : 'rounded-lg px-2 py-1 text-[10.2px] leading-[1.26]'
                     }`}
-                    style={{ textShadow: '0 1px 2px rgba(0, 0, 0, 0.92)' }}
                   >
                     {effectText}
                   </p>

@@ -10,14 +10,10 @@ import {
   type PlayerState,
   type ShadowCard,
 } from '../gameState';
-import {
-  CardRarityGem,
-  CloseRuneIcon,
-  LaurelWreathSvg,
-  SpecialIcon,
-} from '../icons';
-import { LiquidGlassOverlay, useEdgeSwipeBack } from './LiquidGlassSurface';
+import { CloseRuneIcon, SpecialIcon } from '../icons';
+import { useEdgeSwipeBack } from './LiquidGlassSurface';
 import { RpgCard } from './RpgCard';
+import { StatOrb } from './StatOrb';
 
 interface CardDetailModalProps {
   card: ShadowCard;
@@ -47,8 +43,8 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   const hasLivingPass = Boolean(player.livingCardArt);
   const supplyText =
     typeof card.existingCount === 'number'
-      ? `${card.existingCount} / ${card.maxSupply && card.maxSupply > 0 ? card.maxSupply : '∞'}`
-      : 'Collectible Edition';
+      ? `${card.existingCount}/${card.maxSupply && card.maxSupply > 0 ? card.maxSupply : '∞'}`
+      : '∞';
   const starsCount = Math.max(0, Math.min(5, Math.round(card.starTier ?? 0)));
   const upgradeLv = Math.max(0, Math.min(card.maxUpgradeCap ?? 5, card.upgradeLevel ?? 0));
   const effectInfo = resolveCardEffectInfo(card, player.dynamicEffects);
@@ -60,60 +56,61 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
     <div
       data-testid="card-detail-modal"
       {...swipeHandlers}
-      className="realm-collectors-vault fixed inset-0 z-50 h-[100dvh] flex flex-col justify-between overflow-hidden animate-window-enter"
+      className="fixed inset-0 z-50 h-[100dvh] flex flex-col justify-between overflow-hidden animate-window-enter"
+      style={{
+        background: 'rgba(0, 0, 0, 0.55)',
+        backdropFilter: 'blur(20px)',
+        WebkitBackdropFilter: 'blur(20px)',
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      {/* Top Bar */}
-      <div className="shrink-0 px-4 pt-4 pb-2 flex items-center justify-between gap-2.5">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Back"
-          className="df-capsule apple-btn-press shrink-0 min-h-[44px] min-w-[44px] rounded-full px-3.5 flex items-center justify-center gap-1.5 text-[12px] font-bold text-[#FFF6E9] cursor-pointer"
-        >
-          <span aria-hidden="true">←</span>
-          <span>Back</span>
-        </button>
-
-        <div className="min-w-0 flex-1 text-center">
-          <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/55 leading-none">
-            Collector Card Detail
-          </p>
-          <h2 className="text-[20px] font-extrabold tracking-tight text-[#FFF6E9] leading-tight truncate mt-0.5">
-            {card.name}
-          </h2>
-        </div>
-
-        <button
-          type="button"
-          data-testid="card-detail-close-btn"
-          onClick={onClose}
-          aria-label="Close card details"
-          className="df-capsule apple-btn-press shrink-0 w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#FFF6E9] cursor-pointer"
-        >
-          <CloseRuneIcon className="w-5 h-5" />
-        </button>
+      {/* Ambient Emerald & Amber subtle backdrop */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden z-0"
+      >
+        <div
+          className="absolute -top-12 -left-12 w-[260px] h-[260px] rounded-full"
+          style={{ background: '#0F5132', opacity: 0.2, filter: 'blur(80px)' }}
+        />
+        <div
+          className="absolute bottom-[16%] -right-12 w-[260px] h-[260px] rounded-full"
+          style={{ background: '#B45309', opacity: 0.2, filter: 'blur(80px)' }}
+        />
       </div>
 
-      {/* Scrollable Inner Dossier */}
-      <div
-        data-scrollable="true"
-        className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-4 pt-2 pb-4 space-y-3"
-      >
-        {/* Hero Pedestal Stage (Matte Graphite + Subtle Radial Spotlight) */}
-        <div
-          className="relative overflow-hidden rounded-[28px] bg-[#121318] border border-white/[0.08] px-4 pt-5 pb-4 flex flex-col items-center justify-center"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.07), transparent 70%)',
-            boxShadow:
-              'inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 12px 28px rgba(0, 0, 0, 0.55)',
-          }}
-        >
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-15">
-            <LaurelWreathSvg className="w-64 h-44" />
-          </div>
+      {/* Liquid Glass Container Shell */}
+      <div className="relative z-10 w-full max-w-[430px] h-full mx-auto flex flex-col justify-between px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))]">
+        {/* Top Bar: Single Top-Right Frosted X + Gold Badge */}
+        <div className="shrink-0 pb-2 flex items-center justify-between gap-2.5">
+          <span className="liquid-glass-pill-gold rounded-full px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.08em]">
+            CARD PREVIEW
+          </span>
 
-          <div className="relative z-10 -rotate-1 transition-transform duration-200">
+          <h2 className="min-w-0 flex-1 text-center text-[15px] font-bold tracking-tight text-[#FFFFFF] truncate">
+            {card.name}
+          </h2>
+
+          <button
+            type="button"
+            data-testid="card-detail-close-btn"
+            onClick={onClose}
+            aria-label="Close card details"
+            className="liquid-glass-pill apple-btn-press shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-[#FFFFFF] cursor-pointer"
+          >
+            <CloseRuneIcon className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Scrollable Liquid Glass Inner Dossier */}
+        <div
+          data-scrollable="true"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none py-2 space-y-3"
+        >
+          {/* Floating Solid Card Art with Subtle Rarity Glow (no competing grey box) */}
+          <div className="flex flex-col items-center justify-center gap-3 pt-1">
             <RpgCard
               cardId={card.id}
               name={card.name}
@@ -138,189 +135,190 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               existingCount={card.existingCount}
               maxSupply={card.maxSupply}
               effectSummary={effectInfo.isRegistryEffect ? effectInfo.effectSummary : undefined}
+              outerGlowColor="rgba(249, 115, 22, 0.35)"
             />
-          </div>
 
-          {/* Sleek Compact Inline Metadata Row + Muted Edition Caption */}
-          <div className="relative z-10 mt-5 w-full flex flex-col items-center gap-1.5 text-center">
-            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[10.5px] font-extrabold uppercase tracking-[0.09em] leading-none">
-              <span className="inline-flex items-center gap-1 text-[#FFD479]">
-                <CardRarityGem rarity={card.rarity} className="w-3 h-3 shrink-0" />
-                <span>{card.rarity}</span>
+            {/* Clean Glass Metadata Chips below card (no Card HP duplicate text) */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <span className="liquid-glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#FFFFFF]">
+                {card.rarity}
               </span>
-              <span aria-hidden="true" className="text-white/25">•</span>
-              <span className="text-[#FFF6E9]/90">{roleLabel}</span>
-              <span aria-hidden="true" className="text-white/25">•</span>
+              <span className="liquid-glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#F2B84B]">
+                {card.special}
+              </span>
+              <span className="liquid-glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#9A9AA8] tabular-nums">
+                SUPPLY {supplyText}
+              </span>
               <span
                 data-testid="card-detail-element-pill"
-                style={{ color: elementMeta ? elementMeta.color : '#A1A1AA' }}
+                className="liquid-glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.06em]"
+                style={{ color: elementMeta ? elementMeta.color : '#9A9AA8' }}
               >
                 {elementMeta && beatsMeta
                   ? `${elementMeta.label} (+1 vs ${beatsMeta.label})`
-                  : 'Neutral (No Element)'}
+                  : roleLabel}
               </span>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] font-medium text-white/45 tabular-nums leading-tight">
-              <span>Supply {supplyText}</span>
               {starsCount > 0 && (
-                <>
-                  <span aria-hidden="true" className="text-white/25">•</span>
-                  <span className="font-semibold text-[#F5B94A]/90">{starsCount}★ Tier</span>
-                </>
+                <span className="liquid-glass-pill-gold rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] tabular-nums">
+                  {starsCount}★ TIER
+                </span>
               )}
               {currentHp < maxHp && (
-                <>
-                  <span aria-hidden="true" className="text-white/25">•</span>
-                  <span className="font-semibold text-[#FF8FA3]">Wounded {hpPct}% HP</span>
-                </>
+                <span className="rounded-full px-2.5 py-1 bg-[#F85149]/16 border border-[#F85149]/35 text-[10px] font-bold uppercase tracking-[0.08em] text-[#F85149] tabular-nums">
+                  {hpPct}% HP
+                </span>
               )}
             </div>
           </div>
-        </div>
 
-        {/* Card Stats Panel */}
-        <div className="apple-card rounded-[26px] p-4">
-          <LiquidGlassOverlay tone="warm" roundedClass="rounded-[26px]" />
-          <div className="relative z-10 flex items-center justify-between mb-3">
-            <span className="text-[16px] font-extrabold text-[#FFF6E9]">
-              Card Stats
-            </span>
-            <span className="text-[12px] font-semibold text-white/60">
-              {isEquipped ? `Deck Slot ${slotIdx >= 0 ? slotIdx + 1 : 'Active'}` : 'In Vault Collection'}
-            </span>
-          </div>
-          <div className="relative z-10 grid grid-cols-3 gap-2.5">
-            <div className="lg-well rounded-2xl p-2.5 text-center">
-              <p className="text-[11px] font-bold uppercase text-white/55">ATK</p>
-              <p className="text-[22px] font-extrabold text-[#FF5C7A] tabular-nums leading-tight">{card.atk}</p>
-            </div>
-            <div className="lg-well rounded-2xl p-2.5 text-center">
-              <p className="text-[11px] font-bold uppercase text-white/55">DEF</p>
-              <p className="text-[22px] font-extrabold text-[#2BE0C8] tabular-nums leading-tight">{card.def}</p>
-            </div>
-            <div className="lg-well rounded-2xl p-2.5 text-center">
-              <p className="text-[11px] font-bold uppercase text-white/55">Card HP</p>
-              <p className="text-[22px] font-extrabold text-[#2BE07A] tabular-nums leading-tight">
-                {currentHp}/{maxHp}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Effects Panel */}
-        <div className="apple-card rounded-[26px] p-4">
-          <LiquidGlassOverlay tone="violet" roundedClass="rounded-[26px]" />
-          <div className="relative z-10 flex items-center justify-between gap-2 mb-2.5">
-            <p className="text-[16px] font-extrabold text-[#FFF6E9]">
-              Card Ability
-            </p>
-            {effectInfo.triggerLabel && effectInfo.hasEffect && (
-              <span className="df-mini-well apple-pill min-h-[24px] rounded-full px-2.5 border border-[#F5B94A]/45 text-[9.5px] font-extrabold uppercase tracking-wider text-[#F5B94A]">
-                {effectInfo.triggerLabel}
+          {/* Solid Circular Stat Orbs Panel (ATK / DEF / HP) */}
+          <div className="asc-liquid-glass rounded-[24px] p-4 flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#9A9AA8]">
+                COMBAT ATTRIBUTES
               </span>
-            )}
-          </div>
-          <div
-            data-testid="card-detail-ability"
-            className="relative z-10 lg-well rounded-2xl p-3 flex items-center gap-3"
-          >
-            <div className="df-mini-well w-11 h-11 rounded-full flex items-center justify-center shrink-0">
-              <SpecialIcon special={card.special} className="w-6 h-6" />
+              <span className="text-[11px] font-semibold text-[#F2B84B]">
+                {isEquipped ? `Deck Slot ${slotIdx >= 0 ? slotIdx + 1 : 'Active'}` : 'In Vault'}
+              </span>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[14px] font-extrabold text-[#FFF6E9] leading-tight">
-                {effectInfo.effectName}
+
+            <div className="flex items-center justify-around py-1">
+              <div className="flex flex-col items-center gap-1">
+                <StatOrb size="md" tone="atk" label="ATK" value={card.atk} />
+                <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9A9AA8]">
+                  Attack
+                </span>
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <StatOrb size="md" tone="def" label="DEF" value={card.def} />
+                <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9A9AA8]">
+                  Defense
+                </span>
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <StatOrb
+                  size="md"
+                  tone={currentHp < maxHp * 0.3 ? 'hp-low' : 'hp'}
+                  label="HP"
+                  value={currentHp}
+                />
+                <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9A9AA8] tabular-nums">
+                  Max {maxHp}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Card Ability Glass Panel */}
+          <div className="asc-liquid-glass rounded-[24px] p-4">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#9A9AA8]">
+                CARD ABILITY
               </p>
-              <p className="text-[12px] font-medium text-white/70 leading-snug mt-0.5">
-                {effectInfo.effectSummary}
-              </p>
-              {isShadow && (
-                <p className="text-[11px] font-bold text-[#FF5C7A] mt-1">
-                  Shadow Vessel · Frozen -20% Stats (Permanent Lock)
-                </p>
+              {effectInfo.triggerLabel && effectInfo.hasEffect && (
+                <span className="liquid-glass-pill-gold rounded-full px-2.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-[0.08em]">
+                  {effectInfo.triggerLabel}
+                </span>
               )}
             </div>
-          </div>
-        </div>
-
-        {/* Living Art + Forge Affinity Panels */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="apple-card rounded-[24px] p-3.5 flex flex-col justify-between gap-2.5">
-            <LiquidGlassOverlay tone="cyan" compact roundedClass="rounded-[24px]" />
-            <div className="relative z-10">
-              <p className="text-[11px] font-bold uppercase text-[#F5B94A]">
-                Living Art
-              </p>
-              <p className="text-[13px] font-extrabold text-[#FFF6E9] mt-1">
-                {hasLivingPass ? '30-Day Pass Active' : 'Pass Inactive'}
-              </p>
-              <p className="text-[11px] font-medium text-white/60 leading-snug mt-0.5">
-                {hasLivingPass ? 'Breathing pose & glow active.' : 'Unlock in Store to animate art.'}
-              </p>
-            </div>
-            <button
-              type="button"
-              data-testid="card-detail-living-toggle"
-              onClick={() => setPreviewLive((prev) => !prev)}
-              className="relative z-10 df-mini-well apple-btn-press w-full min-h-[36px] py-2 px-3 rounded-full text-[11px] font-bold text-[#FFF6E9] cursor-pointer"
+            <div
+              data-testid="card-detail-ability"
+              className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-3 flex items-center gap-3"
             >
-              {previewLive ? 'Pause Motion' : 'Play Motion'}
-            </button>
+              <div className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/12 flex items-center justify-center shrink-0">
+                <SpecialIcon special={card.special} className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13.5px] font-bold text-[#FFFFFF] leading-tight">
+                  {effectInfo.effectName}
+                </p>
+                <p className="text-[12px] font-medium text-[#9A9AA8] leading-snug mt-0.5">
+                  {effectInfo.effectSummary}
+                </p>
+                {isShadow && (
+                  <p className="text-[11px] font-bold text-[#F85149] mt-1">
+                    Shadow Vessel · Frozen -20% Stats
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
 
-          <div className="apple-card rounded-[24px] p-3.5 flex flex-col justify-between gap-2.5">
-            <LiquidGlassOverlay tone="emerald" compact roundedClass="rounded-[24px]" />
-            <div className="relative z-10">
-              <p className="text-[11px] font-bold uppercase text-[#2BE0C8]">
-                Forge Affinity
-              </p>
-              <p className="text-[13px] font-extrabold text-[#FFF6E9] mt-1">
-                {isShadow ? 'Shadow Sealed' : `Forge Lv ${upgradeLv}/5`}
-              </p>
-              <p className="text-[11px] font-medium text-white/60 leading-snug mt-0.5">
-                {isShadow
-                  ? 'Frozen vessels keep static stats.'
-                  : 'Burn spare cards in Deck to boost Card HP.'}
-              </p>
+          {/* Living Art + Forge Affinity Glass Panels */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="asc-liquid-glass rounded-[24px] p-3.5 flex flex-col justify-between gap-2.5">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#F2B84B]">
+                  LIVING ART
+                </p>
+                <p className="text-[13px] font-bold text-[#FFFFFF] mt-1">
+                  {hasLivingPass ? 'Pass Active' : 'Pass Inactive'}
+                </p>
+                <p className="text-[11px] font-medium text-[#9A9AA8] leading-snug mt-0.5">
+                  {hasLivingPass ? 'Motion & glow active.' : 'Unlock in Store.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="card-detail-living-toggle"
+                onClick={() => setPreviewLive((prev) => !prev)}
+                className="liquid-glass-pill apple-btn-press w-full h-[34px] px-3 rounded-full text-[11px] font-bold text-[#FFFFFF] cursor-pointer"
+              >
+                {previewLive ? 'Pause Motion' : 'Play Motion'}
+              </button>
             </div>
-            <div className="relative z-10 flex items-center gap-1.5">
-              {[0, 1, 2, 3, 4].map((idx) => (
-                <span
-                  key={idx}
-                  className={`h-2 flex-1 rounded-full ${
-                    idx < upgradeLv ? 'bg-[#2BE07A]' : 'bg-[#120E17] border border-white/10'
-                  }`}
-                />
-              ))}
+
+            <div className="asc-liquid-glass rounded-[24px] p-3.5 flex flex-col justify-between gap-2.5">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#3B82F6]">
+                  FORGE AFFINITY
+                </p>
+                <p className="text-[13px] font-bold text-[#FFFFFF] mt-1">
+                  {isShadow ? 'Shadow Sealed' : `Forge Lv ${upgradeLv}/5`}
+                </p>
+                <p className="text-[11px] font-medium text-[#9A9AA8] leading-snug mt-0.5">
+                  {isShadow ? 'Static stats locked.' : 'Burn spare cards in Vault.'}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {[0, 1, 2, 3, 4].map((idx) => (
+                  <span
+                    key={idx}
+                    className={`h-2 flex-1 rounded-full ${
+                      idx < upgradeLv ? 'bg-[#22C55E]' : 'bg-white/[0.08] border border-white/10'
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Sticky Liquid Glass Bottom Action Bar */}
-      <div className="shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="df-capsule rounded-[24px] p-2 flex items-center gap-2">
-          <LiquidGlassOverlay tone="warm" compact showCaustic={false} roundedClass="rounded-[24px]" />
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Back"
-            className="relative z-10 df-mini-well apple-btn-press min-w-[48px] min-h-[44px] h-12 px-4 rounded-full flex items-center justify-center gap-1 text-[13px] font-bold text-[#FFF6E9] cursor-pointer shrink-0"
-          >
-            <span aria-hidden="true">←</span>
-            <span>Back</span>
-          </button>
-
+        {/* Bottom Glass Capsule CTA (no duplicate Back button) */}
+        <div className="shrink-0 pt-2">
           {onToggleDeck ? (
             <button
               type="button"
               disabled={busy || card.destroyed}
               data-testid="card-detail-toggle-deck-btn"
               onClick={() => onToggleDeck(card.id)}
-              className={`relative z-10 flex-1 min-h-[44px] h-12 px-4 rounded-full font-extrabold text-[14px] disabled:opacity-50 cursor-pointer ${
-                isEquipped ? 'apple-cta-coral' : 'apple-cta-green apple-cta-sheen'
+              className={`w-full min-h-[46px] h-12 px-5 rounded-full font-extrabold text-[13.5px] disabled:opacity-50 cursor-pointer transition-transform active:scale-[0.98] ${
+                isEquipped
+                  ? 'text-[#F85149]'
+                  : 'bg-[#F2B84B] text-[#0A0A0F]'
               }`}
+              style={
+                isEquipped
+                  ? {
+                      background: 'rgba(248, 81, 73, 0.14)',
+                      backdropFilter: 'blur(20px) saturate(160%)',
+                      WebkitBackdropFilter: 'blur(20px) saturate(160%)',
+                      border: '1px solid rgba(248, 81, 73, 0.35)',
+                    }
+                  : {
+                      boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.45), 0 8px 20px rgba(0,0,0,0.45)',
+                    }
+              }
             >
               {card.destroyed
                 ? 'Card Shattered'
@@ -332,9 +330,9 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="relative z-10 apple-cta-green apple-cta-sheen flex-1 min-h-[44px] h-12 px-4 rounded-full font-extrabold text-[14px] cursor-pointer"
+              className="liquid-glass-pill apple-btn-press w-full min-h-[46px] h-12 px-5 rounded-full font-bold text-[13.5px] text-[#FFFFFF] cursor-pointer"
             >
-              Done Inspecting
+              Close Preview
             </button>
           )}
         </div>

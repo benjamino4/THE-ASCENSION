@@ -36,11 +36,11 @@ import { SculptedRankCrestSvg } from './DashboardArtwork';
 import { LatencyPill } from './LatencyPill';
 import { LiquidGlassOverlay, LiquidMeniscusTip, useEdgeSwipeBack } from './LiquidGlassSurface';
 import {
-  CelestialRadarEmblem,
   HoodedRivalSilhouetteSvg,
   SculptedVsClashCrest,
 } from './MatchmakingArtwork';
-import { TappingHandLoader } from './TappingHandLoader';
+import { RpgCard } from './RpgCard';
+import { StatOrb } from './StatOrb';
 
 interface MatchmakingScreenProps {
   player: PlayerState;
@@ -724,11 +724,27 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       return null;
     };
     return [
-      { key: 'attack' as const, label: 'Attack', shortTag: 'ATK', accent: '#f5c451', border: 'rgba(245, 196, 81, 0.34)', card: pickForRole('STRIKE') },
-      { key: 'mage' as const, label: 'Mage', shortTag: 'MAG', accent: '#38bdf8', border: 'rgba(56, 189, 248, 0.34)', card: pickForRole('CHANNEL') },
-      { key: 'defense' as const, label: 'Defense', shortTag: 'DEF', accent: '#34d399', border: 'rgba(52, 211, 153, 0.34)', card: pickForRole('GUARD') },
+      { key: 'attack' as const, label: 'Attack', shortTag: 'ATK', tone: 'atk' as const, card: pickForRole('STRIKE') },
+      { key: 'mage' as const, label: 'Mage', shortTag: 'MAG', tone: 'mag' as const, card: pickForRole('CHANNEL') },
+      { key: 'defense' as const, label: 'Defense', shortTag: 'DEF', tone: 'def' as const, card: pickForRole('GUARD') },
     ];
   }, [normalizedDeckSlots, cardById]);
+
+  const playerAceCard = useMemo(() => {
+    const equippedCards = normalizedDeckSlots
+      .map((id) => (id ? cardById.get(id) : undefined))
+      .filter((c): c is ShadowCard => Boolean(c));
+    const pool = equippedCards.length > 0 ? equippedCards : player.deck;
+    if (pool.length === 0) return null;
+    return [...pool].sort(
+      (a, b) =>
+        b.atk * 14 +
+        b.def * 10 +
+        getCardMaxHp(b) * 4 +
+        (b.upgradeLevel ?? 0) * 18 -
+        (a.atk * 14 + a.def * 10 + getCardMaxHp(a) * 4 + (a.upgradeLevel ?? 0) * 18),
+    )[0]!;
+  }, [normalizedDeckSlots, cardById, player.deck]);
 
   const clearTransitionTimers = () => {
     transitionTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -1262,53 +1278,53 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
       data-match-phase={matchPhaseAttr}
       data-match-stage={stage}
       {...swipeHandlers}
-      className={`rpg-contain absolute inset-x-0 top-0 z-40 flex flex-col justify-between overflow-hidden select-none px-4 pt-3 bg-[#000000] ${
+      className={`rpg-contain absolute inset-x-0 top-0 z-40 flex flex-col justify-between overflow-hidden select-none px-4 pt-3 bg-[#0A0A0F] ${
         isClashReveal
           ? 'bottom-0 h-[100dvh] pb-[max(14px,env(safe-area-inset-bottom))]'
-          : 'bottom-[74px] h-[calc(100dvh-74px)] pb-2'
+          : 'bottom-[78px] h-[calc(100dvh-78px)] pb-2'
       }`}
     >
-      {/* Subtle Center Ambient Champagne-Gold & Electric-Emerald Orb (zero filter blur) */}
+      {/* Ambient Emerald (#0F5132) & Amber (#B45309) Blurred Color Blobs behind panels */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 overflow-hidden z-0"
       >
         <div
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[360px] h-[360px] rounded-full"
+          className="absolute -top-10 -left-12 w-[260px] h-[260px] rounded-full"
           style={{
-            background:
-              matchPhaseAttr === 'found'
-                ? 'radial-gradient(circle, rgba(245, 196, 81, 0.28) 0%, rgba(16, 185, 129, 0.16) 40%, transparent 72%)'
-                : 'radial-gradient(circle, rgba(245, 196, 81, 0.22) 0%, rgba(16, 185, 129, 0.15) 42%, transparent 72%)',
+            background: '#0F5132',
+            opacity: 0.22,
+            filter: 'blur(80px)',
           }}
         />
         <div
-          className="absolute top-[70px] -right-[70px] w-[220px] h-[220px] rounded-full"
+          className="absolute top-[36%] -right-14 w-[280px] h-[280px] rounded-full"
           style={{
-            background:
-              'radial-gradient(circle, rgba(16, 185, 129, 0.18) 0%, transparent 70%)',
+            background: '#B45309',
+            opacity: 0.2,
+            filter: 'blur(80px)',
           }}
         />
         <div
-          className="absolute bottom-[90px] -left-[70px] w-[230px] h-[230px] rounded-full"
+          className="absolute bottom-[10%] -left-10 w-[240px] h-[240px] rounded-full"
           style={{
-            background:
-              'radial-gradient(circle, rgba(245, 196, 81, 0.16) 0%, transparent 72%)',
+            background: '#0F5132',
+            opacity: 0.18,
+            filter: 'blur(80px)',
           }}
         />
       </div>
 
-      {/* CLEAN MINIMAL HEADER DIRECTLY ON OLED BLACK */}
+      {/* CLEAN TOP BAR: 1V1 RANKED DUEL + Season/Day sub-label | Compact Ping Pill + Subtle X */}
       <header className="relative z-20 flex items-center justify-between gap-2 shrink-0 pb-1">
         <div className="flex flex-col min-w-0">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#f5c451] leading-none">
-            {isPractice || practicePanelOpen ? 'Practice Room' : '1v1 Ranked Duel'}
+          <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#F2B84B] leading-none">
+            {isPractice || practicePanelOpen ? 'PRACTICE ROOM' : '1V1 RANKED DUEL'}
           </span>
-          <h1 className="text-[20px] font-bold tracking-[-0.02em] text-white leading-tight mt-0.5 truncate">
-            {matchPhaseAttr === 'found' ? 'Clash Reveal' : 'Matchmaking'}
-          </h1>
-          <span className="text-[11px] font-medium text-[#8e8e93] tabular-nums truncate">
-            S{seasonNumber} · Day {seasonDay}/{seasonTotalDays}
+          <span className="text-[11px] font-medium text-[#9A9AA8] tabular-nums truncate mt-1">
+            {matchPhaseAttr === 'found'
+              ? `Clash Reveal · S${seasonNumber} · Day ${seasonDay}/${seasonTotalDays}`
+              : `S${seasonNumber} · Day ${seasonDay}/${seasonTotalDays}`}
           </span>
         </div>
 
@@ -1322,7 +1338,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                 handleCancelAll();
               }}
               aria-label="Close Matchmaking"
-              className="liquid-glass-pill rounded-full w-9 h-9 inline-flex items-center justify-center text-[#e2e8f0] cursor-pointer transition-transform duration-100 active:scale-95 shrink-0"
+              className="liquid-glass-pill rounded-full w-8 h-8 inline-flex items-center justify-center text-white/75 hover:text-white cursor-pointer transition-transform duration-100 active:scale-95 shrink-0"
             >
               <X className="w-4 h-4" strokeWidth={2} />
             </button>
@@ -1353,127 +1369,169 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
         </div>
       )}
 
-      {/* 1V1 VERSUS DUEL LAYOUT (Top Rival -> Center Celestial Radar -> Bottom Player) */}
+      {/* 1V1 MATCHMAKING STAGE */}
       {(stage === 'searching' || stage === 'ripple_burst') && (
-        <div className="relative z-10 flex-1 flex flex-col items-center justify-between gap-2 min-h-0 py-2">
-          {/* TOP RIVAL SLOT (.liquid-glass squircle card) */}
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-between gap-2.5 min-h-0 py-1.5">
+          {/* TOP SEARCH STATUS GLASS CAPSULE */}
           <div
             data-testid="matchmaking-rival-card"
-            className="liquid-glass relative rounded-[22px] w-full p-3.5 flex items-center gap-3.5 shrink-0 overflow-hidden"
+            className="asc-liquid-glass relative rounded-[24px] w-full px-4 py-3 flex flex-col gap-1.5 shrink-0 overflow-hidden"
             style={
               stage === 'ripple_burst'
-                ? {
-                    borderColor: 'rgba(16, 185, 129, 0.5)',
-                    borderTopColor: 'rgba(167, 243, 208, 0.65)',
-                  }
+                ? { borderColor: 'rgba(63, 185, 80, 0.5)' }
                 : undefined
             }
           >
-            {/* GPU translateX emerald scan shimmer while searching */}
-            {stage === 'searching' && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-[44%] animate-rival-card-shimmer"
-                style={{
-                  background:
-                    'linear-gradient(90deg, rgba(16, 185, 129, 0) 0%, rgba(16, 185, 129, 0.16) 46%, rgba(167, 243, 208, 0.22) 56%, rgba(16, 185, 129, 0) 100%)',
-                }}
-              />
-            )}
-
-            <div className="relative z-10 shrink-0">
-              {stage === 'ripple_burst' ? (
-                <div className="w-14 h-14 flex items-center justify-center">
-                  <SculptedRankCrestSvg rank={activeOpp.rank} className="w-11 h-[50px] shrink-0" />
-                </div>
-              ) : (
-                <HoodedRivalSilhouetteSvg matched={false} className="w-14 h-14 shrink-0" />
-              )}
-            </div>
-
-            <div className="relative z-10 min-w-0 flex-1 flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12.5px] font-bold tracking-[0.06em] uppercase text-white truncate">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full shrink-0 bg-[#3FB950] animate-dash-dot-pulse"
+                />
+                <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-white truncate">
                   {stage === 'ripple_burst'
-                    ? activeOpp.name
+                    ? `RIVAL LOCKED · ${activeOpp.name}`
                     : `SEARCHING RIVAL${'.'.repeat(dotStep)}`}
                 </span>
-                {stage === 'ripple_burst' ? (
-                  <span className="shrink-0 rounded-full px-2 py-[2px] bg-[#10b981]/20 border border-[#10b981]/55 text-[9px] font-bold uppercase tracking-[0.08em] text-[#6ee7b7]">
-                    Locked
-                  </span>
-                ) : (
-                  <span
-                    aria-hidden="true"
-                    className="w-2 h-2 rounded-full shrink-0 bg-[#10b981] animate-dash-dot-pulse"
-                  />
-                )}
               </div>
-
-              {/* Subtle GPU-composited emerald scan bar */}
-              <div className="relative h-[4px] w-full rounded-full bg-white/[0.08] overflow-hidden">
-                {stage === 'ripple_burst' ? (
-                  <div
-                    className="h-full w-full rounded-full"
-                    style={{
-                      background: 'linear-gradient(90deg, #10b981 0%, #f5c451 100%)',
-                    }}
-                  />
-                ) : (
-                  <div
-                    className="h-full w-[42%] rounded-full animate-scan-sweep"
-                    style={{
-                      background:
-                        'linear-gradient(90deg, transparent 0%, #10b981 50%, #a7f3d0 80%, transparent 100%)',
-                    }}
-                  />
-                )}
-              </div>
-
-              <span className="text-[11px] font-medium text-[#a1a1aa] tabular-nums truncate">
-                {stage === 'ripple_burst'
-                  ? `${getRankTierInfo(activeOpp.rank).title} • ${activeOpp.rp} RP`
-                  : matchTierRangeLabel}
-              </span>
+              {stage === 'ripple_burst' ? (
+                <span className="shrink-0 rounded-full px-2.5 py-[2px] bg-[#3FB950]/20 border border-[#3FB950]/50 text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#6EE7B7]">
+                  Locked
+                </span>
+              ) : (
+                <span className="text-[10.5px] font-medium text-[#9A9AA8] tabular-nums shrink-0">
+                  {matchTierRangeLabel}
+                </span>
+              )}
             </div>
+
+            {/* Thin mint progress line */}
+            <div className="relative h-[3px] w-full rounded-full bg-white/[0.08] overflow-hidden">
+              {stage === 'ripple_burst' ? (
+                <div
+                  className="h-full w-full rounded-full"
+                  style={{
+                    background: 'linear-gradient(90deg, #3FB950 0%, #F2B84B 100%)',
+                  }}
+                />
+              ) : (
+                <div
+                  className="h-full w-[40%] rounded-full animate-scan-sweep"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, transparent 0%, #3FB950 50%, #A7F3D0 85%, transparent 100%)',
+                  }}
+                />
+              )}
+            </div>
+
+            {stage === 'ripple_burst' && (
+              <span className="text-[11px] font-medium text-[#9A9AA8] tabular-nums truncate">
+                {getRankTierInfo(activeOpp.rank).title} · {activeOpp.rp} RP
+              </span>
+            )}
           </div>
 
-          {/* CENTER LAYERED PURE-SVG CELESTIAL RADAR & VS CREST + TIMER */}
-          <div className="relative flex-1 min-h-0 flex flex-col items-center justify-center gap-1.5">
-            <div className="relative flex items-center justify-center">
-              {stage === 'ripple_burst' && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
-                  <div
-                    key={`opp-erupt-${shockwaveKey}`}
-                    className="w-[180px] h-[180px] rounded-full border-2 animate-ping"
-                    style={{
-                      borderColor:
-                        activeOpp.type === 'BOT'
-                          ? 'rgba(16, 185, 129, 0.72)'
-                          : 'rgba(245, 196, 81, 0.78)',
-                    }}
+          {/* CENTER LIQUID GLASS CAPSULE: Your Ace Card (left) + Frosted VS (center) + Opponent Silhouette (right) */}
+          <div className="relative flex-1 min-h-0 w-full flex flex-col items-center justify-center gap-2.5">
+            <div
+              className="asc-liquid-glass w-full rounded-[24px] px-3.5 py-3.5 flex items-center justify-between gap-2 relative overflow-hidden"
+              style={
+                stage === 'ripple_burst'
+                  ? { borderColor: 'rgba(242, 184, 75, 0.45)' }
+                  : undefined
+              }
+            >
+              {/* Left: Your Solid Ace Card */}
+              <div className="flex flex-col items-center gap-1 shrink-0">
+                <span className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#9A9AA8]">
+                  YOUR ACE
+                </span>
+                {playerAceCard ? (
+                  <RpgCard
+                    cardId={playerAceCard.id}
+                    name={playerAceCard.name}
+                    rarity={playerAceCard.rarity}
+                    atk={playerAceCard.atk}
+                    def={playerAceCard.def}
+                    hp={getCardCurrentHp(playerAceCard)}
+                    maxHp={getCardMaxHp(playerAceCard)}
+                    special={playerAceCard.special}
+                    element={playerAceCard.element}
+                    penaltyTag={playerAceCard.penaltyTag}
+                    mythicPenalty={playerAceCard.mythicPenalty}
+                    upgradeLevel={playerAceCard.upgradeLevel}
+                    starTier={playerAceCard.starTier}
+                    artSourceName={playerAceCard.artSourceName}
+                    artMotifKey={playerAceCard.artMotifKey}
+                    size="projection"
+                    suppressHalo
                   />
+                ) : (
+                  <div className="w-[96px] h-[134px] rounded-[14px] bg-[#14161F] border border-white/15 flex items-center justify-center text-[10px] font-semibold text-[#9A9AA8] text-center px-2">
+                    No Ace Equipped
+                  </div>
+                )}
+              </div>
+
+              {/* Center: Frosted "VS" Badge */}
+              <div className="flex flex-col items-center justify-center shrink-0">
+                <div
+                  className={`liquid-glass-pill w-11 h-11 rounded-full flex items-center justify-center ${
+                    stage === 'ripple_burst' ? 'animate-vs-lock-pulse border-[#F2B84B]/60' : ''
+                  }`}
+                >
+                  <span className="text-[13px] font-black tracking-[0.08em] text-[#FFFFFF]">
+                    VS
+                  </span>
                 </div>
-              )}
-              <div className={stage === 'ripple_burst' ? 'animate-vs-lock-pulse' : ''}>
-                <CelestialRadarEmblem
-                  matched={stage === 'ripple_burst'}
-                  className="w-[172px] h-[172px]"
-                />
+              </div>
+
+              {/* Right: Opponent Silhouette Card */}
+              <div className="flex flex-col items-center gap-1 shrink-0">
+                <span className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-[#9A9AA8]">
+                  {stage === 'ripple_burst' ? 'MATCHED' : 'CHALLENGER'}
+                </span>
+                <div
+                  className="w-[96px] h-[134px] rounded-[14px] bg-[#11131B] border flex flex-col items-center justify-center gap-2 px-2 text-center"
+                  style={{
+                    borderColor:
+                      stage === 'ripple_burst'
+                        ? 'rgba(242, 184, 75, 0.5)'
+                        : 'rgba(255, 255, 255, 0.12)',
+                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.10), 0 8px 20px rgba(0,0,0,0.45)',
+                  }}
+                >
+                  {stage === 'ripple_burst' ? (
+                    <>
+                      <SculptedRankCrestSvg rank={activeOpp.rank} className="w-10 h-11 shrink-0" />
+                      <span className="text-[10px] font-bold text-white truncate w-full">
+                        {activeOpp.name}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <HoodedRivalSilhouetteSvg matched={false} className="w-14 h-14 shrink-0" />
+                      <span className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[#9A9AA8]">
+                        Scanning…
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
 
-            <span
-              data-testid="matchmaking-search-timer"
-              className="text-[28px] font-bold tracking-[-0.02em] text-white tabular-nums leading-none"
-            >
-              {formatSearchClock(elapsedMs)}
-            </span>
-            <div className="flex items-center justify-center gap-2">
-              {stage === 'searching' && <TappingHandLoader scale={0.34} label="Searching for rival" />}
+            {/* Clean Timer & Subtext (NO yellow hand sticker) */}
+            <div className="flex flex-col items-center gap-0.5 shrink-0">
+              <span
+                data-testid="matchmaking-search-timer"
+                className="text-[32px] font-bold tracking-[-0.03em] text-[#FFFFFF] tabular-nums leading-none"
+              >
+                {formatSearchClock(elapsedMs)}
+              </span>
               <p
                 data-testid="matchmaking-status-subtitle"
-                className="text-[12.5px] font-medium text-[#a1a1aa] tracking-[-0.01em] text-center"
+                className="text-[12px] font-medium text-[#9A9AA8] tracking-[-0.01em] text-center"
               >
                 {stage === 'ripple_burst'
                   ? activeOpp.type === 'BOT'
@@ -1484,87 +1542,77 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
             </div>
           </div>
 
-          {/* BOTTOM PLAYER SLOT (.liquid-glass squircle card + equipped lineup chips) */}
-          <div className="liquid-glass rounded-[22px] w-full p-3.5 flex flex-col gap-2.5 shrink-0 overflow-hidden">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0 flex-1">
-                <SculptedRankCrestSvg rank={player.rank} className="w-11 h-[50px] shrink-0" />
+          {/* BOTTOM FLOATING LIQUID GLASS PLAYER DOCK (detached, rounded-28px) */}
+          <div className="asc-liquid-glass rounded-[28px] w-full p-3.5 flex flex-col gap-3 shrink-0 overflow-hidden">
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <SculptedRankCrestSvg rank={player.rank} className="w-10 h-[46px] shrink-0" />
                 <div className="min-w-0 flex flex-col gap-0.5">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-[15px] font-bold text-white truncate leading-tight">
+                    <span className="text-[15px] font-bold text-[#FFFFFF] truncate leading-tight">
                       {player.username}
                     </span>
                     <span
                       aria-hidden="true"
-                      className="w-1.5 h-1.5 rounded-full bg-[#10b981] shrink-0 animate-dash-dot-pulse"
+                      className="w-1.5 h-1.5 rounded-full bg-[#3FB950] shrink-0"
                     />
                   </div>
-                  <span className="text-[12px] font-medium text-[#a1a1aa] tabular-nums truncate">
-                    {playerRankTitle} <span className="text-white/30">•</span>{' '}
-                    <span className="text-[#f5c451]">{player.rp} RP</span>
+                  <span className="text-[11.5px] font-medium text-[#9A9AA8] tabular-nums truncate">
+                    {playerRankTitle} ·{' '}
+                    <span className="text-[#F2B84B] font-semibold">{player.rp} RP</span>
                   </span>
                 </div>
               </div>
 
-              <div className="shrink-0 flex flex-col items-end gap-0.5 rounded-[12px] px-2.5 py-1.5 bg-white/[0.04] border border-white/[0.08] tabular-nums leading-tight">
-                <span className="text-[10.5px] font-semibold text-[#34d399]">
+              {/* Solid / crisp RP stake pills */}
+              <div className="shrink-0 flex flex-col items-end gap-1 tabular-nums">
+                <span className="rounded-full px-2.5 py-[2px] bg-[#3FB950]/16 border border-[#3FB950]/35 text-[10.5px] font-bold text-[#3FB950] leading-tight">
                   Win +{winPreview} RP
                 </span>
-                <span className="text-[10.5px] font-semibold text-[#fda4af]">
+                <span className="rounded-full px-2.5 py-[2px] bg-[#F85149]/16 border border-[#F85149]/35 text-[10.5px] font-bold text-[#F85149] leading-tight">
                   Loss {lossPreview} RP
                 </span>
               </div>
             </div>
 
-            {/* Compact Equipped Lineup Mini-Preview (Attack · Mage · Defense) */}
+            {/* Loadout row: 3 SOLID mini card tiles with circular orbs (ATK, MAG, DEF) */}
             <div
               data-testid="matchmaking-lineup-preview"
-              className="grid grid-cols-3 gap-1.5 pt-2 border-t border-white/[0.07]"
+              className="grid grid-cols-3 gap-2 pt-2 border-t border-white/[0.08]"
             >
-              {lineupPreview.map(({ key, label, shortTag, accent, border, card }) => (
+              {lineupPreview.map(({ key, label, shortTag, tone, card }) => (
                 <div
                   key={key}
-                  className="min-w-0 rounded-[12px] px-1.5 py-1.5 bg-white/[0.035] border flex items-center gap-1.5"
-                  style={{ borderColor: card ? border : 'rgba(255, 255, 255, 0.08)' }}
+                  className="min-w-0 rounded-[14px] px-2 py-1.5 bg-[#14161F] border border-white/14 flex flex-col gap-1 shadow-[0_6px_14px_rgba(0,0,0,0.45)]"
                 >
-                  <div
-                    className="w-6 h-6 rounded-[7px] overflow-hidden shrink-0 bg-[#0d0e13] border flex items-center justify-center"
-                    style={{ borderColor: card ? border : 'rgba(255, 255, 255, 0.1)' }}
-                  >
-                    {card ? (
-                      <CardVectorIllustration
-                        name={card.artSourceName ?? card.name}
-                        special={card.special}
-                        rarity={card.rarity}
-                        artMotifKey={card.artMotifKey}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : key === 'attack' ? (
-                      <Sword className="w-3 h-3 text-[#71717a]" strokeWidth={2} />
-                    ) : key === 'mage' ? (
-                      <Sparkles className="w-3 h-3 text-[#71717a]" strokeWidth={2} />
-                    ) : (
-                      <Shield className="w-3 h-3 text-[#71717a]" strokeWidth={2} />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1 flex flex-col leading-tight">
-                    <div className="flex items-center gap-1 min-w-0">
-                      <span
-                        className="text-[8.5px] font-bold uppercase tracking-[0.06em] shrink-0"
-                        style={{ color: accent }}
-                      >
-                        {shortTag}
-                      </span>
-                      {card && (
-                        <span className="text-[8.5px] font-semibold text-[#a1a1aa] tabular-nums truncate">
-                          {key === 'defense' ? `${card.def}` : `${card.atk}`}
-                        </span>
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="w-7 h-7 rounded-[8px] overflow-hidden shrink-0 bg-[#0B0D14] border border-white/12 flex items-center justify-center">
+                      {card ? (
+                        <CardVectorIllustration
+                          name={card.artSourceName ?? card.name}
+                          special={card.special}
+                          rarity={card.rarity}
+                          artMotifKey={card.artMotifKey}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : key === 'attack' ? (
+                        <Sword className="w-3.5 h-3.5 text-[#9A9AA8]" strokeWidth={2} />
+                      ) : key === 'mage' ? (
+                        <Sparkles className="w-3.5 h-3.5 text-[#9A9AA8]" strokeWidth={2} />
+                      ) : (
+                        <Shield className="w-3.5 h-3.5 text-[#9A9AA8]" strokeWidth={2} />
                       )}
                     </div>
-                    <span className="text-[9.5px] font-semibold text-white/90 truncate">
-                      {card ? card.name : `Empty ${label}`}
-                    </span>
+                    <StatOrb
+                      size="xs"
+                      tone={tone}
+                      label={shortTag}
+                      value={card ? (key === 'defense' ? card.def : card.atk) : '—'}
+                    />
                   </div>
+                  <span className="text-[10.5px] font-semibold text-[#FFFFFF] truncate leading-tight">
+                    {card ? card.name : `Empty ${label}`}
+                  </span>
                 </div>
               ))}
             </div>
@@ -1774,11 +1822,13 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                 triggerHaptic('light');
                 handleCancelAll();
               }}
-              className="liquid-glass-pill rounded-full h-[48px] w-full border-rose-500/40 text-[13px] font-semibold tracking-[0.06em] text-[#fda4af] inline-flex items-center justify-center cursor-pointer transition-transform duration-100 active:scale-95"
+              className="rounded-full h-[48px] w-full text-[13px] font-semibold tracking-[0.05em] text-[#F85149] inline-flex items-center justify-center cursor-pointer transition-transform duration-100 active:scale-95"
               style={{
-                background:
-                  'linear-gradient(180deg, rgba(244, 63, 94, 0.22) 0%, rgba(190, 18, 60, 0.14) 52%, rgba(24, 25, 30, 0.88) 100%)',
-                borderTopColor: 'rgba(253, 164, 175, 0.45)',
+                background: 'rgba(248, 81, 73, 0.14)',
+                backdropFilter: 'blur(20px) saturate(160%)',
+                WebkitBackdropFilter: 'blur(20px) saturate(160%)',
+                border: '1px solid rgba(248, 81, 73, 0.35)',
+                boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 20px rgba(0,0,0,0.35)',
               }}
             >
               Cancel Search
