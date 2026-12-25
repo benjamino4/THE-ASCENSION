@@ -78,6 +78,7 @@ import {
 import { ArenaColiseum } from './ArenaColiseum';
 import { CardDetailModal } from './CardDetailModal';
 import { CardVectorIllustration } from './CardIllustrations';
+import { DuelIdPassCard, type DuelPassArchetype } from './DuelIdPassCard';
 import { DuelistIdCard } from './DuelistIdCard';
 import { RANK_PASS_PREVIEW_ORDER, type RankPassThemeKey } from './rankPassThemes';
 import { LiquidGlassOverlay, useEdgeSwipeBack } from './LiquidGlassSurface';
@@ -1941,6 +1942,7 @@ const ProfileStatusWindow: React.FC<{
   onProfileScrollChange?: (scrolled: boolean) => void;
 }> = ({ player, setPlayer, onOpenWindow, onClose, onNotice, onProfileScrollChange }) => {
   const [expandedPanel, setExpandedPanel] = useState<'id' | 'achievements' | 'ace' | null>(null);
+  const [selectedPassArchetype, setSelectedPassArchetype] = useState<DuelPassArchetype | null>(null);
   const [previewPassTheme, setPreviewPassTheme] = useState<RankPassThemeKey | null>(null);
   const [inspectedCardId, setInspectedCardId] = useState<string | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
@@ -2123,21 +2125,84 @@ const ProfileStatusWindow: React.FC<{
         onScroll={handleProfileScroll}
         className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-3.5 pt-[max(24px,env(safe-area-inset-top))] pb-[calc(86px+env(safe-area-inset-bottom))] flex flex-col gap-[10px]"
       >
-        {/* SECTION 1 — ARTIFACT SVG DUELIST ID PASS */}
-        <DuelistIdCard
-          player={player}
-          bestCard={bestCard}
-          expanded={expandedPanel === 'id'}
-          onToggle={() => togglePanel('id')}
-          onInspectAceCard={bestCard ? () => setInspectedCardId(bestCard.id) : undefined}
-          onOpenLadder={() => onOpenWindow({ type: 'ladder' })}
-          isLiteFx={isLiteFx}
-          variant="full"
-          previewThemeOverride={previewPassTheme}
-        />
+        {/* SECTION 1 — 3D GLASS DUEL ID PASS */}
+        {(() => {
+          const archetypeMatches = selectedPassArchetype
+            ? player.deck.filter((c) => {
+                const role = getCardRole(c.special);
+                if (selectedPassArchetype === 'WARRIOR') return role === 'STRIKE';
+                if (selectedPassArchetype === 'WARDEN') return role === 'GUARD';
+                return role === 'CHANNEL';
+              })
+            : player.deck;
+          const inspectTarget =
+            selectedPassArchetype && archetypeMatches.length > 0
+              ? [...archetypeMatches].sort((a, b) => b.atk + b.def - (a.atk + a.def))[0]
+              : bestCard;
 
-        {/* DEV-ONLY RANK PASS SILHOUETTE & MOTION PREVIEW SWITCHER */}
-        {import.meta.env.DEV && (
+          return (
+            <div className="shrink-0 flex flex-col items-center gap-2 pt-0.5">
+              <DuelIdPassCard
+                testId="profile-duel-id-pass"
+                handle={player.username}
+                rankLabel={rankInfo.title.toUpperCase()}
+                hp={15}
+                maxHp={15}
+                flux={player.cores}
+                activeArchetype={selectedPassArchetype}
+                onArchetypeClick={(arch) =>
+                  setSelectedPassArchetype((cur) => (cur === arch ? null : arch))
+                }
+                onInspect={() => {
+                  if (inspectTarget) {
+                    setInspectedCardId(inspectTarget.id);
+                  } else {
+                    onOpenWindow({ type: 'deck' });
+                  }
+                }}
+                compactScale
+              />
+
+              {selectedPassArchetype && (
+                <div className="apple-liquid-card rounded-full px-3 py-1 flex items-center gap-2 text-[10.5px] font-semibold text-white/80">
+                  <span className="text-[#f5d061] font-bold">{selectedPassArchetype}</span>
+                  <span className="tabular-nums">
+                    {archetypeMatches.length} card{archetypeMatches.length === 1 ? '' : 's'} in vault
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerHaptic('soft');
+                      onOpenWindow({ type: 'deck' });
+                    }}
+                    className="text-emerald-300 font-bold cursor-pointer"
+                  >
+                    Open Vault
+                  </button>
+                </div>
+              )}
+
+              <SpringDrawer open={expandedPanel === 'id'} testId="profile-chassis-drawer">
+                <div className="w-full pt-1">
+                  <DuelistIdCard
+                    player={player}
+                    bestCard={bestCard}
+                    expanded={expandedPanel === 'id'}
+                    onToggle={() => togglePanel('id')}
+                    onInspectAceCard={bestCard ? () => setInspectedCardId(bestCard.id) : undefined}
+                    onOpenLadder={() => onOpenWindow({ type: 'ladder' })}
+                    isLiteFx={isLiteFx}
+                    variant="full"
+                    previewThemeOverride={previewPassTheme}
+                  />
+                </div>
+              </SpringDrawer>
+            </div>
+          );
+        })()}
+
+        {/* DEV-ONLY RANK PASS SILHOUETTE & MOTION PREVIEW SWITCHER (when chassis drawer open) */}
+        {import.meta.env.DEV && expandedPanel === 'id' && (
           <div
             data-testid="rank-pass-preview-strip"
             className="apple-liquid-card shrink-0 rounded-full px-2 py-1 flex items-center justify-between gap-1 overflow-x-auto scrollbar-none"
@@ -2197,6 +2262,16 @@ const ProfileStatusWindow: React.FC<{
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                data-testid="profile-chassis-toggle-btn"
+                aria-expanded={expandedPanel === 'id'}
+                onClick={() => togglePanel('id')}
+                className="apple-liquid-pill h-[28px] px-2.5 rounded-full inline-flex items-center justify-center text-[10px] font-semibold text-white/80 cursor-pointer"
+              >
+                {expandedPanel === 'id' ? 'Hide Card' : 'Chassis'}
+              </button>
+
               <button
                 type="button"
                 data-testid="profile-open-deck-btn"

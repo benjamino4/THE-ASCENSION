@@ -5629,3 +5629,326 @@ html[data-perf-mode="lite"] .animate-card-tap-sweep {
   }
 }
 
+/* ============================================================================ */
+/* DUEL ID PASS 3D GLASS CARD (Scoped from Uiverse.io Smit-Prajapati)           */
+/* ============================================================================ */
+
+.duel-pass-scale-wrap {
+  width: 267px;
+  height: 276px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline: auto;
+}
+
+.duel-pass-scale-wrap > .duel-pass-parent {
+  transform: scale(0.92);
+  transform-origin: center center;
+  flex-shrink: 0;
+}
+
+.duel-pass-parent {
+  width: 290px;
+  height: 300px;
+  perspective: 1000px;
+  margin-inline: auto;
+  user-select: none;
+}
+
+.duel-pass-card {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50px;
+  background: linear-gradient(135deg, #0b1118 0%, #111a24 55%, #0a241d 100%);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  transition: all 0.5s ease-in-out;
+  transform-style: preserve-3d;
+  box-shadow:
+    rgba(2, 6, 12, 0) 40px 50px 25px -40px,
+    rgba(2, 6, 12, 0.65) 0px 25px 25px -5px;
+}
+
+.duel-pass-glass {
+  transform-style: preserve-3d;
+  position: absolute;
+  inset: 8px;
+  border-radius: 55px;
+  border-top-right-radius: 100%;
+  background: linear-gradient(0deg, rgba(16, 185, 129, 0.08) 0%, rgba(255, 255, 255, 0.14) 100%);
+  transform: translate3d(0px, 0px, 25px);
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  transition: all 0.5s ease-in-out;
+  pointer-events: none;
+}
+
+.duel-pass-content {
+  padding: 82px 60px 0px 30px;
+  transform: translate3d(0, 0, 26px);
+  pointer-events: none;
+}
+
+.duel-pass-eyebrow {
+  display: block;
+  color: #f5d061;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.duel-pass-title {
+  display: block;
+  color: #fffbe6;
+  font-weight: 900;
+  font-size: 20px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.duel-pass-text {
+  display: block;
+  color: rgba(255, 251, 230, 0.78);
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-top: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.duel-pass-bottom {
+  padding: 10px 12px;
+  transform-style: preserve-3d;
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transform: translate3d(0, 0, 26px);
+}
+
+.duel-pass-view-more {
+  display: flex;
+  align-items: center;
+  width: 40%;
+  justify-content: flex-end;
+  transition: all 0.2s ease-in-out;
+}
+
+.duel-pass-view-more:hover {
+  transform: translate3d(0, 0, 10px);
+}
+
+.duel-pass-view-more-button {
+  background: none;
+  border: none;
+  color: #f5d061;
+  font-weight: 800;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px 2px;
+  letter-spacing: 0.02em;
+}
+
+.duel-pass-view-more-svg {
+  fill: none;
+  stroke: #f5d061;
+  stroke-width: 3px;
+  max-height: 15px;
+  width: 15px;
+  height: 15px;
+}
+
+.duel-pass-badges {
+  display: flex;
+  gap: 10px;
+  transform-style: preserve-3d;
+}
+
+.duel-pass-badge {
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  background: rgba(255, 251, 230, 0.94);
+  border-radius: 50%;
+  border: none;
+  display: grid;
+  place-content: center;
+  box-shadow: rgba(0, 0, 0, 0.5) 0px 7px 5px -5px;
+  cursor: pointer;
+}
+
+.duel-pass-badge1 {
+  transition:
+    transform 0.2s ease-in-out 0.4s,
+    box-shadow 0.2s ease-in-out 0.4s,
+    background-color 0.2s ease-in-out;
+}
+
+.duel-pass-badge2 {
+  transition:
+    transform 0.2s ease-in-out 0.6s,
+    box-shadow 0.2s ease-in-out 0.6s,
+    background-color 0.2s ease-in-out;
+}
+
+.duel-pass-badge3 {
+  transition:
+    transform 0.2s ease-in-out 0.8s,
+    box-shadow 0.2s ease-in-out 0.8s,
+    background-color 0.2s ease-in-out;
+}
+
+.duel-pass-badge .duel-pass-svg {
+  width: 15px;
+  height: 15px;
+  fill: #0b1118;
+  transition: fill 0.2s ease-in-out;
+}
+
+.duel-pass-badge:hover,
+.duel-pass-badge.is-selected {
+  background: #000000;
+}
+
+.duel-pass-badge:hover .duel-pass-svg,
+.duel-pass-badge.is-selected .duel-pass-svg {
+  fill: #ffffff;
+}
+
+.duel-pass-badge:active {
+  background: rgb(255, 234, 0);
+}
+
+.duel-pass-badge:active .duel-pass-svg {
+  fill: #000000;
+}
+
+.duel-pass-logo {
+  position: absolute;
+  right: 0;
+  top: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.duel-pass-circle {
+  display: block;
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  top: 0;
+  right: 0;
+  box-shadow: rgba(0, 0, 0, 0.35) -10px 10px 20px 0px;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(212, 175, 55, 0.25);
+  transition: all 0.5s ease-in-out;
+}
+
+.duel-pass-circle1 {
+  width: 170px;
+  transform: translate3d(0, 0, 20px);
+  top: 8px;
+  right: 8px;
+}
+
+.duel-pass-circle2 {
+  width: 140px;
+  transform: translate3d(0, 0, 40px);
+  top: 10px;
+  right: 10px;
+  -webkit-backdrop-filter: blur(1px);
+  backdrop-filter: blur(1px);
+  transition-delay: 0.4s;
+}
+
+.duel-pass-circle3 {
+  width: 110px;
+  transform: translate3d(0, 0, 60px);
+  top: 17px;
+  right: 17px;
+  transition-delay: 0.8s;
+}
+
+.duel-pass-circle4 {
+  width: 80px;
+  transform: translate3d(0, 0, 80px);
+  top: 23px;
+  right: 23px;
+  transition-delay: 1.2s;
+}
+
+.duel-pass-circle5 {
+  width: 50px;
+  transform: translate3d(0, 0, 100px);
+  top: 30px;
+  right: 30px;
+  display: grid;
+  place-content: center;
+  transition-delay: 1.6s;
+}
+
+.duel-pass-circle5 .duel-pass-crest-svg {
+  width: 22px;
+  height: 22px;
+  fill: #fffbe6;
+}
+
+.duel-pass-parent:hover .duel-pass-card,
+.duel-pass-parent.is-tilted .duel-pass-card {
+  transform: rotate3d(1, 1, 0, 30deg);
+  box-shadow:
+    rgba(16, 185, 129, 0.22) 30px 50px 25px -40px,
+    rgba(0, 0, 0, 0.55) 0px 25px 30px 0px;
+}
+
+.duel-pass-parent:hover .duel-pass-badge,
+.duel-pass-parent.is-tilted .duel-pass-badge {
+  transform: translate3d(0, 0, 50px);
+  box-shadow: rgba(0, 0, 0, 0.45) -5px 20px 10px 0px;
+}
+
+.duel-pass-parent:hover .duel-pass-circle2,
+.duel-pass-parent.is-tilted .duel-pass-circle2 {
+  transform: translate3d(0, 0, 60px);
+}
+
+.duel-pass-parent:hover .duel-pass-circle3,
+.duel-pass-parent.is-tilted .duel-pass-circle3 {
+  transform: translate3d(0, 0, 80px);
+}
+
+.duel-pass-parent:hover .duel-pass-circle4,
+.duel-pass-parent.is-tilted .duel-pass-circle4 {
+  transform: translate3d(0, 0, 100px);
+}
+
+.duel-pass-parent:hover .duel-pass-circle5,
+.duel-pass-parent.is-tilted .duel-pass-circle5 {
+  transform: translate3d(0, 0, 120px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duel-pass-card,
+  .duel-pass-glass,
+  .duel-pass-view-more,
+  .duel-pass-badge,
+  .duel-pass-circle {
+    transition: none !important;
+  }
+
+  .duel-pass-parent:hover .duel-pass-card,
+  .duel-pass-parent.is-tilted .duel-pass-card {
+    transform: none;
+  }
+}

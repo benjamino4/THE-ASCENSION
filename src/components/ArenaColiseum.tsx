@@ -93,6 +93,7 @@ import {
   type ClashSubPhase,
 } from './ArenaBoardSvg';
 import { CardDetailModal } from './CardDetailModal';
+import { DuelIdPassCard, type DuelPassArchetype } from './DuelIdPassCard';
 import { TappingHandLoader } from './TappingHandLoader';
 import { CircularPlayerHpRing } from './CircularPlayerHpRing';
 import { RpgCard } from './RpgCard';
@@ -1171,6 +1172,9 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
   const [flexDrawerOpen, setFlexDrawerOpen] = useState<boolean>(false);
   const [practiceMathOpen, setPracticeMathOpen] = useState<boolean>(false);
   const [scoutModalOpen, setScoutModalOpen] = useState<boolean>(false);
+  const [playerInspectSide, setPlayerInspectSide] = useState<'PLAYER' | 'OPPONENT' | null>(null);
+  const [playerInspectArchetype, setPlayerInspectArchetype] = useState<DuelPassArchetype | null>(null);
+  const [playerInspectDeckOpen, setPlayerInspectDeckOpen] = useState<boolean>(false);
   const [surrenderModalOpen, setSurrenderModalOpen] = useState<boolean>(false);
   const [planningSubPhase, setPlanningSubPhase] = useState<'CLASH' | 'FLEX'>('CLASH');
   const [coreHealFlash, setCoreHealFlash] = useState<boolean>(false);
@@ -3260,9 +3264,17 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                   }}
                 >
                   {/* LEFT: PLAYER IDENTITY & HP */}
-                  <div
+                  <button
+                    type="button"
                     data-testid="player-floating-profile"
-                    className="min-w-0 flex-1 flex items-center gap-1.5"
+                    aria-label="Inspect your Duel ID Pass"
+                    onClick={() => {
+                      triggerHaptic('soft');
+                      setPlayerInspectArchetype(null);
+                      setPlayerInspectDeckOpen(false);
+                      setPlayerInspectSide('PLAYER');
+                    }}
+                    className="min-w-0 flex-1 flex items-center gap-1.5 text-left cursor-pointer active:opacity-80 transition-opacity"
                   >
                     <div className="relative shrink-0">
                       <CircularPlayerHpRing
@@ -3289,7 +3301,7 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                         {displayedPlayerHp}/{duel.playerMaxHp} HP
                       </span>
                     </div>
-                  </div>
+                  </button>
 
                   {/* CENTER: COMPACT R# · MAIN 1 EMERALD PILL */}
                   <div
@@ -3316,30 +3328,42 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
                     data-testid="opp-floating-profile"
                     className="min-w-0 flex-1 flex items-center justify-end gap-1.5"
                   >
-                    <div className="min-w-0 flex flex-col items-end leading-none gap-[2px]">
-                      <span className="text-[9.5px] font-bold text-white truncate text-right max-w-full">
-                        {oppHandleClean}
-                      </span>
-                      <span className="text-[8.5px] font-extrabold text-amber-300 tabular-nums">
-                        {displayedOpponentHp}/{duel.opponentMaxHp} HP
-                      </span>
-                    </div>
-                    <div className="relative shrink-0">
-                      <CircularPlayerHpRing
-                        hp={displayedOpponentHp}
-                        maxHp={duel.opponentMaxHp}
-                        side="opponent"
-                        shield={duel.opponentShield}
-                        awakened={opponentAwakened}
-                        hitFlash={oppHit}
-                        coreDelta={activeClash?.totalCoreDamageToOpponent ?? 0}
-                        isBot={Boolean(botId) || opponent?.type === 'BOT' || Boolean(duel.opponentRankLabel?.includes('BOT')) || Boolean(duel.isPractice || isPractice)}
-                        rank={duel.opponentRank}
-                        showLabelPill={false}
-                        showRankSticker={false}
-                        sizePx={22}
-                      />
-                    </div>
+                    <button
+                      type="button"
+                      aria-label="Inspect opponent Duel ID Pass"
+                      onClick={() => {
+                        triggerHaptic('soft');
+                        setPlayerInspectArchetype(null);
+                        setPlayerInspectDeckOpen(false);
+                        setPlayerInspectSide('OPPONENT');
+                      }}
+                      className="min-w-0 flex-1 flex items-center justify-end gap-1.5 text-right cursor-pointer active:opacity-80 transition-opacity"
+                    >
+                      <div className="min-w-0 flex flex-col items-end leading-none gap-[2px]">
+                        <span className="text-[9.5px] font-bold text-white truncate text-right max-w-full">
+                          {oppHandleClean}
+                        </span>
+                        <span className="text-[8.5px] font-extrabold text-amber-300 tabular-nums">
+                          {displayedOpponentHp}/{duel.opponentMaxHp} HP
+                        </span>
+                      </div>
+                      <div className="relative shrink-0">
+                        <CircularPlayerHpRing
+                          hp={displayedOpponentHp}
+                          maxHp={duel.opponentMaxHp}
+                          side="opponent"
+                          shield={duel.opponentShield}
+                          awakened={opponentAwakened}
+                          hitFlash={oppHit}
+                          coreDelta={activeClash?.totalCoreDamageToOpponent ?? 0}
+                          isBot={Boolean(botId) || opponent?.type === 'BOT' || Boolean(duel.opponentRankLabel?.includes('BOT')) || Boolean(duel.isPractice || isPractice)}
+                          rank={duel.opponentRank}
+                          showLabelPill={false}
+                          showRankSticker={false}
+                          sizePx={22}
+                        />
+                      </div>
+                    </button>
                     <button
                       type="button"
                       data-testid="arena-exit-btn"
@@ -4216,6 +4240,36 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
               <div className="flex items-center gap-2 pt-1 border-t border-white/8">
                 <button
                   type="button"
+                  data-testid="scout-player-id-btn"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setScoutModalOpen(false);
+                    setPlayerInspectArchetype(null);
+                    setPlayerInspectDeckOpen(false);
+                    setPlayerInspectSide('PLAYER');
+                  }}
+                  className="flex-1 py-1.5 rounded-full bg-emerald-500/12 border border-emerald-400/25 text-[10px] font-bold text-emerald-200 cursor-pointer"
+                >
+                  Your Duel ID
+                </button>
+                <button
+                  type="button"
+                  data-testid="scout-opp-id-btn"
+                  onClick={() => {
+                    triggerHaptic('light');
+                    setScoutModalOpen(false);
+                    setPlayerInspectArchetype(null);
+                    setPlayerInspectDeckOpen(false);
+                    setPlayerInspectSide('OPPONENT');
+                  }}
+                  className="flex-1 py-1.5 rounded-full bg-amber-500/12 border border-amber-400/25 text-[10px] font-bold text-amber-200 cursor-pointer"
+                >
+                  Opp Duel ID
+                </button>
+              </div>
+              <div className="flex items-center gap-2 pt-1 border-t border-white/8">
+                <button
+                  type="button"
                   data-testid="player-graveyard-btn"
                   onClick={() => {
                     triggerHaptic('light');
@@ -4290,6 +4344,191 @@ export const ArenaColiseum: React.FC<ArenaColiseumProps> = ({
           </div>
         </div>
       )}
+
+      {/* ARENA PLAYER INSPECTION MODAL (3D DUEL ID PASS) */}
+      {playerInspectSide && (() => {
+        const isPlayerSide = playerInspectSide === 'PLAYER';
+        const playerRankLabel = getRankTierInfo(player.rank).title.toUpperCase();
+        const oppRankLabel = (
+          duel.opponentRankLabel ?? getRankTierInfo(duel.opponentRank).title
+        ).toUpperCase();
+        const activeHandle = isPlayerSide ? player.username : duel.opponentName;
+        const activeRankLabel = isPlayerSide ? playerRankLabel : oppRankLabel;
+        const activeHp = isPlayerSide ? displayedPlayerHp : displayedOpponentHp;
+        const activeMaxHp = isPlayerSide ? duel.playerMaxHp : duel.opponentMaxHp;
+        const activeFlux = isPlayerSide ? player.cores : Math.max(0, opponent?.rp ?? 0);
+
+        const matchesArchetype = (card: ArenaCard) => {
+          if (!playerInspectArchetype) return true;
+          const native = getNativeRoleSlot(card);
+          if (playerInspectArchetype === 'WARRIOR') return native === 'WARRIOR';
+          if (playerInspectArchetype === 'WARDEN') return native === 'SENTINEL';
+          return native === 'MAGE';
+        };
+
+        const visibleCards: Array<{ roleLabel: string; card: ArenaCard }> = isPlayerSide
+          ? [
+              ...ROLE_SLOTS.flatMap((slot) => {
+                const c = duel.playerSlots[slot];
+                if (!c || !matchesArchetype(c)) return [];
+                const roleLabel =
+                  slot === 'WARRIOR' ? 'Left Flank' : slot === 'SENTINEL' ? 'Right Flank' : 'Mage';
+                return [{ roleLabel, card: c }];
+              }),
+              ...duel.playerHand
+                .filter((c) => isCardAssignedToSlot(duel.playerSlots, c.id) === null && matchesArchetype(c))
+                .map((c) => ({ roleLabel: 'Hand', card: c })),
+            ]
+          : ROLE_SLOTS.flatMap((slot) => {
+              const locked = duel.opponentSlotsLocked[slot];
+              const c = duel.opponentSlots[slot];
+              if (!locked || !c || !matchesArchetype(c)) return [];
+              const roleLabel =
+                slot === 'WARRIOR' ? 'Left Flank' : slot === 'SENTINEL' ? 'Right Flank' : 'Mage';
+              return [{ roleLabel, card: c }];
+            });
+
+        return (
+          <div
+            data-testid="arena-player-inspection-modal"
+            className="absolute inset-0 z-[59] bg-black/65 flex items-center justify-center p-3 animate-window-enter"
+            style={{ backdropFilter: 'blur(8px)' }}
+            onClick={() => setPlayerInspectSide(null)}
+          >
+            <div
+              className="w-full max-w-[356px] max-h-[92dvh] overflow-y-auto scrollbar-none rounded-[26px] p-4 flex flex-col gap-3"
+              style={{
+                background: 'rgba(13, 16, 23, 0.92)',
+                backdropFilter: 'blur(20px)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                boxShadow: '0 24px 48px rgba(0, 0, 0, 0.7)',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Top Switcher & Close */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex rounded-full p-0.5 bg-white/[0.06] border border-white/10">
+                  <button
+                    type="button"
+                    data-testid="inspect-tab-player"
+                    onClick={() => {
+                      triggerHaptic('soft');
+                      setPlayerInspectSide('PLAYER');
+                    }}
+                    className={`px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors ${
+                      isPlayerSide
+                        ? 'bg-emerald-400/20 text-emerald-200 border border-emerald-400/40'
+                        : 'text-white/55 hover:text-white'
+                    }`}
+                  >
+                    You
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="inspect-tab-opponent"
+                    onClick={() => {
+                      triggerHaptic('soft');
+                      setPlayerInspectSide('OPPONENT');
+                    }}
+                    className={`px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider cursor-pointer transition-colors ${
+                      !isPlayerSide
+                        ? 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
+                        : 'text-white/55 hover:text-white'
+                    }`}
+                  >
+                    Opponent
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="arena-inspect-close-btn"
+                  onClick={() => setPlayerInspectSide(null)}
+                  aria-label="Close Player Inspection"
+                  className="w-8 h-8 rounded-full bg-white/8 border border-white/10 flex items-center justify-center text-white/80 cursor-pointer"
+                >
+                  <CloseRuneIcon className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* 3D Uiverse Duel ID Pass */}
+              <DuelIdPassCard
+                testId="arena-inspect-duel-pass"
+                handle={activeHandle}
+                rankLabel={activeRankLabel}
+                hp={activeHp}
+                maxHp={activeMaxHp}
+                flux={activeFlux}
+                activeArchetype={playerInspectArchetype}
+                onArchetypeClick={(arch) => {
+                  setPlayerInspectArchetype((cur) => (cur === arch ? null : arch));
+                  setPlayerInspectDeckOpen(true);
+                }}
+                onInspect={() => {
+                  setPlayerInspectDeckOpen((cur) => !cur);
+                }}
+                inspectLabel={playerInspectDeckOpen ? 'Hide Deck' : 'Inspect'}
+                compactScale
+              />
+
+              {/* Archetype / Deck Inspection Readout */}
+              {(playerInspectDeckOpen || playerInspectArchetype !== null) && (
+                <div
+                  data-testid="arena-inspect-deck-panel"
+                  className="rounded-2xl border border-white/10 bg-white/[0.04] p-2.5 flex flex-col gap-1.5"
+                >
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-white/60">
+                    <span>
+                      {playerInspectArchetype ?? 'Active'} Formation
+                    </span>
+                    <span className="tabular-nums text-emerald-300">
+                      {visibleCards.length} revealed
+                    </span>
+                  </div>
+                  {visibleCards.length === 0 ? (
+                    <p className="text-[11px] text-white/55 py-1">
+                      {isPlayerSide
+                        ? 'No matching cards in active hand or formation.'
+                        : 'No revealed enemy cards in this archetype yet.'}
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-1 max-h-[132px] overflow-y-auto scrollbar-none">
+                      {visibleCards.map(({ roleLabel, card }) => (
+                        <button
+                          key={`${roleLabel}-${card.id}`}
+                          type="button"
+                          onClick={() => {
+                            if (isPlayerSide) {
+                              const owned = player.deck.find((d) => d.id === card.id) ?? toShadowCard(card);
+                              setPlayerInspectSide(null);
+                              setInspectedCard(owned);
+                            }
+                          }}
+                          className={`w-full rounded-xl px-2.5 py-1.5 bg-black/35 border border-white/8 flex items-center justify-between gap-2 text-left ${
+                            isPlayerSide ? 'cursor-pointer hover:border-emerald-400/35' : 'cursor-default'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <span className="block text-[11px] font-bold text-white truncate">
+                              {card.name.split(',')[0]}
+                            </span>
+                            <span className="block text-[9px] font-semibold text-white/50">
+                              {roleLabel} · {card.special}
+                            </span>
+                          </div>
+                          <span className="shrink-0 text-[10px] font-extrabold text-amber-200 tabular-nums">
+                            {card.atk}/{card.def}/{card.currentHp}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* FROSTED-GLASS SURRENDER CONFIRMATION MODAL */}
       {surrenderModalOpen && (
