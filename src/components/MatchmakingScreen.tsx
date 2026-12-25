@@ -1464,6 +1464,7 @@ export const MatchmakingScreen: React.FC<MatchmakingScreenProps> = ({
                     starTier={playerAceCard.starTier}
                     artSourceName={playerAceCard.artSourceName}
                     artMotifKey={playerAceCard.artMotifKey}
+                    artUrl={playerAceCard.artUrl}
                     size="projection"
                     suppressHalo
                   />

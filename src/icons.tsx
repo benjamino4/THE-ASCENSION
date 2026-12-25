@@ -1255,8 +1255,12 @@ export const TcgCardBackSvg: React.FC<{
   const isPlayer = side === 'player';
   const isOpponent = side === 'opponent';
 
-  const crestAccent = isPlayer ? '#34d399' : isOpponent ? '#f59e0b' : '#a78bfa';
-  const crestGlow = isPlayer ? 'rgba(16, 185, 129, 0.22)' : isOpponent ? 'rgba(245, 158, 11, 0.22)' : 'rgba(139, 92, 246, 0.24)';
+  const coreGemAccent = isPlayer ? '#8B5CF6' : isOpponent ? '#2E8B57' : '#D4AF37';
+  const coreAura = isPlayer
+    ? 'rgba(139, 92, 246, 0.24)'
+    : isOpponent
+      ? 'rgba(46, 139, 87, 0.22)'
+      : 'rgba(212, 175, 55, 0.28)';
 
   return (
     <svg
@@ -1267,116 +1271,126 @@ export const TcgCardBackSvg: React.FC<{
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={`obsBody-${uid}`} x1="12" y1="6" x2="140" y2="208" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#131620" />
-          <stop offset="48%" stopColor="#0c0e15" />
-          <stop offset="100%" stopColor="#06070b" />
+        <linearGradient id={`orBackObs-${uid}`} x1="12" y1="6" x2="140" y2="208" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#140D1F" />
+          <stop offset="50%" stopColor="#09070D" />
+          <stop offset="100%" stopColor="#050408" />
         </linearGradient>
-        <radialGradient id={`obsAura-${uid}`} cx="50%" cy="48%" r="54%">
-          <stop offset="0%" stopColor={crestGlow} />
-          <stop offset="55%" stopColor="rgba(139, 92, 246, 0.08)" />
-          <stop offset="100%" stopColor="#06070b" stopOpacity="0" />
+        <linearGradient id={`orGoldCrimp-${uid}`} x1="0" y1="0" x2="152" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#6D4E13" />
+          <stop offset="0.22" stopColor="#D4AF37" />
+          <stop offset="0.5" stopColor="#F5E9D0" />
+          <stop offset="0.78" stopColor="#C89B2B" />
+          <stop offset="100%" stopColor="#5C4110" />
+        </linearGradient>
+        <linearGradient id={`orGoldLine-${uid}`} x1="14" y1="16" x2="138" y2="198" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#F5E9D0" />
+          <stop offset="0.45" stopColor="#D4AF37" />
+          <stop offset="100%" stopColor="#8E6B1E" />
+        </linearGradient>
+        <radialGradient id={`orStarAura-${uid}`} cx="50%" cy="50%" r="48%">
+          <stop offset="0%" stopColor="#F5E9D0" stopOpacity="0.42" />
+          <stop offset="32%" stopColor="#D4AF37" stopOpacity="0.24" />
+          <stop offset="62%" stopColor={coreAura} />
+          <stop offset="100%" stopColor="#07050B" stopOpacity="0" />
         </radialGradient>
-        <linearGradient id={`obsGold-${uid}`} x1="40" y1="54" x2="112" y2="160" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#fde68a" />
-          <stop offset="0.45" stopColor="#f5c451" />
-          <stop offset="100%" stopColor="#8b5cf6" />
-        </linearGradient>
-        <linearGradient id={`obsSheen-${uid}`} x1="10" y1="4" x2="110" y2="110" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.14" />
-          <stop offset="0.6" stopColor="#ffffff" stopOpacity="0.02" />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-        </linearGradient>
       </defs>
 
-      {/* Soft cast shadow */}
-      <rect x="4" y="6" width="144" height="204" rx="16" fill="#030407" fillOpacity="0.86" />
+      {/* Cast Shadow */}
+      <rect x="4" y="6" width="144" height="202" rx="12" fill="#030206" fillOpacity="0.9" />
 
-      {/* Sleek Dark-Obsidian Card Body */}
+      {/* Matte Obsidian Card Body */}
       <rect
-        x="2.5"
-        y="2.5"
-        width="145"
-        height="205"
-        rx="15"
-        fill={`url(#obsBody-${uid})`}
-        stroke="rgba(255, 255, 255, 0.14)"
+        x="2"
+        y="2"
+        width="148"
+        height="210"
+        rx="12"
+        fill={`url(#orBackObs-${uid})`}
+        stroke="rgba(212, 175, 55, 0.48)"
         strokeWidth="1.2"
       />
-      <rect x="2.5" y="2.5" width="145" height="205" rx="15" fill={`url(#obsAura-${uid})`} />
+      <rect x="2" y="2" width="148" height="210" rx="12" fill={`url(#orStarAura-${uid})`} />
 
-      {/* Top specular glass rim */}
+      {/* Top & Bottom Metallic Gold Foil Crimp Edges (Matching Obsidian Rune Pack) */}
       <path
-        d="M18 3.5H132"
-        stroke="#ffffff"
-        strokeOpacity="0.28"
-        strokeWidth="1"
-        strokeLinecap="round"
+        d="M2.5 14 C2.5 7.2 7.2 2.5 14 2.5 H138 C144.8 2.5 149.5 7.2 149.5 14 V19 H2.5 Z"
+        fill={`url(#orGoldCrimp-${uid})`}
       />
+      <path
+        d="M2.5 195 H149.5 V200 C149.5 206.8 144.8 211.5 138 211.5 H14 C7.2 211.5 2.5 206.8 2.5 200 Z"
+        fill={`url(#orGoldCrimp-${uid})`}
+      />
+      {!compact && (
+        <g stroke="#2B1C06" strokeOpacity="0.58" strokeWidth="1.1">
+          {[14, 22, 30, 38, 46, 54, 62, 70, 78, 86, 94, 102, 110, 118, 126, 134, 142].map((cx) => (
+            <React.Fragment key={cx}>
+              <line x1={cx} y1="3" x2={cx} y2="18.5" />
+              <line x1={cx} y1="195.5" x2={cx} y2="211" />
+            </React.Fragment>
+          ))}
+        </g>
+      )}
+      <line x1="3" y1="19" x2="149" y2="19" stroke="#1E132E" strokeWidth="1.4" />
+      <line x1="3" y1="195" x2="149" y2="195" stroke="#1E132E" strokeWidth="1.4" />
 
-      {/* Subtle inner embossed frame */}
+      {/* Outer Gold Geometric Hairline & Corner Arcane Brackets */}
       <rect
         x="11"
-        y="11"
-        width="128"
-        height="188"
-        rx="10"
-        stroke="rgba(255, 255, 255, 0.07)"
+        y="26"
+        width="130"
+        height="162"
+        rx="6"
+        stroke={`url(#orGoldLine-${uid})`}
+        strokeOpacity="0.72"
         strokeWidth="1"
       />
       {!compact && (
-        <rect
-          x="16"
-          y="16"
-          width="118"
-          height="178"
-          rx="7"
-          stroke={`url(#obsGold-${uid})`}
-          strokeOpacity="0.18"
-          strokeWidth="0.9"
-        />
+        <g stroke="#D4AF37" strokeOpacity="0.7" strokeWidth="1">
+          <path d="M15 39 V30 H24 M15 30 L22 37" />
+          <path d="M128 30 H137 V39 M137 30 L130 37" />
+          <path d="M15 175 V184 H24 M15 184 L22 177" />
+          <path d="M128 184 H137 V175 M137 184 L130 177" />
+        </g>
       )}
 
-      {/* Embossed Gold & Violet Astral Crest */}
-      <circle cx="75" cy="105" r="40" fill="#080a10" stroke={`url(#obsGold-${uid})`} strokeOpacity="0.45" strokeWidth="1.4" />
-      <circle cx="75" cy="105" r="32" fill="#0b0d15" stroke="rgba(255, 255, 255, 0.08)" strokeWidth="1" />
+      {/* Arcane Astrolabe Rings & Cardinal Crosshairs */}
+      <circle cx="76" cy="107" r="46" stroke="#D4AF37" strokeOpacity="0.28" strokeWidth="0.9" />
+      <circle cx="76" cy="107" r="36" stroke="#D4AF37" strokeOpacity="0.46" strokeWidth="1" strokeDasharray="3 3" />
+      <line x1="76" y1="34" x2="76" y2="180" stroke="#D4AF37" strokeOpacity="0.34" strokeWidth="0.85" />
+      <line x1="20" y1="107" x2="132" y2="107" stroke="#D4AF37" strokeOpacity="0.34" strokeWidth="0.85" />
 
-      {/* Embossed Diamond Seal */}
+      {/* Outer Diamond Seal */}
       <polygon
-        points="75,61 108,105 75,149 42,105"
-        fill="#10131e"
-        stroke={`url(#obsGold-${uid})`}
-        strokeOpacity="0.72"
-        strokeWidth="1.4"
+        points="76,50 112,107 76,164 40,107"
+        fill="#08050D"
+        fillOpacity="0.82"
+        stroke={`url(#orGoldLine-${uid})`}
+        strokeWidth="1.35"
         strokeLinejoin="round"
       />
-      <polygon points="75,66 75,105 46,105" fill="#f5c451" fillOpacity="0.14" />
-      <polygon points="75,66 104,105 75,105" fill="#8b5cf6" fillOpacity="0.18" />
 
-      {/* Inner Crossed Crest */}
-      <path d="M58 120 L92 90 M92 120 L58 90" stroke={`url(#obsGold-${uid})`} strokeOpacity="0.72" strokeWidth="1.8" strokeLinecap="round" />
+      {/* Center Obsidian & Gold Starburst Emblem */}
       <polygon
-        points="75,77 84,105 75,133 66,105"
-        fill="#080a10"
-        stroke={`url(#obsGold-${uid})`}
-        strokeWidth="1.4"
+        points="76,65 86,97 116,107 86,117 76,149 66,117 36,107 66,97"
+        fill="#0E0917"
+        stroke="#D4AF37"
+        strokeWidth="1.3"
         strokeLinejoin="round"
       />
-      <polygon points="75,85 80,105 75,125 70,105" fill={crestAccent} fillOpacity="0.88" />
-      <circle cx="75" cy="105" r="3.4" fill="#fef3c7" />
-
-      {!compact && (
-        <>
-          <circle cx="75" cy="33" r="2" fill="#f5c451" fillOpacity="0.45" />
-          <circle cx="75" cy="177" r="2" fill="#8b5cf6" fillOpacity="0.45" />
-        </>
-      )}
-
-      {/* Subtle glass surface sheen */}
-      <path
-        d="M3 80C40 50 92 28 147 16V17.5C147 9.2 140.5 2.5 132 2.5H17.5C9.2 2.5 2.5 9.2 2.5 17.5V80Z"
-        fill={`url(#obsSheen-${uid})`}
+      <polygon
+        points="76,75 82,101 104,107 82,113 76,139 70,113 48,107 70,101"
+        fill={coreGemAccent}
+        fillOpacity="0.32"
+        stroke="#F5E9D0"
+        strokeOpacity="0.85"
+        strokeWidth="0.95"
       />
+      <polygon points="76,88 80,107 76,126 72,107" fill="#D4AF37" />
+      <circle cx="76" cy="107" r="3.4" fill="#F5E9D0" />
+
+      {/* Top Specular Edge */}
+      <path d="M16 3.5H136" stroke="#FFF6D6" strokeOpacity="0.45" strokeWidth="0.9" strokeLinecap="round" />
     </svg>
   );
 });

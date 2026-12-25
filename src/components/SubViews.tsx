@@ -33,6 +33,7 @@ import {
   type ActiveWindow,
   type CardElement,
   type CardRarity,
+  type CardSpecial,
   type LeaderboardEntry,
   type PlayerState,
   type RankTransitionNotice,
@@ -90,6 +91,51 @@ import type { NoticeInput } from './StackedToastHost';
 import { StoreView } from './StoreView';
 import { SystemWindow } from './SystemWindow';
 import { TornPaperRip } from './TornPaperRip';
+import {
+  resolveRasterCardArtUrl,
+  useCardWebpArtwork,
+} from '../utils/cardArtWebp';
+
+const DeckGridCardArt: React.FC<{
+  name: string;
+  artSourceName?: string;
+  artMotifKey?: string;
+  artUrl?: string;
+  special: CardSpecial;
+  rarity: CardRarity;
+}> = ({ name, artSourceName, artMotifKey, artUrl, special, rarity }) => {
+  const rasterCandidate = resolveRasterCardArtUrl({
+    name,
+    artSourceName,
+    artMotifKey,
+    artUrl,
+  });
+  const webpUrl = useCardWebpArtwork(rasterCandidate);
+  if (webpUrl) {
+    return (
+      <img
+        src={webpUrl}
+        alt={name}
+        width={384}
+        height={512}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className="w-full h-full object-cover object-center select-none pointer-events-none"
+      />
+    );
+  }
+  return (
+    <CardArchetypeArt
+      name={artSourceName ?? name}
+      special={special}
+      rarity={rarity}
+      artMotifKey={artMotifKey}
+      livingCardArt={false}
+      className="w-full h-full object-cover"
+    />
+  );
+};
 
 /* ------------------------------------------------------------------ */
 /* SCREEN 3: FULL-VIEWPORT DECK / SHADOW ARSENAL                      */
@@ -1080,6 +1126,8 @@ const DeckScreenView: React.FC<{
                             starTier={card.starTier}
                             artSourceName={card.artSourceName}
                             artMotifKey={card.artMotifKey}
+                            artUrl={card.artUrl}
+                            disableTilt
                             size="carousel"
                           />
                         }
@@ -1100,6 +1148,8 @@ const DeckScreenView: React.FC<{
                             starTier={nextCardAfterTear.starTier}
                             artSourceName={nextCardAfterTear.artSourceName}
                             artMotifKey={nextCardAfterTear.artMotifKey}
+                            artUrl={nextCardAfterTear.artUrl}
+                            disableTilt
                             size="carousel"
                           />
                         }
@@ -1122,6 +1172,8 @@ const DeckScreenView: React.FC<{
                           starTier={card.starTier}
                           artSourceName={card.artSourceName}
                           artMotifKey={card.artMotifKey}
+                          artUrl={card.artUrl}
+                          lazyLoad={!isCenter}
                           serialNumber={card.serialNumber}
                           existingCount={card.existingCount}
                           maxSupply={card.maxSupply}
@@ -1621,6 +1673,7 @@ const DeckScreenView: React.FC<{
                 starTier={burnerTargetCard.starTier}
                 artSourceName={burnerTargetCard.artSourceName}
                 artMotifKey={burnerTargetCard.artMotifKey}
+                artUrl={burnerTargetCard.artUrl}
                 serialNumber={burnerTargetCard.serialNumber}
                 existingCount={burnerTargetCard.existingCount}
                 maxSupply={burnerTargetCard.maxSupply}
@@ -1761,13 +1814,13 @@ const DeckScreenView: React.FC<{
                       className="relative w-full h-[66px] rounded-lg overflow-hidden border border-[#141117]"
                       style={{ background: roleTheme.gradient }}
                     >
-                      <CardArchetypeArt
-                        name={fodder.artSourceName ?? fodder.name}
+                      <DeckGridCardArt
+                        name={fodder.name}
+                        artSourceName={fodder.artSourceName}
+                        artMotifKey={fodder.artMotifKey}
+                        artUrl={fodder.artUrl}
                         special={fodder.special}
                         rarity={fodder.rarity}
-                        artMotifKey={fodder.artMotifKey}
-                        livingCardArt={false}
-                        className="w-full h-full object-cover"
                       />
 
                       <span className="absolute top-1 left-1 rounded px-1 py-[1px] bg-[#141117]/85 border border-[#FFD479]/70 text-[8px] font-black text-[#FFD479] tabular-nums">
@@ -2250,6 +2303,8 @@ const ProfileStatusWindow: React.FC<{
                     starTier={bestCard.starTier}
                     artSourceName={bestCard.artSourceName}
                     artMotifKey={bestCard.artMotifKey}
+                    artUrl={bestCard.artUrl}
+                    disableTilt
                     livingCardArt={livingArtActive}
                     animationsPaused
                     size="projection"

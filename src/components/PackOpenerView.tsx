@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   getCardDisplayHp,
   triggerHaptic,
@@ -20,7 +20,6 @@ import {
 } from '../icons';
 import { LiquidGlassOverlay, useEdgeSwipeBack } from './LiquidGlassSurface';
 import { RpgCard } from './RpgCard';
-import { TappingHandLoader } from './TappingHandLoader';
 
 type PackStage = 'idle' | 'requesting' | 'tearing' | 'deal' | 'flipping' | 'revealed' | 'summary';
 type TearPhase = 'shake' | 'split';
@@ -125,299 +124,66 @@ function normalizeOpenedResult(opened: OpenedPackResult): OpenedPackResult {
   };
 }
 
-const ObsidianRunePackGraphic: React.FC<{
-  part: 'full' | 'top' | 'bottom';
-  seamGlow?: boolean;
-  uid: string;
-}> = ({ part, seamGlow = false, uid }) => {
-  const clipId = part === 'top' ? `packTopClip-${uid}` : part === 'bottom' ? `packBotClip-${uid}` : undefined;
+const OBSIDIAN_PACK_IMG_SRC = '/assets/aistudio/pack_obsidian_rune__1__a3ea754e.png';
 
-  const topTeeth = Array.from({ length: 18 }, (_, i) => {
-    const x1 = 22 + i * 11;
-    const xMid = x1 + 5.5;
-    const x2 = x1 + 11;
-    return `L${xMid},6 L${x2},14`;
-  }).join(' ');
-  const bottomTeeth = Array.from({ length: 18 }, (_, i) => {
-    const x1 = 220 - i * 11;
-    const xMid = x1 - 5.5;
-    const x2 = x1 - 11;
-    return `L${xMid},306 L${x2},298`;
-  }).join(' ');
-  const bodyPath = `M22,14 ${topTeeth} L222,14 L222,298 ${bottomTeeth} L22,298 Z`;
+const ObsidianRunePackTexture: React.FC<{
+  part?: 'full' | 'top' | 'bottom';
+  glowBoost?: number;
+  pulseGlow?: boolean;
+}> = ({ part = 'full', glowBoost = 0, pulseGlow = false }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const clipPath =
+    part === 'top'
+      ? 'polygon(0% 0%, 100% 0%, 100% 41%, 82% 45%, 64% 38%, 48% 46%, 30% 39%, 14% 44%, 0% 40%)'
+      : part === 'bottom'
+        ? 'polygon(0% 40%, 14% 44%, 30% 39%, 48% 46%, 64% 38%, 82% 45%, 100% 41%, 100% 100%, 0% 100%)'
+        : undefined;
+
+  const clampedBoost = Math.max(0, Math.min(1, glowBoost));
 
   return (
-    <svg
-      viewBox="0 0 244 314"
-      fill="none"
-      className="w-full h-full select-none pointer-events-none"
-      shapeRendering="geometricPrecision"
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id={`obsFoil-${uid}`} x1="24" y1="16" x2="220" y2="296" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#3B2B45" />
-          <stop offset="0.34" stopColor="#261B2E" />
-          <stop offset="0.68" stopColor="#1B1322" />
-          <stop offset="100%" stopColor="#120C17" />
-        </linearGradient>
-        <linearGradient id={`goldFrame-${uid}`} x1="22" y1="14" x2="222" y2="298" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFF6E9" />
-          <stop offset="0.24" stopColor="#FFD479" />
-          <stop offset="0.54" stopColor="#F5B94A" />
-          <stop offset="0.8" stopColor="#FFD479" />
-          <stop offset="100%" stopColor="#9C6419" />
-        </linearGradient>
-        <linearGradient id={`crimpMetal-${uid}`} x1="22" y1="6" x2="222" y2="38" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#6D4415" />
-          <stop offset="0.28" stopColor="#F5B94A" />
-          <stop offset="0.5" stopColor="#FFF6E9" />
-          <stop offset="0.72" stopColor="#C98223" />
-          <stop offset="100%" stopColor="#4F300D" />
-        </linearGradient>
-        <linearGradient id={`innerWell-${uid}`} x1="48" y1="54" x2="196" y2="258" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#281D32" />
-          <stop offset="0.5" stopColor="#1A1322" />
-          <stop offset="100%" stopColor="#110B16" />
-        </linearGradient>
-        <linearGradient id={`sigilGold-${uid}`} x1="86" y1="98" x2="158" y2="212" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#FFF6E9" />
-          <stop offset="0.4" stopColor="#FFD479" />
-          <stop offset="0.78" stopColor="#F5B94A" />
-          <stop offset="100%" stopColor="#8C5B14" />
-        </linearGradient>
-        <pattern id={`foilHatch-${uid}`} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
-          <line x1="0" y1="0" x2="0" y2="10" stroke="#F26B7A" strokeOpacity="0.13" strokeWidth="1" />
-          <line x1="5" y1="0" x2="5" y2="10" stroke="#FFD479" strokeOpacity="0.09" strokeWidth="0.75" />
-        </pattern>
-        <pattern id={`microDiamond-${uid}`} width="16" height="16" patternUnits="userSpaceOnUse">
-          <path d="M8 1L15 8L8 15L1 8Z" stroke="#FFD479" strokeOpacity="0.18" strokeWidth="0.7" fill="none" />
-          <circle cx="8" cy="8" r="0.9" fill="#FFF6E9" fillOpacity="0.26" />
-        </pattern>
-        {part === 'top' && (
-          <clipPath id={`packTopClip-${uid}`}>
-            <polygon points="0,0 244,0 244,108 214,116 184,102 156,118 122,98 88,116 58,104 28,114 0,108" />
-          </clipPath>
-        )}
-        {part === 'bottom' && (
-          <clipPath id={`packBotClip-${uid}`}>
-            <polygon points="0,108 28,114 58,104 88,116 122,98 156,118 184,102 214,116 244,108 244,314 0,314" />
-          </clipPath>
-        )}
-      </defs>
-
-      <g clipPath={clipId ? `url(#${clipId})` : undefined}>
-        {part === 'full' && (
-          <rect x="30" y="22" width="200" height="284" rx="4" fill="#0E0A12" fillOpacity="0.88" />
-        )}
-
-        <path d={bodyPath} fill={`url(#obsFoil-${uid})`} stroke="#0E0A12" strokeWidth="3.5" strokeLinejoin="round" />
-
-        <rect x="24" y="34" width="196" height="244" fill={`url(#microDiamond-${uid})`} />
-        <rect x="24" y="34" width="196" height="244" fill={`url(#foilHatch-${uid})`} />
-
-        <path
-          d={`M22,14 ${topTeeth} L222,14 L222,36 L22,36 Z`}
-          fill={`url(#crimpMetal-${uid})`}
-          stroke="#1E0E04"
-          strokeWidth="1.4"
-          strokeLinejoin="round"
+    <div className="relative w-full h-full flex items-center justify-center select-none pointer-events-none">
+      {/* Faint gold radial glow strictly BEHIND the pack image (z-0, never over the texture) */}
+      {part === 'full' && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -inset-5 z-0 rounded-full ${
+            pulseGlow ? 'animate-pack-glow-pulse' : 'transition-transform duration-150'
+          }`}
+          style={{
+            background:
+              'radial-gradient(circle at 50% 50%, rgba(245, 185, 74, 0.28) 0%, rgba(217, 119, 6, 0.12) 42%, transparent 72%)',
+            transform: pulseGlow ? undefined : `scale(${1 + clampedBoost * 0.18})`,
+            opacity: pulseGlow ? undefined : 0.72 + clampedBoost * 0.28,
+          }}
         />
-        {Array.from({ length: 24 }, (_, idx) => (
-          <line
-            key={`tc-${idx}`}
-            x1={28 + idx * 8}
-            y1="14"
-            x2={28 + idx * 8}
-            y2="35"
-            stroke={idx % 2 === 0 ? '#FFFBEB' : '#451A03'}
-            strokeOpacity={idx % 2 === 0 ? 0.34 : 0.65}
-            strokeWidth="1"
-          />
-        ))}
-        <path
-          d={`M22,276 L222,276 L222,298 ${bottomTeeth} L22,298 Z`}
-          fill={`url(#crimpMetal-${uid})`}
-          stroke="#1E0E04"
-          strokeWidth="1.4"
-          strokeLinejoin="round"
+      )}
+
+      {imgFailed ? (
+        <div className="relative z-10 w-[92%] h-[96%] rounded-xl bg-[#0D0B0F] border border-[#F5B94A]/70 flex flex-col items-center justify-center gap-2 shadow-[0_24px_48px_rgba(0,0,0,0.85)]">
+          <span className="w-6 h-6 rotate-45 border-2 border-[#F5B94A] bg-[#F5B94A]/20" />
+          <span className="text-[11px] font-extrabold tracking-widest text-[#F5B94A] uppercase">
+            Obsidian Pack
+          </span>
+        </div>
+      ) : (
+        <img
+          src={OBSIDIAN_PACK_IMG_SRC}
+          alt="Obsidian Rune Pack"
+          referrerPolicy="no-referrer"
+          draggable={false}
+          onError={() => setImgFailed(true)}
+          className="relative z-10 w-full h-full object-contain select-none pointer-events-none"
+          style={{
+            mixBlendMode: 'normal',
+            opacity: 1,
+            filter: 'drop-shadow(0 24px 48px rgba(0, 0, 0, 0.85))',
+            clipPath,
+          }}
         />
-        {Array.from({ length: 24 }, (_, idx) => (
-          <line
-            key={`bc-${idx}`}
-            x1={28 + idx * 8}
-            y1="277"
-            x2={28 + idx * 8}
-            y2="298"
-            stroke={idx % 2 === 0 ? '#FFFBEB' : '#451A03'}
-            strokeOpacity={idx % 2 === 0 ? 0.3 : 0.65}
-            strokeWidth="1"
-          />
-        ))}
-
-        <rect
-          x="26"
-          y="39"
-          width="192"
-          height="234"
-          rx="6"
-          fill="none"
-          stroke={`url(#goldFrame-${uid})`}
-          strokeWidth="4.2"
-        />
-        <rect
-          x="31"
-          y="44"
-          width="182"
-          height="224"
-          rx="4"
-          fill="none"
-          stroke="#05020C"
-          strokeWidth="1.6"
-        />
-
-        {[58, 84, 110, 136, 162, 188, 214, 240].map((ry, idx) => (
-          <g key={`rune-${idx}`} opacity="0.88">
-            <path
-              d={
-                idx % 2 === 0
-                  ? `M36,${ry} L41,${ry - 6} L46,${ry} L41,${ry + 6} Z`
-                  : `M37,${ry - 4} L45,${ry + 4} M45,${ry - 4} L37,${ry + 4}`
-              }
-              fill={idx % 2 === 0 ? '#A855F7' : 'none'}
-              fillOpacity="0.45"
-              stroke="#FDE68A"
-              strokeWidth="1"
-            />
-            <path
-              d={
-                idx % 2 === 0
-                  ? `M198,${ry} L203,${ry - 6} L208,${ry} L203,${ry + 6} Z`
-                  : `M199,${ry - 4} L207,${ry + 4} M207,${ry - 4} L199,${ry + 4}`
-              }
-              fill={idx % 2 === 0 ? '#A855F7' : 'none'}
-              fillOpacity="0.45"
-              stroke="#FDE68A"
-              strokeWidth="1"
-            />
-          </g>
-        ))}
-
-        <rect
-          x="50"
-          y="50"
-          width="144"
-          height="212"
-          rx="5"
-          fill={`url(#innerWell-${uid})`}
-          stroke={`url(#goldFrame-${uid})`}
-          strokeWidth="2.2"
-        />
-        <rect
-          x="54"
-          y="54"
-          width="136"
-          height="204"
-          rx="3"
-          fill="none"
-          stroke="#C084FC"
-          strokeOpacity="0.35"
-          strokeWidth="0.9"
-        />
-
-        {[
-          [58, 58],
-          [186, 58],
-          [58, 254],
-          [186, 254],
-        ].map(([cx, cy], idx) => (
-          <g key={`rv-${idx}`}>
-            <circle cx={cx} cy={cy} r="4.2" fill="#451A03" stroke="#FEF3C7" strokeWidth="1" />
-            <circle cx={cx - 0.8} cy={cy - 0.8} r="1.4" fill="#FFFBEB" />
-          </g>
-        ))}
-
-        <g transform="translate(122, 158)">
-          <circle cx="0" cy="0" r="54" fill="#2A1C34" stroke="#F5B94A" strokeWidth="2.2" />
-          <circle cx="0" cy="0" r="47" fill="none" stroke="#FFD479" strokeWidth="1.4" strokeDasharray="6 3" />
-          <polygon points="0,-46 39,23 -39,23" fill="none" stroke="#F26B7A" strokeOpacity="0.7" strokeWidth="1.4" />
-          <polygon points="0,46 39,-23 -39,-23" fill="none" stroke="#FFD479" strokeOpacity="0.6" strokeWidth="1.2" />
-          <polygon points="0,-40 28,-8 18,34 0,44 -18,34 -28,-8" fill="#181120" stroke="#0E0A12" strokeWidth="3" />
-          <polygon points="0,-38 25,-8 15,31 0,40 -15,31 -25,-8" fill={`url(#sigilGold-${uid})`} stroke="#FFF6E9" strokeWidth="1.2" />
-          <polygon points="0,-24 14,0 0,24 -14,0" fill="#22172C" stroke="#FFD479" strokeWidth="1.3" />
-          <polygon points="0,-17 8,0 0,17 -8,0" fill="#F26B7A" />
-          <polygon points="0,-13 3.5,0 0,13 -3.5,0" fill="#FFF6E9" />
-          <polygon points="-16,-33 -8,-48 0,-36 8,-48 16,-33 10,-28 -10,-28" fill={`url(#sigilGold-${uid})`} stroke="#4F300D" strokeWidth="1.2" />
-        </g>
-
-        <polygon points="64,66 180,66 174,84 70,84" fill="#1C1422" stroke="#F5B94A" strokeWidth="1.2" />
-        <text
-          x="122"
-          y="78.5"
-          textAnchor="middle"
-          fill="#FFF6E9"
-          fontSize="9.5"
-          fontWeight="900"
-          letterSpacing="2.4"
-          style={{ fontFamily: 'var(--font-display)' }}
-        >
-          THE ASCENDED
-        </text>
-
-        <polygon points="72,226 172,226 178,244 66,244" fill="#1C1422" stroke="#F26B7A" strokeWidth="1.2" />
-        <text
-          x="122"
-          y="238.5"
-          textAnchor="middle"
-          fill="#FFD479"
-          fontSize="8.5"
-          fontWeight="900"
-          letterSpacing="2"
-        >
-          2 VESSELS • RUNE SEAL
-        </text>
-
-        <path
-          d="M24,108 L58,104 L88,116 L122,98 L156,118 L184,102 L220,108"
-          stroke="#0E0A12"
-          strokeWidth={seamGlow ? 5 : 2.8}
-          strokeLinejoin="round"
-        />
-        <path
-          d="M24,108 L58,104 L88,116 L122,98 L156,118 L184,102 L220,108"
-          stroke={seamGlow ? '#FFF6E9' : '#FFD479'}
-          strokeOpacity={seamGlow ? 1 : 0.85}
-          strokeWidth={seamGlow ? 2.6 : 1.5}
-          strokeLinejoin="round"
-        />
-        {part === 'full' && (
-          <path
-            d="M24,108 L58,104 L88,116 L122,98 L156,118 L184,102 L220,108"
-            stroke="#F26B7A"
-            strokeOpacity="0.48"
-            strokeWidth="4"
-            strokeLinejoin="round"
-          />
-        )}
-
-        <polygon points="27,39 138,39 68,272 27,272" fill="#FFF6E9" fillOpacity="0.09" />
-        <polygon points="56,39 94,39 42,190 27,190" fill="#FFD479" fillOpacity="0.11" />
-        <polygon points="168,39 217,39 217,272 118,272" fill="#0E0A12" fillOpacity="0.24" />
-
-        <path
-          d="M28,270 L28,41 L216,41"
-          stroke="#FFF6E9"
-          strokeOpacity="0.65"
-          strokeWidth="1"
-          strokeLinecap="round"
-        />
-
-        <circle cx="68" cy="116" r="1.8" fill="#FFF6E9" />
-        <circle cx="176" cy="134" r="2.1" fill="#F26B7A" />
-        <circle cx="74" cy="198" r="1.6" fill="#6BCBEF" />
-        <circle cx="174" cy="204" r="1.9" fill="#FFD479" />
-      </g>
-    </svg>
+      )}
+    </div>
   );
 };
 
@@ -428,7 +194,6 @@ export const PackOpenerView: React.FC<{
   onClose: () => void;
   onNotice: (msg: string) => void;
 }> = ({ player, setPlayer, onOpenDeck, onClose, onNotice }) => {
-  const uid = useId().replace(/:/g, '');
   const [stage, setStage] = useState<PackStage>('idle');
   const [tearPhase, setTearPhase] = useState<TearPhase>('shake');
   const [opened, setOpened] = useState<OpenedPackResult | null>(null);
@@ -715,8 +480,12 @@ export const PackOpenerView: React.FC<{
         </p>
       </div>
 
-      {/* Center Sculpted Pedestal & Pure 2D SVG Pack / 2-Card Reveal Stage */}
-      <div className="relative flex-1 min-h-0 flex flex-col items-center justify-center px-3 overflow-hidden">
+      {/* Center Sculpted Pedestal & Realistic Obsidian Rune Pack / 2-Card Reveal Stage */}
+      <div
+        className={`relative flex-1 min-h-0 flex flex-col items-center justify-center px-3 overflow-hidden ${
+          !showRevealStage ? 'pb-12' : ''
+        }`}
+      >
         <svg
           viewBox="0 0 340 72"
           fill="none"
@@ -737,46 +506,31 @@ export const PackOpenerView: React.FC<{
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
             style={{ touchAction: 'none' }}
-            className="relative z-10 w-[224px] h-[288px] cursor-grab active:cursor-grabbing flex items-center justify-center"
+            className="relative z-10 h-[clamp(300px,42vh,340px)] aspect-[2/3] cursor-grab active:cursor-grabbing flex items-center justify-center"
           >
             <div
-              className="w-full h-full transition-opacity duration-200"
+              className={`w-full h-full ${
+                stage === 'requesting'
+                  ? 'animate-pack-unseal-pulse'
+                  : swipeProgress === 0
+                    ? 'transition-transform duration-150'
+                    : ''
+              }`}
               style={{
-                animation: stage === 'idle' ? 'packBobFloat 3.6s ease-in-out infinite' : undefined,
-                opacity: stage === 'requesting' ? 0.68 : 1,
-                transform: swipeProgress > 0 ? `scale(${1 + swipeProgress * 0.04})` : undefined,
+                animation: stage === 'idle' && swipeProgress === 0 ? 'packBobFloat 3.6s ease-in-out infinite' : undefined,
+                opacity: 1,
+                transform:
+                  stage === 'idle' && swipeProgress > 0
+                    ? `rotate(${(swipeProgress * 4.5).toFixed(2)}deg) scale(${(1 + swipeProgress * 0.06).toFixed(3)})`
+                    : undefined,
               }}
             >
-              <ObsidianRunePackGraphic
+              <ObsidianRunePackTexture
                 part="full"
-                seamGlow={stage === 'requesting' || swipeProgress > 0.15}
-                uid={uid}
+                glowBoost={stage === 'requesting' ? 1 : swipeProgress}
+                pulseGlow={stage === 'requesting'}
               />
             </div>
-
-            {stage === 'requesting' && (
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2">
-                <div className="apple-card relative overflow-hidden rounded-[22px] border border-[#FFD479]/65 px-5 py-3.5 flex flex-col items-center gap-2">
-                  <LiquidGlassOverlay tone="gold" compact showCaustic={false} roundedClass="rounded-[22px]" />
-                  <TappingHandLoader scale={0.62} label="Unsealing pack" />
-                  <span className="relative z-10 text-[10px] font-black tracking-[0.16em] text-[#FFF6E9] uppercase">
-                    Unsealing...
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {swipeProgress > 0 && stage === 'idle' && (
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute left-4 right-4 top-[34%] h-[3px] rounded-full bg-[#FFFBEB]"
-                style={{
-                  transform: `scaleX(${swipeProgress})`,
-                  transformOrigin: 'left center',
-                  opacity: 0.9,
-                }}
-              />
-            )}
           </div>
         )}
 
@@ -784,11 +538,11 @@ export const PackOpenerView: React.FC<{
         {stage === 'tearing' && (
           <div
             data-testid="pack-stage-tearing"
-            className="relative z-10 w-[224px] h-[288px] flex items-center justify-center"
+            className="relative z-10 h-[clamp(300px,42vh,340px)] aspect-[2/3] flex items-center justify-center"
           >
             {tearPhase === 'shake' ? (
               <div className="w-full h-full animate-pack-shake">
-                <ObsidianRunePackGraphic part="full" seamGlow={true} uid={`${uid}-shake`} />
+                <ObsidianRunePackTexture part="full" glowBoost={1} pulseGlow />
               </div>
             ) : (
               <>
@@ -801,10 +555,10 @@ export const PackOpenerView: React.FC<{
                   }}
                 />
                 <div className="absolute inset-0 animate-pack-top-fly">
-                  <ObsidianRunePackGraphic part="top" seamGlow={true} uid={`${uid}-t`} />
+                  <ObsidianRunePackTexture part="top" />
                 </div>
                 <div className="absolute inset-0 animate-pack-bot-fly">
-                  <ObsidianRunePackGraphic part="bottom" seamGlow={true} uid={`${uid}-b`} />
+                  <ObsidianRunePackTexture part="bottom" />
                 </div>
               </>
             )}

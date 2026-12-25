@@ -400,6 +400,7 @@ export const StoreView: React.FC<StoreViewProps> = ({
                 starTier={player.deck[0].starTier}
                 artSourceName={player.deck[0].artSourceName}
                 artMotifKey={player.deck[0].artMotifKey}
+                artUrl={player.deck[0].artUrl}
                 serialNumber={player.deck[0].serialNumber}
                 existingCount={player.deck[0].existingCount}
                 maxSupply={player.deck[0].maxSupply}

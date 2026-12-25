@@ -128,6 +128,7 @@ export interface ArenaCard {
   effectParams?: EffectParams;
   starTier?: number;
   artMotifKey?: string;
+  artUrl?: string;
   visualColor?: string;
   shadowExtractable?: boolean;
   statusTags?: string[];
@@ -1040,6 +1041,7 @@ function hydrateCard(
     effectParams?: EffectParams;
     starTier?: number;
     artMotifKey?: string;
+    artUrl?: string;
     visualColor?: string;
     shadowExtractable?: boolean;
     serialNumber?: number;
@@ -1083,6 +1085,7 @@ function hydrateCard(
     effectParams: raw.effectParams ? { ...raw.effectParams } : undefined,
     starTier: raw.starTier,
     artMotifKey: raw.artMotifKey,
+    artUrl: raw.artUrl,
     visualColor: raw.visualColor,
     shadowExtractable: raw.shadowExtractable,
     serialNumber: raw.serialNumber,

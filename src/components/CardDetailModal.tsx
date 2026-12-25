@@ -21,6 +21,7 @@ interface CardDetailModalProps {
   onClose: () => void;
   onToggleDeck?: (cardId: string) => void;
   busy?: boolean;
+  variant?: 'fullscreen' | 'bottom-sheet';
 }
 
 export const CardDetailModal: React.FC<CardDetailModalProps> = ({
@@ -29,6 +30,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   onClose,
   onToggleDeck,
   busy = false,
+  variant = 'fullscreen',
 }) => {
   const [previewLive, setPreviewLive] = useState(true);
   const swipeHandlers = useEdgeSwipeBack(onClose);
@@ -52,40 +54,204 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   const elementMeta = cardElement ? ELEMENT_META[cardElement] : null;
   const beatsMeta = cardElement ? ELEMENT_META[ELEMENT_ADVANTAGE_MAP[cardElement]] : null;
 
+  if (variant === 'bottom-sheet') {
+    return (
+      <div
+        data-testid="card-detail-modal"
+        {...swipeHandlers}
+        className="fixed inset-0 z-[70] h-[100dvh] flex items-end justify-center overflow-hidden"
+        style={{ background: 'rgba(0, 0, 0, 0.72)' }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          className="arena-smoked-glass animate-sheet-up relative w-full max-w-[430px] max-h-[86dvh] rounded-t-[28px] border-b-0 flex flex-col overflow-hidden pb-[max(16px,env(safe-area-inset-bottom))]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Sheet Grabber */}
+          <div className="shrink-0 pt-2.5 pb-1 flex justify-center">
+            <span className="w-10 h-1 rounded-full bg-white/20" aria-hidden="true" />
+          </div>
+
+          {/* Header */}
+          <div className="shrink-0 px-5 py-2 flex items-center justify-between gap-2.5 border-b border-white/[0.08]">
+            <span className="rounded-full px-2.5 py-0.5 bg-amber-400/12 border border-amber-400/35 text-[9.5px] font-extrabold uppercase tracking-[0.08em] text-[#F2B84B]">
+              INSPECT
+            </span>
+            <h2 className="min-w-0 flex-1 text-center text-[15px] font-bold tracking-tight text-white truncate">
+              {card.name}
+            </h2>
+            <button
+              type="button"
+              data-testid="card-detail-close-btn"
+              onClick={onClose}
+              aria-label="Close card details"
+              className="shrink-0 w-9 h-9 rounded-full bg-white/[0.08] border border-white/12 flex items-center justify-center text-white cursor-pointer active:scale-95 transition-transform"
+            >
+              <CloseRuneIcon className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Scrollable Card Inspect Dossier (Zero backdrop-filter) */}
+          <div
+            data-scrollable="true"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none px-5 py-3 space-y-3"
+          >
+            <div className="flex flex-col items-center justify-center gap-2.5">
+              <RpgCard
+                cardId={card.id}
+                name={card.name}
+                rarity={card.rarity}
+                atk={card.atk}
+                def={card.def}
+                hp={currentHp}
+                maxHp={maxHp}
+                special={card.special}
+                element={cardElement}
+                penaltyTag={card.penaltyTag}
+                mythicPenalty={card.mythicPenalty}
+                upgradeLevel={card.upgradeLevel}
+                starTier={card.starTier}
+                artSourceName={card.artSourceName}
+                artMotifKey={card.artMotifKey}
+                artUrl={card.artUrl}
+                size="carousel"
+                livingCardArt={hasLivingPass && previewLive}
+                showLivingBadge={false}
+                animationsPaused={!previewLive}
+                serialNumber={card.serialNumber}
+                existingCount={card.existingCount}
+                maxSupply={card.maxSupply}
+                effectSummary={effectInfo.isRegistryEffect ? effectInfo.effectSummary : undefined}
+              />
+
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <span className="rounded-full px-2.5 py-1 bg-white/[0.06] border border-white/12 text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                  {card.rarity}
+                </span>
+                <span className="rounded-full px-2.5 py-1 bg-white/[0.06] border border-white/12 text-[10px] font-bold uppercase tracking-[0.06em] text-[#F2B84B]">
+                  {card.special}
+                </span>
+                <span
+                  data-testid="card-detail-element-pill"
+                  className="rounded-full px-2.5 py-1 bg-white/[0.06] border border-white/12 text-[10px] font-bold uppercase tracking-[0.06em]"
+                  style={{ color: elementMeta ? elementMeta.color : '#9A9AA8' }}
+                >
+                  {elementMeta && beatsMeta
+                    ? `${elementMeta.label} (+1 vs ${beatsMeta.label})`
+                    : roleLabel}
+                </span>
+                {currentHp < maxHp && (
+                  <span className="rounded-full px-2.5 py-1 bg-rose-500/15 border border-rose-400/35 text-[10px] font-bold uppercase tracking-[0.06em] text-rose-300 tabular-nums">
+                    {hpPct}% HP
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Attributes Row */}
+            <div className="rounded-[20px] bg-white/[0.04] border border-white/[0.09] p-3 flex items-center justify-around">
+              <div className="flex flex-col items-center gap-1">
+                <StatOrb size="sm" tone="atk" label="ATK" value={card.atk} />
+                <span className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[#9A9AA8]">
+                  Attack
+                </span>
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <StatOrb size="sm" tone="def" label="DEF" value={card.def} />
+                <span className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[#9A9AA8]">
+                  Armor
+                </span>
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <StatOrb
+                  size="sm"
+                  tone={currentHp < maxHp * 0.3 ? 'hp-low' : 'hp'}
+                  label="HP"
+                  value={currentHp}
+                />
+                <span className="text-[9.5px] font-semibold uppercase tracking-[0.08em] text-[#9A9AA8] tabular-nums">
+                  Max {maxHp}
+                </span>
+              </div>
+            </div>
+
+            {/* Ability Panel */}
+            <div className="rounded-[20px] bg-white/[0.04] border border-white/[0.09] p-3.5">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#9A9AA8]">
+                  CARD ABILITY
+                </p>
+                {effectInfo.triggerLabel && effectInfo.hasEffect && (
+                  <span className="rounded-full px-2 py-0.5 bg-amber-400/12 border border-amber-400/35 text-[9px] font-extrabold uppercase tracking-[0.06em] text-[#F2B84B]">
+                    {effectInfo.triggerLabel}
+                  </span>
+                )}
+              </div>
+              <div data-testid="card-detail-ability" className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/12 flex items-center justify-center shrink-0">
+                  <SpecialIcon special={card.special} className="w-4.5 h-4.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-bold text-white leading-tight">
+                    {effectInfo.effectName}
+                  </p>
+                  <p className="text-[11.5px] font-medium text-[#9A9AA8] leading-snug mt-0.5">
+                    {effectInfo.effectSummary}
+                  </p>
+                  {isShadow && (
+                    <p className="text-[10.5px] font-bold text-rose-400 mt-1">
+                      Shadow Vessel · Frozen -20% Stats
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Primary Solid White Pill Close */}
+          <div className="shrink-0 px-5 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full min-h-[46px] rounded-full bg-white text-[#0d0c0e] font-extrabold text-[13.5px] cursor-pointer active:scale-95 transition-transform"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       data-testid="card-detail-modal"
       {...swipeHandlers}
       className="fixed inset-0 z-50 h-[100dvh] flex flex-col justify-between overflow-hidden animate-window-enter"
       style={{
-        background: 'rgba(0, 0, 0, 0.55)',
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)',
+        background: 'rgba(0, 0, 0, 0.72)',
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      {/* Ambient Emerald & Amber subtle backdrop */}
+      {/* Ambient Emerald & Amber subtle radial glow (no CSS blur filter) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 overflow-hidden z-0"
-      >
-        <div
-          className="absolute -top-12 -left-12 w-[260px] h-[260px] rounded-full"
-          style={{ background: '#0F5132', opacity: 0.2, filter: 'blur(80px)' }}
-        />
-        <div
-          className="absolute bottom-[16%] -right-12 w-[260px] h-[260px] rounded-full"
-          style={{ background: '#B45309', opacity: 0.2, filter: 'blur(80px)' }}
-        />
-      </div>
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 12% 10%, rgba(15, 81, 50, 0.28), transparent 45%), radial-gradient(circle at 88% 82%, rgba(180, 83, 9, 0.26), transparent 45%)',
+        }}
+      />
 
-      {/* Liquid Glass Container Shell */}
+      {/* Smoked Glass Container Shell */}
       <div className="relative z-10 w-full max-w-[430px] h-full mx-auto flex flex-col justify-between px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))]">
-        {/* Top Bar: Single Top-Right Frosted X + Gold Badge */}
+        {/* Top Bar: Single Top-Right Smoked X + Gold Badge */}
         <div className="shrink-0 pb-2 flex items-center justify-between gap-2.5">
-          <span className="liquid-glass-pill-gold rounded-full px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.08em]">
+          <span className="arena-smoked-glass rounded-full px-3 py-1 border-amber-400/35 text-[10px] font-extrabold uppercase tracking-[0.08em] text-[#F2B84B]">
             CARD PREVIEW
           </span>
 
@@ -98,18 +264,18 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             data-testid="card-detail-close-btn"
             onClick={onClose}
             aria-label="Close card details"
-            className="liquid-glass-pill apple-btn-press shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-[#FFFFFF] cursor-pointer"
+            className="arena-smoked-glass apple-btn-press shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-[#FFFFFF] cursor-pointer"
           >
             <CloseRuneIcon className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Scrollable Liquid Glass Inner Dossier */}
+        {/* Scrollable Smoked Glass Inner Dossier */}
         <div
           data-scrollable="true"
           className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none py-2 space-y-3"
         >
-          {/* Floating Solid Card Art with Subtle Rarity Glow (no competing grey box) */}
+          {/* Floating Solid Card Art with Subtle Rarity Glow */}
           <div className="flex flex-col items-center justify-center gap-3 pt-1">
             <RpgCard
               cardId={card.id}
@@ -127,6 +293,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               starTier={card.starTier}
               artSourceName={card.artSourceName}
               artMotifKey={card.artMotifKey}
+              artUrl={card.artUrl}
               size="hero"
               livingCardArt={hasLivingPass && previewLive}
               showLivingBadge={!hasLivingPass}
@@ -138,20 +305,19 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               outerGlowColor="rgba(249, 115, 22, 0.35)"
             />
 
-            {/* Clean Glass Metadata Chips below card (no Card HP duplicate text) */}
             <div className="flex flex-wrap items-center justify-center gap-1.5">
-              <span className="liquid-glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#FFFFFF]">
+              <span className="arena-smoked-glass rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#FFFFFF]">
                 {card.rarity}
               </span>
-              <span className="liquid-glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#F2B84B]">
+              <span className="arena-smoked-glass rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#F2B84B]">
                 {card.special}
               </span>
-              <span className="liquid-glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#9A9AA8] tabular-nums">
+              <span className="arena-smoked-glass rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-[#9A9AA8] tabular-nums">
                 SUPPLY {supplyText}
               </span>
               <span
                 data-testid="card-detail-element-pill"
-                className="liquid-glass-pill rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.06em]"
+                className="arena-smoked-glass rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.06em]"
                 style={{ color: elementMeta ? elementMeta.color : '#9A9AA8' }}
               >
                 {elementMeta && beatsMeta
@@ -159,7 +325,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                   : roleLabel}
               </span>
               {starsCount > 0 && (
-                <span className="liquid-glass-pill-gold rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] tabular-nums">
+                <span className="arena-smoked-glass rounded-full px-2.5 py-1 border-amber-400/35 text-[10px] font-bold uppercase tracking-[0.08em] text-[#F2B84B] tabular-nums">
                   {starsCount}★ TIER
                 </span>
               )}
@@ -172,7 +338,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
           </div>
 
           {/* Solid Circular Stat Orbs Panel (ATK / DEF / HP) */}
-          <div className="asc-liquid-glass rounded-[24px] p-4 flex flex-col gap-3">
+          <div className="arena-smoked-glass rounded-[24px] p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#9A9AA8]">
                 COMBAT ATTRIBUTES
@@ -209,14 +375,14 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Card Ability Glass Panel */}
-          <div className="asc-liquid-glass rounded-[24px] p-4">
+          {/* Card Ability Panel */}
+          <div className="arena-smoked-glass rounded-[24px] p-4">
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#9A9AA8]">
                 CARD ABILITY
               </p>
               {effectInfo.triggerLabel && effectInfo.hasEffect && (
-                <span className="liquid-glass-pill-gold rounded-full px-2.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-[0.08em]">
+                <span className="rounded-full px-2.5 py-0.5 bg-amber-400/12 border border-amber-400/35 text-[9.5px] font-extrabold uppercase tracking-[0.08em] text-[#F2B84B]">
                   {effectInfo.triggerLabel}
                 </span>
               )}
@@ -244,9 +410,9 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Living Art + Forge Affinity Glass Panels */}
+          {/* Living Art + Forge Affinity Panels */}
           <div className="grid grid-cols-2 gap-3">
-            <div className="asc-liquid-glass rounded-[24px] p-3.5 flex flex-col justify-between gap-2.5">
+            <div className="arena-smoked-glass rounded-[24px] p-3.5 flex flex-col justify-between gap-2.5">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#F2B84B]">
                   LIVING ART
@@ -262,13 +428,13 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                 type="button"
                 data-testid="card-detail-living-toggle"
                 onClick={() => setPreviewLive((prev) => !prev)}
-                className="liquid-glass-pill apple-btn-press w-full h-[34px] px-3 rounded-full text-[11px] font-bold text-[#FFFFFF] cursor-pointer"
+                className="arena-smoked-glass apple-btn-press w-full h-[34px] px-3 rounded-full text-[11px] font-bold text-[#FFFFFF] cursor-pointer"
               >
                 {previewLive ? 'Pause Motion' : 'Play Motion'}
               </button>
             </div>
 
-            <div className="asc-liquid-glass rounded-[24px] p-3.5 flex flex-col justify-between gap-2.5">
+            <div className="arena-smoked-glass rounded-[24px] p-3.5 flex flex-col justify-between gap-2.5">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#3B82F6]">
                   FORGE AFFINITY
@@ -294,7 +460,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Bottom Glass Capsule CTA (no duplicate Back button) */}
+        {/* Bottom Capsule CTA */}
         <div className="shrink-0 pt-2">
           {onToggleDeck ? (
             <button
@@ -304,20 +470,15 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               onClick={() => onToggleDeck(card.id)}
               className={`w-full min-h-[46px] h-12 px-5 rounded-full font-extrabold text-[13.5px] disabled:opacity-50 cursor-pointer transition-transform active:scale-[0.98] ${
                 isEquipped
-                  ? 'text-[#F85149]'
+                  ? 'arena-smoked-glass border-rose-400/40 text-[#F85149]'
                   : 'bg-[#F2B84B] text-[#0A0A0F]'
               }`}
               style={
-                isEquipped
+                !isEquipped
                   ? {
-                      background: 'rgba(248, 81, 73, 0.14)',
-                      backdropFilter: 'blur(20px) saturate(160%)',
-                      WebkitBackdropFilter: 'blur(20px) saturate(160%)',
-                      border: '1px solid rgba(248, 81, 73, 0.35)',
-                    }
-                  : {
                       boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.45), 0 8px 20px rgba(0,0,0,0.45)',
                     }
+                  : undefined
               }
             >
               {card.destroyed
@@ -330,7 +491,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="liquid-glass-pill apple-btn-press w-full min-h-[46px] h-12 px-5 rounded-full font-bold text-[13.5px] text-[#FFFFFF] cursor-pointer"
+              className="w-full min-h-[46px] h-12 px-5 rounded-full bg-white text-[#0d0c0e] font-extrabold text-[13.5px] cursor-pointer active:scale-95 transition-transform"
             >
               Close Preview
             </button>

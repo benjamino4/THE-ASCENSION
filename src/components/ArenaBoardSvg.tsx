@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React from 'react';
 import type { ClashSummary, RoleSlot } from '../arenaEngine';
 
 export interface ArenaActiveSlotsMap {
@@ -21,6 +21,7 @@ interface ArenaBoardProps {
   activePlayerSlots?: ArenaActiveSlotsMap;
   activeOppSlots?: ArenaActiveSlotsMap;
   prioritySide?: 'OPPONENT' | 'PLAYER' | 'CLASH' | 'IDLE';
+  laneSpotlightActive?: boolean;
   isLiteFx?: boolean;
   contentClassName?: string;
   children?: React.ReactNode;
@@ -37,33 +38,28 @@ export const ROLE_HARDWARE_COLORS: Record<
   }
 > = {
   WARRIOR: {
-    label: 'LEFT FLANK',
-    primary: '#f43f5e',
-    secondary: '#fda4af',
-    dark: '#3b0c19',
-    glow: 'rgba(244, 63, 94, 0.24)',
+    label: 'WARRIOR',
+    primary: '#C84B31',
+    secondary: '#F5E9D0',
+    dark: '#2D100B',
+    glow: 'rgba(200, 75, 49, 0.24)',
   },
   MAGE: {
-    label: 'MAGE SANCTUARY',
-    primary: '#a855f7',
-    secondary: '#e9d5ff',
-    dark: '#28104a',
-    glow: 'rgba(168, 85, 247, 0.26)',
+    label: 'MAGE',
+    primary: '#D4AF37',
+    secondary: '#F5E9D0',
+    dark: '#24180B',
+    glow: 'rgba(212, 175, 55, 0.26)',
   },
   SENTINEL: {
-    label: 'RIGHT FLANK',
-    primary: '#10b981',
-    secondary: '#6ee7b7',
-    dark: '#072e24',
-    glow: 'rgba(16, 185, 129, 0.24)',
+    label: 'SENTINEL',
+    primary: '#4A6FA5',
+    secondary: '#F5E9D0',
+    dark: '#101C2F',
+    glow: 'rgba(74, 111, 165, 0.24)',
   },
 };
 
-/**
- * Compact Palace Core Crest seated behind each Mage Sanctuary.
- * Numeric HP text only (no energy arc); internal glow shifts by HP threshold:
- * > 10 HP: gold/emerald · 5-10 HP: amber · < 5 HP: pulsing crimson.
- */
 export const PalaceCoreCrest: React.FC<{
   hp: number;
   maxHp: number;
@@ -72,70 +68,31 @@ export const PalaceCoreCrest: React.FC<{
   hitFlash?: boolean;
   healFlash?: boolean;
   testId?: string;
-}> = ({ hp, maxHp, side, shield = 0, hitFlash = false, healFlash = false, testId }) => {
+}> = ({ hp, maxHp, shield = 0, hitFlash = false, healFlash = false, testId }) => {
   const clamped = Math.max(0, Math.round(hp));
   const safeMax = Math.max(1, Math.round(maxHp));
-
   const tier = clamped < 5 ? 'critical' : clamped <= 10 ? 'warn' : 'healthy';
 
-  const glowBg =
-    tier === 'critical'
-      ? 'radial-gradient(circle at 50% 50%, rgba(244, 63, 94, 0.38) 0%, rgba(159, 18, 57, 0.14) 60%, transparent 100%)'
-      : tier === 'warn'
-        ? 'radial-gradient(circle at 50% 50%, rgba(245, 158, 11, 0.32) 0%, rgba(180, 83, 9, 0.1) 60%, transparent 100%)'
-        : side === 'opponent'
-          ? 'radial-gradient(circle at 50% 50%, rgba(245, 196, 81, 0.28) 0%, rgba(16, 185, 129, 0.12) 60%, transparent 100%)'
-          : 'radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.3) 0%, rgba(245, 196, 81, 0.12) 60%, transparent 100%)';
-
-  const borderColor =
-    tier === 'critical'
-      ? 'rgba(244, 63, 94, 0.5)'
-      : tier === 'warn'
-        ? 'rgba(245, 158, 11, 0.44)'
-        : 'rgba(52, 211, 153, 0.35)';
-
-  const textColor =
-    tier === 'critical'
-      ? '#fda4af'
-      : tier === 'warn'
-        ? '#fde68a'
-        : '#a7f3d0';
+  const dotColor =
+    tier === 'critical' ? '#C84B31' : tier === 'warn' ? '#D4AF37' : '#2E8B57';
 
   return (
     <div
       data-testid={testId}
-      className={`relative inline-flex items-center justify-center gap-1.5 px-3 py-1 rounded-full border select-none transition-transform duration-200 ${
-        tier === 'critical' ? 'animate-pulse' : ''
-      } ${hitFlash ? 'scale-95' : healFlash ? 'scale-105' : 'scale-100'}`}
-      style={{
-        background: `rgba(13, 16, 23, 0.86)`,
-        backgroundImage: glowBg,
-        borderColor,
-        boxShadow:
-          tier === 'critical'
-            ? '0 0 18px rgba(244, 63, 94, 0.28), inset 0 1px 0 rgba(255,255,255,0.12)'
-            : tier === 'warn'
-              ? '0 0 14px rgba(245, 158, 11, 0.22), inset 0 1px 0 rgba(255,255,255,0.12)'
-              : '0 0 14px rgba(16, 185, 129, 0.18), inset 0 1px 0 rgba(255,255,255,0.12)',
-        backdropFilter: 'blur(12px)',
-      }}
+      className={`or-glass-panel relative inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full select-none transition-transform duration-150 ${
+        hitFlash ? 'scale-95' : healFlash ? 'scale-105' : 'scale-100'
+      }`}
     >
       <span
         aria-hidden="true"
-        className="w-1.5 h-1.5 rotate-45 shrink-0"
-        style={{
-          backgroundColor:
-            tier === 'critical' ? '#fb7185' : tier === 'warn' ? '#f59e0b' : '#34d399',
-        }}
+        className="w-1.5 h-1.5 rounded-full shrink-0"
+        style={{ backgroundColor: dotColor }}
       />
-      <span
-        className="text-[10.5px] font-extrabold tabular-nums tracking-tight leading-none whitespace-nowrap"
-        style={{ color: textColor }}
-      >
-        {clamped} / {safeMax} HP
+      <span className="text-[10px] font-bold tabular-nums tracking-tight leading-none whitespace-nowrap text-[#F5E9D0]">
+        {clamped}/{safeMax} HP
       </span>
       {shield > 0 && (
-        <span className="text-[8.5px] font-bold tabular-nums text-sky-300 leading-none">
+        <span className="text-[8.5px] font-bold tabular-nums text-[#93C5FD] leading-none">
           +{shield}
         </span>
       )}
@@ -143,205 +100,64 @@ export const PalaceCoreCrest: React.FC<{
   );
 };
 
-/**
- * Soft under-pocket glow & summon impact ripple (zero heavy polygons or wireframes).
- */
 export const SlotSummonRingSvg: React.FC<{
   side: 'player' | 'opponent';
   role: 'WARRIOR' | 'SENTINEL' | 'MAGE';
   active: boolean;
   shockwaveKey?: number;
   className?: string;
-}> = ({ side, role, active, shockwaveKey = 0, className = '' }) => {
-  const palette = ROLE_HARDWARE_COLORS[role];
-  const primary = side === 'opponent' && role !== 'MAGE' ? '#f59e0b' : palette.primary;
+}> = ({ side, role, shockwaveKey = 0, className = '' }) => {
+  if (shockwaveKey <= 0) return null;
 
   return (
     <div
       aria-hidden="true"
       className={`pointer-events-none absolute -inset-2 flex items-center justify-center z-0 ${className}`}
     >
-      {shockwaveKey > 0 && (
-        <span
-          key={`sw-${side}-${role}-${shockwaveKey}`}
-          className="animate-summon-shockwave absolute w-[96px] h-[96px] rounded-full border"
-          style={{ borderColor: primary, opacity: 0.7 }}
-        />
-      )}
-
-      {active && (
-        <div
-          className="w-full h-full rounded-[14px] transition-opacity duration-300"
-          style={{
-            background: `radial-gradient(ellipse at 50% 50%, ${primary}28 0%, transparent 72%)`,
-          }}
-        />
-      )}
+      <span
+        key={`sw-${side}-${role}-${shockwaveKey}`}
+        className="animate-summon-shockwave absolute w-[88px] h-[88px] rounded-full"
+        style={{
+          background: 'radial-gradient(circle, rgba(212, 175, 55, 0.32) 0%, transparent 72%)',
+          filter: 'blur(6px)',
+        }}
+      />
     </div>
   );
 };
-
-/* -------------------------------------------------------------------------- */
-/* SLIM DARK TRANSLUCENT GLASS V-TRIANGLE RACK PLATE                          */
-/* -------------------------------------------------------------------------- */
 
 export const TournamentRackWingSvg: React.FC<{
   side: 'opponent' | 'player';
   activeSlots?: ArenaActiveSlotsMap;
   highlighted?: boolean;
   isLiteFx?: boolean;
-}> = ({ side, activeSlots, highlighted = false }) => {
-  const uid = useId().replace(/:/g, '');
-  const isOpp = side === 'opponent';
-  const hasW = Boolean(activeSlots?.WARRIOR);
-  const hasM = Boolean(activeSlots?.MAGE);
-  const hasS = Boolean(activeSlots?.SENTINEL);
-  const anyActive = hasW || hasM || hasS;
+}> = () => null;
 
-  const rimStroke = highlighted
-    ? 'rgba(52, 211, 153, 0.45)'
-    : isOpp
-      ? 'rgba(245, 158, 11, 0.24)'
-      : 'rgba(52, 211, 153, 0.24)';
-
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 select-none overflow-visible"
-    >
-      <svg
-        viewBox="0 0 376 218"
-        fill="none"
-        className="w-full h-full overflow-visible"
-        preserveAspectRatio="none"
-      >
-        <defs>
-          <linearGradient id={`rackGlass-${uid}`} x1="188" y1="0" x2="188" y2="218" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor={isOpp ? '#1a1518' : '#101620'} stopOpacity="0.72" />
-            <stop offset="100%" stopColor="#0b0d14" stopOpacity="0.82" />
-          </linearGradient>
-          <radialGradient id={`rackGlow-${uid}`} cx="50%" cy={isOpp ? '78%' : '22%'} r="62%">
-            <stop
-              offset="0%"
-              stopColor={isOpp ? '#f59e0b' : '#10b981'}
-              stopOpacity={anyActive ? '0.2' : '0.12'}
-            />
-            <stop offset="65%" stopColor={isOpp ? '#ea580c' : '#8b5cf6'} stopOpacity="0.05" />
-            <stop offset="100%" stopColor="#08090d" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
-        {/* Sculpted Chevron / V-Triangle Glass Plate */}
-        <path
-          d={
-            isOpp
-              ? 'M 14 6 L 362 6 Q 372 6 372 16 L 372 178 Q 372 190 356 194 L 204 214 Q 188 217 172 214 L 20 194 Q 4 190 4 178 L 4 16 Q 4 6 14 6 Z'
-              : 'M 20 24 L 172 4 Q 188 1 204 4 L 356 24 Q 372 28 372 40 L 372 202 Q 372 212 362 212 L 14 212 Q 4 212 4 202 L 4 40 Q 4 28 20 24 Z'
-          }
-          fill={`url(#rackGlass-${uid})`}
-          stroke={rimStroke}
-          strokeWidth="1.2"
-        />
-
-        {/* Ambient Inner Aura inside Chevron Tray */}
-        <path
-          d={
-            isOpp
-              ? 'M 14 6 L 362 6 Q 372 6 372 16 L 372 178 Q 372 190 356 194 L 204 214 Q 188 217 172 214 L 20 194 Q 4 190 4 178 L 4 16 Q 4 6 14 6 Z'
-              : 'M 20 24 L 172 4 Q 188 1 204 4 L 356 24 Q 372 28 372 40 L 372 202 Q 372 212 362 212 L 14 212 Q 4 212 4 202 L 4 40 Q 4 28 20 24 Z'
-          }
-          fill={`url(#rackGlow-${uid})`}
-        />
-
-        {/* Internal V-Triangle Connection Conduit between Flanks and Mage Sanctuary */}
-        <path
-          d={isOpp ? 'M 58 128 L 188 76 L 318 128' : 'M 58 90 L 188 142 L 318 90'}
-          stroke={isOpp ? 'rgba(245, 158, 11, 0.45)' : 'rgba(52, 211, 153, 0.45)'}
-          strokeWidth="1.5"
-          strokeOpacity={anyActive ? '0.9' : '0.42'}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </div>
-  );
-};
-
-/**
- * Minimal corner catchlight overlay (no heavy grey metal cages).
- */
 export const RackBayLipsOverlaySvg: React.FC<{
   side: 'opponent' | 'player';
 }> = () => null;
 
-/* -------------------------------------------------------------------------- */
-/* MINIMAL DARK-GLASS POCKET ROLE LABEL & SUBTLE RIM                          */
-/* -------------------------------------------------------------------------- */
-
 export const TacticalRoleBadgeSvg: React.FC<{
   role: RoleSlot;
   muted?: boolean;
-}> = ({ role, muted = false }) => {
-  const meta = ROLE_HARDWARE_COLORS[role];
-
-  return (
-    <div
-      className={`relative z-20 mt-[3px] px-2 py-[2px] rounded-full border border-white/10 flex items-center justify-center select-none transition-opacity ${
-        muted ? 'opacity-45' : ''
-      }`}
-      style={{
-        background: 'rgba(13, 16, 23, 0.9)',
-        backdropFilter: 'blur(8px)',
-      }}
-    >
-      <span
-        className="text-[6px] font-extrabold tracking-[0.1em] uppercase leading-none whitespace-nowrap"
-        style={{ color: meta.secondary }}
-      >
-        {meta.label}
-      </span>
-    </div>
-  );
-};
+}> = () => null;
 
 export const TacticalCardClampOverlaySvg: React.FC<{
   role: RoleSlot;
   highlighted?: boolean;
-}> = ({ role, highlighted = false }) => {
-  const accent = highlighted ? '#34d399' : ROLE_HARDWARE_COLORS[role].secondary;
-  return (
+}> = ({ highlighted = false }) =>
+  highlighted ? (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 rounded-[10px] z-20"
+      className="pointer-events-none absolute inset-0 rounded-[12px] z-20"
       style={{
-        boxShadow: highlighted
-          ? `inset 0 1px 0 rgba(255,255,255,0.32), 0 0 0 1.5px ${accent}`
-          : 'inset 0 1px 0 rgba(255,255,255,0.2)',
+        boxShadow: '0 0 20px rgba(212, 175, 55, 0.38)',
       }}
-    >
-      {/* Crisp Corner Retention Brackets */}
-      <span
-        className="absolute top-[2px] left-[2px] w-2.5 h-2.5 rounded-tl-[7px] border-t-[1.8px] border-l-[1.8px]"
-        style={{ borderColor: accent, opacity: highlighted ? 0.95 : 0.72 }}
-      />
-      <span
-        className="absolute top-[2px] right-[2px] w-2.5 h-2.5 rounded-tr-[7px] border-t-[1.8px] border-r-[1.8px]"
-        style={{ borderColor: accent, opacity: highlighted ? 0.95 : 0.72 }}
-      />
-      <span
-        className="absolute bottom-[2px] left-[2px] w-2.5 h-2.5 rounded-bl-[7px] border-b-[1.8px] border-l-[1.8px]"
-        style={{ borderColor: accent, opacity: highlighted ? 0.95 : 0.72 }}
-      />
-      <span
-        className="absolute bottom-[2px] right-[2px] w-2.5 h-2.5 rounded-br-[7px] border-b-[1.8px] border-r-[1.8px]"
-        style={{ borderColor: accent, opacity: highlighted ? 0.95 : 0.72 }}
-      />
-    </div>
-  );
-};
+    />
+  ) : null;
 
 /**
- * Softly Recessed Dark-Glass Pocket Well (inset 0 4px 14px rgba(0,0,0,0.75) + soft inner rim glow + embossed emblem).
+ * Clean line-free drop target glow (only illuminated when actively placing/dragging a card)
  */
 export const TacticalEmptySlotSvg: React.FC<{
   role: RoleSlot;
@@ -350,150 +166,77 @@ export const TacticalEmptySlotSvg: React.FC<{
   invalid?: boolean;
   torn?: boolean;
   isLiteFx?: boolean;
-}> = ({ role, highlighted = false, isPerfect = false, invalid = false, torn = false }) => {
-  const meta = ROLE_HARDWARE_COLORS[role];
-  const rimAccent = invalid ? '#fb7185' : highlighted && isPerfect ? '#f5c451' : meta.primary;
+}> = ({ highlighted = false, isPerfect = false, invalid = false, torn = false }) => {
+  if (!highlighted && !torn) {
+    return null;
+  }
+
+  const glowGradient = invalid
+    ? 'radial-gradient(circle at 50% 50%, rgba(200, 75, 49, 0.24) 0%, transparent 74%)'
+    : torn
+      ? 'radial-gradient(circle at 50% 50%, rgba(200, 75, 49, 0.16) 0%, transparent 72%)'
+      : isPerfect
+        ? 'radial-gradient(circle at 50% 50%, rgba(212, 175, 55, 0.24) 0%, transparent 74%)'
+        : 'radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.22) 0%, transparent 74%)';
 
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 w-full h-full rounded-[12px] overflow-hidden"
+      className="pointer-events-none absolute inset-0 w-full h-full rounded-[14px] transition-opacity duration-150"
       style={{
-        background: '#07090f',
-        border: highlighted ? `1.5px solid ${rimAccent}` : '1px solid rgba(255, 255, 255, 0.11)',
-        boxShadow: highlighted
-          ? `inset 0 4px 14px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 18px ${rimAccent}36`
-          : `inset 0 4px 14px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 14px ${rimAccent}18`,
+        background: glowGradient,
+        filter: 'blur(6px)',
       }}
-    >
-      <svg viewBox="0 0 104 145" fill="none" className="w-full h-full">
-        {/* Clean Centered Embossed Emblem */}
-        <circle cx="52" cy="68" r="23" fill="rgba(255, 255, 255, 0.025)" stroke="rgba(255, 255, 255, 0.09)" strokeWidth="1" />
-        {role === 'WARRIOR' ? (
-          <g opacity={highlighted ? '0.92' : '0.58'}>
-            <path d="M40 80 L64 56 M64 80 L40 56" stroke={rimAccent} strokeWidth="2.4" strokeLinecap="round" />
-            <circle cx="52" cy="68" r="3.6" fill="#07090f" stroke={rimAccent} strokeWidth="1.4" />
-          </g>
-        ) : role === 'MAGE' ? (
-          <g opacity={highlighted ? '0.92' : '0.58'}>
-            <polygon
-              points="52,51 64,68 52,85 40,68"
-              fill="none"
-              stroke={rimAccent}
-              strokeWidth="2"
-              strokeLinejoin="round"
-            />
-            <circle cx="52" cy="68" r="3.8" fill={rimAccent} />
-          </g>
-        ) : (
-          <g opacity={highlighted ? '0.92' : '0.58'}>
-            <path
-              d="M 52,52 L 64,57 V 68 C 64,75.5 58.6,81 52,84 C 45.4,81 40,75.5 40,68 V 57 Z"
-              fill="none"
-              stroke={rimAccent}
-              strokeWidth="2"
-              strokeLinejoin="round"
-            />
-            <path d="M 52,58 V 77" stroke={rimAccent} strokeWidth="1.6" strokeLinecap="round" />
-          </g>
-        )}
-        {torn && (
-          <polygon
-            points="35,34 45,44 39,57 51,69 42,83 50,94 37,87 28,73 35,58 26,44"
-            fill="#f43f5e"
-            fillOpacity="0.26"
-          />
-        )}
-      </svg>
-    </div>
+    />
   );
 };
 
 /* -------------------------------------------------------------------------- */
-/* CONTINUOUS DEEP OBSIDIAN CANVAS (#08090d) WITH AMBIENT RADIAL GLOWS        */
+/* OBSIDIAN RELIQUARY ARENA BACKDROP + ARCANE ASTROLABE RITUAL CIRCLE         */
 /* -------------------------------------------------------------------------- */
 
 export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
-  escalationActive,
-  playerAwakened,
-  opponentAwakened,
   shattering,
-  prioritySide = 'PLAYER',
-  contentClassName = 'px-2',
+  laneSpotlightActive = false,
+  contentClassName = 'px-0',
   children,
 }) => {
-  const uid = useId().replace(/:/g, '');
-
   return (
     <div
       data-testid="arena-playmat"
-      className={`rpg-contain relative w-full h-full flex flex-col items-center justify-between overflow-hidden bg-[#08090d] ${
+      className={`rpg-contain relative w-full h-full flex flex-col items-center justify-between overflow-hidden ${
         shattering ? 'animate-arena-shatter' : ''
       }`}
+      style={{
+        backgroundColor: '#07050B',
+        backgroundImage:
+          'radial-gradient(ellipse 85% 60% at 50% 48%, #07050B 0%, #120B1F 100%)',
+      }}
     >
-      {/* Rich Warm Amber / Cool Emerald-Violet Atmospheric Canvas (Eliminates Dead Black Void) */}
-      <svg
-        viewBox="0 0 390 844"
-        fill="none"
-        preserveAspectRatio="xMidYMid slice"
-        className="pointer-events-none absolute inset-0 w-full h-full"
+      {/* Clean soft blurred ambient violet & gold vignette glow (zero hard 1px lines or specks) */}
+      <div
         aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 54% 48%, rgba(120, 60, 200, 0.18) 0%, transparent 58%), radial-gradient(circle at 54% 28%, rgba(212, 175, 55, 0.06) 0%, transparent 46%), radial-gradient(circle at 54% 72%, rgba(120, 60, 200, 0.12) 0%, transparent 52%)',
+        }}
+      />
+
+      {/* Subtle gold/violet spotlight ONLY when dragging or selecting a card */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 transition-opacity duration-200"
+        style={{
+          opacity: laneSpotlightActive ? 1 : 0,
+          backgroundImage:
+            'radial-gradient(circle at 54% 66%, rgba(212, 175, 55, 0.14), transparent 52%), radial-gradient(circle at 54% 34%, rgba(120, 60, 200, 0.14), transparent 48%)',
+        }}
+      />
+
+      <div
+        className={`relative z-10 flex-1 min-h-0 w-full flex flex-col items-center justify-between ${contentClassName}`}
       >
-        <defs>
-          <linearGradient id={`arenaMatBase-${uid}`} x1="195" y1="0" x2="195" y2="844" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#140d0c" />
-            <stop offset="32%" stopColor="#191316" />
-            <stop offset="56%" stopColor="#11121a" />
-            <stop offset="100%" stopColor="#090b10" />
-          </linearGradient>
-
-          <radialGradient id={`oppAmberGlow-${uid}`} cx="50%" cy="50%" r="50%">
-            <stop
-              offset="0%"
-              stopColor="#f59e0b"
-              stopOpacity={opponentAwakened || escalationActive ? '0.26' : '0.18'}
-            />
-            <stop offset="58%" stopColor="#ea580c" stopOpacity="0.06" />
-            <stop offset="100%" stopColor="#08090d" stopOpacity="0" />
-          </radialGradient>
-
-          <radialGradient id={`plEmeraldGlow-${uid}`} cx="50%" cy="50%" r="52%">
-            <stop offset="0%" stopColor="#10b981" stopOpacity={playerAwakened ? '0.24' : '0.16'} />
-            <stop offset="60%" stopColor="#8b5cf6" stopOpacity="0.08" />
-            <stop offset="100%" stopColor="#08090d" stopOpacity="0" />
-          </radialGradient>
-
-          <radialGradient id={`centerHalo-${uid}`} cx="50%" cy="50%" r="50%">
-            <stop
-              offset="0%"
-              stopColor={prioritySide === 'OPPONENT' ? '#f59e0b' : '#8b5cf6'}
-              stopOpacity="0.16"
-            />
-            <stop offset="55%" stopColor="#10b981" stopOpacity="0.07" />
-            <stop offset="100%" stopColor="#08090d" stopOpacity="0" />
-          </radialGradient>
-
-          <linearGradient id={`oppLaneGrad-${uid}`} x1="0%" y1="0%" x2="50%" y2="100%">
-            <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.3" />
-            <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
-          </linearGradient>
-
-          <linearGradient id={`plLaneGrad-${uid}`} x1="0%" y1="100%" x2="50%" y2="0%">
-            <stop offset="0%" stopColor="#10b981" stopOpacity="0.3" />
-            <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-
-        <rect x="0" y="0" width="390" height="844" fill={`url(#arenaMatBase-${uid})`} />
-        {/* Warm amber/orange radial glow behind opponent chevron rack (Zone A) */}
-        <ellipse cx="195" cy="175" rx="235" ry="165" fill={`url(#oppAmberGlow-${uid})`} />
-        {/* Luminous center clash seam aura (Zone B top seam) */}
-        <ellipse cx="195" cy="306" rx="210" ry="70" fill={`url(#centerHalo-${uid})`} />
-        {/* Cool violet/emerald radial glow behind player chevron rack (Zone B) */}
-        <ellipse cx="195" cy="450" rx="235" ry="170" fill={`url(#plEmeraldGlow-${uid})`} />
-      </svg>
-
-      <div className={`relative z-10 flex-1 min-h-0 w-full flex flex-col items-center justify-between ${contentClassName}`}>
         {children}
       </div>
     </div>
@@ -501,7 +244,7 @@ export const ArenaBoard25D: React.FC<ArenaBoardProps> = ({
 };
 
 /* -------------------------------------------------------------------------- */
-/* MINIMALIST CENTER LUMINOUS CIRCULAR HALO RETICLE                           */
+/* COMPACT DARK-GLASS ROUND PILL MEDALLION                                    */
 /* -------------------------------------------------------------------------- */
 
 export interface CenterClashMedallionProps {
@@ -521,161 +264,71 @@ export interface CenterClashMedallionProps {
   dockedFooter?: React.ReactNode;
 }
 
-const HALO_RING_RADIUS = 15;
-const HALO_RING_CIRC = 2 * Math.PI * HALO_RING_RADIUS;
+export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.memo(
+  ({
+    secondsLeft,
+    countdownActive,
+    revealing,
+    resolving,
+    impactNow,
+    phasePillText = '',
+    phasePillTone = 'gold',
+    secondaryPillText,
+    activeStageBadge,
+    dockedFooter,
+  }) => {
+    const toneColors: Record<NonNullable<CenterClashMedallionProps['phasePillTone']>, string> = {
+      emerald: '#F5E9D0',
+      amber: '#D4AF37',
+      cyan: '#F5E9D0',
+      gold: '#D4AF37',
+      crimson: '#FCA5A5',
+    };
 
-export const CenterClashMedallion: React.FC<CenterClashMedallionProps> = React.memo(({
-  secondsLeft,
-  maxSeconds,
-  countdownActive,
-  revealing,
-  resolving,
-  impactNow,
-  phasePillText = '',
-  phasePillTone = 'emerald',
-  secondaryPillText,
-  hideTopPhasePill = false,
-  activeStageBadge,
-  dockedFooter,
-}) => {
-  const safeMax = Math.max(1, maxSeconds);
-  const ratio = countdownActive ? Math.max(0, Math.min(1, secondsLeft / safeMax)) : 1;
-  const dashOffset = HALO_RING_CIRC * (1 - ratio);
+    const roundLabel = activeStageBadge || 'ROUND 1';
 
-  const ringStroke =
-    !countdownActive
-      ? '#34d399'
-      : secondsLeft <= 6
-        ? '#f43f5e'
-        : secondsLeft <= 12
-          ? '#f59e0b'
-          : '#34d399';
-
-  const toneColors: Record<NonNullable<CenterClashMedallionProps['phasePillTone']>, string> = {
-    emerald: '#34d399',
-    amber: '#f59e0b',
-    cyan: '#38bdf8',
-    gold: '#fde68a',
-    crimson: '#fb7185',
-  };
-
-  return (
-    <div className="relative flex flex-col items-center justify-center w-full gap-1 select-none">
-      {/* Wide Luminous Horizontal Clash Seam Divider with Embedded Core Ring & Phase Pill */}
-      <div className="relative w-full h-[38px] flex items-center justify-center">
-        {/* Full-Width Luminous Clash Seam Energy Beam */}
+    return (
+      <div className="relative flex flex-col items-center justify-center w-full gap-1 select-none my-1">
+        {/* Compact solid dark-glass ROUND pill with 1px gold border */}
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-1 top-1/2 -translate-y-1/2 h-[2px] rounded-full"
-          style={{
-            background:
-              'linear-gradient(90deg, transparent 0%, rgba(245, 158, 11, 0.32) 18%, rgba(16, 185, 129, 0.85) 45%, rgba(168, 85, 247, 0.85) 55%, rgba(56, 189, 248, 0.32) 82%, transparent 100%)',
-            boxShadow: '0 0 14px rgba(16, 185, 129, 0.45), 0 0 24px rgba(139, 92, 246, 0.35)',
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-8 top-1/2 -translate-y-1/2 h-[14px] rounded-full opacity-55"
-          style={{
-            background:
-              'radial-gradient(ellipse at 50% 50%, rgba(16, 185, 129, 0.28) 0%, rgba(139, 92, 246, 0.16) 45%, transparent 80%)',
-          }}
-        />
-
-        {/* Embedded Center Core Ring + R# · MAIN 1 Pill */}
-        <div
-          className="relative z-10 inline-flex items-center gap-1.5 pl-1 pr-3 py-[3px] rounded-full border border-white/15"
-          style={{
-            background: 'rgba(13, 16, 24, 0.9)',
-            backdropFilter: 'blur(16px)',
-            boxShadow:
-              '0 0 22px rgba(16, 185, 129, 0.26), 0 0 32px rgba(139, 92, 246, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.14)',
-          }}
+          data-testid="clash-center-emblem"
+          className={`or-glass-panel relative z-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-1 rounded-full transition-transform duration-150 ${
+            impactNow ? 'scale-105' : revealing || resolving ? 'scale-[1.02]' : 'scale-100'
+          }`}
         >
-          <div
-            data-testid="clash-center-emblem"
-            className={`relative w-[34px] h-[34px] flex items-center justify-center shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-              impactNow ? 'scale-110' : revealing || resolving ? 'scale-105' : 'scale-100'
-            }`}
-          >
-            {impactNow && (
-              <span
-                aria-hidden="true"
-                className="animate-summon-shockwave pointer-events-none absolute inset-0 rounded-full border border-amber-300/70"
-              />
-            )}
-
-            <svg viewBox="0 0 34 34" fill="none" className="w-full h-full overflow-visible">
-              <defs>
-                <linearGradient id="haloGrad" x1="0" y1="0" x2="34" y2="34" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor={ringStroke} />
-                  <stop offset="100%" stopColor="#a855f7" />
-                </linearGradient>
-              </defs>
-              <circle
-                cx="17"
-                cy="17"
-                r={HALO_RING_RADIUS}
-                fill="rgba(16, 18, 26, 0.96)"
-                stroke="rgba(255, 255, 255, 0.12)"
-                strokeWidth="1.2"
-              />
-              <g transform="rotate(-90 17 17)">
-                <circle
-                  cx="17"
-                  cy="17"
-                  r={HALO_RING_RADIUS}
-                  stroke="url(#haloGrad)"
-                  strokeOpacity="0.98"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeDasharray={HALO_RING_CIRC}
-                  strokeDashoffset={dashOffset}
-                />
-              </g>
-              <path
-                d="M12.5 21.5 L21.5 12.5 M21.5 21.5 L12.5 12.5"
-                stroke="rgba(255, 255, 255, 0.85)"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-              />
-              <circle cx="17" cy="17" r="2.2" fill={impactNow ? '#fde68a' : ringStroke} />
-            </svg>
-          </div>
-
           <span
-            className="text-[10px] font-black tracking-[0.06em] uppercase whitespace-nowrap tabular-nums leading-none"
-            style={{ color: impactNow ? '#fde68a' : toneColors[phasePillTone] }}
+            className="text-[9.5px] font-extrabold uppercase tracking-[0.08em] leading-none whitespace-nowrap"
+            style={{ color: impactNow ? '#F5E9D0' : toneColors[phasePillTone] }}
           >
-            {!hideTopPhasePill && phasePillText ? phasePillText : activeStageBadge || 'MAIN 1'}
+            {roundLabel}
           </span>
+          {countdownActive && (
+            <span
+              className={`text-[9.5px] font-bold tabular-nums leading-none whitespace-nowrap ${
+                secondsLeft <= 6 ? 'text-[#FCA5A5]' : 'text-[#D4AF37]'
+              }`}
+            >
+              · {secondsLeft}s
+            </span>
+          )}
         </div>
+
+        {(revealing || resolving || secondaryPillText) && (
+          <div className="or-glass-panel px-2.5 py-[2px] rounded-full text-[8.5px] font-semibold text-[#F5E9D0] truncate max-w-[270px]">
+            {secondaryPillText || phasePillText}
+          </div>
+        )}
+
+        {dockedFooter && (
+          <div className="flex items-center justify-center gap-1.5 flex-wrap">{dockedFooter}</div>
+        )}
       </div>
-
-      {/* Slim optional phase/sub-phase pills */}
-      {dockedFooter && (
-        <div className="flex items-center justify-center gap-1.5 flex-wrap">
-          {dockedFooter}
-        </div>
-      )}
-
-      {secondaryPillText && (
-        <div
-          className="px-2.5 py-[2px] rounded-full border border-white/10 text-[8.5px] font-semibold text-white/85 truncate max-w-[300px]"
-          style={{
-            background: 'rgba(18, 20, 28, 0.84)',
-            backdropFilter: 'blur(12px)',
-          }}
-        >
-          {secondaryPillText}
-        </div>
-      )}
-    </div>
-  );
-});
+    );
+  },
+);
 
 /* -------------------------------------------------------------------------- */
-/* SLIM DARK-GLASS HUD HELPERS                                                */
+/* OBSIDIAN RELIQUARY HUD HELPERS                                             */
 /* -------------------------------------------------------------------------- */
 
 export const SegmentedHpBarSvg: React.FC<{
@@ -688,13 +341,13 @@ export const SegmentedHpBarSvg: React.FC<{
   const pct = Math.max(0, Math.min(100, Math.round((clamped / safeMax) * 100)));
   const isDanger = clamped > 0 && (clamped <= 3 || clamped / safeMax <= 0.25);
   const fillBg = isDanger
-    ? 'linear-gradient(90deg, #f43f5e, #fb7185)'
+    ? 'linear-gradient(90deg, #C84B31, #F5E9D0)'
     : side === 'opponent'
-      ? 'linear-gradient(90deg, #f59e0b, #fbbf24)'
-      : 'linear-gradient(90deg, #10b981, #34d399)';
+      ? 'linear-gradient(90deg, #2E8B57, #D4AF37)'
+      : 'linear-gradient(90deg, #8B5CF6, #D4AF37)';
 
   return (
-    <div className="w-full h-[5px] rounded-full bg-white/10 overflow-hidden">
+    <div className="w-full h-[4px] rounded-full bg-white/10 border border-[#D4AF37]/25 overflow-hidden">
       <div
         className="h-full rounded-full transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] origin-left"
         style={{
@@ -714,13 +367,10 @@ export const FluxCapacitorBadgeSvg: React.FC<{
   <div
     title={`${label}: ${value}`}
     aria-label={`${label}: ${value}`}
-    className="inline-flex items-center gap-1 px-2 py-1 rounded-full border border-white/10 select-none shrink-0"
-    style={{
-      background: 'rgba(255, 255, 255, 0.05)',
-    }}
+    className="or-glass-panel inline-flex items-center gap-1 px-2.5 py-1 rounded-full select-none shrink-0"
   >
-    <span className="w-1.5 h-1.5 rounded-full bg-sky-400" aria-hidden="true" />
-    <span className="text-[8.5px] font-extrabold text-sky-200 tabular-nums leading-none whitespace-nowrap">
+    <span className="w-1.5 h-1.5 rotate-45 bg-[#D4AF37]" aria-hidden="true" />
+    <span className="text-[8.5px] font-bold text-[#F5E9D0] tabular-nums leading-none whitespace-nowrap">
       {label}: {value}
     </span>
   </div>
@@ -737,7 +387,6 @@ export const MachinedKeycapButton: React.FC<{
 }> = ({
   label,
   active = false,
-  tone = 'steel',
   disabled = false,
   testId,
   size = 'dock',
@@ -746,28 +395,15 @@ export const MachinedKeycapButton: React.FC<{
   const isAction = size === 'action';
 
   if (isAction) {
-    const emeraldActive = active && (tone === 'emerald' || tone === 'gold' || tone === 'amber');
     return (
       <button
         type="button"
         data-testid={testId}
         disabled={disabled}
         onClick={onClick}
-        className="min-h-[40px] px-4 py-2 rounded-full font-black text-[11px] tracking-[0.05em] uppercase whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.96] transition-transform duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] select-none shrink-0"
-        style={
-          emeraldActive
-            ? {
-                background: 'linear-gradient(135deg, #10b981 0%, #06b6d4 100%)',
-                color: '#031512',
-                boxShadow: '0 8px 24px rgba(16, 185, 129, 0.44), 0 0 18px rgba(6, 182, 212, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.6)',
-              }
-            : {
-                background: 'rgba(16, 18, 26, 0.78)',
-                backdropFilter: 'blur(18px)',
-                border: '1px solid rgba(255, 255, 255, 0.1)',
-                color: 'rgba(255, 255, 255, 0.75)',
-              }
-        }
+        className={`min-h-[40px] px-4 py-2 rounded-full font-extrabold text-[11px] tracking-[0.04em] uppercase whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:scale-95 transition-transform duration-150 select-none shrink-0 ${
+          active ? 'or-gold-pill-btn' : 'or-glass-panel text-[#9A8FAE]'
+        }`}
       >
         {label}
       </button>
@@ -780,19 +416,9 @@ export const MachinedKeycapButton: React.FC<{
       data-testid={testId}
       disabled={disabled}
       onClick={onClick}
-      className={`min-h-[26px] px-2.5 py-1 rounded-full text-[9px] font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed active:scale-[0.96] transition-all duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] select-none shrink-0 border ${
-        active
-          ? tone === 'amber'
-            ? 'border-amber-400/50 text-amber-200'
-            : tone === 'crimson'
-              ? 'border-rose-400/50 text-rose-200'
-              : 'border-emerald-400/50 text-emerald-200'
-          : 'border-white/8 text-white/45'
+      className={`or-glass-panel min-h-[26px] px-2.5 py-1 rounded-full text-[9px] font-bold uppercase tracking-wider whitespace-nowrap cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed active:scale-95 transition-transform duration-150 select-none shrink-0 ${
+        active ? 'border-[#D4AF37] text-[#F5E9D0]' : 'text-[#9A8FAE]'
       }`}
-      style={{
-        background: active ? 'rgba(24, 28, 38, 0.85)' : 'rgba(18, 20, 28, 0.55)',
-        backdropFilter: 'blur(12px)',
-      }}
     >
       {label}
     </button>
@@ -800,7 +426,7 @@ export const MachinedKeycapButton: React.FC<{
 };
 
 /* -------------------------------------------------------------------------- */
-/* LIGHTWEIGHT PURE-2D CLASH OVERLAYS                                         */
+/* CLASH OVERLAYS                                                             */
 /* -------------------------------------------------------------------------- */
 
 export type ClashSubPhase =
@@ -823,13 +449,13 @@ export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clas
   const playerTarget = clash.playerMageBuff.targetRole;
   const playerKind = clash.playerMageBuff.buffKind;
 
-  const oppTargetX = oppTarget === 'WARRIOR' ? 68 : 322;
+  const oppTargetX = oppTarget === 'WARRIOR' ? 88 : 312;
   const oppTargetY = 140;
-  const playerTargetX = playerTarget === 'WARRIOR' ? 68 : 322;
+  const playerTargetX = playerTarget === 'WARRIOR' ? 88 : 312;
   const playerTargetY = 296;
 
-  const oppColorLight = oppKind === 'EMPOWER' ? '#fde68a' : '#7dd3fc';
-  const playerColorLight = playerKind === 'EMPOWER' ? '#fde68a' : '#34d399';
+  const oppColorLight = oppKind === 'EMPOWER' ? '#D4AF37' : '#4A6FA5';
+  const playerColorLight = playerKind === 'EMPOWER' ? '#D4AF37' : '#A78BFA';
 
   return (
     <div
@@ -837,7 +463,7 @@ export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clas
       data-testid="clash-mage-channel-fx"
       className="pointer-events-none absolute inset-0 z-25 overflow-hidden"
     >
-      <div className="animate-mage-darken absolute inset-0 bg-[#08090d]/40" />
+      <div className="animate-mage-darken absolute inset-0 bg-[#07050B]/45" />
 
       <svg
         viewBox="0 0 390 440"
@@ -847,19 +473,19 @@ export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clas
       >
         {hasOppBuff && (
           <path
-            d={`M 195 104 Q ${(195 + oppTargetX) / 2} 84 ${oppTargetX} ${oppTargetY}`}
+            d={`M 210 104 Q ${(210 + oppTargetX) / 2} 84 ${oppTargetX} ${oppTargetY}`}
             stroke={oppColorLight}
-            strokeOpacity="0.72"
-            strokeWidth="3"
+            strokeOpacity="0.82"
+            strokeWidth="2.5"
             strokeLinecap="round"
           />
         )}
         {hasPlayerBuff && (
           <path
-            d={`M 195 332 Q ${(195 + playerTargetX) / 2} 352 ${playerTargetX} ${playerTargetY}`}
+            d={`M 210 332 Q ${(210 + playerTargetX) / 2} 352 ${playerTargetX} ${playerTargetY}`}
             stroke={playerColorLight}
-            strokeOpacity="0.8"
-            strokeWidth="3"
+            strokeOpacity="0.85"
+            strokeWidth="2.5"
             strokeLinecap="round"
           />
         )}
@@ -868,13 +494,11 @@ export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clas
       {hasOppBuff && (
         <div
           data-testid="opp-mage-buff-plaque"
-          className="animate-buff-plaque absolute top-[18%] z-35 rounded-full px-2.5 py-1 border text-[8px] font-bold tracking-wider text-white uppercase whitespace-nowrap"
+          className="or-glass-panel animate-buff-plaque absolute top-[18%] z-35 rounded-full px-2.5 py-1 text-[8px] font-bold tracking-wider text-[#F5E9D0] uppercase whitespace-nowrap"
           style={{
-            left: oppTarget === 'WARRIOR' ? '4%' : undefined,
+            left: oppTarget === 'WARRIOR' ? '14%' : undefined,
             right: oppTarget === 'SENTINEL' ? '4%' : undefined,
             borderColor: oppColorLight,
-            background: 'rgba(18, 20, 28, 0.84)',
-            backdropFilter: 'blur(12px)',
           }}
         >
           {clash.opponentMageBuff.plaqueText}
@@ -883,13 +507,11 @@ export const MageBuffChannelOverlay: React.FC<{ clash: ClashSummary }> = ({ clas
       {hasPlayerBuff && (
         <div
           data-testid="player-mage-buff-plaque"
-          className="animate-buff-plaque absolute bottom-[24%] z-35 rounded-full px-2.5 py-1 border text-[8px] font-bold tracking-wider text-white uppercase whitespace-nowrap"
+          className="or-glass-panel animate-buff-plaque absolute bottom-[24%] z-35 rounded-full px-2.5 py-1 text-[8px] font-bold tracking-wider text-[#F5E9D0] uppercase whitespace-nowrap"
           style={{
-            left: playerTarget === 'WARRIOR' ? '4%' : undefined,
+            left: playerTarget === 'WARRIOR' ? '14%' : undefined,
             right: playerTarget === 'SENTINEL' ? '4%' : undefined,
             borderColor: playerColorLight,
-            background: 'rgba(18, 20, 28, 0.84)',
-            backdropFilter: 'blur(12px)',
           }}
         >
           {clash.playerMageBuff.plaqueText}
@@ -930,16 +552,16 @@ export const ImpactIndicatorOverlay: React.FC<{
   const playerVectors: Array<{ x1: number; y1: number; x2: number; y2: number }> =
     pPairing === 'SWAPPED'
       ? [
-          { x1: 72, y1: 280, x2: 318, y2: 144 },
-          { x1: 318, y1: 280, x2: 72, y2: 144 },
+          { x1: 92, y1: 280, x2: 320, y2: 144 },
+          { x1: 320, y1: 280, x2: 92, y2: 144 },
         ]
       : pPairing === 'SINGLE_LEFT'
-        ? [{ x1: 72, y1: 280, x2: 72, y2: 144 }]
+        ? [{ x1: 92, y1: 280, x2: 92, y2: 144 }]
         : pPairing === 'SINGLE_RIGHT'
-          ? [{ x1: 318, y1: 280, x2: 318, y2: 144 }]
+          ? [{ x1: 320, y1: 280, x2: 320, y2: 144 }]
           : [
-              { x1: 72, y1: 280, x2: 72, y2: 144 },
-              { x1: 318, y1: 280, x2: 318, y2: 144 },
+              { x1: 92, y1: 280, x2: 92, y2: 144 },
+              { x1: 320, y1: 280, x2: 320, y2: 144 },
             ];
 
   return (
@@ -962,7 +584,7 @@ export const ImpactIndicatorOverlay: React.FC<{
               y1={v.y1}
               x2={v.x2}
               y2={v.y2}
-              stroke="#34d399"
+              stroke="#D4AF37"
               strokeWidth="2"
               strokeDasharray="6 4"
               strokeLinecap="round"
@@ -975,24 +597,20 @@ export const ImpactIndicatorOverlay: React.FC<{
         <div className="animate-float-dmg absolute inset-x-0 top-[42%] flex items-center justify-center gap-10">
           <span
             data-testid="clash-dmg-float-player"
-            className="rounded-full px-3 py-1 border text-[14px] font-black tabular-nums leading-none"
+            className="or-glass-panel rounded-full px-3 py-1 text-[14px] font-black tabular-nums leading-none"
             style={{
-              background: 'rgba(16, 18, 24, 0.88)',
-              backdropFilter: 'blur(12px)',
-              borderColor: pDmg > 0 ? 'rgba(244, 63, 94, 0.6)' : 'rgba(255, 255, 255, 0.14)',
-              color: pDmg > 0 ? '#fda4af' : '#ffffff',
+              borderColor: pDmg > 0 ? 'rgba(200, 75, 49, 0.85)' : 'rgba(212, 175, 55, 0.42)',
+              color: pDmg > 0 ? '#FCA5A5' : '#F5E9D0',
             }}
           >
             -{pDmg} DMG
           </span>
           <span
             data-testid="clash-dmg-float-opp"
-            className="rounded-full px-2.5 py-1 border text-[12px] font-black tabular-nums leading-none"
+            className="or-glass-panel rounded-full px-2.5 py-1 text-[12px] font-black tabular-nums leading-none"
             style={{
-              background: 'rgba(16, 18, 24, 0.88)',
-              backdropFilter: 'blur(12px)',
-              borderColor: oDmg > 0 ? 'rgba(245, 158, 11, 0.6)' : 'rgba(255, 255, 255, 0.14)',
-              color: oDmg > 0 ? '#fde68a' : '#ffffff',
+              borderColor: oDmg > 0 ? 'rgba(212, 175, 55, 0.85)' : 'rgba(212, 175, 55, 0.42)',
+              color: oDmg > 0 ? '#D4AF37' : '#F5E9D0',
             }}
           >
             -{oDmg}
@@ -1005,43 +623,32 @@ export const ImpactIndicatorOverlay: React.FC<{
         className="absolute top-[28%] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 transition-opacity duration-200"
         style={{ opacity: fadeMathPlaque ? 0 : 1 }}
       >
-        <div
-          className="rounded-full px-3 py-1 border border-white/12 text-[9.5px] font-bold text-white whitespace-nowrap tabular-nums"
-          style={{
-            background: 'rgba(18, 20, 28, 0.84)',
-            backdropFilter: 'blur(16px)',
-          }}
-        >
-          <span className="text-amber-300">ATK {playerAttack?.finalAtk ?? pStrike.finalAtk}</span>{' '}
-          <span className="text-white/40">vs</span>{' '}
-          <span className="text-sky-300">ARM {playerAttack?.effectiveDef ?? pStrike.effectiveDef}</span> →{' '}
-          <span className={pDmg > 0 ? 'text-rose-300' : 'text-white'}>-{pDmg} DMG</span>
+        <div className="or-glass-panel rounded-full px-3 py-1 text-[9.5px] font-bold text-[#F5E9D0] whitespace-nowrap tabular-nums">
+          <span className="text-[#D4AF37]">ATK {playerAttack?.finalAtk ?? pStrike.finalAtk}</span>{' '}
+          <span className="text-[#9A8FAE]">vs</span>{' '}
+          <span className="text-[#93C5FD]">ARM {playerAttack?.effectiveDef ?? pStrike.effectiveDef}</span> →{' '}
+          <span className={pDmg > 0 ? 'text-[#FCA5A5]' : 'text-[#F5E9D0]'}>-{pDmg} DMG</span>
         </div>
 
         {(playerBadges.length > 0 || hasPlayerElementEdge || hasOppElementEdge || hasOverflow) && (
-          <div className="flex flex-wrap items-center justify-center gap-1 max-w-[330px]">
+          <div className="flex flex-wrap items-center justify-center gap-1 max-w-[310px]">
             {playerBadges.map((b, idx) => (
               <span
                 key={`${b.code}-${idx}`}
-                className="rounded-full px-2 py-[2px] border border-amber-400/40 text-[7.5px] font-bold tracking-wide text-amber-200 uppercase whitespace-nowrap"
-                style={{ background: 'rgba(18, 20, 28, 0.82)', backdropFilter: 'blur(12px)' }}
+                className="or-glass-panel rounded-full px-2 py-[2px] text-[7.5px] font-bold tracking-wide text-[#D4AF37] uppercase whitespace-nowrap"
               >
                 {b.label}
               </span>
             ))}
             {hasOverflow && (
-              <span
-                className="rounded-full px-2 py-[2px] border border-rose-400/45 text-[7.5px] font-bold tracking-wide text-rose-200 uppercase whitespace-nowrap"
-                style={{ background: 'rgba(18, 20, 28, 0.82)', backdropFilter: 'blur(12px)' }}
-              >
-                BREACH → PALACE
+              <span className="or-glass-panel rounded-full px-2 py-[2px] border-[#C84B31] text-[7.5px] font-bold tracking-wide text-[#FCA5A5] uppercase whitespace-nowrap">
+                BREACH → CORE
               </span>
             )}
             {playerBadges.length === 0 && (hasPlayerElementEdge || hasOppElementEdge) && (
               <span
                 data-testid="element-edge-plaque"
-                className="rounded-full px-2.5 py-[2px] border border-emerald-400/45 text-[8px] font-bold tracking-wide text-emerald-200 uppercase whitespace-nowrap"
-                style={{ background: 'rgba(18, 20, 28, 0.82)', backdropFilter: 'blur(12px)' }}
+                className="or-glass-panel rounded-full px-2.5 py-[2px] border-[#2E8B57] text-[8px] font-bold tracking-wide text-[#86EFAC] uppercase whitespace-nowrap"
               >
                 ▲ Element Edge +1
               </span>
@@ -1064,17 +671,9 @@ export const TornEmptySocket: React.FC<{ roleLabel?: string; isLiteFx?: boolean 
 
   return (
     <div data-testid="torn-empty-socket" className="flex flex-col items-center">
-      <div className="relative w-[104px] h-[145px] flex flex-col items-center justify-between py-3 px-2">
+      <div className="relative w-[94px] h-[132px] flex flex-col items-center justify-center">
         <TacticalEmptySlotSvg role={role} torn isLiteFx={isLiteFx} />
-        <span className="relative z-10 text-[6.5px] font-bold tracking-[0.14em] text-rose-300/75 uppercase">
-          SHATTERED
-        </span>
-        <span className="relative z-10 px-2.5 py-0.5 rounded-full bg-black/60 border border-white/10 text-[7px] font-bold tracking-[0.12em] text-white/80 uppercase leading-none">
-          EMPTY
-        </span>
-        <span className="relative z-10 h-1" />
       </div>
-      <TacticalRoleBadgeSvg role={role} muted />
     </div>
   );
 };

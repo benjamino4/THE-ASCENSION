@@ -281,11 +281,22 @@ export const CardVectorIllustration: React.FC<{
   const mouthACls = livingCardArt ? 'lca-mouth-a' : undefined;
 
   return (
-    <svg viewBox="0 0 160 128" fill="none" className={className} aria-hidden="true">
+    <svg viewBox="0 0 160 128" fill="none" className={`or-card-artwork-svg ${className}`} aria-hidden="true">
       <defs>
         <clipPath id={`clip-${uid}`}>
           <rect width="160" height="128" />
         </clipPath>
+        <radialGradient id={`or-vig-${uid}`} cx="50%" cy="44%" r="64%">
+          <stop offset="0%" stopColor="#F5E9D0" stopOpacity="0.06" />
+          <stop offset="48%" stopColor="#120B1F" stopOpacity="0.28" />
+          <stop offset="82%" stopColor="#07050B" stopOpacity="0.72" />
+          <stop offset="100%" stopColor="#050309" stopOpacity="0.92" />
+        </radialGradient>
+        <linearGradient id={`or-rim-${uid}`} x1="50%" y1="0%" x2="50%" y2="48%">
+          <stop offset="0%" stopColor="#F5D77E" stopOpacity="0.26" />
+          <stop offset="35%" stopColor="#D4AF37" stopOpacity="0.08" />
+          <stop offset="100%" stopColor="#D4AF37" stopOpacity="0" />
+        </linearGradient>
       </defs>
 
       <g clipPath={`url(#clip-${uid})`}>
@@ -1401,25 +1412,16 @@ export const CardVectorIllustration: React.FC<{
         )}
       </g>
 
-      {/* Top-Left Rim Highlight & Subtle Bottom AO */}
-      <polygon
-        points="0,34 94,0 124,8 12,68"
-        fill="#FFFFFF"
-        fillOpacity={isShadow ? '0.07' : '0.1'}
-      />
-      <polyline
-        points="2,122 2,2 154,2"
-        stroke="#FFFFFF"
-        strokeOpacity="0.32"
-        strokeWidth="1.5"
-      />
+      {/* Dark-Fantasy Chiaroscuro Vignette & Warm Top Gold Rim-Light */}
+      <rect width="160" height="128" fill={`url(#or-vig-${uid})`} />
+      <rect width="160" height="58" fill={`url(#or-rim-${uid})`} />
       <rect
         x="0"
-        y="112"
+        y="108"
         width="160"
-        height="16"
-        fill="#030208"
-        fillOpacity={isShadow ? '0.26' : '0.18'}
+        height="20"
+        fill="#07050B"
+        fillOpacity={isShadow ? '0.45' : '0.35'}
       />
     </svg>
   );

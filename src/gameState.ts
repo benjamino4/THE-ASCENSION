@@ -877,6 +877,7 @@ export interface ShadowCard {
   starTier?: CardStarTier;
   effectId?: string;
   artMotifKey?: string;
+  artUrl?: string;
   visualColor?: string;
   packWeight?: number;
   maxUpgradeCap?: number;
